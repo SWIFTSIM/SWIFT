@@ -31,7 +31,7 @@ TESTS = testGreetings testMaths testReading.sh testKernel testKernelLongGrav \
         testActivePair.sh test27cells.sh test27cellsPerturbed.sh testExp \
         testParser.sh test125cells.sh test125cellsPerturbed.sh testFFT \
         testAdiabaticIndex testRandom testRandomSpacing testRandomPoisson testErfc \
-        testThreadpool testDump testCSDS testInteractions.sh \
+        testThreadpool testDump testCSDS testCSDSRestart testInteractions.sh \
         testGravityDerivatives testPeriodicBC.sh testPeriodicBCPerturbed.sh \
         testPotentialSelf testPotentialPair testEOS testUtilities testSelectOutput.sh \
         testCbrt testCosmology testRandomCone testOutputList testFormat.sh \
@@ -46,7 +46,7 @@ check_PROGRAMS = testGreetings testReading testTimeIntegration testKernelLongGra
          testKernel testFFT testInteractions testMaths testRandom testExp \
          testSymmetry testDistance testThreadpool testRandomSpacing testErfc \
          testAdiabaticIndex testRiemannExact testRiemannTRRS testRandomPoisson testRandomCone \
-         testRiemannHLLC testMatrixInversion testDump testCSDS \
+         testRiemannHLLC testMatrixInversion testDump testCSDS testCSDSRestart \
 		 testPeriodicBC testGravityDerivatives testPotentialSelf testPotentialPair testEOS \
 		 testUtilities testSelectOutput testCbrt testCosmology testOutputList \
 		 test27cellsStars test27cellsStars_subset testCooling testComovingCooling testFeedback \
@@ -138,6 +138,8 @@ testThreadpool_SOURCES = testThreadpool.c
 testDump_SOURCES = testDump.c
 
 testCSDS_SOURCES = testCSDS.c
+
+testCSDSRestart_SOURCES = testCSDSRestart.c
 
 testExp_SOURCES = testExp.c
 
