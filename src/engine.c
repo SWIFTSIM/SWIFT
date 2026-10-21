@@ -4119,9 +4119,6 @@ void engine_clean(struct engine *e, const int fof, const int restart) {
     if (e->output_list_stf) free((void *)e->output_list_stf);
     if (e->output_list_los) free((void *)e->output_list_los);
     if (e->output_list_ps) free((void *)e->output_list_ps);
-#ifdef WITH_CSDS
-    if (e->policy & engine_policy_csds) free((void *)e->csds);
-#endif
     free(e->s);
   }
 }
@@ -4381,7 +4378,7 @@ void engine_struct_restore(struct engine *e, FILE *stream) {
   if (e->policy & engine_policy_csds) {
     struct csds_writer *log =
         (struct csds_writer *)malloc(sizeof(struct csds_writer));
-    csds_struct_restore(log, stream);
+    csds_struct_restore(log, stream, e);
     e->csds = log;
   }
 #endif

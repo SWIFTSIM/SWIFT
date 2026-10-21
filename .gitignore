@@ -186,6 +186,7 @@ tests/testVoronoi2D
 tests/testVoronoi3D
 tests/testDump
 tests/testCSDS
+tests/testCSDSRestart
 tests/benchmarkInteractions
 tests/testGravityDerivatives
 tests/testGravitySpeed

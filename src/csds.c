@@ -868,6 +868,24 @@ void csds_init_masks(struct csds_writer *log, const struct engine *e) {
 }
 
 /**
+ * @brief Compute the maximal size of a particle record.
+ *
+ * @param log The #csds_writer.
+ */
+static int csds_compute_max_record_size(const struct csds_writer *log) {
+  int max_size = CSDS_OFFSET_SIZE + CSDS_MASK_SIZE;
+
+  /* Loop over all fields except timestamp. */
+  for (int i = 0; i < log->total_number_fields; i++) {
+    /* Skip the timestamp */
+    if (i == CSDS_TIMESTAMP_INDEX) continue;
+
+    max_size += log->list_fields[i].size;
+  }
+  return max_size;
+}
+
+/**
  * @brief intialize the csds structure
  *
  * @param log The #csds_writer
@@ -905,17 +923,7 @@ void csds_init(struct csds_writer *log, const struct engine *e,
   char csds_name_file[PARSER_MAX_LINE_SIZE];
   csds_get_logfile_name(log, csds_name_file);
 
-  /* Compute max size for a particle record. */
-  int max_size = CSDS_OFFSET_SIZE + CSDS_MASK_SIZE;
-
-  /* Loop over all fields except timestamp. */
-  for (int i = 0; i < log->total_number_fields; i++) {
-    /* Skip the timestamp */
-    if (i == CSDS_TIMESTAMP_INDEX) continue;
-
-    max_size += log->list_fields[i].size;
-  }
-  log->max_record_size = max_size;
+  log->max_record_size = csds_compute_max_record_size(log);
 
   /* init logfile. */
   csds_logfile_writer_init(&log->logfile, csds_name_file, buffer_size);
@@ -1201,13 +1209,9 @@ int csds_read_timestamp(const struct csds_writer *log, integertime_t *t,
  * @param stream the file stream
  */
 void csds_struct_dump(const struct csds_writer *log, FILE *stream) {
+  /* The fields are not written: they contain function pointers. */
   restart_write_blocks((void *)log, sizeof(struct csds_writer), 1, stream,
                        "csds", "csds");
-
-  /* Write the masks */
-  restart_write_blocks((void *)log->list_fields, sizeof(struct csds_field),
-                       log->total_number_fields, stream, "csds_masks",
-                       "csds_masks");
 }
 
 /**
@@ -1216,27 +1220,28 @@ void csds_struct_dump(const struct csds_writer *log, FILE *stream) {
  *
  * @param csds the struct
  * @param stream the file stream
+ * @param e The #engine.
  */
-void csds_struct_restore(struct csds_writer *log, FILE *stream) {
+void csds_struct_restore(struct csds_writer *log, FILE *stream,
+                         const struct engine *e) {
   /* Read the block */
   restart_read_blocks((void *)log, sizeof(struct csds_writer), 1, stream, NULL,
                       "csds");
 
-  /* Read the masks */
-  const struct csds_field *old_list_fields = log->list_fields;
-  log->list_fields = (struct csds_field *)malloc(sizeof(struct csds_field) *
-                                                 log->total_number_fields);
+  const int old_total_number_fields = log->total_number_fields;
+  const int old_max_record_size = log->max_record_size;
+  int old_number_fields[swift_type_count];
+  memcpy(old_number_fields, log->number_fields, sizeof(old_number_fields));
 
-  restart_read_blocks((void *)log->list_fields, sizeof(struct csds_field),
-                      log->total_number_fields, stream, NULL, "csds_masks");
+  /* Rebuild the fields with the function pointers of this process. */
+  csds_init_masks(log, e);
 
-  /* Restore the pointers */
-  for (int i = 0; i < swift_type_count; i++) {
-    if (log->field_pointers[i] == NULL) continue;
-
-    log->field_pointers[i] =
-        log->list_fields + (log->field_pointers[i] - old_list_fields);
-  }
+  if (old_total_number_fields != log->total_number_fields ||
+      old_max_record_size != csds_compute_max_record_size(log) ||
+      memcmp(old_number_fields, log->number_fields, sizeof(old_number_fields)))
+    error(
+        "The restart file was written by a build with other CSDS fields. "
+        "Restart with the same build.");
 
   /* Restart the logfile. */
   char csds_name_file[PARSER_MAX_LINE_SIZE];
