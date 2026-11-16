@@ -56,11 +56,6 @@
 #include <math.h>
 #include <string.h>
 
-/* Local function prototypes. */
-static void zoom_mesh_free_kernel(struct zoom_pm_mesh *mesh);
-static int zoom_mesh_cell_is_inside(const struct zoom_pm_mesh *mesh,
-                                    const struct cell *c, const int use_max_dx);
-
 /**
  * @brief Initialize a zoom mesh structure for the case where it is disabled.
  *
@@ -290,6 +285,23 @@ void zoom_mesh_init(struct zoom_pm_mesh *mesh, struct swift_params *params,
 }
 
 /**
+ * @brief Frees the cached Fourier transform of the kernel.
+ *
+ * @param mesh The #zoom_pm_mesh structure.
+ */
+static void zoom_mesh_free_kernel(struct zoom_pm_mesh *mesh) {
+
+#ifdef HAVE_FFTW
+
+  if (mesh->kernel_fft) {
+    memuse_log_allocation("fftw_zoom_mesh.kernel_fft", mesh->kernel_fft, 0, 0);
+    fftw_free(mesh->kernel_fft);
+    mesh->kernel_fft = NULL;
+  }
+#endif
+}
+
+/**
  * @brief Clean the zoom mesh structure.
  *
  * @param mesh The #zoom_pm_mesh to clean.
@@ -371,23 +383,6 @@ void zoom_mesh_free(struct zoom_pm_mesh *mesh) {
 
 #else
   error("No FFTW library found. Cannot compute zoom mesh gravity.");
-#endif
-}
-
-/**
- * @brief Frees the cached Fourier transform of the kernel.
- *
- * @param mesh The #zoom_pm_mesh structure.
- */
-static void zoom_mesh_free_kernel(struct zoom_pm_mesh *mesh) {
-
-#ifdef HAVE_FFTW
-
-  if (mesh->kernel_fft) {
-    memuse_log_allocation("fftw_zoom_mesh.kernel_fft", mesh->kernel_fft, 0, 0);
-    fftw_free(mesh->kernel_fft);
-    mesh->kernel_fft = NULL;
-  }
 #endif
 }
 
