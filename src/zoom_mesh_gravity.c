@@ -206,7 +206,8 @@ void zoom_mesh_init(struct zoom_pm_mesh *mesh, struct swift_params *params,
 
   /* The zoom mesh is not distributed over MPI ranks */
   if (props->distributed_mesh) {
-    error("The zoom gravity mesh does not support Gravity:distributed_mesh.");
+    error(
+        "The zoom gravity mesh does not support Gravity:distributed_mesh yet.");
   }
 
   /* The global mesh can't go above 1290 cells without being distributed, and
