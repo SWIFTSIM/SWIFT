@@ -148,6 +148,9 @@ struct black_holes_props {
   /*! Feedback coupling efficiency of the black holes. */
   float epsilon_f;
 
+  /*! Fraction of AGN feedback energy inject as magnetic energy */
+  float AGN_epsilon_B;
+
   /*! (Constant) temperature increase induced by AGN feedback [Kelvin], if we
    * use a model with a variable temperature increase than we use this value
    * to initialize a BH that just has formed */
@@ -331,6 +334,9 @@ INLINE static void black_holes_props_init(struct black_holes_props *bp,
 
   bp->subgrid_seed_mass =
       parser_get_param_float(params, "EAGLEAGN:subgrid_seed_mass_Msun");
+
+  bp->AGN_epsilon_B =
+      parser_get_opt_param_float(params, "EAGLEAGN:AGN_epsilon_B", 0.0f);
 
   /* Convert to internal units */
   bp->subgrid_seed_mass *= phys_const->const_solar_mass;

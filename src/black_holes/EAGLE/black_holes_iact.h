@@ -789,6 +789,8 @@ runner_iact_nonsym_bh_gas_feedback(
       if (pj->id == bi->rays[i].id_min_length)
         num_of_energy_inj_received_by_gas++;
     }
+     /* Particles receiving magnetic energy */
+    
 
     /* If the number of received rays is non-zero, inject
      * AGN energy in thermal form */
