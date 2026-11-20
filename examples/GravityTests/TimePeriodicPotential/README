@@ -69,10 +69,10 @@ To run SWIFT by hand:
 Plotting
 --------
 
-plot_result.py reads the particle with ID 1 in each snapshot and plots its
-x coordinate (kpc) against time (Myr). The analytical prediction is drawn on
-top. The bottom panel shows the relative difference (theory - SWIFT) / theory,
-in percent.
+plot_result.py computes the centre of mass of all particles in each snapshot
+and plots its x coordinate (kpc) against time (Myr). The analytical prediction
+is drawn on top. The bottom panel shows the difference (theory - SWIFT) divided
+by the amplitude A_x, in percent.
 
   python3 plot_result.py [snapshot files] [--notex] [-params params.yml] [-o x_vs_time.png]
 
@@ -80,6 +80,5 @@ Without file names, the script reads snapshot_*.hdf5 in the current directory.
 The amplitude, the period and the shift are read from params.yml. Use --notex
 if LaTeX is not installed. The figure is saved in x_vs_time.png.
 
-The relative difference depends on the origin of the coordinates, because x is
-the distance to the origin. The default cube is centred on the origin, so x is
-between -0.5 and -0.3 kpc and never crosses zero.
+The difference is divided by A_x and not by the theory. The centre of mass
+starts at x = 0, so the theory is zero at every multiple of the period.

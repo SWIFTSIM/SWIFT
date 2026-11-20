@@ -6,7 +6,7 @@ import h5py
 from matplotlib import pyplot as plt
 
 parser = argparse.ArgumentParser(
-    description="Plot x(t) of the first particle against the time periodic potential prediction"
+    description="Plot x(t) of the centre of mass against the time periodic potential prediction"
 )
 parser.add_argument(
     "files",
@@ -42,13 +42,13 @@ omega = 2.0 * np.pi / period  # Myr^-1
 # Same year as SWIFT (physical_constants_cgs.h)
 Myr_cgs = 1e6 * 3.15569251e7
 
-# Read the particle with ID 1 (first particle of the IC file)
+# Centre of mass of all particles
 time, x = [], []
 for fname in fnames:
     with h5py.File(fname, "r") as f:
-        ids = f["DMParticles"]["ParticleIDs"][:]
-        i = np.flatnonzero(ids == 1)[0]
-        pos = f["DMParticles"]["Coordinates"][i] - shift
+        mass = f["DMParticles"]["Masses"][:].astype(float)
+        pos = f["DMParticles"]["Coordinates"][:].astype(float) - shift
+        pos = np.sum(mass[:, None] * pos, axis=0) / mass.sum()
         t = f["Header"].attrs["Time"][0] * f["Units"].attrs["Unit time in cgs (U_t)"][0]
         unit_length = f["Units"].attrs["Unit length in cgs (U_L)"][0]
     time.append(t / Myr_cgs)
@@ -80,8 +80,8 @@ ax.set_title(
     )
 )
 axr.axhline(0.0, c="black", lw=0.8)
-axr.plot(time, 100.0 * (x_th_at_t - x) / np.abs(x_th_at_t), "o", c="C3", ms=3)
+axr.plot(time, 100.0 * (x_th_at_t - x) / abs(amplitude[0]), "o", c="C3", ms=3)
 axr.set_xlabel("t [Myr]")
-axr.set_ylabel(r"rel. diff. [\%]" if tex else "rel. diff. [%]")
+axr.set_ylabel(r"diff. / $A_x$ [\%]" if tex else "diff. / A_x [%]")
 axr.set_ylim(-0.1, 0.1)
 plt.savefig(args.o, bbox_inches="tight")
