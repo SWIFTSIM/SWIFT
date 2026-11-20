@@ -1,0 +1,85 @@
+Time periodic linear potential
+=============================
+
+This example tests the external potential "time_periodic_linear". It follows
+8 test particles at rest in a time periodic uniform acceleration field and
+compares the result with the analytical solution.
+
+The potential
+-------------
+
+The acceleration is the same for all particles:
+
+  a(t) = A Omega^2 cos(Omega t),   with Omega = 2 pi / P
+
+A is the amplitude vector and P is the period. A particle that starts at rest
+at x0 follows:
+
+  x(t) = x0 + A (1 - cos(Omega t))
+
+The self-gravity of the particles is not used (run without --self-gravity).
+
+Initial conditions
+------------------
+
+makeIC.py writes cube.hdf5. It contains 8 dark matter particles of equal mass.
+The particles are at rest at the corners of a cube centred on the origin.
+
+Options of makeIC.py:
+
+  -M        Total mass, in 10^10 solar masses (default: 1e-10)
+  -L        Side of the cube, in kpc (default: 1)
+  -boxsize  Side of the simulation box, in kpc (default: 4)
+
+The particles are centred on the origin. SWIFT does not accept negative
+positions. The parameter InitialConditions:shift in params.yml MUST be half
+of the box size: [2, 2, 2] for the default box.
+
+Parameters
+----------
+
+params.yml sets the potential in the section TimePeriodicLinear:
+
+  amplitude       Amplitude vector A, in kpc
+  period          Period P, in Myr
+  timestep_mult   The time-step of a particle is period * timestep_mult
+
+The run MUST be much longer than one period for a useful test. Set
+Snapshots:delta_time to a small fraction of the period. The default
+(5e-3 internal units, about 4.9 Myr) gives about 20 snapshots per period.
+
+Running
+-------
+
+Configure SWIFT with the potential:
+
+  ./configure --with-ext-potential=time_periodic_linear
+
+Then run:
+
+  ./run.sh
+
+run.sh creates the initial conditions if cube.hdf5 does not exist, runs SWIFT
+with --external-gravity, and calls plot_result.py.
+
+To run SWIFT by hand:
+
+  ../../../swift --external-gravity --threads=8 params.yml
+
+Plotting
+--------
+
+plot_result.py reads the particle with ID 1 in each snapshot and plots its
+x coordinate (kpc) against time (Myr). The analytical prediction is drawn on
+top. The bottom panel shows the relative difference (theory - SWIFT) / theory,
+in percent.
+
+  python3 plot_result.py [snapshot files] [--notex] [-params params.yml] [-o x_vs_time.png]
+
+Without file names, the script reads snapshot_*.hdf5 in the current directory.
+The amplitude, the period and the shift are read from params.yml. Use --notex
+if LaTeX is not installed. The figure is saved in x_vs_time.png.
+
+The relative difference depends on the origin of the coordinates, because x is
+the distance to the origin. The default cube is centred on the origin, so x is
+between -0.5 and -0.3 kpc and never crosses zero.
