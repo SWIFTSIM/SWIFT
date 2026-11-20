@@ -54,6 +54,8 @@
 #include "./potential/constant/potential.h"
 #elif defined(EXTERNAL_POTENTIAL_AGAMA)
 #include "./potential/agama/potential.h"
+#elif defined(EXTERNAL_POTENTIAL_TIME_PERIODIC_LINEAR)
+#include "./potential/time_periodic_linear/potential.h"
 #else
 #error "Invalid choice of external potential"
 #endif

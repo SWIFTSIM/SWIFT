@@ -3098,7 +3098,7 @@ esac
 #  External potential
 AC_ARG_WITH([ext-potential],
    [AS_HELP_STRING([--with-ext-potential=<pot>],
-      [external potential @<:@none, point-mass, point-mass-softened, isothermal, nfw, nfw-mn, hernquist, hernquist-sdmh05, disc-patch, sine-wave, MWPotential2014, constant, agama, default: none@:>@]
+      [external potential @<:@none, point-mass, point-mass-softened, isothermal, nfw, nfw-mn, hernquist, hernquist-sdmh05, disc-patch, sine-wave, MWPotential2014, constant, agama, time_periodic_linear, default: none@:>@]
    )],
    [with_potential="$withval"],
    [with_potential="none"]
@@ -3139,6 +3139,9 @@ case "$with_potential" in
    ;;
    agama)
       AC_DEFINE([EXTERNAL_POTENTIAL_AGAMA], [1], [Potential generated from the AGAMA library (https://agama.software/).])
+   ;;
+   time_periodic_linear)
+      AC_DEFINE([EXTERNAL_POTENTIAL_TIME_PERIODIC_LINEAR], [1], [Time periodic linear external potential])
    ;;
    constant)
       AC_DEFINE([EXTERNAL_POTENTIAL_CONSTANT], [1], [Constant gravitational acceleration.])

@@ -537,6 +537,12 @@ AGAMAPotential:
   position:        [40.,40.,40.]    # location of the potential center in internal units
   timestep_mult:   0.01             # controls time step
 
+# TimePeriodicLinear
+TimePeriodicLinear:
+  amplitude:       [0.1,0.,0.]    # Amplitude of the potential in kpc
+  period:          100            # Period of the potential in Myr
+  timestep_mult:   0.01             # controls time step
+
 # Parameters related to forcing terms     ----------------------------------------------
 
 # Boundary particles
