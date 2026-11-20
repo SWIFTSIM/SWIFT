@@ -560,11 +560,35 @@ The parameters of this potential are:
       position:        [40.,40.,40.]    # location of the potential center in internal units
       timestep_mult:   0.01             # controls the time step
 
-          
- 
+
+14. Time-periodic linear potential (``time_periodic_linear``)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+This potential describes a uniform force field that oscillates in time. It is
+the fictitious force felt in a frame that is shaken along the vector
+:math:`\vec{A}` with the angular frequency :math:`\omega = 2\pi/T`, i.e. a frame
+whose origin follows :math:`\vec{x}_f(t) = \vec{A}\cos(\omega t)`.
+
+ * :math:`\phi(\vec{x}, t) = -\omega^2 \cos(\omega t)\, \vec{A} \cdot \vec{x}`
+ * :math:`\vec{a}(t) = \omega^2 \cos(\omega t)\, \vec{A}`
+
+The force does not depend on the position. The potential is not valid in
+cosmological simulations.
+
+The parameters of the model are:
+
+.. code:: YAML
+
+   TimePeriodicLinear:
+      amplitude:       [0.1, 0., 0.]  # Displacement amplitude vector A (kpc)
+      period:          100            # Period T of the oscillation (Myr)
+      timestep_mult:   0.01           # (Optional) Fraction of the period used as maximal time-step
+
+The amplitude is given in kpc and the period in Myr, whatever the internal
+system of units. If ``timestep_mult`` is not given, the potential does not
+limit the time-step.
 
 
-      
 How to implement your own potential
 -----------------------------------
 
