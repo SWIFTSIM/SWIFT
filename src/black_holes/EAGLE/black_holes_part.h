@@ -22,6 +22,9 @@
 /*! The total number of rays used in AGN feedback */
 #define eagle_blackhole_number_of_rays FEEDBACK_NR_RAYS_AGN
 
+/* The number of closest neighbours to used in AGN magnetic feedback */
+#define eagle_blackhole_number_of_mag_rays 10
+
 #include "black_holes_struct.h"
 #include "chemistry_struct.h"
 #include "particle_splitting_struct.h"
@@ -276,6 +279,9 @@ struct bpart {
 
   /*! Isotropic AGN feedback information */
   struct ray_data rays[eagle_blackhole_number_of_rays];
+
+  /*! Magnetic AGN feedback information */
+  struct ray_mag_data rays_mag[eagle_blackhole_number_of_mag_rays];
 
   /*! Tracer structure */
   struct tracers_bpart_data tracers_data;

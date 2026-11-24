@@ -489,4 +489,54 @@ __attribute__((always_inline)) INLINE static void ray_minimise_distance(
   }
 }
 
+/** 
+ * @brief Initalises the magnetic ray struct array at default values
+ */
+
+ __attribute__((always_inline)) INLINE static void ray_mag_init(
+  struct ray_mag_data *rays, const int max_number_of_rays) {
+    for (int i =0; i < max_number_of_rays; i++) {
+      rays[i].id_min_length = -1;
+      rays[i].min_length = FLT_MAX;
+      rays[i].mass = 0.f;
+      rays[i].rho = 0.f;
+      rays[i].x[0] = 0.f;
+      rays[i].x[1] = 0.f;
+      rays[i].x[2] = 0.f;
+    }
+  }
+
+  /** 
+ * @brief Updates the minimum distance for a magnetic ray
+ */
+__attribute__((always_inline)) INLINE static void ray_mag_minimise_distance(
+  const float r, struct ray_mag_data *ray, const int N_ray_arr,
+  const long long gas_part_id, const float m, const float rho, const float *x) {
+    int elem_update_id = -1;
+    for (int i = 0; i < N_ray_arr; i++) {
+      if (r < ray[i].min_length) {
+        elem_update_id = i;
+        break;
+      }
+    }
+    if (elem_update_id != -1) {
+      for (int i = N_ray_arr - 2; i >= elem_update_id; i--) {
+        ray[i + 1].min_length = ray[i].min_length;
+        ray[i + 1].id_min_length = ray[i].id_min_length;
+        ray[i + 1].mass = ray[i].mass;
+        ray[i + 1].rho = ray[i].rho;
+        ray[i + 1].x[0] = ray[i].x[0];
+        ray[i + 1].x[1] = ray[i].x[1];
+        ray[i + 1].x[2] = ray[i].x[2];
+      }
+      ray[elem_update_id].min_length = r;
+      ray[elem_update_id].id_min_length = gas_part_id;
+      ray[elem_update_id].mass = m;
+      ray[elem_update_id].rho = rho;
+      ray[elem_update_id].x[0] = x[0];
+      ray[elem_update_id].x[1] = x[1];
+      ray[elem_update_id].x[2] = x[2];
+    }
+  }
+
 #endif /* SWIFT_RAYS_H */

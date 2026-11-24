@@ -185,6 +185,7 @@ __attribute__((always_inline)) INLINE static void black_holes_init_bpart(
 
   /* Reset the rays carried by this BH */
   ray_init(bp->rays, eagle_blackhole_number_of_rays);
+  ray_mag_init(bp->rays_mag, eagle_blackhole_number_of_mag_rays);
 }
 
 /**

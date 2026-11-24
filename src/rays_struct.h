@@ -77,4 +77,20 @@ struct ray_data_extra {
   enum ray_feedback_kick_permission status;
 };
 
+/** @brief Fields used in magnetized thermal SN/AGN feedback */
+
+struct ray_mag_data {
+
+  float min_length;
+
+  long long id_min_length;
+
+  float mass;
+
+  float rho;
+
+  float x[3];
+
+};
+
 #endif /* SWIFT_RAYS_STRUCT_H */

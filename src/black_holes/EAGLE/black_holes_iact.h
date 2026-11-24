@@ -251,6 +251,13 @@ runner_iact_nonsym_bh_gas_density(
       break;
     }
   }
+
+/* Track magnetic rays */
+const int mag_arr_size =
+      min(bi->num_ngbs, eagle_blackhole_number_of_mag_rays);
+  const float rhoj_comov = hydro_get_comoving_density(pj);
+  ray_mag_minimise_distance(r,bi->rays_mag, mag_arr_size, gas_id, mj,
+                            rhoj_comov, dx);
 }
 
 /**
