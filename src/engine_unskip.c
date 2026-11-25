@@ -71,6 +71,176 @@ struct unskip_data {
   enum task_broad_types task_types[task_broad_types_count];
 };
 
+#ifdef SWIFT_DEBUG_CHECKS
+/**
+ * @brief Check that the chemistry flux prep pass is active wherever the force
+ * loop is.
+ *
+ * A force task waits for its prep task through the chemistry flux ghosts of
+ * its local supers. The scheduler ignores a skipped dependency, so a skipped
+ * prep task or ghost would let the force loop read an outflow that is not
+ * complete, with no error.
+ *
+ * @param e The #engine.
+ */
+static void engine_check_chemistry_flux_prep_activation(
+    const struct engine *e) {
+
+  if (!chemistry_need_flux_prep_loop(e->chemistry)) return;
+
+  const struct scheduler *s = &e->sched;
+  for (int k = 0; k < s->nr_tasks; k++) {
+    const struct task *t = &s->tasks[k];
+    if (t->skip || t->subtype != task_subtype_force) continue;
+    if (t->type != task_type_self && t->type != task_type_pair) continue;
+
+    const struct task *prep = NULL;
+    for (const struct link *l = t->ci->hydro.chemistry_flux_prep; l != NULL;
+         l = l->next) {
+      if (l->t->ci == t->ci && l->t->cj == t->cj) {
+        prep = l->t;
+        break;
+      }
+    }
+    const struct cell *ci = t->ci;
+    const struct cell *cj = t->cj != NULL ? t->cj : t->ci;
+    if (prep == NULL || prep->skip)
+      error(
+          "An active %s force task has no active chemistry flux prep task "
+          "(ci: loc=[%g %g %g] depth=%d node=%d; cj: loc=[%g %g %g] depth=%d "
+          "node=%d).",
+          taskID_names[t->type], ci->loc[0], ci->loc[1], ci->loc[2], ci->depth,
+          ci->nodeID, cj->loc[0], cj->loc[1], cj->loc[2], cj->depth,
+          cj->nodeID);
+
+    const struct cell *cells[2] = {t->ci, t->cj};
+    for (int n = 0; n < 2; n++) {
+      const struct cell *c = cells[n];
+      if (c == NULL || c->nodeID != e->nodeID) continue;
+      const struct task *ghost = c->hydro.super->hydro.chemistry_flux_ghost;
+      if (ghost != NULL && ghost->skip)
+        error(
+            "An active %s force task has a skipped chemistry flux ghost on its "
+            "local cell (loc=[%g %g %g] depth=%d, super depth=%d).",
+            taskID_names[t->type], c->loc[0], c->loc[1], c->loc[2], c->depth,
+            c->hydro.super->depth);
+    }
+  }
+}
+#endif
+
+#if defined(SWIFT_DEBUG_CHECKS) && defined(WITH_MPI) && \
+    defined(EXTRA_HYDRO_LOOP)
+/**
+ * @brief Find the communication task of the chemistry flux prep data in a
+ * list of links.
+ *
+ * @param l The first link of the list.
+ * @param type The task type (send, recv, pack or unpack).
+ * @param nodeID The rank the task sends to, or -1 for a recv or an unpack.
+ */
+static const struct task *engine_find_chemistry_flux_prep_comm(
+    const struct link *l, const enum task_types type, const int nodeID) {
+  for (; l != NULL; l = l->next) {
+    const struct task *t = l->t;
+    if (t->type != type || t->subtype != task_subtype_chemistry_flux_prep)
+      continue;
+    if (nodeID < 0 || t->cj->nodeID == nodeID) return t;
+  }
+  return NULL;
+}
+#endif
+
+/**
+ * @brief Check that the messages of the chemistry flux prep data are active
+ * wherever the force loop needs them, on both sides.
+ *
+ * A force pair with a foreign cell reads the flux prep data of the foreign
+ * particles. The scheduler ignores a skipped dependency, so a skipped receive,
+ * unpack, pack or chemistry flux ghost would let it read old data, with no
+ * error. A send without its receive on the other rank would hang. This
+ * compares the counts of the two ranks, so it must be called on all ranks.
+ *
+ * @param e The #engine.
+ */
+void engine_check_chemistry_flux_prep_comm_activation(const struct engine *e) {
+
+#if defined(SWIFT_DEBUG_CHECKS) && defined(WITH_MPI) && \
+    defined(EXTRA_HYDRO_LOOP)
+  if (!(e->policy & engine_policy_hydro)) return;
+  if (!chemistry_need_flux_prep_loop(e->chemistry)) return;
+
+  const struct scheduler *s = &e->sched;
+  const int nr_nodes = e->nr_nodes;
+  int *n_send = (int *)calloc(nr_nodes, sizeof(int));
+  int *n_recv = (int *)calloc(nr_nodes, sizeof(int));
+  int *n_sent_here = (int *)calloc(nr_nodes, sizeof(int));
+  if (n_send == NULL || n_recv == NULL || n_sent_here == NULL)
+    error("Failed to allocate the chemistry flux prep message counts.");
+
+  for (int k = 0; k < s->nr_tasks; k++) {
+    const struct task *t = &s->tasks[k];
+    if (t->skip) continue;
+
+    if (t->subtype == task_subtype_chemistry_flux_prep &&
+        t->type == task_type_send) {
+      const struct cell *c = t->ci;
+      n_send[t->cj->nodeID]++;
+      const struct task *pack = engine_find_chemistry_flux_prep_comm(
+          c->mpi.pack, task_type_pack, t->cj->nodeID);
+      const struct task *ghost = c->hydro.super->hydro.chemistry_flux_ghost;
+      if (pack == NULL || pack->skip || ghost == NULL || ghost->skip)
+        error(
+            "An active chemistry flux prep send to rank %d has a skipped pack "
+            "or chemistry flux ghost (cell loc=[%g %g %g] depth=%d).",
+            t->cj->nodeID, c->loc[0], c->loc[1], c->loc[2], c->depth);
+
+    } else if (t->subtype == task_subtype_chemistry_flux_prep &&
+               t->type == task_type_recv) {
+      n_recv[t->ci->nodeID]++;
+      if (t->nr_unlock_tasks != 1 || t->unlock_tasks[0]->skip)
+        error(
+            "An active chemistry flux prep recv from rank %d has no active "
+            "unpack (cell loc=[%g %g %g] depth=%d).",
+            t->ci->nodeID, t->ci->loc[0], t->ci->loc[1], t->ci->loc[2],
+            t->ci->depth);
+
+    } else if (t->subtype == task_subtype_force && t->type == task_type_pair &&
+               (t->ci->nodeID != e->nodeID || t->cj->nodeID != e->nodeID)) {
+      const int ci_local = t->ci->nodeID == e->nodeID;
+      const struct cell *local = ci_local ? t->ci : t->cj;
+      const struct cell *foreign = ci_local ? t->cj : t->ci;
+      const struct task *send = engine_find_chemistry_flux_prep_comm(
+          local->mpi.send, task_type_send, foreign->nodeID);
+      const struct task *recv = engine_find_chemistry_flux_prep_comm(
+          foreign->mpi.recv, task_type_recv, -1);
+      if (send == NULL || send->skip || recv == NULL || recv->skip)
+        error(
+            "An active cross-rank force pair has a skipped chemistry flux prep "
+            "send or recv (local cell loc=[%g %g %g] depth=%d; foreign cell "
+            "loc=[%g %g %g] "
+            "depth=%d node=%d).",
+            local->loc[0], local->loc[1], local->loc[2], local->depth,
+            foreign->loc[0], foreign->loc[1], foreign->loc[2], foreign->depth,
+            foreign->nodeID);
+    }
+  }
+
+  /* Each rank tells every other one how many messages it sends it. */
+  MPI_Alltoall(n_send, 1, MPI_INT, n_sent_here, 1, MPI_INT, MPI_COMM_WORLD);
+  for (int n = 0; n < nr_nodes; n++)
+    if (n_sent_here[n] != n_recv[n])
+      error(
+          "Rank %d activated %d chemistry flux prep sends to rank %d, which "
+          "activated %d recvs from it.",
+          n, n_sent_here[n], e->nodeID, n_recv[n]);
+
+  free(n_send);
+  free(n_recv);
+  free(n_sent_here);
+#endif
+}
+
 /**
  * @brief Unskip any hydro tasks associated with active cells.
  *
@@ -937,6 +1107,10 @@ void engine_unskip(struct engine *e) {
 
     free(grav_items.items);
   }
+
+#ifdef SWIFT_DEBUG_CHECKS
+  if (with_hydro) engine_check_chemistry_flux_prep_activation(e);
+#endif
 
 #ifdef WITH_PROFILER
   ProfilerStop();
