@@ -92,24 +92,36 @@ untracked metals, not the total metallicity: the total is the sum of all
 ``N`` entries. The snapshot field ``MetalMassFractions`` uses another
 convention: its last entry is the total metallicity.
 
+The same convention holds for ``GEARChemistry:initial_metallicity`` when it is
+not negative: each of the ``N - 1`` tracked elements starts with this mass
+fraction and the untracked entry starts at 0. The initial total metallicity is
+therefore ``(N - 1)`` times this value. With
+``GEARChemistry:scale_initial_metallicity``, each tracked element is first
+multiplied by its solar abundance and the untracked entry stays 0.
+
 MPI support
 ~~~~~~~~~~~~
 
 .. warning::
-   Running with more than one MPI rank is **not currently supported** for
-   either the parabolic or the hyperbolic FVPM diffusion scheme, and this
-   is enforced by an explicit, unconditional error at start-up, whatever
-   the value of ``GEARChemistry:use_positivity_limiter``. Two parts of the
-   exchange across ranks are missing. With an SPH hydro scheme (e.g.
-   SPHENIX), a local inactive particle gets no flux from an active
-   neighbour on another rank, so the metal mass is not conserved. With the
-   positivity limiter, the flux uses the limiter factor of a donor on
-   another rank, and no task sends this factor between ranks.
+   Both the parabolic and the hyperbolic FVPM diffusion schemes run on more
+   than one MPI rank only under all of the following conditions. SWIFT stops
+   at start-up otherwise.
 
-   In short: **configure and run single-node/single-rank** (e.g. with
-   ``--disable-mpi``, or by launching ``swift`` rather than ``swift_mpi``,
-   or ``swift_mpi`` on a single rank) when using either FVPM diffusion
-   scheme.
+   * The hydro scheme is SPHENIX or Gizmo MFM. These are the only schemes
+     tested on several ranks. Gizmo MFV and every other scheme are refused.
+   * Sinks are not used. Sinks are not supported on several ranks.
+
+   ``GEARChemistry:use_positivity_limiter`` can be ``0`` or ``1``. With the
+   limiter on, the limiter factor of a donor is sent to the other ranks in an
+   extra message before the force loop. This adds one message round trip per
+   step on the boundary cells.
+
+   With these conditions, the metal mass is conserved to round-off and the
+   flux of every pair across a rank boundary is the same on both ranks.
+   The result is not bit-identical from one run to the next on several
+   ranks, because the order of the summations changes. Without the limiter,
+   a particle can give away more metal than it holds, so a negative metal
+   mass can appear.
 
 Worked examples
 ~~~~~~~~~~~~~~~~

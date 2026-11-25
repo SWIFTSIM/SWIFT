@@ -214,6 +214,8 @@ void engine_addtasks_send_gravity(struct engine *e, struct cell *ci,
  * @param t_rho The send_rho task.
  * @param t_gradient The send_gradient task (EXTRA_HYDRO_LOOP only).
  * @param t_prep1 The send_prep1 task (EXTRA_STAR_LOOPS_1 only).
+ * @param t_pack_chem_flux_prep The pack task of the chemistry flux prep data
+ * (EXTRA_HYDRO_LOOP only), or NULL if that message is not sent.
  * @param t_rt_gradient The send_rt_gradient task, if with_rt.
  * @param t_rt_transport The send_rt_transport task, if with_rt.
  * @param with_feedback Are we running with stellar feedback?
@@ -221,7 +223,8 @@ void engine_addtasks_send_gravity(struct engine *e, struct cell *ci,
  */
 static void engine_wire_send_hydro_super_deps(
     struct scheduler *s, struct cell *c, struct task *t_xv, struct task *t_rho,
-    struct task *t_gradient, struct task *t_prep1, struct task *t_rt_gradient,
+    struct task *t_gradient, struct task *t_prep1,
+    struct task *t_pack_chem_flux_prep, struct task *t_rt_gradient,
     struct task *t_rt_transport, const int with_feedback, const int with_rt) {
 
   if (c->hydro.super != NULL) {
@@ -240,6 +243,12 @@ static void engine_wire_send_hydro_super_deps(
 
     /* The send_xv task should unlock the super_hydro-cell's ghost task. */
     scheduler_addunlock(s, t_xv, super->hydro.ghost_in);
+
+    /* The whole-part messages can leave before the chemistry flux ghost;
+       the flux prep data are final only after it. */
+    if (t_pack_chem_flux_prep != NULL)
+      scheduler_addunlock(s, super->hydro.chemistry_flux_ghost,
+                          t_pack_chem_flux_prep);
 
 #else
     /* The send_rho task should unlock the super_hydro-cell's kick task. */
@@ -296,7 +305,8 @@ static void engine_wire_send_hydro_super_deps(
   for (int k = 0; k < 8; k++)
     if (c->progeny[k] != NULL)
       engine_wire_send_hydro_super_deps(s, c->progeny[k], t_xv, t_rho,
-                                        t_gradient, t_prep1, t_rt_gradient,
+                                        t_gradient, t_prep1,
+                                        t_pack_chem_flux_prep, t_rt_gradient,
                                         t_rt_transport, with_feedback, with_rt);
 }
 #endif /* WITH_MPI */
@@ -479,6 +489,10 @@ static void engine_wire_send_hii_state_cooling_dep(
  * @param t_limiter The send_limiter #task, if it has already been created.
  * @param t_pack_limiter The pack_limiter #task, if it has already been
  * created.
+ * @param t_chem_flux_prep The send #task of the chemistry flux prep data, if
+ * it has already been created.
+ * @param t_pack_chem_flux_prep The pack #task of the chemistry flux prep
+ * data, if it has already been created.
  * @param t_rt_gradient The send_rt_gradient #task, if it has already been
  * created.
  * @param t_rt_transport The send_rt_transport #task, if it has already been
@@ -497,6 +511,7 @@ void engine_addtasks_send_hydro(
     struct engine *e, struct cell *ci, struct cell *cj, struct task *t_xv,
     struct task *t_rho, struct task *t_gradient, struct task *t_prep1,
     struct task *t_limiter, struct task *t_pack_limiter,
+    struct task *t_chem_flux_prep, struct task *t_pack_chem_flux_prep,
     struct task *t_rt_gradient, struct task *t_rt_transport,
     struct task *t_hii_tag_recv, struct task *t_hii_state_send,
     const int with_feedback, const int with_limiter, const int with_sync,
@@ -506,6 +521,10 @@ void engine_addtasks_send_hydro(
   struct link *l = NULL;
   struct scheduler *s = &e->sched;
   const int nodeID = cj->nodeID;
+#ifdef EXTRA_HYDRO_LOOP
+  const int with_chem_flux_prep_comm =
+      chemistry_need_flux_prep_loop(e->chemistry);
+#endif
 
   /* Early abort (are we below the level where tasks are)? */
   if (!cell_get_flag(ci, cell_flag_has_tasks)) return;
@@ -552,6 +571,16 @@ void engine_addtasks_send_hydro(
       t_gradient = scheduler_addtask(s, task_type_send, task_subtype_gradient,
                                      ci->mpi.tag, 0, ci, cj);
       scheduler_addunlock(s, t_rho, t_gradient);
+
+      if (with_chem_flux_prep_comm) {
+        t_chem_flux_prep = scheduler_addtask(s, task_type_send,
+                                             task_subtype_chemistry_flux_prep,
+                                             ci->mpi.tag, 0, ci, cj);
+        t_pack_chem_flux_prep = scheduler_addtask(
+            s, task_type_pack, task_subtype_chemistry_flux_prep, 0, 0, ci, cj);
+
+        scheduler_addunlock(s, t_pack_chem_flux_prep, t_chem_flux_prep);
+      }
 #endif
 
       if (with_limiter) {
@@ -586,8 +615,8 @@ void engine_addtasks_send_hydro(
        * cannot dereference ci->hydro.super directly; fan them out to
        * every hydro.super beneath ci instead. */
       engine_wire_send_hydro_super_deps(s, ci, t_xv, t_rho, t_gradient, t_prep1,
-                                        t_rt_gradient, t_rt_transport,
-                                        with_feedback, with_rt);
+                                        t_pack_chem_flux_prep, t_rt_gradient,
+                                        t_rt_transport, with_feedback, with_rt);
 
       if (with_limiter)
         scheduler_addunlock(s, ci->super->timestep, t_pack_limiter);
@@ -642,6 +671,10 @@ void engine_addtasks_send_hydro(
     engine_addlink(e, &ci->mpi.send, t_rho);
 #ifdef EXTRA_HYDRO_LOOP
     engine_addlink(e, &ci->mpi.send, t_gradient);
+    if (with_chem_flux_prep_comm) {
+      engine_addlink(e, &ci->mpi.send, t_chem_flux_prep);
+      engine_addlink(e, &ci->mpi.pack, t_pack_chem_flux_prep);
+    }
 #endif
     if (t_hii_tag_recv != NULL) {
       engine_addlink(e, &ci->mpi.recv, t_hii_tag_recv);
@@ -668,8 +701,9 @@ void engine_addtasks_send_hydro(
       if (ci->progeny[k] != NULL)
         engine_addtasks_send_hydro(
             e, ci->progeny[k], cj, t_xv, t_rho, t_gradient, t_prep1, t_limiter,
-            t_pack_limiter, t_rt_gradient, t_rt_transport, t_hii_tag_recv,
-            t_hii_state_send, with_feedback, with_limiter, with_sync, with_rt);
+            t_pack_limiter, t_chem_flux_prep, t_pack_chem_flux_prep,
+            t_rt_gradient, t_rt_transport, t_hii_tag_recv, t_hii_state_send,
+            with_feedback, with_limiter, with_sync, with_rt);
 
 #else
   error("SWIFT was not compiled with MPI support.");
@@ -1000,6 +1034,10 @@ void engine_addtasks_send_sinks(struct engine *e, struct cell *ci,
  * @param t_limiter The recv_limiter #task, if it has already been created.
  * @param t_unpack_limiter The unpack_limiter #task, if it has already been
  * created.
+ * @param t_chem_flux_prep The recv #task of the chemistry flux prep data, if
+ * it has already been created.
+ * @param t_unpack_chem_flux_prep The unpack #task of the chemistry flux prep
+ * data, if it has already been created.
  * @param t_rt_gradient The recv_rt_gradient #task, if it has already been
  * created.
  * @param t_rt_transport The recv_rt_transport #task, if it has already been
@@ -1028,7 +1066,8 @@ void engine_addtasks_send_sinks(struct engine *e, struct cell *ci,
 void engine_addtasks_recv_hydro(
     struct engine *e, struct cell *c, struct task *t_xv, struct task *t_rho,
     struct task *t_gradient, struct task *t_prep1, struct task *t_limiter,
-    struct task *t_unpack_limiter, struct task *t_rt_gradient,
+    struct task *t_unpack_limiter, struct task *t_chem_flux_prep,
+    struct task *t_unpack_chem_flux_prep, struct task *t_rt_gradient,
     struct task *t_rt_transport, struct task *t_rt_sorts,
     struct task *const tend, const int with_feedback,
     const int with_black_holes, const int with_sinks, const int with_limiter,
@@ -1042,6 +1081,10 @@ void engine_addtasks_recv_hydro(
   }
 #endif
   struct scheduler *s = &e->sched;
+#ifdef EXTRA_HYDRO_LOOP
+  const int with_chem_flux_prep_comm =
+      chemistry_need_flux_prep_loop(e->chemistry);
+#endif
 
   /* Early abort (are we below the level where tasks are)? */
   if (!cell_get_flag(c, cell_flag_has_tasks)) return;
@@ -1072,6 +1115,23 @@ void engine_addtasks_recv_hydro(
                                    c->mpi.tag, 0, c, NULL);
     scheduler_addunlock(s, t_xv, t_gradient);
     scheduler_addunlock(s, t_rho, t_gradient);
+
+    if (with_chem_flux_prep_comm) {
+      t_chem_flux_prep =
+          scheduler_addtask(s, task_type_recv, task_subtype_chemistry_flux_prep,
+                            c->mpi.tag, 0, c, NULL);
+      t_unpack_chem_flux_prep = scheduler_addtask(
+          s, task_type_unpack, task_subtype_chemistry_flux_prep, 0, 0, c, NULL);
+
+      scheduler_addunlock(s, t_chem_flux_prep, t_unpack_chem_flux_prep);
+
+      /* The whole-part messages also carry the flux prep data, which must
+         not overwrite the received ones. The stars activate rho without the
+         gradient. */
+      scheduler_addunlock(s, t_xv, t_unpack_chem_flux_prep);
+      scheduler_addunlock(s, t_rho, t_unpack_chem_flux_prep);
+      scheduler_addunlock(s, t_gradient, t_unpack_chem_flux_prep);
+    }
 #endif
 
     if (with_limiter) {
@@ -1218,6 +1278,10 @@ void engine_addtasks_recv_hydro(
     engine_addlink(e, &c->mpi.recv, t_rho);
 #ifdef EXTRA_HYDRO_LOOP
     engine_addlink(e, &c->mpi.recv, t_gradient);
+    if (with_chem_flux_prep_comm) {
+      engine_addlink(e, &c->mpi.recv, t_chem_flux_prep);
+      engine_addlink(e, &c->mpi.unpack, t_unpack_chem_flux_prep);
+    }
 #endif
     if (with_limiter) {
       engine_addlink(e, &c->mpi.recv, t_limiter);
@@ -1246,6 +1310,16 @@ void engine_addtasks_recv_hydro(
       scheduler_addunlock(s, l->t, t_gradient);
     }
     for (struct link *l = c->hydro.force; l != NULL; l = l->next) {
+      scheduler_addunlock(s, t_gradient, l->t);
+      scheduler_addunlock(s, l->t, tend);
+      if (with_chem_flux_prep_comm)
+        scheduler_addunlock(s, t_unpack_chem_flux_prep, l->t);
+    }
+    /* The prep pass must read the same foreign particles as the force loop.
+       Only xv is received for an inactive foreign cell. */
+    for (struct link *l = c->hydro.chemistry_flux_prep; l != NULL;
+         l = l->next) {
+      scheduler_addunlock(s, t_xv, l->t);
       scheduler_addunlock(s, t_gradient, l->t);
       scheduler_addunlock(s, l->t, tend);
     }
@@ -1349,9 +1423,10 @@ void engine_addtasks_recv_hydro(
       if (c->progeny[k] != NULL)
         engine_addtasks_recv_hydro(
             e, c->progeny[k], t_xv, t_rho, t_gradient, t_prep1, t_limiter,
-            t_unpack_limiter, t_rt_gradient, t_rt_transport, t_rt_sorts, tend,
-            with_feedback, with_black_holes, with_sinks, with_limiter,
-            with_sync, with_rt, cj_hii_tag, t_hii_tag_send, t_hii_state_recv);
+            t_unpack_limiter, t_chem_flux_prep, t_unpack_chem_flux_prep,
+            t_rt_gradient, t_rt_transport, t_rt_sorts, tend, with_feedback,
+            with_black_holes, with_sinks, with_limiter, with_sync, with_rt,
+            cj_hii_tag, t_hii_tag_send, t_hii_state_recv);
 
 #else
   error("SWIFT was not compiled with MPI support.");
@@ -3448,6 +3523,14 @@ static inline void engine_make_chemistry_flux_prep_task(struct engine *e,
     engine_make_chemistry_flux_prep_dependencies(sched, prep, force, ci);
   if ((cj->nodeID == nodeID) && (ci->hydro.super != cj->hydro.super))
     engine_make_chemistry_flux_prep_dependencies(sched, prep, force, cj);
+
+#ifdef MPI_SYMMETRIC_FORCE_INTERACTION
+  /* As for the force pair: an inactive local cell next to an active foreign
+     cell has no density or gradient pair that waits for its sort. */
+  scheduler_addunlock(sched, ci->hydro.super->hydro.sorts, prep);
+  if (ci->hydro.super != cj->hydro.super)
+    scheduler_addunlock(sched, cj->hydro.super->hydro.sorts, prep);
+#endif
 }
 
 #else
@@ -4216,9 +4299,9 @@ void engine_make_extra_hydroloop_tasks_mapper(void *map_data, int num_elements,
                                              with_timestep_limiter);
       }
 
-      /* TODO(MPI): the prep loop on several ranks needs a send and a recv
-         of the prep-loop state of foreign cells. The chemistry modules that
-         use the prep loop refuse runs on several ranks. */
+      /* The flux prep data of a foreign particle come with their own
+         message, after the chemistry flux ghost of its rank
+         (engine_addtasks_send_hydro()). */
       if (with_chemistry_flux_prep)
         engine_make_chemistry_flux_prep_task(e, ci, cj, flags, t_force);
 #else
@@ -5803,6 +5886,8 @@ void engine_addtasks_send_mapper(void *map_data, int num_elements,
                                  /*t_rho=*/NULL, /*t_gradient=*/NULL,
                                  /*t_prep1=*/NULL,
                                  /*t_limiter=*/NULL, /*t_pack_limiter=*/NULL,
+                                 /*t_chem_flux_prep=*/NULL,
+                                 /*t_pack_chem_flux_prep=*/NULL,
                                  /*t_rt_gradient=*/NULL,
                                  /*t_rt_transport=*/NULL,
                                  /*t_hii_tag_recv=*/NULL,
@@ -5922,6 +6007,7 @@ void engine_addtasks_recv_mapper(void *map_data, int num_elements,
       engine_addtasks_recv_hydro(
           e, ci, /*t_xv=*/NULL, /*t_rho=*/NULL, /*t_gradient=*/NULL,
           /*t_prep1=*/NULL, /*t_limiter=*/NULL, /*t_unpack_limiter=*/NULL,
+          /*t_chem_flux_prep=*/NULL, /*t_unpack_chem_flux_prep=*/NULL,
           /*t_rt_gradient=*/NULL, /*t_rt_transport=*/NULL,
           /*t_rt_sorts=*/NULL, tend, with_feedback, with_black_holes,
           with_sinks, with_limiter, with_sync, with_rt, cj,

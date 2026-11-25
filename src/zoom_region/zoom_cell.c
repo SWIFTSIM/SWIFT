@@ -484,6 +484,8 @@ void zoom_construct_tl_cells(struct space *s, const integertime_t ti_current,
         c->mpi.tag = -1;
         c->mpi.recv = NULL;
         c->mpi.send = NULL;
+        c->mpi.pack = NULL;
+        c->mpi.unpack = NULL;
 #endif
 #if defined(SWIFT_DEBUG_CHECKS) || defined(SWIFT_CELL_GRAPH)
         cell_assign_top_level_cell_index(c, s);
@@ -542,6 +544,8 @@ void zoom_construct_tl_cells(struct space *s, const integertime_t ti_current,
         c->mpi.tag = -1;
         c->mpi.recv = NULL;
         c->mpi.send = NULL;
+        c->mpi.pack = NULL;
+        c->mpi.unpack = NULL;
 #endif
 #if defined(SWIFT_DEBUG_CHECKS) || defined(SWIFT_CELL_GRAPH)
         cell_assign_top_level_cell_index(c, s);

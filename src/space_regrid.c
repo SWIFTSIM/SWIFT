@@ -810,6 +810,8 @@ static void uniform_construct_tl_cells(struct space *s,
         c->mpi.tag = -1;
         c->mpi.recv = NULL;
         c->mpi.send = NULL;
+        c->mpi.pack = NULL;
+        c->mpi.unpack = NULL;
 #endif  // WITH_MPI
         if (s->with_self_gravity) c->grav.multipole = &s->multipoles_top[cid];
 #if defined(SWIFT_DEBUG_CHECKS) || defined(SWIFT_CELL_GRAPH)

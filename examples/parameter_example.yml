@@ -891,7 +891,7 @@ EAGLEChemistry:
 
 # GEAR chemistry model (Revaz and Jablonka 2018)
 GEARChemistry:
-  initial_metallicity: 1         # Initial metallicity of the gas (mass fraction). If < 0, then read the metallicities from the initial conditions. This applies to all particles.
+  initial_metallicity: 1         # Initial metallicity of the gas (mass fraction of each tracked element). If < 0, read the metallicities from the initial conditions. FVPM diffusion: the untracked metals start at 0, so the total is (N-1) times this value.
   scale_initial_metallicity: 1   # Should we scale the initial metallicity with the solar one?
   diffusion_coefficient: 1e-3    # (Optional, GEAR (MF) diffusion only) Coefficient for the diffusion (see Shen et al. 2010; differs by gamma^2 due to h^2). In physical units and internal units. Default: 1
 
@@ -904,7 +904,7 @@ GEARChemistry:
   flux_limiter_safety: 0.5            # (Optional) Safety factor of the per-pair metal mass flux limiter. Default: 0.5
   flux_limiter_sink_stability: 0.25   # (Optional) Maximal fractional change of a receiver metal mass from one neighbour. Default: 0.25
   flux_limiter_startup: 0.1           # (Optional) Maximal fraction of the donor metal mass that may flow to a metal-free neighbour. Default: 0.1
-  use_positivity_limiter: 1           # (Optional) Scale each particle's total outflow so that its metal mass stays positive. Default: 1
+  use_positivity_limiter: 1           # (Optional) Scale each particle's total outflow so that its metal mass stays positive. Default: 1. Allowed on several MPI ranks (SPHENIX, Gizmo MFM).
 
   # MFVP hyperbolic diffusion only
   relaxation_time_mode:  Constant     # (Hyperbolic diffusion only) Relaxation time mode. Constant = constant relaxation time ; Turbulent = relaxation time based on gas shear tensor norm.
