@@ -193,6 +193,125 @@ void engine_addtasks_send_gravity(struct engine *e, struct cell *ci,
 
 #ifdef WITH_MPI
 /**
+ * @brief Wire the drift/ghost/sorts dependencies of a hydro send to one
+ * hydro.super cell.
+ *
+ * @param s The #scheduler.
+ * @param super The hydro.super cell.
+ * @param t_xv The send_xv task.
+ * @param t_rho The send_rho task.
+ * @param t_gradient The send_gradient task (EXTRA_HYDRO_LOOP only).
+ * @param t_prep1 The send_prep1 task (EXTRA_STAR_LOOPS_1 only).
+ * @param t_pack_chem_flux_prep The pack task of the chemistry flux prep data
+ * (EXTRA_HYDRO_LOOP only), or NULL if that message is not sent.
+ * @param t_rt_gradient The send_rt_gradient task, if with_rt.
+ * @param t_rt_transport The send_rt_transport task, if with_rt.
+ * @param with_feedback Are we running with stellar feedback?
+ * @param with_rt Are we running with radiative transfer?
+ */
+static void engine_wire_send_hydro_deps_to_super(
+    struct scheduler *s, struct cell *super, struct task *t_xv,
+    struct task *t_rho, struct task *t_gradient, struct task *t_prep1,
+    struct task *t_pack_chem_flux_prep, struct task *t_rt_gradient,
+    struct task *t_rt_transport, const int with_feedback, const int with_rt) {
+
+#ifdef EXTRA_HYDRO_LOOP
+  scheduler_addunlock(s, t_gradient, super->hydro.end_force);
+  scheduler_addunlock(s, super->hydro.extra_ghost, t_gradient);
+
+  /* The send_rho task should unlock the super_hydro-cell's extra_ghost
+   * task. */
+  scheduler_addunlock(s, t_rho, super->hydro.extra_ghost);
+
+  /* The send_rho task depends on the cell's ghost task. */
+  scheduler_addunlock(s, super->hydro.ghost_out, t_rho);
+
+  /* The send_xv task should unlock the super_hydro-cell's ghost task. */
+  scheduler_addunlock(s, t_xv, super->hydro.ghost_in);
+
+  /* The whole-part messages can leave before the chemistry flux ghost;
+     the flux prep data are final only after it. */
+  if (t_pack_chem_flux_prep != NULL)
+    scheduler_addunlock(s, super->hydro.chemistry_flux_ghost,
+                        t_pack_chem_flux_prep);
+
+#else
+  /* The send_rho task should unlock the super_hydro-cell's kick task. */
+  scheduler_addunlock(s, t_rho, super->hydro.end_force);
+
+  /* The send_rho task depends on the cell's ghost task. */
+  scheduler_addunlock(s, super->hydro.ghost_out, t_rho);
+
+  /* The send_xv task should unlock the super_hydro-cell's ghost task. */
+  scheduler_addunlock(s, t_xv, super->hydro.ghost_in);
+
+#endif
+
+  scheduler_addunlock(s, super->hydro.drift, t_rho);
+
+  /* Drift before you send */
+  scheduler_addunlock(s, super->hydro.drift, t_xv);
+
+#ifdef EXTRA_STAR_LOOPS_1
+  /* In stellar feedback, send gas parts only after they have finished
+   * their hydro ghosts */
+  if (with_feedback) {
+    scheduler_addunlock(s, super->hydro.prep1_ghost, t_prep1);
+#ifdef EXTRA_STAR_LOOPS_2
+    scheduler_addunlock(s, t_prep1, super->stars.prep2_ghost);
+#endif
+  }
+#endif /* EXTRA_STAR_LOOPS_1 */
+
+  if (with_rt) {
+    /* The send_gradient task depends on the cell's ghost1 task. */
+    scheduler_addunlock(s, super->rt.rt_ghost1, t_rt_gradient);
+
+    /* The send_transport task depends on the cell's ghost2 task. */
+    scheduler_addunlock(s, super->rt.rt_ghost2, t_rt_transport);
+
+    /* Safety measure: collect dependencies and make sure data is sent
+     * before modifying it */
+    scheduler_addunlock(s, t_rt_gradient, super->rt.rt_ghost2);
+
+    /* Safety measure: collect dependencies and make sure data is sent
+     * before modifying it */
+    scheduler_addunlock(s, t_rt_transport, super->rt.rt_transport_out);
+
+    /* Drift before you send. Especially intended to cover inactive cells
+     * being sent. */
+    scheduler_addunlock(s, super->hydro.drift, t_rt_gradient);
+    scheduler_addunlock(s, super->hydro.drift, t_rt_transport);
+  }
+}
+
+/**
+ * @brief The tasks of a hydro send, for #cell_map_hydro_supers.
+ */
+struct engine_send_hydro_deps {
+  struct scheduler *s;
+  struct task *t_xv, *t_rho, *t_gradient, *t_prep1, *t_pack_chem_flux_prep;
+  struct task *t_rt_gradient, *t_rt_transport;
+  int with_feedback, with_rt;
+};
+
+/**
+ * @brief #cell_map_hydro_supers function of
+ * #engine_wire_send_hydro_super_deps.
+ *
+ * @param super The hydro.super cell.
+ * @param data The #engine_send_hydro_deps.
+ */
+static void engine_wire_send_hydro_deps_mapper(struct cell *super, void *data) {
+  const struct engine_send_hydro_deps *d =
+      (const struct engine_send_hydro_deps *)data;
+  engine_wire_send_hydro_deps_to_super(
+      d->s, super, d->t_xv, d->t_rho, d->t_gradient, d->t_prep1,
+      d->t_pack_chem_flux_prep, d->t_rt_gradient, d->t_rt_transport,
+      d->with_feedback, d->with_rt);
+}
+
+/**
  * @brief Wire the drift/ghost/sorts dependencies of a hydro send to EVERY
  * hydro.super cell beneath @p c.
  *
@@ -201,11 +320,8 @@ void engine_addtasks_send_gravity(struct engine *e, struct cell *ci,
  * @p c that sits ABOVE hydro.super: radiation_level coarsens
  * independently of hydro.super, so c->hydro.super == NULL there by
  * construction. The comm tasks are created once per (ci, cj), but their
- * per-super dependencies are not, so this recurses down until it hits a
- * cell covered by a single hydro.super (c->hydro.super != NULL) and wires
- * there, or descends further when c is a strict ancestor of several
- * supers (c->hydro.super == NULL), mirroring
- * #engine_radiation_wire_super_deps.
+ * per-super dependencies are not, so they are wired to every hydro.super
+ * covering @p c, mirroring #engine_radiation_wire_super_deps.
  *
  * @param s The #scheduler.
  * @param c The cell whose covered hydro.supers to wire (ci of the send).
@@ -226,87 +342,18 @@ static void engine_wire_send_hydro_super_deps(
     struct task *t_pack_chem_flux_prep, struct task *t_rt_gradient,
     struct task *t_rt_transport, const int with_feedback, const int with_rt) {
 
-  if (c->hydro.super != NULL) {
-    struct cell *super = c->hydro.super;
-
-#ifdef EXTRA_HYDRO_LOOP
-    scheduler_addunlock(s, t_gradient, super->hydro.end_force);
-    scheduler_addunlock(s, super->hydro.extra_ghost, t_gradient);
-
-    /* The send_rho task should unlock the super_hydro-cell's extra_ghost
-     * task. */
-    scheduler_addunlock(s, t_rho, super->hydro.extra_ghost);
-
-    /* The send_rho task depends on the cell's ghost task. */
-    scheduler_addunlock(s, super->hydro.ghost_out, t_rho);
-
-    /* The send_xv task should unlock the super_hydro-cell's ghost task. */
-    scheduler_addunlock(s, t_xv, super->hydro.ghost_in);
-
-    /* The whole-part messages can leave before the chemistry flux ghost;
-       the flux prep data are final only after it. */
-    if (t_pack_chem_flux_prep != NULL)
-      scheduler_addunlock(s, super->hydro.chemistry_flux_ghost,
-                          t_pack_chem_flux_prep);
-
-#else
-    /* The send_rho task should unlock the super_hydro-cell's kick task. */
-    scheduler_addunlock(s, t_rho, super->hydro.end_force);
-
-    /* The send_rho task depends on the cell's ghost task. */
-    scheduler_addunlock(s, super->hydro.ghost_out, t_rho);
-
-    /* The send_xv task should unlock the super_hydro-cell's ghost task. */
-    scheduler_addunlock(s, t_xv, super->hydro.ghost_in);
-
-#endif
-
-    scheduler_addunlock(s, super->hydro.drift, t_rho);
-
-    /* Drift before you send */
-    scheduler_addunlock(s, super->hydro.drift, t_xv);
-
-#ifdef EXTRA_STAR_LOOPS_1
-    /* In stellar feedback, send gas parts only after they have finished
-     * their hydro ghosts */
-    if (with_feedback) {
-      scheduler_addunlock(s, super->hydro.prep1_ghost, t_prep1);
-#ifdef EXTRA_STAR_LOOPS_2
-      scheduler_addunlock(s, t_prep1, super->stars.prep2_ghost);
-#endif
-    }
-#endif /* EXTRA_STAR_LOOPS_1 */
-
-    if (with_rt) {
-      /* The send_gradient task depends on the cell's ghost1 task. */
-      scheduler_addunlock(s, super->rt.rt_ghost1, t_rt_gradient);
-
-      /* The send_transport task depends on the cell's ghost2 task. */
-      scheduler_addunlock(s, super->rt.rt_ghost2, t_rt_transport);
-
-      /* Safety measure: collect dependencies and make sure data is sent
-       * before modifying it */
-      scheduler_addunlock(s, t_rt_gradient, super->rt.rt_ghost2);
-
-      /* Safety measure: collect dependencies and make sure data is sent
-       * before modifying it */
-      scheduler_addunlock(s, t_rt_transport, super->rt.rt_transport_out);
-
-      /* Drift before you send. Especially intended to cover inactive cells
-       * being sent. */
-      scheduler_addunlock(s, super->hydro.drift, t_rt_gradient);
-      scheduler_addunlock(s, super->hydro.drift, t_rt_transport);
-    }
-    return;
-  }
-
-  /* c is a strict ancestor of several supers: recurse to each. */
-  for (int k = 0; k < 8; k++)
-    if (c->progeny[k] != NULL)
-      engine_wire_send_hydro_super_deps(s, c->progeny[k], t_xv, t_rho,
-                                        t_gradient, t_prep1,
-                                        t_pack_chem_flux_prep, t_rt_gradient,
-                                        t_rt_transport, with_feedback, with_rt);
+  struct engine_send_hydro_deps d = {
+      .s = s,
+      .t_xv = t_xv,
+      .t_rho = t_rho,
+      .t_gradient = t_gradient,
+      .t_prep1 = t_prep1,
+      .t_pack_chem_flux_prep = t_pack_chem_flux_prep,
+      .t_rt_gradient = t_rt_gradient,
+      .t_rt_transport = t_rt_transport,
+      .with_feedback = with_feedback,
+      .with_rt = with_rt};
+  cell_map_hydro_supers(c, engine_wire_send_hydro_deps_mapper, &d);
 }
 #endif /* WITH_MPI */
 

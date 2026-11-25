@@ -1611,6 +1611,28 @@ void cell_set_super_mapper(void *map_data, int num_elements, void *extra_data) {
 }
 
 /**
+ * @brief Call a function on each hydro super-cell covering a cell or its
+ * progeny.
+ *
+ * A cell above the hydro super level has no hydro.super, so the call goes to
+ * every super below it.
+ *
+ * @param c The #cell.
+ * @param fun The function to call on each super.
+ * @param data Extra data passed to @p fun.
+ */
+void cell_map_hydro_supers(struct cell *c,
+                           void (*fun)(struct cell *super, void *data),
+                           void *data) {
+  if (c->hydro.super != NULL) {
+    fun(c->hydro.super, data);
+    return;
+  }
+  for (int k = 0; k < 8; k++)
+    if (c->progeny[k] != NULL) cell_map_hydro_supers(c->progeny[k], fun, data);
+}
+
+/**
  * @brief Does this cell or any of its children have any task ?
  *
  * We use the timestep-related tasks to probe this as these always
