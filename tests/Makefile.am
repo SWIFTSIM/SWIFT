@@ -48,7 +48,8 @@ TESTS = testGreetings testMaths testReading.sh testKernel testKernelAccuracy \
         testCoolingSplit \
         testLog testDistance testTimeline testZoomInit.sh testGetZoomIJKFunc.sh \
         testZoomRegrid.sh testSpaceSplit testZoomVoidTree.sh testZoomRadiationGrid \
-        testZoomGravityDown testSubsetRecursion testBoxWrapCellIndex testCellDxOutsideCheck \
+        testZoomGravityDown testSortShiftBound \
+        testSubsetRecursion testBoxWrapCellIndex testCellDxOutsideCheck \
         testForeignPairFlux testSymmetricMatrixDiagonalisation \
         testChemistryFluxAntisymmetry testChemistryFluxExchangeOnce \
         testChemistryPositivityLimiter testChemistryFluxInterval \
@@ -75,7 +76,7 @@ check_PROGRAMS = testGreetings testReading testTimeIntegration testKernelLongGra
 		 testNeutrinoFermiDirac testLog testTimeline testSymmetricMatrixDiagonalisation \
 		 testChemistryFluxAntisymmetry \
 		 testZoomInit testGetZoomIJKFunc testZoomRegrid testSpaceSplit \
-		 testZoomVoidTree testZoomRadiationGrid testZoomGravityDown \
+		 testZoomVoidTree testZoomRadiationGrid testZoomGravityDown testSortShiftBound \
 		 testSubsetRecursion testBoxWrapCellIndex testCellDxOutsideCheck \
 		 testForeignPairFlux testChemistryFluxExchangeOnce \
 		 testChemistryPositivityLimiter testChemistryFluxInterval \
@@ -153,6 +154,8 @@ testNeutrinoFermiDirac_SOURCES = testNeutrinoFermiDirac.c
 testTimeIntegration_SOURCES = testTimeIntegration.c
 
 testActivePair_SOURCES = testActivePair.c
+
+testSortShiftBound_SOURCES = testSortShiftBound.c
 
 test27cells_SOURCES = test27cells.c
 
