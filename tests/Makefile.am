@@ -46,7 +46,7 @@ TESTS = testGreetings testMaths testReading.sh testKernel testKernelAccuracy \
         testNeutrinoCosmology.sh \
         testNeutrinoFermiDirac \
         testCoolingSplit \
-        testLog testDistance testTimeline testSubsetRecursion testBoxWrapCellIndex testCellDxOutsideCheck \
+        testLog testDistance testTimeline testSortShiftBound testSubsetRecursion testBoxWrapCellIndex testCellDxOutsideCheck \
         testForeignPairFlux testSymmetricMatrixDiagonalisation \
         testChemistryFluxAntisymmetry testChemistryFluxExchangeOnce \
         testChemistryPositivityLimiter testChemistryFluxInterval \
@@ -70,7 +70,7 @@ check_PROGRAMS = testGreetings testReading testTimeIntegration testKernelLongGra
 		 testRadiationHIIConeClaim testRadiationPacketSlotGeometry testGEARMechanicalWeights \
 		 testIOOptionalFieldDefaultWidth \
 		 testNeutrinoCosmology \
-		 testNeutrinoFermiDirac testLog testTimeline testSubsetRecursion testBoxWrapCellIndex testCellDxOutsideCheck \
+		 testNeutrinoFermiDirac testLog testTimeline testSortShiftBound testSubsetRecursion testBoxWrapCellIndex testCellDxOutsideCheck \
 		 testForeignPairFlux testSymmetricMatrixDiagonalisation \
 		 testChemistryFluxAntisymmetry testChemistryFluxExchangeOnce \
 		 testChemistryPositivityLimiter testChemistryFluxInterval \
@@ -148,6 +148,8 @@ testNeutrinoFermiDirac_SOURCES = testNeutrinoFermiDirac.c
 testTimeIntegration_SOURCES = testTimeIntegration.c
 
 testActivePair_SOURCES = testActivePair.c
+
+testSortShiftBound_SOURCES = testSortShiftBound.c
 
 test27cells_SOURCES = test27cells.c
 
