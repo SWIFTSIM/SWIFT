@@ -149,6 +149,21 @@ static const struct task *engine_find_chemistry_flux_prep_comm(
   }
   return NULL;
 }
+
+/**
+ * @brief Count the hydro.super cells and their active chemistry flux ghosts,
+ * for #cell_map_hydro_supers.
+ *
+ * @param super The hydro.super cell.
+ * @param data Two ints: the number of supers and of active ghosts.
+ */
+static void engine_count_active_chemistry_flux_ghosts(struct cell *super,
+                                                      void *data) {
+  int *counts = (int *)data;
+  const struct task *ghost = super->hydro.chemistry_flux_ghost;
+  counts[0]++;
+  if (ghost != NULL && !ghost->skip) counts[1]++;
+}
 #endif
 
 /**
@@ -188,12 +203,19 @@ void engine_check_chemistry_flux_prep_comm_activation(const struct engine *e) {
       n_send[t->cj->nodeID]++;
       const struct task *pack = engine_find_chemistry_flux_prep_comm(
           c->mpi.pack, task_type_pack, t->cj->nodeID);
-      const struct task *ghost = c->hydro.super->hydro.chemistry_flux_ghost;
-      if (pack == NULL || pack->skip || ghost == NULL || ghost->skip)
+
+      /* The send can sit above the hydro supers. Only the supers of active
+         pairs need an active ghost: the force pair check covers each. */
+      int ghosts[2] = {0, 0};
+      cell_map_hydro_supers(t->ci, engine_count_active_chemistry_flux_ghosts,
+                            ghosts);
+      if (pack == NULL || pack->skip || ghosts[1] == 0)
         error(
             "An active chemistry flux prep send to rank %d has a skipped pack "
-            "or chemistry flux ghost (cell loc=[%g %g %g] depth=%d).",
-            t->cj->nodeID, c->loc[0], c->loc[1], c->loc[2], c->depth);
+            "or no active chemistry flux ghost in its %d supers (cell "
+            "loc=[%g %g %g] depth=%d).",
+            t->cj->nodeID, ghosts[0], c->loc[0], c->loc[1], c->loc[2],
+            c->depth);
 
     } else if (t->subtype == task_subtype_chemistry_flux_prep &&
                t->type == task_type_recv) {
