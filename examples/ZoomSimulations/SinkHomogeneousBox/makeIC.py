@@ -172,10 +172,10 @@ def parse_options():
         help="Hubble parameter h (with --cosmological)",
     )
     parser.add_argument(
-        "--a-end-factor",
+        "--a-end",
         type=float,
         default=2.0,
-        help="Cosmology:a_end in units of a_begin (with --cosmological)",
+        help="Cosmology:a_end (with --cosmological)",
     )
     parser.add_argument(
         "--softening",
@@ -730,7 +730,7 @@ def runtime_parameters(opt, grid, a):
             f"Cosmology:Omega_lambda:{1.0 - opt.omega_m:.8f}",
             f"Cosmology:h:{opt.hubble_param}",
             f"Cosmology:a_begin:{a:.8e}",
-            f"Cosmology:a_end:{opt.a_end_factor * a:.8e}",
+            f"Cosmology:a_end:{opt.a_end:.8e}",
             f"Gravity:comoving_DM_softening:{opt.softening / a:.8e}",
             f"Gravity:comoving_baryon_softening:{opt.softening / a:.8e}",
             f"SPH:h_max:{opt.h_max / a:.8e}",

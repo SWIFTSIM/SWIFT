@@ -9,7 +9,7 @@ level=${level:=5}                             # levelmax: 2^(3 level) gas partic
 levelmin=${levelmin:=}                        # Coarsest background level (empty: level - 3)
 padding=${padding:=8}                         # Cells of each coarser level around the finer one
 box_size=${box_size:=}                        # Box side: kpc, or comoving Mpc if cosmological=1 (empty: 8 gas boxes)
-n_threads=${n_threads:=8}
+n_threads=${n_threads:=8}                     # Number of threads
 gas_mass=${gas_mass:=50}                      # Gas particle mass in Msun
 jeans_length=${jeans_length:=0.250}           # Jeans wavelength in gas box units (sets the temperature)
 dm_ratio=${dm_ratio:=5.36}                    # Dark matter to gas density ratio in the gas box
@@ -17,7 +17,7 @@ delta=${delta:=0}                             # Density contrast of the gas box
 with_star_formation=${with_star_formation:=0} # 1: GEAR star formation instead of sinks
 cosmological=${cosmological:=0}               # 1: comoving ICs and --cosmology
 time_end=${time_end:=0.5}                     # End time in internal units (cosmological=0)
-a_end_factor=${a_end_factor:=2}               # a_end / a_begin (cosmological=1)
+a_end=${a_end:=0.5}                           # a_end (cosmological=1)
 snapshot_delta=${snapshot_delta:=0.01}        # Time between snapshots (cosmological=0)
 snapshot_delta_cosmo=${snapshot_delta_cosmo:=1.02} # Ratio of scale factors between snapshots, > 1 (cosmological=1)
 velocity_fraction=${velocity_fraction:=0.1}   # Random velocities in units of the gas sound speed (cosmological=1)
@@ -51,7 +51,7 @@ run_params="-P Gravity:max_physical_baryon_softening:$softening"
 run_params="$run_params -P Gravity:max_physical_DM_softening:$softening"
 
 if [ "$cosmological" -eq 1 ]; then
-	ic_params="$ic_params --cosmological --a-end-factor $a_end_factor"
+	ic_params="$ic_params --cosmological --a-end $a_end"
 	ic_params="$ic_params --velocity-fraction $velocity_fraction"
 	cosmo_flag="--cosmology"
 	run_params="$run_params -P Snapshots:delta_time:$snapshot_delta_cosmo"
