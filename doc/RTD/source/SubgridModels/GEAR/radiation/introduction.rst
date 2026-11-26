@@ -19,7 +19,7 @@ Every channel reads the star's photon output (an ionizing photon rate, a bolomet
 .. warning::
    MPI support for this radiation model is work in progress. Test carefully before relying on a multi-rank run.
 
-   With the FVPM chemistry and its positivity limiter (``GEARChemistry:use_positivity_limiter: 1``) on several ranks, the radiation adds more links between the cells and their tasks, and the default ``Scheduler:links_per_tasks: 25`` can be too small: SWIFT stops with ``Link table overflow``. Set ``Scheduler:links_per_tasks: 50`` in the parameter file.
+   A run of the FVPM chemistry with its positivity limiter (``GEARChemistry:use_positivity_limiter: 1``), the ``GEAR-mechanical_2`` feedback and this radiation on two ranks stopped with ``Link table overflow`` at the default ``Scheduler:links_per_tasks: 25``. Set ``Scheduler:links_per_tasks: 50`` in the parameter file for such runs.
 
 .. list-table:: Switching a channel on
    :header-rows: 1
