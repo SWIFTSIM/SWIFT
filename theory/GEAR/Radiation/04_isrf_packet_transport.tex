@@ -1969,7 +1969,8 @@ The running mean averages a field in time (Eq.~\eqref{eq:packet-runmean}), and
 the kernel mean averages it over the neighbours
 (Eq.~\eqref{eq:packet-kernelmean}). Let $\mathcal F_k=a\,l_k/(m\,c\,\Delta t)$
 (1/mass) be the field factor of Eq.~\eqref{eq:packet-field}, with $l_k$ the
-advance of slot $k$, $m$ the particle mass and $\Delta t$ the physical step.
+advance of slot $k$, $m$ the particle mass and $\Delta t$ the time since the
+last merge.
 With $E_{k,{\rm LW}}$ the LW energy of the held packet of slot $k$,
 \begin{equation}
   u_{\rm LW}^{\rm own}=\sum_k E_{k,{\rm LW}}\,\mathcal F_k, \qquad
@@ -2233,8 +2234,10 @@ instead, with the same origin sum. The slot records the time $T_{\rm end}$:
 the time of the booking plus one step of the current time bin of the source,
 the latest over all shares of the slot. The reservoir is released in equal
 parts over the step of the sender. At each merge of the receiver, at time $t$
-and after a step of length $\Delta t$ (the step that ends now, which began at
-$t-\Delta t$), the fraction
+and a time $\Delta t$ after its last merge at $t-\Delta t$ (the step that ends
+now, except after a synchronisation or a cut by the time-step limiter, which
+start the time bin after the last merge; before the first merge the interval
+counts from the start of the time bin), the fraction
 \begin{equation}
   f_{{\rm rel},k} = \begin{cases}
     \Delta t/(T_{\rm end}-t+\Delta t), & T_{\rm end}>t,\\
@@ -2267,9 +2270,15 @@ the particle sees is the sum over its slots,
   \tilde u_{b} = \sum_{k:\,S_k>0} \frac{E_{k,b}}{m}\,\frac{a\,l_k}{c\,\Delta t},
   \label{eq:packet-field}
 \end{equation}
-with $m$ the particle mass, $\Delta t$ the physical length of the step that
-ends now and $c$ the speed of light; the photon number $N_{k,b}$ gives the
-field of the photon number in the same way. The factor $a\,l_k/(c\Delta t)$ is
+with $m$ the particle mass, $\Delta t$ the physical time since the last merge
+of the particle and $c$ the speed of light. This is the length of the step that
+ends now, except after a synchronisation or a cut by the time-step limiter:
+either one cuts the step of an inactive particle without a merge, and the held
+light then arrived over both parts.
+In the unlimited mode the release of the reservoir,
+Eq.~\eqref{eq:packet-release}, counts from the same last merge.
+The photon number $N_{k,b}$ gives the field of the photon number in the same
+way. The factor $a\,l_k/(c\Delta t)$ is
 the hop speed over $c$ (Section~\ref{sec:packet-frame}). It is set to zero for
 $\Delta t\le0$ or $m\le0$.
 
@@ -3640,7 +3649,7 @@ numerator of Eq.~\eqref{eq:packet-advance} in
 (\code{src/feedback/GEAR/radiation\_propagation\_iact.h:89-91}, :121-128); the
 twin also adds the part of the reach of an active receiver. The division by
 $S_{i,k}$ in Eq.~\eqref{eq:packet-advance} is at
-\code{radiation\_packet.c:4268}.
+\code{radiation\_packet.c:4277}.
 
 The share $\phi_{ij,k}$ is \code{fraction} in
 \code{radiation\_packet\_book\_share} (\code{radiation\_packet.h:1022-1137},
@@ -3655,8 +3664,8 @@ in the visit of the receiver, the outer part of the reach of each active
 sender, local or foreign. The vector \code{dx\_ij}
 passed to it points from sender to receiver. The held energy of the sender is
 set to zero at the end of the force loop (\code{radiation\_packet\_end\_force},
-\code{radiation\_packet.c:4324-4356}). The escape of a slot with $S_{i,k}=0$ is
-at \code{radiation\_packet.c:4288-4295}. The parameter $p$ is
+\code{radiation\_packet.c:4333-4365}). The escape of a slot with $S_{i,k}=0$ is
+at \code{radiation\_packet.c:4297-4304}. The parameter $p$ is
 \code{radiation\_packet\_constants.cone\_power} (read at \code{radiation\_packet.h:509}, in
 \code{radiation\_packet\_slot\_weight}, which the gradient and the force loop share), and \code{GEARFeedback:ISRF\_packet\_cone\_power} is parsed at \code{src/feedback/GEAR\_thermal/feedback\_properties.h:987-989}
 and checked at :1049-1051.
@@ -3671,11 +3680,11 @@ width $W$ is set by \code{radiation\_packet\_set\_frame\_width}
 
 \paragraph{The merge (Secs.~\ref{sec:packet-merge}, \ref{sec:packet-merge-summary}).} The merge of one slot
 without a speed limit is \code{radiation\_packet\_merge\_slot\_unlimited}
-(\code{radiation\_packet.c:3716-3796}). It is called for every slot by
-\code{radiation\_packet\_merge} (:4063-4133), which
+(\code{radiation\_packet.c:3718-3798}). It is called for every slot by
+\code{radiation\_packet\_merge} (:4066-4142), which
 \code{radiation\_snapshot\_part\_propagation} calls for active particles
-(\code{radiation\_isrf.c:190-276}, the call at :262).
-Eq.~\eqref{eq:packet-merge-E} is at \code{radiation\_packet.c:3763-3771}. The
+(\code{radiation\_isrf.c:190-286}, the call at :272).
+Eq.~\eqref{eq:packet-merge-E} is at \code{radiation\_packet.c:3765-3773}. The
 sums of Eq.~\eqref{eq:packet-merge-origin} are formed in
 \code{radiation\_packet\_deliver\_share} as \code{inbox\_origin\_offset}
 (\code{radiation\_packet.h:839} and :862). Their weight is
@@ -3685,7 +3694,7 @@ $\sum_s e_s$ is at \code{radiation\_packet.c:3422} in
 \code{radiation\_packet\_set\_origin} (:3419-3439), $d_k$ at :3424-3427,
 $\boldsymbol{n}_k$ at :3430, and the fallback direction at :3435-3437. The
 merge returns before any change of origin when the slot received no energy
-(:3794). The fields of Eq.~\eqref{eq:packet-merge-origin} are
+(:3796). The fields of Eq.~\eqref{eq:packet-merge-origin} are
 \code{origin\_distance}, \code{direction} and \code{inbox\_origin\_offset} in
 \code{feedback\_isrf\_packet\_slot\_data} (\code{feedback\_struct.h:425-521}).
 
@@ -3863,8 +3872,8 @@ It stores the sums in \code{struct radiation\_packet\_line\_state}
 $\mathcal T_k$ (:3638-3641). It applies the guards (:3642-3649) and forms
 $\Delta v_k$ (:3645) and the column (:3651-3653). The waiting sums that stay in
 the slot are set at :3621-3632.
-\code{radiation\_packet\_merge} (:4063-4133) calls both around the merge of each
-slot, at :4089 and :4099 without a speed limit and at :4114 and :4124 with one.
+\code{radiation\_packet\_merge} (:4066-4142) calls both around the merge of each
+slot, at :4098 and :4108 without a speed limit and at :4123 and :4133 with one.
 
 The column of Eq.~\eqref{eq:h2-harmonic} is
 \code{radiation\_packet\_line\_harmonic\_column} (:3529-3542). The clear
@@ -3887,9 +3896,9 @@ $\Sigma^{\rm own}$ of Eq.~\eqref{eq:h2-own} as \code{LWLineH2ColumnDensities}
 attribute of an inverse area, which gives cm$^{-2}$ in cgs units.
 
 The own fields of Eq.~\eqref{eq:h2-own} are formed at the end of the gradient
-loop by \code{radiation\_packet\_end\_gradient} (:4048-4127). The field factor
-is at :4085, and the weights and sums are at :4091-4097. The running mean of
-the dissociating field is at :4121-4122. $\Sigma^{\rm own}$ is at :4123-4125,
+loop by \code{radiation\_packet\_end\_gradient} (:4196-4274). The field factor
+is at :4232, and the weights and sums are at :4238-4243. The running mean of
+the dissociating field is at :4268-4269. $\Sigma^{\rm own}$ is at :4270-4272,
 stored in \code{LW\_line\_H2\_column} (\code{feedback\_struct.h:788}). The
 snapshot field \code{LWLineH2ColumnDensities} is declared at
 \code{feedback\_io.h:531-535}. Its converter (:400-407) multiplies by the square
@@ -3906,12 +3915,12 @@ test, together with the star flag of the call at :1424-1433, gates the move of t
 arrival window (Section~\ref{sec:packet-lightspeed}). \code{source\_step\_end\_ti}
 (:765) is the end of the step of the sender. For a particle it is
 \code{step\_end\_ti}, set as \code{ti\_current + ti\_step} at
-\code{radiation\_packet.c:4083} and :4128. For a star it is
+\code{radiation\_packet.c:4092} and :4137. For a star it is
 \code{ti\_current + ti\_step} at \code{radiation\_packet.h:1429}.
 Eq.~\eqref{eq:packet-release} is \code{radiation\_packet\_merge\_slot\_unlimited}
-(\code{radiation\_packet.c:3716-3796}). The release fraction is at :3721-3735,
-the cutoff rule at :3737-3745, and the release of the energy, the photon number
-and the origin sum at :3747-3792.
+(\code{radiation\_packet.c:3718-3798}). The release fraction is at :3723-3737,
+the cutoff rule at :3739-3747, and the release of the energy, the photon number
+and the origin sum at :3749-3794.
 
 \paragraph{Finite speed of light (Sec.~\ref{sec:packet-lightspeed}).} The mode
 is \code{GEARFeedback:ISRF\_packet\_light\_speed}: \code{cap} is the capped
@@ -3938,19 +3947,19 @@ hop is formed in \code{radiation\_packet\_book\_share}
 (\code{radiation\_packet.h:1082-1104}). The near bins and far cells are
 \code{radiation\_packet\_deposit} (\code{radiation\_packet.c:3317}),
 \code{radiation\_packet\_place} (:2985), \code{radiation\_packet\_regrid}
-(:3176), \code{radiation\_packet\_release\_far\_cell} (:3816) and
-\code{radiation\_packet\_merge\_slot\_limited} (:3929). The time at which the
+(:3176), \code{radiation\_packet\_release\_far\_cell} (:3818) and
+\code{radiation\_packet\_merge\_slot\_limited} (:3931). The time at which the
 light of a bin or a cell leaves, and the faint-light rule, are
 \code{radiation\_packet\_add\_to\_bin}, \code{radiation\_packet\_add\_to\_far}
 and \code{radiation\_packet\_join\_below\_end}. In that merge the origin
 sum of the waiting light is released in proportion to the energy at
-:3972-3989. Bins and far cells below the photon cutoff are booked as absorbed
-at :3940-3952 (\code{radiation\_packet\_absorb\_below\_cutoff}, :3370-3381).
+:3974-3991. Bins and far cells below the photon cutoff are booked as absorbed
+at :3942-3954 (\code{radiation\_packet\_absorb\_below\_cutoff}, :3370-3381).
 The departure time is not stored: it is the end of the step of the sender minus its step. The rest of a far cell below the cutoff is
-booked at :3856-3863. A stored stamp is capped at the end of its bin or cell
+booked at :3858-3865. A stored stamp is capped at the end of its bin or cell
 by \code{radiation\_packet\_time\_below\_end} (:2644-2648). The time-step bound of
 Eq.~\eqref{eq:isrf-dt} is \code{radiation\_isrf\_part\_timestep}
-(\code{radiation\_isrf.c:295-308}).
+(\code{radiation\_isrf.c:304-317}).
 
 \paragraph{The demand of near bins and the far share (Sec.~\ref{sec:packet-lightspeed}).}
 The start-up demand is \code{radiation\_packet\_bin\_demand}
@@ -3966,23 +3975,23 @@ of the whole run is printed by \code{radiation\_packet\_far\_share\_final}
 
 \paragraph{The field (Sec.~\ref{sec:packet-field}).}
 Eq.~\eqref{eq:packet-field} is \code{radiation\_packet\_end\_gradient}
-(\code{radiation\_packet.c:4236-4316}, the sum over slots at :4265-4299, the
-factor at :4272). It is called from \code{radiation\_end\_gradient\_propagation}
-(\code{radiation\_isrf.c:333-346}, the call at :342), which passes the true
+(\code{radiation\_packet.c:4245-4325}, the sum over slots at :4274-4308, the
+factor at :4281). It is called from \code{radiation\_end\_gradient\_propagation}
+(\code{radiation\_isrf.c:343-356}, the call at :351), which passes the true
 speed of light. Eq.~\eqref{eq:packet-runmean} is
 \code{radiation\_packet\_read\_mean} (\code{radiation\_packet.h:387-392}),
-applied at \code{radiation\_packet.c:4301-4305}; $\tau_{\rm m}$ is
+applied at \code{radiation\_packet.c:4310-4314}; $\tau_{\rm m}$ is
 \code{GEARFeedback:ISRF\_packet\_read\_mean\_time\_Myr}
 (\code{feedback\_properties.h:990-995}). The sums of
 Eq.~\eqref{eq:packet-kernelmean} are \code{radiation\_packet\_gather\_field}
 (\code{radiation\_packet.h:1209-1237}, called at
 \code{radiation\_propagation\_iact.h:166-167}, :200). The self term and the
 division are \code{radiation\_packet\_end\_force}
-(\code{radiation\_packet.c:4324-4356}), called at \code{radiation\_isrf.c:322}.
+(\code{radiation\_packet.c:4333-4365}), called at \code{radiation\_isrf.c:332}.
 The write into the band values is \code{radiation\_packet\_couple\_field}
-(\code{radiation\_packet.c:4409-4440}, called at \code{radiation\_isrf.c:323}).
+(\code{radiation\_packet.c:4418-4449}, called at \code{radiation\_isrf.c:323}).
 The kernel mean of the dissociating energy is capped at $f_{\rm max}$ times the
-kernel mean of the LW energy (\code{radiation\_packet.c:4424-4439}; $f_{\rm max}=1$
+kernel mean of the LW energy (\code{radiation\_packet.c:4433-4448}; $f_{\rm max}=1$
 without the population factor), so that a float LW sum flushed to 0 never lies
 below the double dissociating sum. With \code{GEARFeedback:ISRF\_cooling\_reads\_own\_field} 1
 the own fields replace the kernel means in all of these values, and the cap uses the own LW energy.
@@ -3996,7 +4005,7 @@ origin is set in \code{radiation\_packet\_set\_origin}
 \code{radiation\_snapshot\_part\_propagation} (\code{radiation\_isrf.c:190-276}).
 The hop reads it in \code{radiation\_packet\_book\_share}
 (\code{radiation\_packet.h:1064-1073}). An empty slot keeps its old origin
-(\code{radiation\_packet.c:3794}), but the gradient and the hop skip empty
+(\code{radiation\_packet.c:3796}), but the gradient and the hop skip empty
 slots (\code{radiation\_packet.h:546, :1041}). The inbox and reservoir sums are
 booked at \code{radiation\_packet.h:842-862}.
 
@@ -4014,7 +4023,7 @@ a sink is \code{feedback\_isrf\_packet\_removed\_data}
 \code{escaped\_photons} in the \code{packet} struct of the star
 (\code{feedback\_struct.h:1136-1181}). The emission is booked by
 \code{radiation\_packet\_star\_book\_emission}
-(\code{radiation\_packet.c:4453-4484}), called at
+(\code{radiation\_packet.c:4462-4493}), called at
 \code{src/feedback/GEAR\_thermal/feedback.c:606}. The removal is
 \code{radiation\_packet\_book\_removed\_gas} (\code{radiation\_packet.c:1762-1800},
 the inherited sum with the redshift ledger at :1795-1798). It is reached from
@@ -4040,7 +4049,7 @@ ledger \code{feedback\_isrf\_packet\_box\_data}. The same reduction sums it over
 the ranks, and \code{feedback\_write\_flavour} writes it as the snapshot
 attributes \code{PacketStarsLeftBox*}, \code{PacketSinksLeftBox*} and
 \code{PacketSwallowedByBlackHoles*}. The escape of a slot
-with no downstream neighbour is at \code{radiation\_packet.c:4288-4295}.
+with no downstream neighbour is at \code{radiation\_packet.c:4297-4304}.
 
 \paragraph{Test beams (Sec.~\ref{sec:packet-ledger}).} The keys are
 \code{GEARFeedback:ISRF\_packet\_test\_beam\_1} and \code{\_2}. They are read
