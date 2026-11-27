@@ -36,8 +36,16 @@ max_radius_expansion_tries=${max_radius_expansion_tries:=5} # Stars:HII_max_radi
 radius_expansion_factor=${radius_expansion_factor:=1.1} # Stars:HII_radius_expansion_factor override
 run_name=${run_name:=""}
 restart=${restart:=0}
+glass_n=${glass_n:=16}             # Particles per side of the glass cube the gas is laid on; see README's Resolution section
 run_analysis=${run_analysis:=1}         # Run plot_temperature_hii.py (temperature slice +
                                          # projection) on this run's final snapshot
+
+glass_file="glassCube_${glass_n}.hdf5"
+if [ ! -e "$glass_file" ]
+then
+    echo "Fetching the glass file ($glass_file)..."
+    ./getGlass.sh $glass_n
+fi
 
 if [ -e ICs_stromgren_clump.hdf5 ]
 then
@@ -54,6 +62,7 @@ then
                 --clump_distance_pc $clump_distance_pc \
                 --clump_radius_pc $clump_radius_pc \
                 --n_cells $n_cells --star_type $star_type \
+                --glass $glass_file \
             -o ICs_stromgren_clump.hdf5
 fi
 

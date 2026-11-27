@@ -13,7 +13,9 @@ Hu et al. (2017) and Smith et al. (2021, Fig. 1) both plot a late-time curve lab
 `boxsize=0.1` kpc (100 pc), `Stars:HII_max_search_radius=0.04` (40 pc). `hu_smith_analytic_check.py` limits its comparison window to when the analytic prediction fits in the box.
 
 ## Resolution
-Hu et al. tested four gas particle masses: 4, 0.5, 0.0625, 0.0078125 Msun (each 8x finer). `gas_mass=4.0` (default) is their coarsest, ~618k particles at this box size.
+Hu et al. tested four gas particle masses: 4, 0.5, 0.0625, 0.0078125 Msun (each 8x finer). `gas_mass=4.0` (default) is the target for their coarsest.
+
+The gas sits on a periodic glass (`getGlass.sh` fetches a cube of `glass_n^3` particles, `glass_n=16` by default), which gives an SPH density equal to the mean density at the start. A glass holds a fixed number of particles, so `makeIC_clump.py` repeats it a whole number of times along each axis, whichever gives a particle number closest to the one `gas_mass` asks for, and sets the particle mass from the box mass. The default is 80^3 = 512000 particles of 4.8 Msun.
 
 ## Gravity
 `--external-gravity` is passed but no `Potential:` block is set, so there is no gravitational force, matching both papers' purely hydrodynamical test.

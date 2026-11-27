@@ -23,11 +23,16 @@ clump of 1e4 cm^-3 gas centered 20 pc away along +x. See the README for the
 source values.
 """
 
+import os
+import sys
 import h5py
 import numpy as np
 import argparse
 from astropy import units
 from astropy import constants
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from glass_lattice import glass_for_target, read_glass, tile_glass  # noqa: E402
 
 
 def parse_options():
@@ -50,6 +55,15 @@ def parse_options():
         "0.0625, 0.0078125) and why they need a lot more particles.",
     )
     parser.add_argument("--boxsize", type=float, default=0.1, help="Boxsize in kpc")
+    parser.add_argument(
+        "--glass",
+        type=str,
+        default=None,
+        help="Periodic glass cube file (see getGlass.sh). The background and the "
+        "clump are laid on the glass, tiled to the particle number closest to the "
+        "one --mass gives; the particle mass then follows from the box mass. "
+        "Without it, particles are placed at random.",
+    )
     parser.add_argument(
         "--star_mass",
         type=float,
@@ -130,6 +144,13 @@ L = opt.boxsize * units.kpc
 M_box = rho * L**3
 N_diffuse_target = int(np.ceil((M_box / m).to(units.dimensionless_unscaled).value))
 
+glass_pos = None
+if opt.glass is not None:
+    glass_pos, glass_tiles = glass_for_target(opt.glass, N_diffuse_target)
+    N_diffuse_target = len(glass_pos)
+    m = (M_box / N_diffuse_target).to(units.Msun)
+    print(f"Glass tiled {glass_tiles} times per side: particle mass {m:.4g}")
+
 m_code = m.to(UnitMass).value
 L_code = L.to(UnitLength).value
 rho_code = rho.to(UnitMass / UnitLength**3).value
@@ -147,17 +168,17 @@ clump_mass = (
     * np.pi
     * (opt.clump_radius_pc * units.pc) ** 3
 ).to(units.Msun)
-print(
-    f"Clump mass: {clump_mass:.4g}, clump particles: "
-    f"~{int(clump_mass / (opt.mass * units.Msun))}"
-)
+print(f"Clump mass: {clump_mass:.4g}, clump particles: ~{int(clump_mass / m)}")
 
 #####################
 # Diffuse background, with the clump's volume carved out.
 #####################
-pos_diffuse = np.random.random([N_diffuse_target, 3]) * np.array(
-    [L_code, L_code, L_code]
-)
+if glass_pos is not None:
+    pos_diffuse = glass_pos * L_code
+else:
+    pos_diffuse = np.random.random([N_diffuse_target, 3]) * np.array(
+        [L_code, L_code, L_code]
+    )
 d_to_clump = np.sqrt(np.sum((pos_diffuse - clump_center) ** 2, axis=1))
 keep = d_to_clump > R_clump_code
 pos_diffuse = pos_diffuse[keep]
@@ -182,19 +203,28 @@ mass_clump_code = (
     .to(UnitMass)
     .value
 )
-N_clump = int(np.ceil(mass_clump_code / m_code))
-
-pos_clump = np.empty([N_clump, 3])
-n_filled = 0
-while n_filled < N_clump:
-    n_try = (N_clump - n_filled) * 2 + 16
-    cand = (np.random.random([n_try, 3]) * 2.0 - 1.0) * R_clump_code
-    r2 = np.sum(cand**2, axis=1)
-    cand = cand[r2 <= R_clump_code**2]
-    n_take = min(cand.shape[0], N_clump - n_filled)
-    pos_clump[n_filled : n_filled + n_take] = cand[:n_take]
-    n_filled += n_take
-pos_clump += clump_center
+if glass_pos is not None and R_clump_code > 0.0:
+    # The clump glass has the spacing that gives the clump density at this mass.
+    glass_unit, glass_side = read_glass(opt.glass)
+    spacing = (m_code / (opt.density_factor * rho_code)) ** (1.0 / 3.0)
+    clump_tiles = int(np.ceil(2.0 * R_clump_code / (glass_side * spacing)))
+    cube_side = clump_tiles * glass_side * spacing
+    cand = (tile_glass(glass_unit, glass_side, clump_tiles) - 0.5) * cube_side
+    pos_clump = cand[np.sum(cand**2, axis=1) <= R_clump_code**2]
+    N_clump = pos_clump.shape[0]
+else:
+    N_clump = int(np.ceil(mass_clump_code / m_code))
+    pos_clump = np.empty([N_clump, 3])
+    n_filled = 0
+    while n_filled < N_clump:
+        n_try = (N_clump - n_filled) * 2 + 16
+        cand = (np.random.random([n_try, 3]) * 2.0 - 1.0) * R_clump_code
+        r2 = np.sum(cand**2, axis=1)
+        cand = cand[r2 <= R_clump_code**2]
+        n_take = min(cand.shape[0], N_clump - n_filled)
+        pos_clump[n_filled : n_filled + n_take] = cand[:n_take]
+        n_filled += n_take
+pos_clump = pos_clump + clump_center
 
 print(f"Clump particles                                       : {N_clump}")
 
