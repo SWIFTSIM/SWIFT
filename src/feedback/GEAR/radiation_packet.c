@@ -147,6 +147,11 @@ _Static_assert(RADIATION_PACKET_FAR_RANKS <=
     cannot change slot by rounding to float (debug check). */
 #define RADIATION_PACKET_BORDER_TOLERANCE 1e-5
 
+/*! Weight of the PE light in the mean origin of a slot when the LW energy sets
+    the origin. It is far below the LW weight, so the PE light only decides the
+    origin of a slot that holds no LW light. */
+#define RADIATION_PACKET_ORIGIN_PE_FALLBACK 1e-6
+
 /*! Number of arrival containers of a slot: the near bins, then the far cells.
  */
 #define RADIATION_PACKET_PIECES \
@@ -169,6 +174,11 @@ static double radiation_packet_speed_of_light = 0.0;
 static double radiation_packet_weight_energy[ISRF_OPERATOR_COUNT] = {1.0, 1.0};
 static double radiation_packet_weight_photon_lw = 0.0;
 static int radiation_packet_redshift_is_set = 0;
+
+/* Weight of the light of each band in the mean origin of a merged slot, set at
+ * start-up by radiation_packet_set_origin_weights(). */
+static double radiation_packet_origin_weight_band[ISRF_OPERATOR_COUNT] = {1.0,
+                                                                          1.0};
 
 /* The speed limit of the light of a share, set once at start-up by
    radiation_packet_set_light_speed(). */
@@ -310,6 +320,44 @@ void radiation_packet_set_redshift(const double speed_of_light,
   radiation_packet_weight_energy[ISRF_OPERATOR_LW] = weight_lw;
   radiation_packet_weight_photon_lw = photon_weight_lw;
   radiation_packet_redshift_is_set = 1;
+}
+
+/**
+ * @brief Choose the weight of the bands in the mean origin of a merged slot.
+ *
+ * By default the origin is weighted by the energy of both bands. With
+ * @p lw_weighted the LW energy sets the origin of both bands. The PE band keeps
+ * a weight of #RADIATION_PACKET_ORIGIN_PE_FALLBACK, so a slot whose LW light is
+ * gone (below the photon cutoff) still takes its direction from the PE light.
+ *
+ * @param lw_weighted #feedback_props.ISRF_packet_origin_weighted_by_LW.
+ */
+void radiation_packet_set_origin_weights(const int lw_weighted) {
+  radiation_packet_origin_weight_band[ISRF_OPERATOR_PE] =
+      lw_weighted ? RADIATION_PACKET_ORIGIN_PE_FALLBACK : 1.0;
+  radiation_packet_origin_weight_band[ISRF_OPERATOR_LW] = 1.0;
+}
+
+/**
+ * @brief Weight of a delivered share in the mean origin of its slot.
+ *
+ * It is the energy delivered by default, so the origin is the energy-weighted
+ * mean. The merges sum the same weights of the light they release.
+ *
+ * @param delivered_energy Energy of the share in both bands, after the dust.
+ * @param transmitted_energy Energy of the share in each band, after the dust.
+ * @return The weight.
+ */
+double radiation_packet_origin_delivery_weight(
+    const float delivered_energy,
+    const float transmitted_energy[ISRF_OPERATOR_COUNT]) {
+  if (radiation_packet_origin_weight_band[ISRF_OPERATOR_PE] == 1.0)
+    return (double)delivered_energy;
+
+  double w = 0.0;
+  for (int b = 0; b < ISRF_OPERATOR_COUNT; b++)
+    w += radiation_packet_origin_weight_band[b] * (double)transmitted_energy[b];
+  return w;
 }
 
 /*! Count one widening of the far cells of a particle. */
@@ -1072,6 +1120,8 @@ void radiation_packet_startup(const struct engine *e) {
                                 e->feedback_props->band_edge_weight_pe,
                                 e->feedback_props->band_edge_weight_lw,
                                 e->feedback_props->band_edge_photon_weight_lw);
+  radiation_packet_set_origin_weights(
+      e->feedback_props->ISRF_packet_origin_weighted_by_LW);
 }
 
 /**
@@ -3774,7 +3824,7 @@ static void radiation_packet_merge_slot_unlimited(
 
     band->bin_energy[0] = 0.f;
     band->bin_photons[0] = 0.f;
-    total_energy += (double)arriving;
+    total_energy += radiation_packet_origin_weight_band[b] * (double)arriving;
   }
 
   /* Double: the product of a share near the transmission cutoff with a small
@@ -3888,7 +3938,7 @@ static void radiation_packet_release_far_cell(
     band->energy = radiation_packet_add_stochastic(band->energy, re, cell_salt);
     band->photons =
         radiation_packet_add_stochastic(band->photons, rp, cell_salt);
-    e += re;
+    e += radiation_packet_origin_weight_band[b] * (double)re;
   }
 
   if (e > 0.0) {
@@ -3945,12 +3995,14 @@ static void radiation_packet_merge_slot_limited(
     for (int j = 0; j < n; j++) {
       radiation_packet_absorb_below_cutoff(&band->bin_energy[j],
                                            &band->bin_photons[j], &ledger[b]);
-      pending += band->bin_energy[j];
+      pending +=
+          radiation_packet_origin_weight_band[b] * (double)band->bin_energy[j];
     }
     for (int c = 0; c < RADIATION_PACKET_FAR_CELLS; c++) {
       radiation_packet_absorb_below_cutoff(&band->far_energy[c],
                                            &band->far_photons[c], &ledger[b]);
-      pending += band->far_energy[c];
+      pending +=
+          radiation_packet_origin_weight_band[b] * (double)band->far_energy[c];
     }
   }
 
@@ -3970,7 +4022,7 @@ static void radiation_packet_merge_slot_limited(
           band->energy, band->bin_energy[j], bin_salt);
       band->photons = radiation_packet_add_stochastic(
           band->photons, band->bin_photons[j], bin_salt);
-      e += band->bin_energy[j];
+      e += radiation_packet_origin_weight_band[b] * (double)band->bin_energy[j];
       band->bin_energy[j] = 0.f;
       band->bin_photons[j] = 0.f;
     }

@@ -191,6 +191,10 @@ void radiation_packet_far_diagnostics(const struct engine *e);
 void radiation_packet_set_box(const double dim[3], const int periodic);
 void radiation_packet_set_frame_width(const double width);
 void radiation_packet_refresh_frame_width(const struct engine *e);
+void radiation_packet_set_origin_weights(const int lw_weighted);
+double radiation_packet_origin_delivery_weight(
+    const float delivered_energy,
+    const float transmitted_energy[ISRF_OPERATOR_COUNT]);
 void radiation_packet_set_redshift(const double speed_of_light,
                                    const double weight_pe,
                                    const double weight_lw,
@@ -812,6 +816,9 @@ radiation_packet_deliver_share(
   const uint32_t salt = radiation_packet_share_salt(share_energy, receiver->id,
                                                     source_step_end_ti);
 
+  const double origin_weight = radiation_packet_origin_delivery_weight(
+      delivered_energy, transmitted_energy_b);
+
   if (with_lines && delivered_energy > 0.f) {
     const double lw_energy = (double)transmitted_energy_b[ISRF_OPERATOR_LW];
     const double dissociating = lw_energy * line_transmission;
@@ -834,7 +841,7 @@ radiation_packet_deliver_share(
                                transmitted_photons_b, first, last, salt);
 
     for (int k = 0; k < 3; k++)
-      sl->inbox_origin_offset[k] += (double)delivered_energy * offset[k];
+      sl->inbox_origin_offset[k] += origin_weight * offset[k];
   } else if (to_reservoir) {
     for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
       sl->band[b].reservoir_energy = radiation_packet_add_stochastic(
@@ -844,7 +851,7 @@ radiation_packet_deliver_share(
     }
 
     for (int k = 0; k < 3; k++)
-      sl->reservoir_origin_offset[k] += (double)delivered_energy * offset[k];
+      sl->reservoir_origin_offset[k] += origin_weight * offset[k];
 
     if (source_step_end_ti > sl->reservoir_end_ti)
       sl->reservoir_end_ti = source_step_end_ti;
@@ -857,7 +864,7 @@ radiation_packet_deliver_share(
     }
 
     for (int k = 0; k < 3; k++)
-      sl->inbox_origin_offset[k] += (double)delivered_energy * offset[k];
+      sl->inbox_origin_offset[k] += origin_weight * offset[k];
   }
 
 #ifdef SWIFT_DEBUG_CHECKS

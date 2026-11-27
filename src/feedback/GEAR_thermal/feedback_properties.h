@@ -216,6 +216,10 @@ struct feedback_props {
    * is off. */
   float ISRF_packet_read_mean_time;
 
+  /*! Does the LW energy alone set the mean origin of the light merged in a
+   * slot, for both bands? Otherwise the PE and LW energies together do. */
+  int ISRF_packet_origin_weighted_by_LW;
+
   /*! Octant frame, cone power, light speed switch and LW population factor of
    * the packet transport. */
   struct radiation_packet_constants ISRF_packet_constants;
@@ -448,6 +452,8 @@ __attribute__((always_inline)) INLINE static void feedback_props_print(
             feedback_props->ISRF_packet_light_speed_time_step_margin);
       message("ISRF packet field read mean time (internal units, 0 = off) = %g",
               feedback_props->ISRF_packet_read_mean_time);
+      message("ISRF packet merge origin weighted by the LW energy alone   = %s",
+              feedback_props->ISRF_packet_origin_weighted_by_LW ? "ON" : "OFF");
       message("ISRF H2 line absorption along the packet path              = %s",
               feedback_props->ISRF_H2_line_absorption ? "ON" : "OFF");
       message(
@@ -955,6 +961,12 @@ __attribute__((always_inline)) INLINE static void feedback_props_init(
           "GEARFeedback:ISRF_packet_read_mean_time_Myr must be >= 0 (got %g).",
           fp->ISRF_packet_read_mean_time);
     fp->ISRF_packet_read_mean_time *= Myr_internal_units;
+
+    fp->ISRF_packet_origin_weighted_by_LW = parser_get_opt_param_int(
+        params, "GEARFeedback:ISRF_packet_origin_weighted_by_LW", 0);
+    if (fp->ISRF_packet_origin_weighted_by_LW != 0 &&
+        fp->ISRF_packet_origin_weighted_by_LW != 1)
+      error("GEARFeedback:ISRF_packet_origin_weighted_by_LW must be 0 or 1.");
 
     float frame_angles_deg[3] = {default_ISRF_packet_octant_frame_angle_x_deg,
                                  default_ISRF_packet_octant_frame_angle_y_deg,
