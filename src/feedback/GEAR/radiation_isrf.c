@@ -96,7 +96,7 @@ void radiation_first_init_part(struct part *restrict p) {
   fd->H2_line_width_km_s = 0.f;
   fd->H2_velocity_limit = 0.f;
   fd->LW_line_H2_column = 0.f;
-  fd->ISRF_ln_transmission = 0;
+  fd->ISRF_log_mean_transmission_input = 0;
   fd->LW_ln_transmission = 0.f;
   fd->ngb_ln_transmission_sum = 0.f;
   fd->ngb_ln_transmission_weight = 0.f;
@@ -120,7 +120,7 @@ static void radiation_set_part_transport(struct part *p,
       (e->feedback_props->ISRF_packet_constants.LW_population_track
            ? RADIATION_ISRF_LW_POPULATION
            : 0);
-  fd->ISRF_ln_transmission =
+  fd->ISRF_log_mean_transmission_input =
       e->feedback_props->ISRF_packet_constants.cooling_dissociating_input ==
       radiation_dissociating_input_log_mean_transmission;
 }

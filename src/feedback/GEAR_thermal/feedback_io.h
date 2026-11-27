@@ -528,7 +528,8 @@ __attribute__((always_inline)) INLINE static int feedback_write_particles(
         UNIT_CONV_ENERGY_PER_UNIT_MASS, 0.f, parts, xparts,
         convert_part_u_LW_dissociating_own,
         "LWOwnSpecificEnergies weighted by the H2 line transmission, "
-        "before the kernel mean that gives LWDissociatingSpecificEnergies. "
+        "the input of LWDissociatingSpecificEnergies: its kernel mean by "
+        "default, or replaced by GEARFeedback:ISRF_cooling_dissociating_input. "
         "Physical.");
 
     list[num++] = io_make_output_field_convert_part(

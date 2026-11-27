@@ -69,6 +69,18 @@
    energy and the mean photon energy would leave the band. */
 #define RADIATION_PACKET_MIN_PHOTONS 1e-35f
 
+/*! Clip of the difference of the log H2 transmission of a neighbour from that
+    of the particle in the log-mean transmission input
+    (#radiation_dissociating_input_log_mean_transmission). A neighbour more
+    than a factor exp(3) = 20 away in transmission counts as exactly that far.
+ */
+#define RADIATION_PACKET_LN_TRANSMISSION_CLIP 3.f
+
+/*! Natural log stored for an H2 transmission of 0 (#LW_ln_transmission). Above
+    the log of the smallest normal double, so that its exponential is a double
+    that does not flush. */
+#define RADIATION_PACKET_LN_TRANSMISSION_FLOOR (-700.)
+
 /*! Relative cut of both radii of the reach of a sender for narrow cell frames
    (#radiation_packet_in_reach). About 100 float ulp of the square distance. A
    wider frame adds the rounding of its positions
@@ -1229,7 +1241,7 @@ __attribute__((always_inline)) INLINE static void radiation_packet_gather_field(
         (double)w *
         (double)pj->feedback_data.isrf_packet.field_dissociating_energy;
 
-  if (pi->feedback_data.ISRF_ln_transmission)
+  if (pi->feedback_data.ISRF_log_mean_transmission_input)
     radiation_packet_gather_ln_transmission(w, pi, pj);
 
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
