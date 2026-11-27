@@ -2048,7 +2048,9 @@ The five forms are as follows.
   mean of $\ln t_j$. The clip bounds the effect of one neighbour: a neighbour with
   weight fraction $f$ moves the exponent by at most $c_{\rm clip}f$, however dark it is.
   $\ln t_j$ is formed from the double sums of the step, $\ln d_j^{\rm own}-\ln u_j$, so that it
-  does not depend on the underflow of a single-precision quantity with units. A transmission
+  does not depend on the underflow of a single-precision quantity with units. With a running
+  mean of the field on (Eq.~\eqref{eq:packet-runmean}), Eq.~\eqref{eq:h2-input-own-transmission}
+  uses the running means for $t_i$ and $\bar u_i$, and this form uses the sums of the step for $t_j$. A transmission
   of $0$ is stored as $\ln t=-700$, which the clip then limits to $-c_{\rm clip}$.
   A particle with $u_i=0$ takes $d_i$ of Eq.~\eqref{eq:h2-input-kernel-mean}.
   The heating moments stay kernel means.
@@ -2080,8 +2082,8 @@ the gatherer $i$ are not those of the gatherer $j$. The transported
 energy and its ledger do not change.
 
 \paragraph{The limits of the model.}
-The three forms differ in which part of the error of the kernel mean they remove.
-The mechanism is the following.
+The kernel mean, the own transmission and the log-mean transmission differ in which part
+of the error of the kernel mean they remove. The mechanism is the following.
 \begin{itemize}
 \item \emph{Shift of the kernel mean at a front.} Across the front of an H$_2$ region the
   dissociating light falls like $\exp(-x/\ell)$, with $x$ the distance along the
@@ -3730,7 +3732,7 @@ the weight of every pair they both visit; the loop's own vector only selects the
 (\code{src/feedback/GEAR/radiation\_packet.h:54}). The coefficients of
 Eq.~\eqref{eq:packet-kernel} are \code{kernel\_coeffs}, \code{kernel\_constant}
 and \code{kernel\_gamma} in \code{src/kernel\_hydro.h} (one block per kernel;
-the Wendland C2 block is at :355-444), evaluated by \code{kernel\_eval}
+the Wendland C2 block is at :341-430), evaluated by \code{kernel\_eval}
 (\code{kernel\_hydro.h:662-674}). The gradient loop sums $S_{i,k}$ and the
 numerator of Eq.~\eqref{eq:packet-advance} in
 \code{radiation\_packet\_gradient\_accumulate}
@@ -3872,7 +3874,7 @@ The reset that keeps $f_\star$ is
 
 \paragraph{H$_2$ line absorption (Secs.~\ref{sec:packet-h2}, \ref{sec:packet-h2-limits}).}
 The switch is \code{GEARFeedback:ISRF\_H2\_line\_absorption}. Its start-up
-checks are at \code{src/feedback/GEAR\_thermal/feedback\_properties.h:904-963}.
+checks are at \code{src/feedback/GEAR\_thermal/feedback\_properties.h:904-909} and :952-966.
 It needs \code{GEARFeedback:ISRF\_propagation}, the ISRF and a cooling network
 that tracks H$_2$ (level 2 or above), checked by
 \code{radiation\_selection\_refuse\_H2\_line\_absorption}
@@ -3916,11 +3918,11 @@ and directly otherwise (:378-380), clamps the ratio at 1 (:381-382) and
 returns the factor of the new column, which $\mathcal B_k$ divides by.
 
 The velocity step and the reset of Eq.~\eqref{eq:h2-shift} are
-\code{radiation\_h2\_shielding\_shift} (:418-434). The gas of a receiver gives
+\code{radiation\_h2\_shielding\_shift} (:418-430). The gas of a receiver gives
 $\Delta\Sigma$ per unit of path, $\alpha$, $b_5$ and $\Delta v_{\max}$ through
-\code{radiation\_h2\_shielding\_receiver\_cache} (:501-522). There $n_{{\rm H}_2}$
-is at :509, the exponent at :513, $b_5$ at :518 and the velocity limit at
-:519-520.
+\code{radiation\_h2\_shielding\_receiver\_cache} (:497-518). There $n_{{\rm H}_2}$
+is at :505, the exponent at :509, $b_5$ at :514 and the velocity limit at
+:515-516.
 
 The fit of a particle is cached by \code{radiation\_cache\_H2\_line\_absorption}
 (\code{radiation\_isrf.c:141-177}). The column per length is written at every
@@ -3982,7 +3984,7 @@ $\mathcal S_r<1$, the dissociating energy $e_s\mathcal T_s$ of each such share
 is below that value too. The move of Eq.~\eqref{eq:h2-refit} is
 \code{radiation\_packet\_line\_refit} (\code{radiation\_packet.c:3674-3693}). The snapshot stores
 $\Sigma^{\rm own}$ of Eq.~\eqref{eq:h2-own} as \code{LWLineH2ColumnDensities}
-(\code{src/feedback/GEAR\_thermal/feedback\_io.h:533-538}), with the unit
+(\code{src/feedback/GEAR\_thermal/feedback\_io.h:535-540}), with the unit
 attribute of an inverse area, which gives cm$^{-2}$ in cgs units.
 
 The own fields of Eq.~\eqref{eq:h2-own} are formed at the end of the gradient
@@ -3991,7 +3993,7 @@ is at :4291, and the weights and sums are at :4297-4302. The running mean of
 the dissociating field is at :4327-4328. $\Sigma^{\rm own}$ is at :4329-4331,
 stored in \code{LW\_line\_H2\_column} (\code{feedback\_struct.h:803}). The
 snapshot field \code{LWLineH2ColumnDensities} is declared at
-\code{feedback\_io.h:531-535}. Its converter (:400-407) multiplies by the square
+\code{feedback\_io.h:535-540}. Its converter (:400-407) multiplies by the square
 of the length unit, so that the inverse-area unit attribute gives cm$^{-2}$.
 Only the snapshot reads it.
 
