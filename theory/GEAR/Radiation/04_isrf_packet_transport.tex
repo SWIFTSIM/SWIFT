@@ -3677,7 +3677,7 @@ sums of Eq.~\eqref{eq:packet-merge-origin} are formed in
 \code{radiation\_packet\_deliver\_share} as \code{inbox\_origin\_offset}
 (\code{radiation\_packet.h:844} and :867). Their weight is
 \code{radiation\_packet\_origin\_delivery\_weight}
-(\code{radiation\_packet.c:368-378}), which is \code{delivered\_energy}, summed over the bands inside
+(\code{radiation\_packet.c:368-377}), which is \code{delivered\_energy}, summed over the bands inside
 \code{radiation\_packet\_absorb\_in\_dust} (:634-672). The division by
 $\sum_s e_s$ is at \code{radiation\_packet.c:3490} in
 \code{radiation\_packet\_set\_origin} (:3487-3507), $d_k$ at :3492-3495,
@@ -3685,7 +3685,7 @@ $\boldsymbol{n}_k$ at :3498, and the fallback direction at :3503-3505. The
 per-band weights are \code{radiation\_packet\_origin\_weight\_band}
 (:180), set from the parameter by \code{radiation\_packet\_set\_origin\_weights}
 (:351-356). The released weight sums use them at :3845 (merge without a speed
-limit), at :3966 (far cells) and at :4030-4060 (merge with a speed limit). The
+limit), at :3966 (far cells) and at :4060 and :4065 (merge with a speed limit). The
 merge returns before any change of origin when the slot received no energy
 (:3864). The fields of Eq.~\eqref{eq:packet-merge-origin} are
 \code{origin\_distance}, \code{direction} and \code{inbox\_origin\_offset} in
@@ -3945,11 +3945,11 @@ hop is formed in \code{radiation\_packet\_book\_share}
 light of a bin or a cell leaves, and the faint-light rule, are
 \code{radiation\_packet\_add\_to\_bin}, \code{radiation\_packet\_add\_to\_far}
 and \code{radiation\_packet\_join\_below\_end}. In that merge the origin
-sum of the waiting light is released in proportion to the energy at
-:4061-4082. Bins and far cells below the photon cutoff are booked as absorbed
-at :4018-4041 (\code{radiation\_packet\_absorb\_below\_cutoff}, :3436-3447).
+sum of the waiting light is released in proportion to the weight at
+:4074-4087. Bins and far cells below the photon cutoff are booked as absorbed
+at :4016-4042 (\code{radiation\_packet\_absorb\_below\_cutoff}, :3436-3447).
 The departure time is not stored: it is the end of the step of the sender minus its step. The rest of a far cell below the cutoff is
-booked at :3930-3939. A stored stamp is capped at the end of its bin or cell
+booked at :3929-3939. A stored stamp is capped at the end of its bin or cell
 by \code{radiation\_packet\_time\_below\_end} (:2710-2714). The time-step bound of
 Eq.~\eqref{eq:isrf-dt} is \code{radiation\_isrf\_part\_timestep}
 (\code{radiation\_isrf.c:297-310}).
