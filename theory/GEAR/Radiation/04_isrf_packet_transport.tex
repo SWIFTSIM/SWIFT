@@ -3858,10 +3858,10 @@ $\mathcal V_k$ are doubles. The slot fields are \code{H2\_transmission},
 \code{H2\_waiting\_energy\_over\_factor} ($\mathcal B_k$),
 \code{H2\_waiting\_dissociating\_energy} ($\mathcal A_k$) and
 \code{H2\_waiting\_velocity\_sum} ($\mathcal V_k$). All six are declared at
-\code{feedback\_struct.h:450-474}. The fit and the cached column of a particle
+\code{feedback\_struct.h:454-478}. The fit and the cached column of a particle
 are \code{H2\_column\_per\_length}, \code{H2\_shielding\_exponent},
 \code{H2\_line\_width\_km\_s} and \code{H2\_velocity\_limit}
-(\code{feedback\_struct.h:721-736}).
+(\code{feedback\_struct.h:725-740}).
 
 The merge of Eq.~\eqref{eq:h2-merge} is split around the merge of the slot.
 Before it, \code{radiation\_packet\_line\_begin}
@@ -3896,10 +3896,10 @@ $\Sigma^{\rm own}$ of Eq.~\eqref{eq:h2-own} as \code{LWLineH2ColumnDensities}
 attribute of an inverse area, which gives cm$^{-2}$ in cgs units.
 
 The own fields of Eq.~\eqref{eq:h2-own} are formed at the end of the gradient
-loop by \code{radiation\_packet\_end\_gradient} (:4196-4274). The field factor
-is at :4232, and the weights and sums are at :4238-4243. The running mean of
-the dissociating field is at :4268-4269. $\Sigma^{\rm own}$ is at :4270-4272,
-stored in \code{LW\_line\_H2\_column} (\code{feedback\_struct.h:788}). The
+loop by \code{radiation\_packet\_end\_gradient} (:4245-4325). The field factor
+is at :4281, and the weights and sums are at :4287-4292. The running mean of
+the dissociating field is at :4317-4318. $\Sigma^{\rm own}$ is at :4319-4321,
+stored in \code{LW\_line\_H2\_column} (\code{feedback\_struct.h:792}). The
 snapshot field \code{LWLineH2ColumnDensities} is declared at
 \code{feedback\_io.h:531-535}. Its converter (:400-407) multiplies by the square
 of the length unit, so that the inverse-area unit attribute gives cm$^{-2}$.
@@ -4014,11 +4014,11 @@ only with \code{SWIFT\_DEBUG\_CHECKS\_ISRF}, set by
 \code{--enable-isrf-debugging-checks} (\code{configure.ac:3126-3135}), the
 diagnostic build. The per-band ledger of a gas
 particle is \code{feedback\_isrf\_packet\_band\_data}
-(\code{feedback\_struct.h:338-377}: \code{absorbed\_energy},
+(\code{feedback\_struct.h:342-381}: \code{absorbed\_energy},
 \code{absorbed\_photons}, \code{escaped\_energy}, \code{escaped\_photons},
 \code{redshifted\_energy}, \code{redshifted\_photons}). The ledger of a star or
 a sink is \code{feedback\_isrf\_packet\_removed\_data}
-(\code{feedback\_struct.h:585-599}). The emission and escape of a star are
+(\code{feedback\_struct.h:589-603}). The emission and escape of a star are
 \code{emitted\_energy}, \code{emitted\_photons}, \code{escaped\_energy} and
 \code{escaped\_photons} in the \code{packet} struct of the star
 (\code{feedback\_struct.h:1136-1181}). The emission is booked by
