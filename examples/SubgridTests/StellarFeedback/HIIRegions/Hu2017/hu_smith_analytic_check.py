@@ -124,6 +124,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
+from hydrogen_mass_fraction import read_hydrogen_mass_fraction
 from radiation_table_reader import ionizing_photon_rate, load_radiation_table
 
 
@@ -381,40 +382,6 @@ def largest_ionized_radius(offsets_kpc):
     if not np.all(np.isfinite(radii)):
         raise ValueError("non-finite ionized particle offset")
     return float(radii.max())
-
-
-# Keys that hold the hydrogen mass fraction the cooling module uses, in the
-# order tried.
-HYDROGEN_FRACTION_KEYS = (
-    "GrackleCooling:HydrogenFractionByMass",
-    "GeajayCooling:hydrogen_mass_fraction",
-)
-
-
-def read_hydrogen_mass_fraction(parameters, override=None):
-    """Return (X_H, source) of the cooling module of the run.
-
-    A geajay value of -1 means "the library's own value", which the snapshot
-    does not record, so it is refused instead of guessed.
-
-    @param parameters Snapshot parameter dictionary (metadata.parameters).
-    @param override X_H given on the command line, or None.
-    """
-    if override is not None:
-        return float(override), "--hydrogen-mass-fraction"
-    for key in HYDROGEN_FRACTION_KEYS:
-        raw = parameters.get(key)
-        if raw is None:
-            continue
-        value = float(raw)
-        if value > 0.0:
-            return value, key
-    raise RuntimeError(
-        "The snapshot records no positive hydrogen mass fraction under "
-        f"{' or '.join(HYDROGEN_FRACTION_KEYS)} (a geajay value of -1 takes "
-        "the library's own value, which the snapshot does not record). "
-        "Pass --hydrogen-mass-fraction."
-    )
 
 
 def mean_hydrogen_density(data, X_H):
@@ -949,8 +916,7 @@ def main():
         dest="hydrogen_mass_fraction",
         help="X_H of the run. Default: read from the snapshot parameters "
         "(GrackleCooling:HydrogenFractionByMass or "
-        "GeajayCooling:hydrogen_mass_fraction); required for a geajay run "
-        "that left the value at -1.",
+        "GeajayCooling:hydrogen_mass_fraction), else 0.76.",
     )
     parser.add_argument(
         "--precursor-shell-pc",

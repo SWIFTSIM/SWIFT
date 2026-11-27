@@ -119,6 +119,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
+from hydrogen_mass_fraction import read_hydrogen_mass_fraction
 from radiation_table_reader import ionizing_photon_rate, load_radiation_table
 
 
@@ -441,10 +442,7 @@ def read_simulated_r_hii(snapshot_glob):
             star_mass_msun = float(np.max(data.stars.masses).to("Msun").value)
         if n_H_atom_cc is None:
             rho_g_cm3 = float(np.mean(data.gas.densities).to("g/cm**3").value)
-            X_H_raw = data.metadata.parameters.get(
-                "GrackleCooling:HydrogenFractionByMass"
-            )
-            X_H = float(X_H_raw) if X_H_raw is not None else 0.76
+            X_H, _ = read_hydrogen_mass_fraction(data.metadata.parameters)
             n_H_atom_cc = (rho_g_cm3 * u.g / u.cm**3 * X_H / const.m_p).to(1 / u.cm**3)
             n_H_source = f
 

@@ -37,6 +37,8 @@ Usage:
 
 import argparse
 import glob
+import os
+import sys
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -47,6 +49,9 @@ from matplotlib.patches import Circle
 from swiftsimio.visualisation.projection import project_gas
 from swiftsimio.visualisation.slice import slice_gas
 from unyt import mh
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
+from hydrogen_mass_fraction import read_hydrogen_mass_fraction  # noqa: E402
 
 image_resolution = 1024
 cmap = "inferno"
@@ -61,7 +66,7 @@ def get_gas_mu(data: sw.SWIFTDataset) -> np.array:
     gamma = data.metadata.gas_gamma[0]
 
     u = data.gas.internal_energies.to_physical().to(unyt.erg / unyt.g)
-    H_frac = float(data.metadata.parameters["GrackleCooling:HydrogenFractionByMass"])
+    H_frac, _ = read_hydrogen_mass_fraction(data.metadata.parameters)
 
     T_over_mu = (gamma - 1.0) * u.value * mh.value / k_B_cgs.value
     T_trans = 1.1e4
@@ -208,7 +213,7 @@ def make_density_slice(data, image_resolution, z_slice):
         parallel=True,
         periodic=True,
     )
-    X_H = float(data.metadata.parameters["GrackleCooling:HydrogenFractionByMass"])
+    X_H, _ = read_hydrogen_mass_fraction(data.metadata.parameters)
     n_H = (rho_map.to_physical().to(unyt.g / unyt.cm**3) * X_H / mh).to(1 / unyt.cm**3)
     return n_H.value.T
 

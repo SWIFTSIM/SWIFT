@@ -78,6 +78,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
+from hydrogen_mass_fraction import read_hydrogen_mass_fraction
 from radiation_table_reader import ionizing_photon_rate, load_radiation_table
 
 
@@ -400,20 +401,10 @@ def read_simulated_r_hii(snapshot_glob):
                 )
             star_mass_msun = float(np.max(data.stars.masses).to("Msun").value)
         if n_H_atom_cc is None:
-            # Hydrogen number density from the gas density and the
-            # Grackle-reported hydrogen mass fraction. Read the actual value
-            # this run used (GrackleCooling:HydrogenFractionByMass, stored in
-            # every snapshot's Parameters group) rather than assuming a
-            # fixed constant -- a previous version hardcoded 0.716 here,
-            # silently disagreeing with e.g. this example's actual 0.76 and
-            # biasing n_H (and R_st ~ n_H^{-2/3}) by a few percent. Only fall
-            # back to the primordial default if the run used a different
-            # cooling backend that doesn't expose this parameter.
+            # Hydrogen number density from the gas density and the hydrogen
+            # mass fraction of the run (geajay or Grackle key, else 0.76).
             rho_g_cm3 = float(np.mean(data.gas.densities).to("g/cm**3").value)
-            X_H_raw = data.metadata.parameters.get(
-                "GrackleCooling:HydrogenFractionByMass"
-            )
-            X_H = float(X_H_raw) if X_H_raw is not None else 0.716
+            X_H, _ = read_hydrogen_mass_fraction(data.metadata.parameters)
             n_H_atom_cc = (rho_g_cm3 * u.g / u.cm**3 * X_H / const.m_p).to(1 / u.cm**3)
             n_H_source = f
 

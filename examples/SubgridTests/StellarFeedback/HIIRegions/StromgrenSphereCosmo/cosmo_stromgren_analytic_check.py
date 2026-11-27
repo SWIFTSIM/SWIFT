@@ -58,6 +58,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
+from hydrogen_mass_fraction import read_hydrogen_mass_fraction
 from radiation_table_reader import ionizing_photon_rate, load_radiation_table
 
 
@@ -400,14 +401,8 @@ def read_simulated_r_hii(snapshot_glob):
                     float(np.mean(rho_comoving * a**a_rho))
                     * ((u_M * u.g) / (u_L * u.cm) ** 3).to(u.g / u.cm**3).value
                 )
-                X_H_raw = h["Parameters"].attrs.get(
-                    "GrackleCooling:HydrogenFractionByMass"
-                )
-                # Parameters-group attributes are scalar byte-strings (the
-                # parsed parameter text), not numeric arrays -- indexing
-                # with [0] would silently take the first ASCII byte instead
-                # of decoding the value.
-                X_H = float(X_H_raw.decode()) if X_H_raw is not None else 0.716
+                # The Parameters attributes are byte strings of the parameter text.
+                X_H, _ = read_hydrogen_mass_fraction(h["Parameters"].attrs)
                 n_H_atom_cc = (rho_g_cm3 * u.g / u.cm**3 * X_H / const.m_p).to(
                     1 / u.cm**3
                 )
