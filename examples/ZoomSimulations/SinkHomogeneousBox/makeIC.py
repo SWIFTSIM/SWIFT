@@ -419,7 +419,7 @@ def mesh_size(box_size, bkg_cdim, bkg_width, depth):
     return mesh
 
 
-def zoom_grid(opt, box_size, extent, h_max):
+def zoom_grid(opt, box_size, extent, h_max, max_mesh_cell=None):
     """Background cdim, zoom depth and mesh, mirroring zoom_region_init()."""
     errors, warnings = [], []
     padded = opt.pad_factor * extent
@@ -475,6 +475,10 @@ def zoom_grid(opt, box_size, extent, h_max):
         warnings.append(
             f"mesh capped at {mesh}: r_cut_max is larger than a background cell"
         )
+    # A coarse mesh makes r_cut_max large, so the tree does most of the work
+    if max_mesh_cell is not None:
+        while 2 * mesh <= opt.max_mesh and box_size / mesh > max_mesh_cell * 1.001:
+            mesh *= 2
     if mesh < bkg_cdim * 2**depth:
         errors.append(
             f"mesh {mesh} coarser than the zoom cells ({bkg_cdim * 2**depth} "
@@ -778,7 +782,9 @@ def main():
         a = (opt.omega_m * rho_crit_0(opt) / rho_mean) ** (1.0 / 3.0)
     else:
         a = 1.0
-    grid = zoom_grid(opt, box_size, extent, h_max)
+    # Cosmological runs: mesh cells of at most one gas spacing, up to --max-mesh
+    max_mesh_cell = box["dx"] if opt.cosmological else None
+    grid = zoom_grid(opt, box_size, extent, h_max, max_mesh_cell)
     c_s = np.sqrt(GAS_GAMMA * (GAS_GAMMA - 1.0)) * box["sigma"]
 
     print_box(opt, box, box_size, a)
