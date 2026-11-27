@@ -55,6 +55,8 @@ if [ "$cosmological" -eq 1 ]; then
 	ic_params="$ic_params --velocity-fraction $velocity_fraction"
 	cosmo_flag="--cosmology"
 	run_params="$run_params -P Snapshots:delta_time:$snapshot_delta_cosmo"
+	# At the run's redshift, Grackle heats the gas towards the CMB temperature
+	run_params="$run_params -P GrackleCooling:redshift:0"
 else
 	# makeIC.py writes the comoving SPH:h_max in cosmological runs
 	run_params="$run_params -P SPH:h_max:$h_max"
