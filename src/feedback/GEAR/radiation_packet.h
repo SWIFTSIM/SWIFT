@@ -252,6 +252,8 @@ void radiation_packet_end_gradient(
     struct part *p, const float a, const float speed_of_light, const float dt,
     const float tau, const struct radiation_packet_constants *constants);
 void radiation_packet_end_force(struct part *p);
+void radiation_packet_gather_ln_transmission(const float w, struct part *pi,
+                                             const struct part *pj);
 void radiation_packet_line_refit(struct part *p, const float old_alpha,
                                  const float old_b5);
 int radiation_packet_octant(const float frame[9], const float direction[3]);
@@ -1191,6 +1193,8 @@ radiation_packet_reset_field_mean(struct part *p) {
   struct feedback_isrf_packet_data *pk = &p->feedback_data.isrf_packet;
   pk->ngb_field_weight_sum = 0.f;
   pk->ngb_mean_field_dissociating_energy = 0.;
+  p->feedback_data.ngb_ln_transmission_sum = 0.f;
+  p->feedback_data.ngb_ln_transmission_weight = 0.f;
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
     pk->band[b].ngb_mean_field_energy = 0.f;
     pk->band[b].ngb_mean_field_photons = 0.f;
@@ -1224,6 +1228,9 @@ __attribute__((always_inline)) INLINE static void radiation_packet_gather_field(
     pk->ngb_mean_field_dissociating_energy +=
         (double)w *
         (double)pj->feedback_data.isrf_packet.field_dissociating_energy;
+
+  if (pi->feedback_data.ISRF_ln_transmission)
+    radiation_packet_gather_ln_transmission(w, pi, pj);
 
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
     pk->band[b].ngb_mean_field_energy +=

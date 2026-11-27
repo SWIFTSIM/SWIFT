@@ -422,6 +422,10 @@ __attribute__((always_inline)) INLINE static void feedback_props_print(
             feedback_props->ISRF_packet_constants.cooling_reads_own_field
                 ? "own field"
                 : "kernel mean");
+    message(
+        "ISRF cooling dissociating input                           = %s",
+        radiation_dissociating_input_name(
+            feedback_props->ISRF_packet_constants.cooling_dissociating_input));
     if (feedback_props->ISRF_propagation) {
       message(
           "ISRF transport                                             = packet "
@@ -851,6 +855,8 @@ __attribute__((always_inline)) INLINE static void feedback_props_init(
   packet_constants->LW_population_track = 0;
   packet_constants->LW_dissociating_factor_max = 1.f;
   packet_constants->cooling_reads_own_field = 0;
+  packet_constants->cooling_dissociating_input =
+      radiation_dissociating_input_kernel_mean;
 
   if (with_interstellar_radiation_field) {
     fp->radiation_policy |= radiation_policy_isrf;
@@ -901,6 +907,40 @@ __attribute__((always_inline)) INLINE static void feedback_props_init(
       error("GEARFeedback:ISRF_H2_line_absorption must be 0 or 1 (got %d).",
             H2_line_absorption);
     fp->ISRF_H2_line_absorption = (char)H2_line_absorption;
+
+    char dissociating_input[PARSER_MAX_LINE_SIZE];
+    parser_get_opt_param_string(params,
+                                "GEARFeedback:ISRF_cooling_dissociating_input",
+                                dissociating_input, "kernel_mean");
+    if (strcmp(dissociating_input, "kernel_mean") == 0)
+      packet_constants->cooling_dissociating_input =
+          radiation_dissociating_input_kernel_mean;
+    else if (strcmp(dissociating_input, "own_transmission") == 0)
+      packet_constants->cooling_dissociating_input =
+          radiation_dissociating_input_own_transmission;
+    else if (strcmp(dissociating_input, "log_mean_transmission") == 0)
+      packet_constants->cooling_dissociating_input =
+          radiation_dissociating_input_log_mean_transmission;
+    else
+      error(
+          "GEARFeedback:ISRF_cooling_dissociating_input must be "
+          "kernel_mean, own_transmission or log_mean_transmission, got '%s'.",
+          dissociating_input);
+    if (packet_constants->cooling_dissociating_input !=
+            radiation_dissociating_input_kernel_mean &&
+        packet_constants->cooling_reads_own_field)
+      error(
+          "GEARFeedback:ISRF_cooling_dissociating_input '%s' acts on the "
+          "kernel mean field: it needs ISRF_cooling_reads_own_field 0.",
+          dissociating_input);
+    if (packet_constants->cooling_dissociating_input !=
+            radiation_dissociating_input_kernel_mean &&
+        !H2_line_absorption)
+      error(
+          "GEARFeedback:ISRF_cooling_dissociating_input '%s' needs "
+          "GEARFeedback:ISRF_H2_line_absorption 1.",
+          dissociating_input);
+
     if (fp->ISRF_H2_line_absorption && !fp->ISRF_propagation)
       error(
           "GEARFeedback:ISRF_H2_line_absorption: 1 acts on the transported "
