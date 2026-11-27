@@ -4082,7 +4082,7 @@ static void radiation_packet_merge_slot_limited(
       const double waiting = sl->inbox_origin_offset[k];
       offset[k] = waiting * released_fraction;
       sl->inbox_origin_offset[k] =
-          waiting * (1. - released_fraction - absorbed_fraction);
+          waiting - offset[k] - waiting * absorbed_fraction;
     }
   }
 
