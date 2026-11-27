@@ -180,6 +180,22 @@ static int radiation_packet_redshift_is_set = 0;
 static double radiation_packet_origin_weight_band[ISRF_OPERATOR_COUNT] = {1.0,
                                                                           1.0};
 
+/* Whether the origin weights differ from the energy. When they do not, a share
+ * is weighted by the energy it delivers, bit for bit as before the weights
+ * existed. */
+static int radiation_packet_origin_weighted = 0;
+
+/**
+ * @brief Weight in the mean origin of the energy of one band.
+ *
+ * @param b The band.
+ * @param energy Energy in the band.
+ */
+__attribute__((always_inline)) INLINE static double
+radiation_packet_origin_weight(const int b, const double energy) {
+  return radiation_packet_origin_weight_band[b] * energy;
+}
+
 /* The speed limit of the light of a share, set once at start-up by
    radiation_packet_set_light_speed(). */
 static double radiation_packet_arrival_per_length = 0.0;
@@ -333,6 +349,7 @@ void radiation_packet_set_redshift(const double speed_of_light,
  * @param lw_weighted #feedback_props.ISRF_packet_origin_weighted_by_LW.
  */
 void radiation_packet_set_origin_weights(const int lw_weighted) {
+  radiation_packet_origin_weighted = lw_weighted;
   radiation_packet_origin_weight_band[ISRF_OPERATOR_PE] =
       lw_weighted ? RADIATION_PACKET_ORIGIN_PE_FALLBACK : 1.0;
   radiation_packet_origin_weight_band[ISRF_OPERATOR_LW] = 1.0;
@@ -351,12 +368,11 @@ void radiation_packet_set_origin_weights(const int lw_weighted) {
 double radiation_packet_origin_delivery_weight(
     const float delivered_energy,
     const float transmitted_energy[ISRF_OPERATOR_COUNT]) {
-  if (radiation_packet_origin_weight_band[ISRF_OPERATOR_PE] == 1.0)
-    return (double)delivered_energy;
+  if (!radiation_packet_origin_weighted) return (double)delivered_energy;
 
   double w = 0.0;
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++)
-    w += radiation_packet_origin_weight_band[b] * (double)transmitted_energy[b];
+    w += radiation_packet_origin_weight(b, (double)transmitted_energy[b]);
   return w;
 }
 
@@ -3460,16 +3476,18 @@ radiation_packet_check_slot_direction(
 
 /**
  * @brief Set the origin and the direction of the held packet of a slot from
- * the energy-weighted sum of the origin offsets.
+ * the weighted sum of the origin offsets.
  *
  * @param sl The slot.
- * @param offset Sum of energy times offset of what was released.
- * @param total_energy Energy released.
+ * @param offset (in, out) Sum of weight times offset of what was released, then
+ * the mean offset.
+ * @param released_weight Sum of the weights of what was released
+ * (#radiation_packet_origin_weight).
  */
 static void radiation_packet_set_origin(
     struct feedback_isrf_packet_slot_data *sl, double offset[3],
-    const double total_energy) {
-  for (int k = 0; k < 3; k++) offset[k] /= total_energy;
+    const double released_weight) {
+  for (int k = 0; k < 3; k++) offset[k] /= released_weight;
 
   const double d = sqrt(offset[0] * offset[0] + offset[1] * offset[1] +
                         offset[2] * offset[2]);
@@ -3796,7 +3814,7 @@ static void radiation_packet_merge_slot_unlimited(
       partial = 0;
   }
 
-  double total_energy = 0.0;
+  double released_weight = 0.0;
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
     struct feedback_isrf_packet_slot_band_data *band = &sl->band[b];
     float res_energy = band->reservoir_energy;
@@ -3824,7 +3842,7 @@ static void radiation_packet_merge_slot_unlimited(
 
     band->bin_energy[0] = 0.f;
     band->bin_photons[0] = 0.f;
-    total_energy += radiation_packet_origin_weight_band[b] * (double)arriving;
+    released_weight += radiation_packet_origin_weight(b, (double)arriving);
   }
 
   /* Double: the product of a share near the transmission cutoff with a small
@@ -3843,8 +3861,8 @@ static void radiation_packet_merge_slot_unlimited(
     sl->inbox_origin_offset[k] = 0.0;
   }
 
-  if (!(total_energy > 0.0)) return;
-  radiation_packet_set_origin(sl, offset, total_energy);
+  if (!(released_weight > 0.0)) return;
+  radiation_packet_set_origin(sl, offset, released_weight);
 }
 
 /**
@@ -3863,13 +3881,17 @@ static void radiation_packet_merge_slot_unlimited(
  * @param old_width Width of the near bins of the previous step.
  * @param now Time of the merge.
  * @param salt Salt of the roundings (#radiation_packet_salt).
- * @param total_energy (in, out) Energy released to the held packet, summed.
+ * @param released_weight (in, out) Weight of the light released to the held
+ * packet, summed (#radiation_packet_origin_weight).
+ * @param absorbed_weight (in, out) Weight of the remainder absorbed with the
+ * release, summed.
  */
 static void radiation_packet_release_far_cell(
     struct feedback_isrf_packet_slot_data *sl,
     struct feedback_isrf_packet_band_data ledger[ISRF_OPERATOR_COUNT],
     const int c, const integertime_t far_end, const integertime_t old_width,
-    const double now, const uint32_t salt, double *total_energy) {
+    const double now, const uint32_t salt, double *released_weight,
+    double *absorbed_weight) {
 
   float cell_total = 0.f;
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++)
@@ -3909,6 +3931,8 @@ static void radiation_packet_release_far_cell(
         radiation_packet_ledger_absorbed(
             &ledger[b], (double)band->far_energy[c] * (1. - fb),
             cell_photons * (1. - fb));
+        *absorbed_weight += radiation_packet_origin_weight(
+            b, (double)band->far_energy[c] * (1. - fb));
         fb = 1.;
         band->far_energy[c] =
             radiation_packet_round_down((double)band->far_energy[c] * f);
@@ -3920,7 +3944,8 @@ static void radiation_packet_release_far_cell(
     if (fb < 1.) all = 0;
   }
 
-  double e = 0.0;
+  double cell_weight = 0.0;
+  double cell_energy = 0.0;
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
     struct feedback_isrf_packet_slot_band_data *band = &sl->band[b];
     float re = band->far_energy[c];
@@ -3938,13 +3963,14 @@ static void radiation_packet_release_far_cell(
     band->energy = radiation_packet_add_stochastic(band->energy, re, cell_salt);
     band->photons =
         radiation_packet_add_stochastic(band->photons, rp, cell_salt);
-    e += radiation_packet_origin_weight_band[b] * (double)re;
+    cell_weight += radiation_packet_origin_weight(b, (double)re);
+    cell_energy += (double)re;
   }
 
-  if (e > 0.0) {
-    *total_energy += e;
+  if (cell_weight > 0.0) {
+    *released_weight += cell_weight;
     if (last_below < 0.f)
-      radiation_packet_diag_released(e, now, end, old_width);
+      radiation_packet_diag_released(cell_energy, now, end, old_width);
   }
 
   if (all) {
@@ -3987,33 +4013,42 @@ static void radiation_packet_merge_slot_limited(
   const int n = RADIATION_PACKET_BINS;
   const double now = (double)ti_current;
 
-  /* A band whose whole bin or cell is below the cutoff is absorbed before
-     anything else. */
-  double pending = 0.;
+  /* The inbox origin sum holds the weight of all the light that waits, so the
+     weight is counted before any of it is absorbed, and what is absorbed
+     leaves the sum with its weight. A band whose whole bin or cell is below
+     the cutoff is absorbed before anything else. */
+  double pending_weight = 0.;
+  double absorbed_weight = 0.;
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
     struct feedback_isrf_packet_slot_band_data *band = &sl->band[b];
     for (int j = 0; j < n; j++) {
+      const double weight =
+          radiation_packet_origin_weight(b, (double)band->bin_energy[j]);
       radiation_packet_absorb_below_cutoff(&band->bin_energy[j],
                                            &band->bin_photons[j], &ledger[b]);
-      pending +=
-          radiation_packet_origin_weight_band[b] * (double)band->bin_energy[j];
+      pending_weight += weight;
+      absorbed_weight += weight - radiation_packet_origin_weight(
+                                      b, (double)band->bin_energy[j]);
     }
     for (int c = 0; c < RADIATION_PACKET_FAR_CELLS; c++) {
+      const double weight =
+          radiation_packet_origin_weight(b, (double)band->far_energy[c]);
       radiation_packet_absorb_below_cutoff(&band->far_energy[c],
                                            &band->far_photons[c], &ledger[b]);
-      pending +=
-          radiation_packet_origin_weight_band[b] * (double)band->far_energy[c];
+      pending_weight += weight;
+      absorbed_weight += weight - radiation_packet_origin_weight(
+                                      b, (double)band->far_energy[c]);
     }
   }
 
-  double total_energy = 0.0;
+  double released_weight = 0.0;
 
   /* The near bins that have ended. */
   for (int j = 0; j < n; j++) {
     const integertime_t end = old->first + (integertime_t)j * old->width;
     if (end > ti_current) continue;
 
-    double e = 0.0;
+    double weight = 0.0;
     for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
       struct feedback_isrf_packet_slot_band_data *band = &sl->band[b];
       const uint32_t bin_salt = radiation_packet_salt_index(salt, (uint32_t)j) ^
@@ -4022,26 +4057,32 @@ static void radiation_packet_merge_slot_limited(
           band->energy, band->bin_energy[j], bin_salt);
       band->photons = radiation_packet_add_stochastic(
           band->photons, band->bin_photons[j], bin_salt);
-      e += radiation_packet_origin_weight_band[b] * (double)band->bin_energy[j];
+      weight += radiation_packet_origin_weight(b, (double)band->bin_energy[j]);
       band->bin_energy[j] = 0.f;
       band->bin_photons[j] = 0.f;
     }
 
-    if (e > 0.0) total_energy += e;
+    if (weight > 0.0) released_weight += weight;
   }
 
   /* The far cells. */
   for (int c = 0; c < RADIATION_PACKET_FAR_CELLS; c++)
     radiation_packet_release_far_cell(sl, ledger, c, old->far_end[c],
-                                      old->width, now, salt, &total_energy);
+                                      old->width, now, salt, &released_weight,
+                                      &absorbed_weight);
 
-  /* Origin: the mean origin of everything that waited. */
+  /* Origin: the mean origin of everything that waited. The released and the
+     absorbed shares of the sum leave it; the rest waits for the next merge. */
   double offset[3] = {0., 0., 0.};
-  if (total_energy > 0.0 && pending > 0.) {
-    const double fraction = fmin(1., total_energy / pending);
+  if (pending_weight > 0.) {
+    const double released_fraction = fmin(1., released_weight / pending_weight);
+    const double absorbed_fraction =
+        fmin(1. - released_fraction, absorbed_weight / pending_weight);
     for (int k = 0; k < 3; k++) {
-      offset[k] = sl->inbox_origin_offset[k] * fraction;
-      sl->inbox_origin_offset[k] -= offset[k];
+      const double waiting = sl->inbox_origin_offset[k];
+      offset[k] = waiting * released_fraction;
+      sl->inbox_origin_offset[k] =
+          waiting * (1. - released_fraction - absorbed_fraction);
     }
   }
 
@@ -4055,8 +4096,8 @@ static void radiation_packet_merge_slot_limited(
   if (!(left > 0.))
     for (int k = 0; k < 3; k++) sl->inbox_origin_offset[k] = 0.0;
 
-  if (!(total_energy > 0.0)) return;
-  radiation_packet_set_origin(sl, offset, total_energy);
+  if (!(released_weight > 0.0)) return;
+  radiation_packet_set_origin(sl, offset, released_weight);
 }
 
 #ifdef SWIFT_DEBUG_CHECKS_ISRF
