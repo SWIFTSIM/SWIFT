@@ -146,10 +146,6 @@ void stats_collect_part_mapper(void *map_data, int nr_parts, void *extra_data) {
   const struct phys_const *phys_const = e->physical_constants;
   const struct cosmology *cosmo = e->cosmology;
 
-  /* Some constants from cosmology */
-  const float a_inv = cosmo->a_inv;
-  const float a_inv2 = a_inv * a_inv;
-
   /* Local accumulator */
   struct statistics stats;
   stats_init(&stats);
@@ -229,9 +225,8 @@ void stats_collect_part_mapper(void *map_data, int nr_parts, void *extra_data) {
     stats.ang_mom[1] += m * (x[2] * v[0] - x[0] * v[2]);
     stats.ang_mom[2] += m * (x[0] * v[1] - x[1] * v[0]);
 
-    /* Collect energies. */
-    stats.E_kin += 0.5f * m * (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) *
-                   a_inv2; /* 1/2 m a^2 \dot{r}^2 */
+    /* Collect energies. The velocities are already peculiar. */
+    stats.E_kin += 0.5f * m * (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
     stats.E_int += m * u_inter;
     stats.E_rad += cooling_get_radiated_energy(xp);
     if (gp != NULL && with_self_grav)
@@ -284,10 +279,6 @@ void stats_collect_spart_mapper(void *map_data, int nr_sparts,
   const struct phys_const *phys_const = e->physical_constants;
   const struct cosmology *cosmo = e->cosmology;
 
-  /* Some constants from cosmology */
-  const float a_inv = cosmo->a_inv;
-  const float a_inv2 = a_inv * a_inv;
-
   /* Local accumulator */
   struct statistics stats;
   stats_init(&stats);
@@ -333,9 +324,8 @@ void stats_collect_spart_mapper(void *map_data, int nr_sparts,
     stats.ang_mom[1] += m * (x[2] * v[0] - x[0] * v[2]);
     stats.ang_mom[2] += m * (x[0] * v[1] - x[1] * v[0]);
 
-    /* Collect energies. */
-    stats.E_kin += 0.5f * m * (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) *
-                   a_inv2; /* 1/2 m a^2 \dot{r}^2 */
+    /* Collect energies. The velocities are already peculiar. */
+    stats.E_kin += 0.5f * m * (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
     if (gp != NULL && with_self_grav)
       stats.E_pot_self += 0.5f * m * gravity_get_physical_potential(gp, cosmo);
     if (gp != NULL && with_ext_grav)
@@ -371,10 +361,6 @@ void stats_collect_sink_mapper(void *map_data, int nr_sinks, void *extra_data) {
   const struct external_potential *potential = e->external_potential;
   const struct phys_const *phys_const = e->physical_constants;
   const struct cosmology *cosmo = e->cosmology;
-
-  /* Some constants from cosmology */
-  const float a_inv = cosmo->a_inv;
-  const float a_inv2 = a_inv * a_inv;
 
   /* Local accumulator */
   struct statistics stats;
@@ -418,9 +404,8 @@ void stats_collect_sink_mapper(void *map_data, int nr_sinks, void *extra_data) {
     stats.ang_mom[1] += m * (x[2] * v[0] - x[0] * v[2]);
     stats.ang_mom[2] += m * (x[0] * v[1] - x[1] * v[0]);
 
-    /* Collect energies. */
-    stats.E_kin += 0.5f * m * (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) *
-                   a_inv2; /* 1/2 m a^2 \dot{r}^2 */
+    /* Collect energies. The velocities are already peculiar. */
+    stats.E_kin += 0.5f * m * (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
     if (gp != NULL && with_self_grav)
       stats.E_pot_self += 0.5f * m * gravity_get_physical_potential(gp, cosmo);
     if (gp != NULL && with_ext_grav)
@@ -457,10 +442,6 @@ void stats_collect_bpart_mapper(void *map_data, int nr_bparts,
   const struct external_potential *potential = e->external_potential;
   const struct phys_const *phys_const = e->physical_constants;
   const struct cosmology *cosmo = e->cosmology;
-
-  /* Some constants from cosmology */
-  const float a_inv = cosmo->a_inv;
-  const float a_inv2 = a_inv * a_inv;
 
   /* Local accumulator */
   struct statistics stats;
@@ -510,9 +491,8 @@ void stats_collect_bpart_mapper(void *map_data, int nr_bparts,
     stats.ang_mom[1] += m * (x[2] * v[0] - x[0] * v[2]);
     stats.ang_mom[2] += m * (x[0] * v[1] - x[1] * v[0]);
 
-    /* Collect energies. */
-    stats.E_kin += 0.5f * m * (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) *
-                   a_inv2; /* 1/2 m a^2 \dot{r}^2 */
+    /* Collect energies. The velocities are already peculiar. */
+    stats.E_kin += 0.5f * m * (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
     if (gp != NULL && with_self_grav)
       stats.E_pot_self += 0.5f * m * gravity_get_physical_potential(gp, cosmo);
     if (gp != NULL && with_ext_grav)
@@ -558,10 +538,6 @@ void stats_collect_gpart_mapper(void *map_data, int nr_gparts,
   const struct external_potential *potential = e->external_potential;
   const struct phys_const *phys_const = e->physical_constants;
   const struct cosmology *cosmo = e->cosmology;
-
-  /* Some constants from cosmology */
-  const float a_inv = cosmo->a_inv;
-  const float a_inv2 = a_inv * a_inv;
 
   /* Local accumulator */
   struct statistics stats;
@@ -610,9 +586,8 @@ void stats_collect_gpart_mapper(void *map_data, int nr_gparts,
     stats.ang_mom[1] += m * (x[2] * v[0] - x[0] * v[2]);
     stats.ang_mom[2] += m * (x[0] * v[1] - x[1] * v[0]);
 
-    /* Collect energies. */
-    stats.E_kin += 0.5f * m * (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) *
-                   a_inv2; /* 1/2 m a^2 \dot{r}^2 */
+    /* Collect energies. The velocities are already peculiar. */
+    stats.E_kin += 0.5f * m * (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
     if (with_self_grav)
       stats.E_pot_self += 0.5f * m * gravity_get_physical_potential(gp, cosmo);
     if (with_ext_grav)
