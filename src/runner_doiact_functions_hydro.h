@@ -309,7 +309,10 @@ void DOPAIR2_NAIVE(struct runner *r, const struct cell *restrict ci,
         error("Particle pj not drifted to current time");
 #endif
 
-      /* A pair is handled once, at the level of the one with the larger h. */
+      /* A pair is handled once, at the level of the particle with the larger
+       * h (the shallower one). This also covers the deeper particle sitting
+       * in a sub-cell that does not touch the shallower one's at the next
+       * level, which the recursion never visits. */
       const char depth_pair = min(depth_i, depth_j);
       const int pair_in_window =
           (depth_pair >= min_depth) && (depth_pair <= max_depth);
@@ -649,7 +652,8 @@ void DOSELF2_NAIVE(struct runner *r, const struct cell *c,
       float dx[3] = {pix[0] - pjx[0], pix[1] - pjx[1], pix[2] - pjx[2]};
       const float r2 = dx[0] * dx[0] + dx[1] * dx[1] + dx[2] * dx[2];
 
-      /* A pair is handled once, at the level of the one with the larger h. */
+      /* A pair is handled once, at the level of the particle with the larger
+       * h. */
       const char depth_pair = min(depth_i, depth_j);
       const int pair_in_window =
           (depth_pair >= min_depth) && (depth_pair <= max_depth);
@@ -1786,8 +1790,9 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
     const float piy = pi->x[1] - shift_i[1];
     const float piz = pi->x[2] - shift_i[2];
 
-    /* Can pi be updated with some partner also at a deeper level?
-     * So we don't check (depth <= max_depth) */
+    /* Can pi be updated here? It may itself be deeper than this level
+     * (depth_i > max_depth) when its partner sits at this level, so only
+     * depth_i >= min_depth is checked; the pair's window is checked below. */
     const int update_i =
         PART_IS_ACTIVE(pi, e) && local_i && (depth_i >= min_depth);
 
@@ -1962,8 +1967,7 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
            (note that we will do the other condition in the reverse loop) */
         if (r2 < hig2) {
 
-          /* A pair is handled once, at the level of the one with the larger h.
-           */
+          /* A pair is handled once, at the level of the larger h. */
           const char depth_pair = min(depth_i, depth_j);
           const int pair_in_window =
               (depth_pair >= min_depth) && (depth_pair <= max_depth);
@@ -2054,8 +2058,9 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
     const float pjy = pj->x[1] - shift_j[1];
     const float pjz = pj->x[2] - shift_j[2];
 
-    /* Can pj be updated with some partner also at a deeper level?
-     * So we don't check (depth <= max_depth) */
+    /* Can pj be updated here? It may itself be deeper than this level
+     * (depth_j > max_depth) when its partner sits at this level, so only
+     * depth_j >= min_depth is checked; the pair's window is checked below. */
     const int update_j =
         PART_IS_ACTIVE(pj, e) && local_j && (depth_j >= min_depth);
 
@@ -2231,8 +2236,7 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
            (note that we must avoid the r2 < hig2 cases we already processed) */
         if (r2 < hjg2 && r2 >= hig2) {
 
-          /* A pair is handled once, at the level of the one with the larger h.
-           */
+          /* A pair is handled once, at the level of the larger h. */
           const char depth_pair = min(depth_i, depth_j);
           const int pair_in_window =
               (depth_pair >= min_depth) && (depth_pair <= max_depth);
@@ -2735,7 +2739,7 @@ void DOSELF2(struct runner *r, const struct cell *c, const int limit_min_h,
     const struct part *p = &parts[k];
     const char depth = p->depth_h;
     /* Note: deeper particles are kept as they may be updated here with a
-     * partner from this level */
+     * partner from this level. So we don't check (depth <= max_depth). */
     if (PART_IS_ACTIVE(p, e) && (depth >= min_depth)) {
       indt[countdt] = k;
       countdt += 1;
@@ -2799,8 +2803,7 @@ void DOSELF2(struct runner *r, const struct cell *c, const int limit_min_h,
         const float r2 = dx[0] * dx[0] + dx[1] * dx[1] + dx[2] * dx[2];
 
         /* Hit or miss?
-         * The pair is handled once, at the level of the one with the larger h.
-         */
+         * The pair is handled once, at the level of the larger h. */
         const char depth_j = pj->depth_h;
         const char depth_pair = min(depth_i, depth_j);
         if ((r2 < hig2 || r2 < hjg2) && (depth_i >= min_depth) &&
@@ -2876,8 +2879,8 @@ void DOSELF2(struct runner *r, const struct cell *c, const int limit_min_h,
 
         /* Decide which of the two particles to update */
 
-        /* A pair is handled once, at the level of its shallower particle.
-         * Both particles are updated there if active. */
+        /* A pair is handled once, at the level of the larger h. Both
+         * particles are updated there if active. */
         const char depth_pair = min(depth_i, depth_j);
         const int pair_in_window =
             (depth_pair >= min_depth) && (depth_pair <= max_depth);
