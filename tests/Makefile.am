@@ -50,7 +50,7 @@ TESTS = testGreetings testMaths testReading.sh testKernel testKernelAccuracy \
         testForeignPairFlux testSymmetricMatrixDiagonalisation \
         testChemistryFluxAntisymmetry testChemistryFluxExchangeOnce \
         testChemistryPositivityLimiter testChemistryFluxInterval \
-        testChemistryFluxStamp testChemistryInitialMetallicity # testMatrixInversion
+        testChemistryFluxStamp testChemistryInitialMetallicity testStatisticsKineticEnergy # testMatrixInversion
 
 # List of test programs to compile
 check_PROGRAMS = testGreetings testReading testTimeIntegration testKernelLongGrav \
@@ -74,7 +74,7 @@ check_PROGRAMS = testGreetings testReading testTimeIntegration testKernelLongGra
 		 testForeignPairFlux testSymmetricMatrixDiagonalisation \
 		 testChemistryFluxAntisymmetry testChemistryFluxExchangeOnce \
 		 testChemistryPositivityLimiter testChemistryFluxInterval \
-		 testChemistryFluxStamp testChemistryInitialMetallicity
+		 testChemistryFluxStamp testChemistryInitialMetallicity testStatisticsKineticEnergy
 
 # Rebuild tests when SWIFT is updated.
 $(check_PROGRAMS): ../src/.libs/libswiftsim.a
@@ -240,6 +240,8 @@ testLog_SOURCES = testLog.c
 testTimeline_SOURCES = testTimeline.c
 
 testForeignPairFlux_SOURCES = testForeignPairFlux.c
+
+testStatisticsKineticEnergy_SOURCES = testStatisticsKineticEnergy.c
 
 testHydroMPIrules_SOURCES = testHydroMPIrules.c
 

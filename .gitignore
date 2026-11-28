@@ -248,6 +248,7 @@ tests/testNeutrinoFermiDirac
 tests/testLog
 tests/testTimeline
 tests/testSubsetRecursion
+tests/testStatisticsKineticEnergy
 tests/testMeshGravityRebuildCheck
 tests/*.png
 tests/*.txt
