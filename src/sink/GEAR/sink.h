@@ -402,10 +402,10 @@ __attribute__((always_inline)) INLINE static void sink_end_density(
 __attribute__((always_inline)) INLINE static void sinks_sink_has_no_neighbours(
     struct sink *restrict sp, const struct cosmology *cosmo) {
 
-  warning(
-      "Sink particle with ID %lld treated as having no neighbours (h: %g, "
-      "numb_ngbs: %i).",
-      sp->id, sp->h, sp->num_ngbs);
+  /* warning( */
+  /* "Sink particle with ID %lld treated as having no neighbours (h: %g, " */
+  /* "numb_ngbs: %i).", */
+  /* sp->id, sp->h, sp->num_ngbs); */
 
   /* Some smoothing length multiples. */
   const float h = sp->h;
@@ -613,7 +613,7 @@ INLINE static int sink_is_forming(
     return 0;
   }
 
-  message("Gas particle %lld can form a sink !", p->id);
+  /* message("Gas particle %lld can form a sink !", p->id); */
   return 1;
 }
 
@@ -800,15 +800,16 @@ __attribute__((always_inline)) INLINE static void sink_swallow_part(
   sp->mass_tot_before_star_spawning = sp->mass;
 
 #ifdef SWIFT_DEBUG_CHECKS
-  const float dr = sqrt(dx[0] * dx[0] + dx[1] * dx[1] + dx[2] * dx[2]);
-  message(
-      "sink %lld swallow gas particle %lld. "
-      "(Mass = %e, "
-      "Delta_v = [%f, %f, %f] U_V, "
-      "Delta_x = [%f, %f, %f] U_L, "
-      "Delta_v_rad = %f)",
-      sp->id, p->id, sp->mass, -dv[0], -dv[1], -dv[2], -dx[0], -dx[1], -dx[2],
-      (dv[0] * dx[0] + dv[1] * dx[1] + dv[2] * dx[2]) / dr);
+  /* const float dr = sqrt(dx[0] * dx[0] + dx[1] * dx[1] + dx[2] * dx[2]); */
+  /* message( */
+  /*     "sink %lld swallow gas particle %lld. " */
+  /*     "(Mass = %e, " */
+  /*     "Delta_v = [%f, %f, %f] U_V, " */
+  /*     "Delta_x = [%f, %f, %f] U_L, " */
+  /*     "Delta_v_rad = %f)", */
+  /*     sp->id, p->id, sp->mass, -dv[0], -dv[1], -dv[2], -dx[0], -dx[1],
+   * -dx[2], */
+  /*     (dv[0] * dx[0] + dv[1] * dx[1] + dv[2] * dx[2]) / dr); */
 #endif
 }
 
@@ -874,8 +875,10 @@ __attribute__((always_inline)) INLINE static void sink_swallow_sink(
       spj->to_collect.mass_eligible_swallow;
   spi->to_collect.mass_swallowed += spj->to_collect.mass_swallowed;
 
+#ifdef SWIFT_DEBUG_CHECKS
   message("sink %lld swallows sink particle %lld. New mass: %e.", spi->id,
           spj->id, spi->mass);
+#endif
 }
 
 /**
@@ -1013,10 +1016,11 @@ INLINE static void sink_star_formation_give_new_velocity(
   sp->gpart->v_full[0] = sp->v[0];
   sp->gpart->v_full[1] = sp->v[1];
   sp->gpart->v_full[2] = sp->v[2];
-  message(
-      "New star velocity: v = (%lf %lf %lf). Sink velocity: v = (%lf %lf %lf). "
-      "Sigma = %lf",
-      sp->v[0], sp->v[1], sp->v[2], si->v[0], si->v[1], si->v[2], sigma);
+  /* message( */
+  /*     "New star velocity: v = (%lf %lf %lf). Sink velocity: v = (%lf %lf
+   * %lf). " */
+  /*     "Sigma = %lf", */
+  /*     sp->v[0], sp->v[1], sp->v[2], si->v[0], si->v[1], si->v[2], sigma); */
 #else
   error("Code not compiled with GSL. Can't compute Star new velocity.");
 #endif
@@ -1183,8 +1187,8 @@ INLINE static void sink_update_sink_properties_before_star_formation(
     time we do not update the target_mass_Msun because metal > threshold
     (otherwise we would update it without needing to) */
     sink->has_IMF_changed_from_popIII_to_popII = 1;
-    message("IMF transition : Sink %lld will now spawn Pop II stars.",
-            sink->id);
+    /* message("IMF transition : Sink %lld will now spawn Pop II stars.", */
+    /*         sink->id); */
   }
 }
 
