@@ -557,7 +557,7 @@ void gravity_exact_force_compute_mapper(void *map_data, int nr_gparts,
         const double mj = gpj->mass;
         double f, phi;
 
-        if (r >= hi) {
+        if (r >= h) {
 
           /* Get Newtonian gravity */
           f = mj * r_inv * r_inv * r_inv;
@@ -619,6 +619,13 @@ void gravity_exact_force_compute_mapper(void *map_data, int nr_gparts,
           a_grav_long[1] += mj * corr_f[1];
           a_grav_long[2] += mj * corr_f[2];
         }
+      }
+
+      /* Add the potential of the particle's own periodic images */
+      if (periodic) {
+        double corr_f[3], corr_pot;
+        gravity_exact_force_ewald_evaluate(0., 0., 0., corr_f, &corr_pot);
+        pot += gpi->mass * corr_pot;
       }
 
       /* Store the exact answer */
