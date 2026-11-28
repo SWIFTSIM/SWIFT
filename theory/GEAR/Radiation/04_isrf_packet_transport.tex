@@ -2048,7 +2048,7 @@ The five forms are as follows.
   mean of $\ln t_j$. The clip bounds the effect of one neighbour: a neighbour with
   weight fraction $f$ moves the exponent by at most $c_{\rm clip}f$, however dark it is.
   $\ln t_j$ is formed from the double sums of the step, $\ln d_j^{\rm own}-\ln u_j$, so that it
-  does not depend on the underflow of a single-precision quantity with units. With a running
+  does not depend on the underflow of the stored single-precision dissociating energy. With a running
   mean of the field on (Eq.~\eqref{eq:packet-runmean}), Eq.~\eqref{eq:h2-input-own-transmission}
   uses the running means for $t_i$ and $\bar u_i$, and this form uses the sums of the step for $t_j$. A transmission
   of $0$ is stored as $\ln t=-700$, which the clip then limits to $-c_{\rm clip}$.
