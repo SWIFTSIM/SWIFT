@@ -11,7 +11,7 @@ padding=${padding:=8}                         # Cells of each coarser level arou
 box_size=${box_size:=}                        # Box side: kpc, or comoving Mpc if cosmological=1 (empty: 8 gas boxes)
 n_threads=${n_threads:=8}                     # Number of threads
 gas_mass=${gas_mass:=50}                      # Gas particle mass in Msun
-jeans_length=${jeans_length:=0.250}           # Jeans wavelength in gas box units (sets the temperature)
+jeans_length=${jeans_length:=0.250}           # Jeans wavelength in gas box units, level 5 box if cosmological=1 (sets the temperature)
 dm_ratio=${dm_ratio:=5.36}                    # Dark matter to gas density ratio in the gas box
 delta=${delta:=0}                             # Density contrast of the gas box
 with_star_formation=${with_star_formation:=0} # 1: GEAR star formation instead of sinks

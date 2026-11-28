@@ -55,6 +55,9 @@ ZOOM_REGIONS_WARNING = 16
 # Smallest zoom region / (region_pad_factor E) that makeIC.py accepts silently
 REGRID_MARGIN = 1.1
 
+# Cosmological runs take --lJ in units of the gas box of this level
+JEANS_REFERENCE_LEVEL = 5
+
 
 def parse_options():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -92,7 +95,10 @@ def parse_options():
         help="Box side in gas box units (default 8)",
     )
     parser.add_argument(
-        "--lJ", type=float, default=0.25, help="Jeans wavelength in gas box units"
+        "--lJ",
+        type=float,
+        default=0.25,
+        help="Jeans wavelength in gas box units (level 5 gas box with --cosmological)",
     )
     parser.add_argument(
         "--rho", type=float, default=0.1, help="Gas density in atom/cm^3"
@@ -236,8 +242,10 @@ def gas_box(opt):
     m_dm = opt.dm_ratio * m_gas
     rho_in = rho_gas * (1.0 + opt.dm_ratio)
 
-    # Velocity dispersion of the original HomogeneousBox example
-    k_J = 2.0 * np.pi / (opt.lJ * L)
+    # Velocity dispersion of the original HomogeneousBox example. In cosmological
+    # runs, the temperature does not depend on the level.
+    L_jeans = L * 2.0 ** (JEANS_REFERENCE_LEVEL - opt.level) if opt.cosmological else L
+    k_J = 2.0 * np.pi / (opt.lJ * L_jeans)
     sigma = np.sqrt(4.0 * np.pi * G_NEWTON * rho_gas) / k_J
 
     return dict(
