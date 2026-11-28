@@ -258,6 +258,7 @@ tests/testZoomRadiationGrid
 tests/testZoomVoidTree
 tests/testZoomVoidTree.sh
 tests/testSubsetRecursion
+tests/testStatisticsKineticEnergy
 tests/testMeshGravityRebuildCheck
 tests/*.png
 tests/*.txt
