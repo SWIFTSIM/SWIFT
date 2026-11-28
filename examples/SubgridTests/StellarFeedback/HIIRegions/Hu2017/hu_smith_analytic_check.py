@@ -388,8 +388,8 @@ def mean_hydrogen_density(data, X_H):
     """Return the true mean hydrogen number density of the box in 1/cm3.
 
     Total gas mass times X_H over the box volume and the proton mass: the
-    density the initial conditions describe. The SPH estimate of the mean
-    density is higher on randomly placed particles and is not used here.
+    density the initial conditions describe. The SPH estimate depends on the
+    particle arrangement and is not used here.
 
     @param data swiftsimio dataset of a snapshot.
     @param X_H Hydrogen mass fraction of the gas.
@@ -407,12 +407,11 @@ def mean_hydrogen_density(data, X_H):
 def resolve_n_H(n_H_true, n_H_sph, X_H, X_H_source, source, override):
     """Return (n_H the curves use, verdict marker) and print both estimates.
 
-    The true mean is the default. The SPH estimate of random initial
-    positions sits about 1.4 times above it (kernel self-weight and
-    clumping), so the two differ by more than 5 per cent on every run of this
-    example's initial conditions: a NOTE line says so, it is not a fault. An
-    explicit --n-H that differs from the true mean by more than 5 per cent is
-    flagged in the verdict.
+    The true mean is the default. On glass initial positions the SPH estimate
+    agrees with it to a few per cent; a larger difference prints a NOTE line
+    (random positions give about 1.4 times the true mean). An explicit --n-H
+    that differs from the true mean by more than 5 per cent is flagged in the
+    verdict.
 
     @param n_H_true True mean hydrogen density [1/cm3].
     @param n_H_sph Mean SPH density times X_H [1/cm3], for information.
@@ -430,12 +429,12 @@ def resolve_n_H(n_H_true, n_H_sph, X_H, X_H_source, source, override):
     sph = n_H_sph.to(1 / u.cm**3).value
     print(
         f"n_H (SPH estimate) : {sph:.4g}  (information only; {sph / true:.3f} "
-        f"times the true mean, which is expected for random particle positions)"
+        "times the true mean)"
     )
     if abs(sph / true - 1.0) > 0.05:
         print(
             "  NOTE: the SPH estimate differs from the true mean by more than "
-            "5%. Expected for random initial positions; the curves use the "
+            "5%: the initial positions are not relaxed. The curves use the "
             "true mean."
         )
     if override is None:
