@@ -29,10 +29,8 @@ scripts_location="../../GEAR_ICs_and_SCRIPTS"
 
 # Lengths tied to the particle spacing scale as (gas_mass / 50)^(1/3).
 # The values in the parameter files are the ones for 50 Msun.
-length_scale=$(python3 -c "print(($gas_mass / 50.0) ** (1.0 / 3.0))")
-h_max=$(python3 -c "print(0.1 * $length_scale)")
-softening=$(python3 -c "print(0.005 * $length_scale)")
-cut_off_radius=$(python3 -c "print(0.005 * $length_scale)")
+read h_max softening < <(python3 -c "s = ($gas_mass / 50.0) ** (1.0 / 3.0); print(0.1 * s, 0.005 * s)")
+cut_off_radius=$softening
 
 # Setup the parameters for makeIC.py
 ic_params="--level $level --padding $padding --mass $gas_mass --h-max $h_max"
