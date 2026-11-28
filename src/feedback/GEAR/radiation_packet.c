@@ -4178,11 +4178,12 @@ void radiation_packet_set_first_step(
  * @brief Store the natural log of the H2 transmission of the own light of this
  * step: the dissociating over the LW energy, from the double sums.
  *
- * The ratio of two double sums does not depend on the flush to zero of a float
- * with units. A transmission of 0 is stored as
- * #RADIATION_PACKET_LN_TRANSMISSION_FLOOR. The two logs are subtracted, so
- * that the ratio is never formed. A particle with no LW light stores the floor
- * too.
+ * The double sums do not read the stored single-precision dissociating energy,
+ * whose flush to zero depends on the units. The LW sum adds float products,
+ * which can flush in a slot where the double dissociating product does not.
+ * A transmission of 0 is stored as #RADIATION_PACKET_LN_TRANSMISSION_FLOOR.
+ * The two logs are subtracted, so that the ratio is never formed. A particle
+ * with no LW light stores the floor too.
  *
  * Kept out of line so that the code of the default kernel mean is the one
  * compiled without the log-mean transmission input.
@@ -4381,11 +4382,11 @@ void radiation_packet_end_force(struct part *p) {
  * #radiation_packet_set_ln_transmission.
  *
  * With #radiation_dissociating_input_own_transmission the transmission is
- * that of the particle's own light. A particle with no own LW light has none
- * and keeps the kernel mean of the dissociating energy. With
+ * that of the particle's own light. With
  * #radiation_dissociating_input_log_mean_transmission it is the clipped log
- * mean over the neighbours and the particle with own LW light. A particle
- * with no own LW light keeps the kernel mean of the dissociating energy.
+ * mean over the neighbours and the particle with own LW light. With either, a
+ * particle with no own LW light keeps the kernel mean of the dissociating
+ * energy.
  *
  * @param p The particle, after the force loop and #radiation_packet_end_force.
  * @param input The #radiation_dissociating_input.

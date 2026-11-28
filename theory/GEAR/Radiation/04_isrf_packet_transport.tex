@@ -2047,13 +2047,17 @@ The five forms are as follows.
   Eq.~\eqref{eq:h2-input-own-transmission}, and for a large $c_{\rm clip}$ it is the plain
   mean of $\ln t_j$. The clip bounds the effect of one neighbour: a neighbour with
   weight fraction $f$ moves the exponent by at most $c_{\rm clip}f$, however dark it is.
-  $\ln t_j$ is formed from the double sums of the step, $\ln d_j^{\rm own}-\ln u_j$, so that it
-  does not depend on the underflow of the stored single-precision dissociating energy. With a running
-  mean of the field on (Eq.~\eqref{eq:packet-runmean}), Eq.~\eqref{eq:h2-input-own-transmission}
-  uses the running means for $t_i$ and $\bar u_i$, and this form uses the sums of the step for $t_j$. A transmission
-  of $0$ is stored as $\ln t=-700$, which the clip then limits to $-c_{\rm clip}$.
+  Both $\ln t_i$ and $\ln t_j$ are formed from the double sums of the step,
+  $\ln d_j^{\rm own}-\ln u_j$, so that they do not depend on the underflow of the stored
+  single-precision dissociating energy. A transmission of $0$ is stored as $\ln t=-700$.
+  For a neighbour, the clip limits its difference from $\ln t_i$ to $-c_{\rm clip}$. For
+  the particle $i$ itself, every difference is measured from its own $-700$, so $d_i$ is
+  zero in practice whatever its neighbours are.
   A particle with $u_i=0$ takes $d_i$ of Eq.~\eqref{eq:h2-input-kernel-mean}.
-  The heating moments stay kernel means.
+  This form needs \code{GEARFeedback:ISRF\_packet\_read\_mean\_time\_Myr} 0, and the code
+  refuses a running mean of the field (Eq.~\eqref{eq:packet-runmean}) with it: a running
+  mean can keep $u_i$ above 0 in a step in which the particle holds no light, where the
+  sums of the step give no transmission. The heating moments stay kernel means.
 \item \emph{Length of the kernel radius} (a candidate that is not a choice of the code;
   its tests are not finished). The H$_2$ column of the particle is the gas that
   the kernel radius crosses, and the transmission is the shielding factor of
@@ -3678,7 +3682,7 @@ Eq.~\eqref{eq:packet-photonfrac} is
 (\code{src/feedback/GEAR/radiation.h:463-484}, the ratio at :484). The
 transport stops at start-up if a yields table lacks \code{MeanPhotonEnergyPE}
 or \code{Integrated\_MeanPhotonEnergyPE}
-(\code{src/feedback/GEAR\_thermal/feedback\_properties.h:1060-1067}).
+(\code{src/feedback/GEAR\_thermal/feedback\_properties.h:1069-1076}).
 Eq.~\eqref{eq:packet-slot8} is \code{radiation\_packet\_octant}
 (\code{src/feedback/GEAR/radiation\_packet.c:1302-1313}), and
 Eqs.~\eqref{eq:packet-slot8}--\eqref{eq:packet-slot48} are
@@ -3687,7 +3691,7 @@ Eq.~\eqref{eq:packet-frame} is \code{radiation\_packet\_build\_octant\_frame}
 (\code{radiation\_packet.c:1436-1488}). Its angles are
 \code{GEARFeedback:ISRF\_packet\_octant\_frame\_angles\_deg} and its seed offset
 \code{GEARFeedback:ISRF\_packet\_octant\_frame\_seed\_offset}
-(\code{feedback\_properties.h:1010-1018}). The frame, the cone power and the
+(\code{feedback\_properties.h:1019-1027}). The frame, the cone power and the
 light speed switch are run constants in \code{struct radiation\_packet\_constants}
 (\code{feedback\_struct.h:180-191}), the member \code{ISRF\_packet\_constants} of
 \code{feedback\_props} (\code{feedback\_properties.h:221}). They are set when the
@@ -3743,7 +3747,7 @@ numerator of Eq.~\eqref{eq:packet-advance} in
 (\code{src/feedback/GEAR/radiation\_propagation\_iact.h:89-91}, :121-128); the
 twin also adds the part of the reach of an active receiver. The division by
 $S_{i,k}$ in Eq.~\eqref{eq:packet-advance} is at
-\code{radiation\_packet.c:4287}.
+\code{radiation\_packet.c:4288}.
 
 The share $\phi_{ij,k}$ is \code{fraction} in
 \code{radiation\_packet\_book\_share} (\code{radiation\_packet.h:1034-1149},
@@ -3758,11 +3762,11 @@ in the visit of the receiver, the outer part of the reach of each active
 sender, local or foreign. The vector \code{dx\_ij}
 passed to it points from sender to receiver. The held energy of the sender is
 set to zero at the end of the force loop (\code{radiation\_packet\_end\_force},
-\code{radiation\_packet.c:4344-4376}). The escape of a slot with $S_{i,k}=0$ is
-at \code{radiation\_packet.c:4307-4314}. The parameter $p$ is
+\code{radiation\_packet.c:4345-4377}). The escape of a slot with $S_{i,k}=0$ is
+at \code{radiation\_packet.c:4308-4315}. The parameter $p$ is
 \code{radiation\_packet\_constants.cone\_power} (read at \code{radiation\_packet.h:521}, in
 \code{radiation\_packet\_slot\_weight}, which the gradient and the force loop share), and \code{GEARFeedback:ISRF\_packet\_cone\_power} is parsed at \code{src/feedback/GEAR\_thermal/feedback\_properties.h:995-997}
-and checked at :1057-1059.
+and checked at :1066-1068.
 
 \paragraph{The reach (Sec.~\ref{sec:isrf-reach}).} The membership test is
 \code{radiation\_packet\_in\_reach} (\code{radiation\_packet.c:1192-1206}) and the
@@ -3990,9 +3994,9 @@ $\Sigma^{\rm own}$ of Eq.~\eqref{eq:h2-own} as \code{LWLineH2ColumnDensities}
 attribute of an inverse area, which gives cm$^{-2}$ in cgs units.
 
 The own fields of Eq.~\eqref{eq:h2-own} are formed at the end of the gradient
-loop by \code{radiation\_packet\_end\_gradient} (:4255-4336). The field factor
-is at :4291, and the weights and sums are at :4297-4302. The running mean of
-the dissociating field is at :4327-4328. $\Sigma^{\rm own}$ is at :4329-4331,
+loop by \code{radiation\_packet\_end\_gradient} (:4256-4337). The field factor
+is at :4292, and the weights and sums are at :4298-4303. The running mean of
+the dissociating field is at :4328-4329. $\Sigma^{\rm own}$ is at :4330-4332,
 stored in \code{LW\_line\_H2\_column} (\code{feedback\_struct.h:803}). The
 snapshot field \code{LWLineH2ColumnDensities} is declared at
 \code{feedback\_io.h:535-540}. Its converter (:400-407) multiplies by the square
@@ -4069,33 +4073,33 @@ of the whole run is printed by \code{radiation\_packet\_far\_share\_final}
 
 \paragraph{The field (Sec.~\ref{sec:packet-field}).}
 Eq.~\eqref{eq:packet-field} is \code{radiation\_packet\_end\_gradient}
-(\code{radiation\_packet.c:4255-4336}, the sum over slots at :4284-4318, the
-factor at :4291). It is called from \code{radiation\_end\_gradient\_propagation}
+(\code{radiation\_packet.c:4256-4337}, the sum over slots at :4285-4319, the
+factor at :4292). It is called from \code{radiation\_end\_gradient\_propagation}
 (\code{radiation\_isrf.c:343-356}, the call at :351), which passes the true
 speed of light. Eq.~\eqref{eq:packet-runmean} is
 \code{radiation\_packet\_read\_mean} (\code{radiation\_packet.h:399-404}),
-applied at \code{radiation\_packet.c:4320-4324}; $\tau_{\rm m}$ is
+applied at \code{radiation\_packet.c:4321-4325}; $\tau_{\rm m}$ is
 \code{GEARFeedback:ISRF\_packet\_read\_mean\_time\_Myr}
 (\code{feedback\_properties.h:998-1003}). The sums of
 Eq.~\eqref{eq:packet-kernelmean} are \code{radiation\_packet\_gather\_field}
 (\code{radiation\_packet.h:1221-1249}, called at
 \code{radiation\_propagation\_iact.h:166-167}, :200). The self term and the
 division are \code{radiation\_packet\_end\_force}
-(\code{radiation\_packet.c:4344-4376}), called at \code{radiation\_isrf.c:332}.
+(\code{radiation\_packet.c:4345-4377}), called at \code{radiation\_isrf.c:332}.
 The write into the band values is \code{radiation\_packet\_couple\_field}
-(\code{radiation\_packet.c:4430-4461}, called at \code{radiation\_isrf.c:323}).
+(\code{radiation\_packet.c:4431-4462}, called at \code{radiation\_isrf.c:323}).
 The kernel mean of the dissociating energy is capped at $f_{\rm max}$ times the
-kernel mean of the LW energy (\code{radiation\_packet.c:4451-4459}; $f_{\rm max}=1$
+kernel mean of the LW energy (\code{radiation\_packet.c:4452-4460}; $f_{\rm max}=1$
 without the population factor), so that a float LW sum flushed to 0 never lies
 below the double dissociating sum. With \code{GEARFeedback:ISRF\_cooling\_reads\_own\_field} 1
 the own fields replace the kernel means in all of these values, and the cap uses the own LW energy.
 \code{GEARFeedback:ISRF\_cooling\_dissociating\_input} replaces only the dissociating value, before the cap, with
 Eq.~\eqref{eq:h2-input-own-transmission} or Eq.~\eqref{eq:h2-input-transmission}. The function is
-\code{radiation\_packet\_dissociating\_from\_transmission} (\code{radiation\_packet.c:4396-4414}),
-called at :4457. For the log-mean form,
-\code{radiation\_packet\_set\_ln\_transmission} (:4194-4204) stores $\ln t_i$ at the end of the gradient loop
-(call at :4332), and \code{radiation\_packet\_gather\_ln\_transmission} (:4221-4234) adds one neighbour to
-the clipped sum in the force loop, with the self term at :4366. The constants
+\code{radiation\_packet\_dissociating\_from\_transmission} (\code{radiation\_packet.c:4397-4415}),
+called at :4458. For the log-mean form,
+\code{radiation\_packet\_set\_ln\_transmission} (:4195-4205) stores $\ln t_i$ at the end of the gradient loop
+(call at :4333), and \code{radiation\_packet\_gather\_ln\_transmission} (:4222-4235) adds one neighbour to
+the clipped sum in the force loop, with the self term at :4367. The constants
 are \code{RADIATION\_PACKET\_LN\_TRANSMISSION\_CLIP} and \code{RADIATION\_PACKET\_LN\_TRANSMISSION\_FLOOR}
 (\code{radiation\_packet.h:72-82}).
 
@@ -4123,7 +4127,7 @@ a sink is \code{feedback\_isrf\_packet\_removed\_data}
 \code{escaped\_photons} in the \code{packet} struct of the star
 (\code{feedback\_struct.h:1149-1194}). The emission is booked by
 \code{radiation\_packet\_star\_book\_emission}
-(\code{radiation\_packet.c:4474-4505}), called at
+(\code{radiation\_packet.c:4475-4506}), called at
 \code{src/feedback/GEAR\_thermal/feedback.c:606}. The removal is
 \code{radiation\_packet\_book\_removed\_gas} (\code{radiation\_packet.c:1762-1800},
 the inherited sum with the redshift ledger at :1795-1798). It is reached from
@@ -4149,7 +4153,7 @@ ledger \code{feedback\_isrf\_packet\_box\_data}. The same reduction sums it over
 the ranks, and \code{feedback\_write\_flavour} writes it as the snapshot
 attributes \code{PacketStarsLeftBox*}, \code{PacketSinksLeftBox*} and
 \code{PacketSwallowedByBlackHoles*}. The escape of a slot
-with no downstream neighbour is at \code{radiation\_packet.c:4307-4314}.
+with no downstream neighbour is at \code{radiation\_packet.c:4308-4315}.
 
 \paragraph{Test beams (Sec.~\ref{sec:packet-ledger}).} The keys are
 \code{GEARFeedback:ISRF\_packet\_test\_beam\_1} and \code{\_2}. They are read

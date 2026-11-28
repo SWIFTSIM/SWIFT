@@ -1092,7 +1092,7 @@ GEARFeedback:
   ISRF_cooling_reads_own_field: 0                         # 1: own field, 0: kernel mean (cooling input). (Default: 0)
   ISRF_cooling_dissociating_input: kernel_mean            # Dissociating LW energy the cooling reads: kernel_mean; own_transmission (mean energy times own transmission);
                                                           # log_mean_transmission (clipped log mean). The last two need ISRF_H2_line_absorption 1 and
-                                                          # ISRF_cooling_reads_own_field 0. (Default: kernel_mean)
+                                                          # ISRF_cooling_reads_own_field 0; log_mean_transmission also needs ISRF_packet_read_mean_time_Myr 0. (Default: kernel_mean)
   ISRF_extinction_path: pair_separation                   # Dust path: pair_separation, constant_kernel_path or temperature_capped_jeans. (Default: pair_separation)
   ISRF_extinction_path_in_kernel_radii: 1.0                # Path in kernel support radii, constant_kernel_path only. (Default: 1.0)
   ISRF_extinction_jeans_temperature_cap_K: 40              # Temperature cap in K of the Jeans length, temperature_capped_jeans only. (Default: 40)

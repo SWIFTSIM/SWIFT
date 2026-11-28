@@ -1002,6 +1002,15 @@ __attribute__((always_inline)) INLINE static void feedback_props_init(
       error(
           "GEARFeedback:ISRF_packet_read_mean_time_Myr must be >= 0 (got %g).",
           fp->ISRF_packet_read_mean_time);
+    /* A running mean can keep the LW energy above 0 in a step with no light,
+       where the log of the transmission comes from sums of 0. */
+    if (packet_constants->cooling_dissociating_input ==
+            radiation_dissociating_input_log_mean_transmission &&
+        fp->ISRF_packet_read_mean_time > 0.f)
+      error(
+          "GEARFeedback:ISRF_cooling_dissociating_input '%s' needs "
+          "GEARFeedback:ISRF_packet_read_mean_time_Myr 0.",
+          radiation_dissociating_input_name_log_mean_transmission);
     fp->ISRF_packet_read_mean_time *= Myr_internal_units;
 
     float frame_angles_deg[3] = {default_ISRF_packet_octant_frame_angle_x_deg,
