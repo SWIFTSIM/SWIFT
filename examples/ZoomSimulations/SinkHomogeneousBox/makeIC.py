@@ -81,14 +81,14 @@ def parse_options():
         default=8,
         help="Cells of each level around the next finer one (MUSIC padding)",
     )
-    box = parser.add_mutually_exclusive_group()
-    box.add_argument(
+    box_group = parser.add_mutually_exclusive_group()
+    box_group.add_argument(
         "--box-size",
         type=float,
         default=None,
         help="Box side in kpc, or in comoving Mpc with --cosmological",
     )
-    box.add_argument(
+    box_group.add_argument(
         "--embed",
         type=float,
         default=None,
@@ -261,23 +261,24 @@ def gas_box(opt):
     )
 
 
-def gas_and_dm_positions(box, rng):
+def gas_and_dm_positions(gas, rng):
     """Paired gas and dark matter positions in [0, L)^3, in cgs."""
-    L, N, dx = box["L"], box["N"], box["dx"]
+    L, dx = gas["L"], gas["dx"]
 
     # Split each parent point as in space_generate_gas() (src/space.c)
-    gas_fraction = box["m_gas"] / (box["m_gas"] + box["m_dm"])
-    parents = rng.random((N, 3)) * L
+    gas_fraction = gas["m_gas"] / (gas["m_gas"] + gas["m_dm"])
+    parents = rng.random((gas["N"], 3)) * L
     pos_gas = np.mod(parents - 0.5 * dx * (1.0 - gas_fraction), L)
-    pos_dm = np.mod(parents + 0.5 * dx * gas_fraction, L)
-    return pos_gas, pos_dm if box["m_dm"] > 0 else np.zeros((0, 3))
+    if gas["m_dm"] == 0:
+        return pos_gas, np.zeros((0, 3))
+    return pos_gas, np.mod(parents + 0.5 * dx * gas_fraction, L)
 
 
-def margin(h, padding):
-    """Cells added on each side of a hole of h cells: the padding, plus one
-    when needed for a multiple of 4 cells, so that the region edges stay on
-    the lattice of the next coarser level."""
-    return padding if (h // 2 + padding) % 2 == 0 else padding + 1
+def padding_cells(n_hole, padding):
+    """Cells on each side of a hole of n_hole cells: the padding, plus one if
+    needed for a multiple of 4 cells, so that the region edges stay on the
+    lattice of the next coarser level."""
+    return padding if (n_hole // 2 + padding) % 2 == 0 else padding + 1
 
 
 def level_layout(opt, L, box_target):
@@ -291,84 +292,85 @@ def level_layout(opt, L, box_target):
     n_inner = 2**opt.level
     level = opt.level - 1
     while True:
-        s = L / 2**level
-        h = n_inner // 2
-        m = margin(h, opt.padding)
-        if (h + 2 * m) * s > box_target * (1.0 + 1e-12):
+        spacing = L / 2**level
+        n_hole = n_inner // 2
+        n_pad = padding_cells(n_hole, opt.padding)
+        n_cells = n_hole + 2 * n_pad
+        if n_cells * spacing > box_target * (1.0 + 1e-12):
             break
         if level >= opt.levelmin:
-            levels.append(dict(level=level, s=s, h=h, m=m, n=h + 2 * m))
-        n_inner = h + 2 * m
+            levels.append(
+                dict(
+                    level=level,
+                    spacing=spacing,
+                    n_hole=n_hole,
+                    n_pad=n_pad,
+                    n_cells=n_cells,
+                )
+            )
+        n_inner = n_cells
         level -= 1
     levelmin_fill = level + 1
 
     if not levels:
-        first = opt.level - 1
-        h = 2 ** (opt.level - 1)
-        n = h + 2 * margin(h, opt.padding)
         raise SystemExit(
             f"Error: the box ({box_target / PC:.1f} pc) is smaller than the "
-            f"padded level {first} ({n * L / 2**first / PC:.1f} pc). "
+            f"padded level {level} ({n_cells * spacing / PC:.1f} pc). "
             "Increase the box or lower --padding."
         )
 
     outer = levels[-1]
-    m_box = max(outer["m"], int(round((box_target / outer["s"] - outer["h"]) / 2)))
-    outer["m"] = m_box
-    outer["n"] = outer["h"] + 2 * m_box
-    outer["fill"] = True
+    n_pad = int(round((box_target / outer["spacing"] - outer["n_hole"]) / 2))
+    outer["n_pad"] = max(outer["n_pad"], n_pad)
+    outer["n_cells"] = outer["n_hole"] + 2 * outer["n_pad"]
+    outer["fills_box"] = True
     for lev in levels:
-        lev["count"] = lev["n"] ** 3 - lev["h"] ** 3
-    return levels, outer["n"] * outer["s"], levelmin_fill
+        lev["n_part"] = lev["n_cells"] ** 3 - lev["n_hole"] ** 3
+    return levels, outer["n_cells"] * outer["spacing"], levelmin_fill
 
 
-def level_cells(lev):
+def level_cell_centres(lev):
     """Cell centres of one background level, relative to the box centre."""
-    n, h, s = lev["n"], lev["h"], lev["s"]
-    idx = (np.arange(n) + 0.5) / n
+    n_cells = lev["n_cells"]
+    idx = (np.arange(n_cells) + 0.5) / n_cells
     gx, gy, gz = np.meshgrid(idx, idx, idx, indexing="ij")
     unit = np.column_stack((gx.ravel(), gy.ravel(), gz.ravel())) - 0.5
-    inner = np.all(np.abs(unit) < 0.5 * h / n, axis=1)
-    return unit[~inner] * (n * s)
+    in_hole = np.all(np.abs(unit) < 0.5 * lev["n_hole"] / n_cells, axis=1)
+    return unit[~in_hole] * (n_cells * lev["spacing"])
 
 
-def level_masses(opt, box, lev, cell_centres):
+def level_masses(opt, gas, lev, cell_centres):
     """Particle masses of one level: the density profile times the cell volume."""
-    L = box["L"]
-    rho_in, rho_out = box["rho_in"], box["rho_out"]
+    L = gas["L"]
+    rho_in, rho_out = gas["rho_in"], gas["rho_out"]
     r = np.max(np.abs(cell_centres), axis=1)
     x = (r - 0.5 * L) / (opt.transition_width * L)
-    return (rho_out + (rho_in - rho_out) * (1.0 - np.tanh(x))) * lev["s"] ** 3
+    return (rho_out + (rho_in - rho_out) * (1.0 - np.tanh(x))) * lev["spacing"] ** 3
 
 
-def background_mass(opt, box, levels):
+def background_mass(opt, gas, levels):
     """Total PartType2 mass, without drawing the particles."""
-    L = box["L"]
+    L = gas["L"]
     total = 0.0
     for lev in levels:
-        volume = (lev["n"] ** 3 - lev["h"] ** 3) * lev["s"] ** 3
-        inner_edge = 0.5 * lev["h"] * lev["s"] - 0.5 * L
-        if (
-            box["rho_in"] == box["rho_out"]
-            or inner_edge > 20 * opt.transition_width * L
-        ):
-            total += box["rho_out"] * volume
+        hole_edge = 0.5 * lev["n_hole"] * lev["spacing"] - 0.5 * L
+        if gas["rho_in"] == gas["rho_out"] or hole_edge > 20 * opt.transition_width * L:
+            total += gas["rho_out"] * (lev["n_part"] * lev["spacing"] ** 3)
         else:
-            total += level_masses(opt, box, lev, level_cells(lev)).sum()
+            total += level_masses(opt, gas, lev, level_cell_centres(lev)).sum()
     return total
 
 
-def background_particles(opt, box, levels):
+def background_particles(opt, gas, levels, centre):
     """PartType2 at the cell centres of each level, in cgs.
 
     No jitter: its random pull on the gas box grows with the spacing.
     """
-    centre = 0.5 * levels[-1]["n"] * levels[-1]["s"]
     pos, mass = [], []
     for lev in levels:
-        cell_centres = level_cells(lev)
+        cell_centres = level_cell_centres(lev)
         pos.append(centre + cell_centres)
-        mass.append(level_masses(opt, box, lev, cell_centres))
+        mass.append(level_masses(opt, gas, lev, cell_centres))
     return np.concatenate(pos), np.concatenate(mass)
 
 
@@ -512,11 +514,11 @@ def zoom_grid(opt, box_size, extent, h_max, max_mesh_cell=None):
     )
 
 
-def write_ics(opt, filename, a, box_size, groups):
+def write_ics(filename, groups, box_size, a, time):
     """Write the particle groups with h5py. Lengths are divided by a."""
     n_part = [0] * 6
-    for ptype, data in groups.items():
-        n_part[ptype] = len(data["ParticleIDs"])
+    for ptype, fields in groups.items():
+        n_part[ptype] = len(fields["ParticleIDs"])
 
     with h5py.File(filename, "w") as f:
         grp = f.create_group("/Header")
@@ -524,7 +526,7 @@ def write_ics(opt, filename, a, box_size, groups):
         grp.attrs["NumPart_Total"] = n_part
         grp.attrs["NumPart_Total_HighWord"] = [0] * 6
         grp.attrs["NumPart_ThisFile"] = n_part
-        grp.attrs["Time"] = a if opt.cosmological else 0.0
+        grp.attrs["Time"] = time
         grp.attrs["NumFileOutputsPerSnapshot"] = 1
         grp.attrs["MassTable"] = [0.0] * 6
         grp.attrs["Flag_Entropy_ICs"] = [0] * 6
@@ -537,24 +539,25 @@ def write_ics(opt, filename, a, box_size, groups):
         grp.attrs["Unit current in cgs (U_I)"] = 1.0
         grp.attrs["Unit temperature in cgs (U_T)"] = 1.0
 
-        for ptype, data in groups.items():
+        for ptype, fields in groups.items():
             grp = f.create_group(f"/PartType{ptype}")
-            for name, (values, dtype) in data_fields(data, a).items():
+            for name, (values, dtype) in hdf5_fields(fields, a).items():
                 grp.create_dataset(name, data=values, dtype=dtype)
 
 
-def data_fields(data, a):
-    fields = {
-        "Coordinates": (data["Coordinates"] / a, "d"),
-        "Velocities": (data["Velocities"], "f"),
-        "Masses": (data["Masses"], "f"),
-        "ParticleIDs": (data["ParticleIDs"], "L"),
+def hdf5_fields(fields, a):
+    """Comoving values and HDF5 types of the fields of one particle type."""
+    out = {
+        "Coordinates": (fields["Coordinates"] / a, "d"),
+        "Velocities": (fields["Velocities"], "f"),
+        "Masses": (fields["Masses"], "f"),
+        "ParticleIDs": (fields["ParticleIDs"], "L"),
     }
-    if "SmoothingLength" in data:
-        fields["SmoothingLength"] = (data["SmoothingLength"] / a, "f")
-        fields["InternalEnergy"] = (data["InternalEnergy"], "f")
-        fields["Densities"] = (data["Densities"] * a**3, "f")
-    return fields
+    if "SmoothingLength" in fields:
+        out["SmoothingLength"] = (fields["SmoothingLength"] / a, "f")
+        out["InternalEnergy"] = (fields["InternalEnergy"], "f")
+        out["Densities"] = (fields["Densities"] * a**3, "f")
+    return out
 
 
 def rho_crit_0(opt):
@@ -562,9 +565,9 @@ def rho_crit_0(opt):
     return 3.0 * H0**2 / (8.0 * np.pi * G_NEWTON)
 
 
-def physical_box_target(opt, box):
+def physical_box_target(opt, gas):
     """Requested physical box side in cgs."""
-    L = box["L"]
+    L = gas["L"]
     if opt.embed is not None:
         return opt.embed * L
     if not opt.cosmological:
@@ -572,30 +575,33 @@ def physical_box_target(opt, box):
 
     # Mean density of the box = Omega_m rho_crit_0 at a_begin, box comoving
     B = opt.box_size * MPC
-    excess = (box["rho_in"] - box["rho_out"]) * (L / B) ** 3
-    a3 = (opt.omega_m * rho_crit_0(opt) - excess) / box["rho_out"]
+    excess = (gas["rho_in"] - gas["rho_out"]) * (L / B) ** 3
+    a3 = (opt.omega_m * rho_crit_0(opt) - excess) / gas["rho_out"]
     if a3 <= 0:
         raise SystemExit("Error: the comoving box is too small for this overdensity")
     return a3 ** (1.0 / 3.0) * B
 
 
-def print_levels(opt, box, levels, rho_mean, n_bg_total):
-    L, dx = box["L"], box["dx"]
-    unit = "pc" if not opt.cosmological else "pc (physical)"
+def print_levels(opt, gas, levels, rho_mean, n_bg_total):
+    L, dx = gas["L"], gas["dx"]
+    unit = "pc (physical)" if opt.cosmological else "pc"
+    n_dm = gas["N"] if gas["m_dm"] > 0 else 0
     print(
         f"levelmax {opt.level}  : gas box L = {L / PC:.2f} {unit}, spacing "
-        f"d = {dx / PC:.3f} pc, {box['N']} gas and {box['N'] if box['m_dm'] > 0 else 0} "
-        "PartType1 particles"
+        f"d = {dx / PC:.3f} pc, {gas['N']} gas and {n_dm} PartType1 particles"
     )
     for lev in levels:
-        m = lev["s"] ** 3 * box["rho_out"]
+        spacing = lev["spacing"]
+        m = spacing**3 * gas["rho_out"]
         eps = opt.softening_ratio_background * (m / rho_mean) ** (1.0 / 3.0)
-        kind = "fills the box" if lev.get("fill") else f"padding {lev['m']} cells"
+        region = (
+            "fills the box" if lev.get("fills_box") else f"padding {lev['n_pad']} cells"
+        )
         print(
-            f"level {lev['level']:3d}   : spacing {lev['s'] / dx:g} d = "
-            f"{lev['s'] / PC:.4g} pc, region {lev['n']} cells = "
-            f"{lev['n'] * lev['s'] / L:g} L ({kind}), {lev['count']} PartType2 "
-            f"of {m / MSUN:.4g} Msun (rho_out), softening {eps / PC:.3g} pc"
+            f"level {lev['level']:3d}   : spacing {spacing / dx:g} d = "
+            f"{spacing / PC:.4g} pc, region {lev['n_cells']} cells = "
+            f"{lev['n_cells'] * spacing / L:g} L ({region}), {lev['n_part']} "
+            f"PartType2 of {m / MSUN:.4g} Msun (rho_out), softening {eps / PC:.3g} pc"
         )
     print(
         f"PartType2 total : {n_bg_total} particles on {len(levels)} levels "
@@ -603,13 +609,13 @@ def print_levels(opt, box, levels, rho_mean, n_bg_total):
     )
 
 
-def build_particles(opt, box, levels, box_size, rng):
+def build_particles(opt, gas, levels, box_size, rng):
     """Gas, PartType1 and PartType2 positions and PartType2 masses, in cgs."""
-    L = box["L"]
-    offset = 0.5 * box_size - 0.5 * L
+    L = gas["L"]
     centre = 0.5 * box_size
-    pos_gas, pos_dm = gas_and_dm_positions(box, rng)
-    pos_bg, m_bg = background_particles(opt, box, levels)
+    offset = centre - 0.5 * L
+    pos_gas, pos_dm = gas_and_dm_positions(gas, rng)
+    pos_bg, m_bg = background_particles(opt, gas, levels, centre)
     pos_gas += offset
     pos_dm += offset
     if np.any(np.max(np.abs(pos_bg - centre), axis=1) < 0.5 * L):
@@ -619,8 +625,8 @@ def build_particles(opt, box, levels, box_size, rng):
     return pos_gas, pos_dm, pos_bg, m_bg
 
 
-def print_box(opt, box, box_size, a):
-    L = box["L"]
+def print_box(opt, gas, box_size, a):
+    L = gas["L"]
     mode = f"comoving, a_begin = {a:.6e}, z = {1 / a - 1:.2f}"
     print(
         f"{opt.output}{' (dry run, not written)' if opt.dry_run else ''}: "
@@ -647,26 +653,25 @@ def print_box(opt, box, box_size, a):
         )
 
 
-def print_gas(opt, box, h, c_s, rho_mean, M_total):
-    print(f"Mean spacing    : {box['dx'] / PC:.3f} pc, h = {h / PC:.3f} pc")
+def print_gas(opt, gas, h, c_s, rho_mean, M_total):
+    print(f"Mean spacing    : {gas['dx'] / PC:.3f} pc, h = {h / PC:.3f} pc")
     print(
-        f"Gas             : u = sigma^2, sigma = {box['sigma'] / 1e5:.4f} km/s, "
+        f"Gas             : u = sigma^2, sigma = {gas['sigma'] / 1e5:.4f} km/s, "
         f"sound speed {c_s / 1e5:.4f} km/s"
     )
-    t_ff = np.sqrt(3.0 * np.pi / (32.0 * G_NEWTON * box["rho_in"]))
+    t_ff = np.sqrt(3.0 * np.pi / (32.0 * G_NEWTON * gas["rho_in"]))
     print(f"Free-fall time  : {t_ff / UNIT_TIME:.4f} internal units (gas box)")
     print(
-        f"Densities       : inside {box['rho_in'] / M_PROTON:.6f}, outside "
-        f"{box['rho_out'] / M_PROTON:.6f}, mean {rho_mean / M_PROTON:.6f} m_p/cm^3"
+        f"Densities       : inside {gas['rho_in'] / M_PROTON:.6f}, outside "
+        f"{gas['rho_out'] / M_PROTON:.6f}, mean {rho_mean / M_PROTON:.6f} m_p/cm^3"
         " (physical)"
     )
     print(f"Total mass      : {M_total / MSUN:.6e} Msun")
-    eps_dm = opt.softening if opt.cosmological else None
-    print(
-        f"Softening       : PartType2 ratio {opt.softening_ratio_background} of the "
-        "mean spacing at its mass (values above)"
-        + (f"; gas and PartType1 {eps_dm * 1e3:g} pc" if eps_dm else "")
-    )
+    softening = f"PartType2 ratio {opt.softening_ratio_background} of the mean"
+    softening += " spacing at its mass (values above)"
+    if opt.cosmological and opt.softening:
+        softening += f"; gas and PartType1 {opt.softening * 1e3:g} pc"
+    print(f"Softening       : {softening}")
 
 
 def print_zoom_grid(opt, grid, box_size, extent):
@@ -696,26 +701,26 @@ def print_zoom_grid(opt, grid, box_size, extent):
         raise SystemExit("Error: the zoom grid does not fit the rules (see above)")
 
 
-def particle_groups(box, h, pos_gas, pos_dm, pos_bg, m_bg):
+def particle_groups(gas, h, sigma_v, rng, pos_gas, pos_dm, pos_bg, m_bg):
     """Fields per particle type in internal units, IDs in type order."""
-    N = box["N"]
+    N = gas["N"]
     N_dm, N_bg = len(pos_dm), len(m_bg)
     to_mass = 1.0 / UNIT_MASS
     to_length = 1.0 / UNIT_LENGTH
     groups = {
         0: {
             "Coordinates": pos_gas * to_length,
-            "Masses": np.full(N, box["m_gas"] * to_mass),
+            "Masses": np.full(N, gas["m_gas"] * to_mass),
             "ParticleIDs": np.arange(1, N + 1),
             "SmoothingLength": np.full(N, h * to_length),
-            "InternalEnergy": np.full(N, box["sigma"] ** 2 / UNIT_VELOCITY**2),
-            "Densities": np.full(N, box["rho_gas"] * to_mass / to_length**3),
+            "InternalEnergy": np.full(N, gas["sigma"] ** 2 / UNIT_VELOCITY**2),
+            "Densities": np.full(N, gas["rho_gas"] * to_mass / to_length**3),
         },
     }
     if N_dm > 0:
         groups[1] = {
             "Coordinates": pos_dm * to_length,
-            "Masses": np.full(N_dm, box["m_dm"] * to_mass),
+            "Masses": np.full(N_dm, gas["m_dm"] * to_mass),
             "ParticleIDs": np.arange(N + 1, N + N_dm + 1),
         }
     groups[2] = {
@@ -723,6 +728,11 @@ def particle_groups(box, h, pos_gas, pos_dm, pos_bg, m_bg):
         "Masses": m_bg * to_mass,
         "ParticleIDs": np.arange(N + N_dm + 1, N + N_dm + N_bg + 1),
     }
+    for fields in groups.values():
+        shape = fields["Coordinates"].shape
+        fields["Velocities"] = (
+            rng.normal(0.0, sigma_v, shape) if sigma_v > 0 else np.zeros(shape)
+        )
     return groups
 
 
@@ -757,33 +767,33 @@ def main():
     opt = parse_options()
     rng = np.random.default_rng(opt.seed)
 
-    box = gas_box(opt)
-    L, N = box["L"], box["N"]
+    gas = gas_box(opt)
+    L, N = gas["L"], gas["N"]
     levels, box_size, levelmin_fill = level_layout(
-        opt, L, physical_box_target(opt, box)
+        opt, L, physical_box_target(opt, gas)
     )
-    n_bg_total = sum(lev["count"] for lev in levels)
+    n_bg_total = sum(lev["n_part"] for lev in levels)
     h_max = opt.h_max * KPC
-    h = min(ETA_RESOLUTION * box["dx"], h_max)
+    h = min(ETA_RESOLUTION * gas["dx"], h_max)
 
     if n_bg_total > opt.max_background_particles:
-        print_levels(opt, box, levels, box["rho_out"], n_bg_total)
+        print_levels(opt, gas, levels, gas["rho_out"], n_bg_total)
         raise SystemExit(
             f"Error: {n_bg_total:.3e} PartType2 particles (limit "
             f"--max-background-particles {opt.max_background_particles:.3g}). "
             f"--levelmin {levelmin_fill} fills this box with padded levels."
         )
 
-    M_hires = N * (box["m_gas"] + box["m_dm"])
+    M_hires = N * (gas["m_gas"] + gas["m_dm"])
     if opt.dry_run:
-        particles = None
         extent = L
-        M_total = M_hires + background_mass(opt, box, levels)
+        M_total = M_hires + background_mass(opt, gas, levels)
     else:
-        particles = build_particles(opt, box, levels, box_size, rng)
-        hires = np.concatenate(particles[:2])
+        particles = build_particles(opt, gas, levels, box_size, rng)
+        pos_gas, pos_dm, pos_bg, m_bg = particles
+        hires = np.concatenate((pos_gas, pos_dm))
         extent = np.max(hires.max(axis=0) - hires.min(axis=0))
-        M_total = M_hires + particles[3].sum()
+        M_total = M_hires + m_bg.sum()
 
     rho_mean = M_total / box_size**3
     if opt.cosmological:
@@ -791,35 +801,29 @@ def main():
     else:
         a = 1.0
     # Cosmological runs: mesh cells of at most one gas spacing, up to --max-mesh
-    max_mesh_cell = box["dx"] if opt.cosmological else None
+    max_mesh_cell = gas["dx"] if opt.cosmological else None
     grid = zoom_grid(opt, box_size, extent, h_max, max_mesh_cell)
-    c_s = np.sqrt(GAS_GAMMA * (GAS_GAMMA - 1.0)) * box["sigma"]
+    c_s = np.sqrt(GAS_GAMMA * (GAS_GAMMA - 1.0)) * gas["sigma"]
 
-    print_box(opt, box, box_size, a)
+    print_box(opt, gas, box_size, a)
     print(
         f"Levels          : levelmax {opt.level}, levelmin {opt.levelmin}, "
         f"padding {opt.padding}, coarsest level used {levels[-1]['level']}, "
         f"levelmin that fills this box with padded levels {levelmin_fill}"
     )
-    print_levels(opt, box, levels, rho_mean, n_bg_total)
-    print_gas(opt, box, h, c_s, rho_mean, M_total)
+    print_levels(opt, gas, levels, rho_mean, n_bg_total)
+    print_gas(opt, gas, h, c_s, rho_mean, M_total)
     print_zoom_grid(opt, grid, box_size, extent)
-    if particles is None:
+    if opt.dry_run:
         return
 
-    n_bg = len(particles[3])
-    print(f"PartType2 inside the gas box: 0 (checked); in the box: {n_bg}")
-    groups = particle_groups(box, h, *particles)
-
+    print(f"PartType2 inside the gas box: 0 (checked); in the box: {len(m_bg)}")
     # SWIFT stops on a zero RMS velocity in cosmological runs
     # (engine_recompute_displacement_constraint)
     sigma_v = opt.velocity_fraction * c_s / UNIT_VELOCITY if opt.cosmological else 0.0
-    for data in groups.values():
-        shape = data["Coordinates"].shape
-        data["Velocities"] = (
-            rng.normal(0.0, sigma_v, shape) if sigma_v > 0 else np.zeros(shape)
-        )
-    write_ics(opt, opt.output, a, box_size * (1.0 / UNIT_LENGTH), groups)
+    groups = particle_groups(gas, h, sigma_v, rng, *particles)
+    time = a if opt.cosmological else 0.0
+    write_ics(opt.output, groups, box_size * (1.0 / UNIT_LENGTH), a, time)
     if opt.cosmological:
         print(f"Velocities      : Gaussian, {sigma_v:.4g} km/s per component")
 
