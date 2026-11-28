@@ -15,7 +15,7 @@ Gravity:
   max_physical_baryon_softening: 0.005           # Gas, stars and sinks (internal units). run.sh overrides it (value for 50 Msun).
   max_physical_DM_softening:     0.005           # PartType1 dark matter (internal units). run.sh overrides it (value for 50 Msun).
   softening_ratio_background:    0.05            # Softening of PartType2 in units of the mean spacing of particles of its mass. run.sh passes the makeIC.py value.
-  mesh_side_length:              64              # Level 5 value; run.sh passes the makeIC.py value
+  mesh_side_length:              32              # Level 5 value; run.sh passes the makeIC.py value
 
 # Parameters governing the time integration
 TimeIntegration:
@@ -58,14 +58,14 @@ InitialConditions:
 ZoomRegion:
   region_pad_factor:    1.3
   bkg_top_level_cells:  5
-  zoom_top_level_depth: 3
+  zoom_top_level_depth: 2
 
 # Parameters for the hydrodynamics scheme
 SPH:
   resolution_eta:        1.2348                  # Target smoothing length in units of the mean inter-particle separation (1.2348 == 57Ngbs with the Wendland C2 kernel).
   CFL_condition:         0.1                     # Courant-Friedrich-Levy condition for time integration.
   minimal_temperature:   1
-  h_max:                 0.08                    # Zoom cells MUST be wider than 1.1 * kernel_gamma * h_max (makeIC.py --h-max). run.sh overrides it (value for 50 Msun).
+  h_max:                 0.1                     # Zoom cells MUST be wider than 1.1 * kernel_gamma * h_max (makeIC.py --h-max). run.sh overrides it (value for 50 Msun).
 
 # Cooling with Grackle 3.0
 GrackleCooling:

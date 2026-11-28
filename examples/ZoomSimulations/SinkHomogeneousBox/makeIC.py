@@ -78,7 +78,7 @@ def parse_options():
     add("--dm-ratio", type=float, default=5.36, help="DM / gas density in the gas box")
     add("--delta", type=float, default=0.0, help="rho_in / rho_out - 1")
     add("--transition-width", type=float, default=0.25, help="tanh width [gas box]")
-    add("--h-max", type=float, default=0.08, help="SPH:h_max [physical kpc]")
+    add("--h-max", type=float, default=0.1, help="SPH:h_max [physical kpc]")
     add("--pad-factor", type=float, default=1.3, help="ZoomRegion:region_pad_factor")
     add("--max-bkg-cdim", type=int, default=91, help="Cap on bkg_top_level_cells")
     add("--max-zoom-cdim", type=int, default=32, help="Cap on zoom cells per axis")
