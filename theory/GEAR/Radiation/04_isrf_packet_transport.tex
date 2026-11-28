@@ -2106,9 +2106,11 @@ of the error of the kernel mean they remove. The mechanism is the following.
   $h_i>r/\gamma$. $\bar u_i$ is then set by the few nearest neighbours of the star, so it
   varies from particle to particle, and the error of the light factor above is no
   longer small.
-\item \emph{The clipped log mean.} Its error is bounded by $c_{\rm clip}$ times the weight of the
-  neighbours whose $\ln t$ differs by more than $c_{\rm clip}$ from that of the particle. It counts a
-  neighbour with $u_j>0$ in full, however small $u_j$ is relative to $u_i$.
+\item \emph{The clipped log mean.} The neighbours whose $\ln t$ differs by more than $c_{\rm clip}$
+  from that of the particle move the exponent by at most $c_{\rm clip}$ times their weight fraction.
+  It counts a neighbour with $u_j>0$ in full, however small $u_j$ is relative to $u_i$. In the
+  faintest gas, whether $u_j>0$ depends on where the single-precision energies of the packets
+  underflow, and so on the internal units.
 \item \emph{Light at the edge of a shadow.} The mean energy $\bar u_i$ of
   Eqs.~\eqref{eq:h2-input-own-transmission} and \eqref{eq:h2-input-transmission} leaks across a
   shadow face, and a particle with no own light takes the kernel mean of Eq.~\eqref{eq:h2-input-kernel-mean},
