@@ -8,7 +8,11 @@ STARBENCH assumes a flat `T_i=1e4 K` / `T_o=1e3 K` two-temperature medium. This 
 `star_mass=26.75 Msun` gives `Q_H=1e49 s^-1` in the SWIFT-GEAR mass-luminosity fit.
 
 ## Resolution
-The gas sits on a periodic glass (`getGlass.sh` fetches a cube of `glass_n^3` particles, `glass_n=32` by default), which gives an SPH density within 1.5 per cent of the mean density at the start. A glass holds a fixed number of particles, so `makeIC.py` repeats it a whole number of times along each axis, whichever gives a particle number closest to the one `gas_mass` asks for, and sets the particle mass from the box mass. The default is 96^3 = 884736 particles of 0.087 Msun (`gas_mass=0.1 Msun` is the target).
+The gas sits on a periodic glass (`getGlass.sh` fetches a cube of `glass_n^3` particles, `glass_n=16` by default), which gives an SPH density within 1.5 per cent of the mean density at the start. A glass holds a fixed number of particles, so `makeIC.py` repeats it a whole number of times along each axis, whichever gives a particle number closest to the one `gas_mass` asks for, and sets the particle mass from the box mass. The default box is 20 pc on a side at the paper's density. It holds 192^3 = 7077888 particles of 0.087 Msun (the glass repeated 12 times per side; `gas_mass=0.087 Msun` is the target).
+
+The box is 20 pc because a smaller box sends the pressure wave back before 3 Myr.
+
+The run is large. On 32 cores it took about 1.1 h (`n_threads=32` by default; lower it for a smaller machine), and each snapshot is about 0.5 GB, 63 in all. For a quick test, use a smaller box and a coarser mass, e.g. `boxsize=0.01 gas_mass=0.7 ./run.sh`, which does not follow the paper's 3 Myr comparison.
 
 ## Star CFL condition
 `Stars:CFL_condition=0.5` in `params.yml` is looser than the code's
@@ -38,7 +42,7 @@ not reproduce STARBENCH's `T_i=1e4 K` convention (see Temperature above).
 ```
 ./run.sh
 ```
-Override any parameter via the matching env var, e.g. `gas_mass=0.05 ./run.sh`. See `run.sh` for the full list.
+Override any parameter via the matching env var, e.g. `gas_mass=0.2 ./run.sh`. See `run.sh` for the full list.
 
 # Checking
 ```
