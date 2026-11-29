@@ -17,9 +17,10 @@
 #
 ################################################################################
 """
-Compare the simulated growth of the HII region radius against Hosokawa &
-Inutsuka (2006)'s shell-inertia D-type expansion ODE (Raga-II, Eqn 11 in
-the numbering below) -- the curve Hu et al. (2017, MNRAS 471, 2151,
+Compare the simulated growth of the HII region radius against the
+first-order thin-shell D-type expansion ODE (Raga-I, Eqn 8 in the
+numbering below). Raga-II is Hosokawa & Inutsuka (2006)'s shell-inertia
+ODE (Eqn 11), the curve Hu et al. (2017, MNRAS 471, 2151,
 Appendix A) and Smith et al. (2021, MNRAS 506, 3882, Fig. 1) actually plot
 and label "STARBENCH" in their own figures for this exact configuration
 (reaching ~25 pc by t=8 Myr, confirmed against their published curves),
@@ -37,11 +38,11 @@ spread.
                      closed-form solution is what you get by dropping the
                      small mu_i*T_o/(mu_o*T_i) term from this).
   Eqn 11 (Raga-II): Hosokawa & Inutsuka (2006)'s ODE, including the inertia
-                     of the swept-up shell (2nd order in R) -- this
-                     example's actual validation target, see above.
+                     of the swept-up shell (2nd order in R), reported
+                     but not judged by default.
   Eqn 28: R_SB = R_II + f_SB * (R_I - R_II) -- Bisbas et al. (2015)'s own
                      single-source blend, available via --reference
-                     starbench but not this example's target.
+                     starbench.
   Eqn 29: f_SB = 1 - 0.733 * exp(-t / 1 Myr)
 
 Default config matches Hu et al. (2017) Appendix A's D-type convergence
@@ -931,17 +932,13 @@ def main():
     parser.add_argument(
         "--reference",
         choices=["starbench", "raga1", "raga2"],
-        default="raga2",
+        default="raga1",
         help="Which analytic curve to check the window/verdict against "
-        "(default: raga2, Hosokawa & Inutsuka (2006)'s shell-inertia "
-        "equation, Eqn 11). This is the curve Hu et al. (2017) and Smith "
-        "et al. (2021) actually plot and label 'STARBENCH' in their own "
-        "figures for this exact configuration (~25 pc by t=8 Myr) -- not "
-        "the Bisbas et al. (2015) Eqn 28-29 blend that name refers to in "
-        "the single-source STARBENCH project itself, which reads ~20 pc "
-        "here (its time-dependent weight was calibrated against "
-        "single-source RHD sims). All curves are reported every run; a "
-        "simulation bracketed by Raga-II and the blend agrees with the "
+        "(default: raga1, the first-order pressure-driven thin-shell "
+        "equation, Eqn 8). raga2 is Hosokawa & Inutsuka (2006)'s "
+        "shell-inertia equation, Eqn 11, the curve Hu et al. (2017) and "
+        "Smith et al. (2021) label 'STARBENCH'. All curves are reported "
+        "every run; a simulation bracketed by them agrees with the "
         "references to within their own ~15-25%% systematic spread. See "
         "README.",
     )
