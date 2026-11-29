@@ -66,6 +66,34 @@ double feedback_get_enrichment_timestep(const struct spart *sp,
                                         const double dt_star);
 
 #ifdef GEAR_SUBGRID_RADIATION_HII
+/**
+ * @brief Can an ionization tag expire, so held gas needs its upkeep charged?
+ *
+ * False in the test build where tagged gas never cools
+ * (IONIZATION_FEEDBACK_DEBUG_NO_COOLING): tags are then permanent.
+ *
+ * @return True if tags expire.
+ */
+__attribute__((always_inline)) INLINE static int feedback_HII_tags_expire(
+    void) {
+#ifdef IONIZATION_FEEDBACK_DEBUG_NO_COOLING
+  return 0;
+#else
+  return 1;
+#endif
+}
+
+/**
+ * @brief Upper bound on the angular pixels a star splits its photon budget
+ * across (configure option --with-number-of-hii-angular-pixels).
+ *
+ * @return The number of pixels the per-star budget arrays hold.
+ */
+__attribute__((always_inline)) INLINE static int
+feedback_get_HII_max_angular_pixels(void) {
+  return HII_MAX_ANGULAR_PIXELS;
+}
+
 void feedback_will_do_HII_ionization(
     struct spart *sp, const struct feedback_props *feedback_props,
     const double star_age_beg_step, const double star_age_end_step);
@@ -107,6 +135,8 @@ int feedback_get_HII_cone_frame_redraw_period(
 int64_t feedback_count_star_HII_pass(struct spart *sp);
 double feedback_get_star_HII_last_rebuild(const struct spart *sp);
 double feedback_get_star_HII_nominal_interval(
+    const struct feedback_props *feedback_props, const double dt_enrichment);
+double feedback_get_star_HII_budget_interval_ceiling(
     const struct feedback_props *feedback_props, const double dt_enrichment);
 void feedback_open_star_ionizing_photon_budget(struct spart *sp,
                                                double dt_back);
