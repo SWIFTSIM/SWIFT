@@ -100,6 +100,10 @@ void radiation_first_init_part(struct part *restrict p) {
   fd->LW_ln_transmission = 0.f;
   fd->ngb_ln_transmission_sum = 0.f;
   fd->ngb_ln_transmission_weight = 0.f;
+  fd->density_gradient_sum[0] = 0.f;
+  fd->density_gradient_sum[1] = 0.f;
+  fd->density_gradient_sum[2] = 0.f;
+  fd->sobolev_length = -1.f;
   memset(&fd->isrf_packet, 0, sizeof(struct feedback_isrf_packet_data));
 }
 
@@ -334,14 +338,17 @@ void radiation_end_force_propagation(struct part *p, const struct engine *e) {
 }
 
 /**
- * @brief Close the gradient pass of the packet transport, once per step in the
- * extra ghost. No-op when propagation is off.
+ * @brief Close the gradient pass, once per step in the extra ghost: the
+ * density gradient of the Sobolev length if the run asks for it, then the
+ * packet transport if propagation is on.
  *
  * @param p The particle to act upon.
  * @param e The #engine.
  */
 void radiation_end_gradient_propagation(struct part *p,
                                         const struct engine *e) {
+
+  radiation_end_density_gradient(p, &e->feedback_props->ISRF_packet_constants);
 
   if (!e->feedback_props->ISRF_propagation) return;
 

@@ -1730,15 +1730,36 @@ __attribute__((always_inline)) INLINE static void cooling_read_parameters(
     cooling_refuse_unread_string(
         parameter_file, "GeajayCooling:h2_shielding_path", "kernel_radius",
         "GeajayCooling:h2_shielding_length_method is not given_length");
+  cooling->h2_shielding_sobolev = 0;
   if (strcmp(H2_path, "kernel_radius") == 0)
     cooling->h2_shielding_path_in_kernel_radii = 1.0f;
   else if (strcmp(H2_path, "kernel_diameter") == 0)
     cooling->h2_shielding_path_in_kernel_radii = 2.0f;
-  else
+  else if (strcmp(H2_path, RADIATION_SELECTION_SOBOLEV_PATH) == 0) {
+    cooling->h2_shielding_path_in_kernel_radii = 1.0f;
+    cooling->h2_shielding_sobolev = 1;
+  } else
     error(
-        "GeajayCooling:h2_shielding_path must be kernel_radius or "
-        "kernel_diameter, got '%s'.",
+        "GeajayCooling:h2_shielding_path must be kernel_radius, "
+        "kernel_diameter or " RADIATION_SELECTION_SOBOLEV_PATH ", got '%s'.",
         H2_path);
+
+  /* The GEAR feedback sums the density gradient in the gradient loop of its
+     ISRF part; without it every length would silently be the cap. */
+#if !defined(FEEDBACK_GEAR) || !defined(GEAR_SUBGRID_RADIATION_ISRF) || \
+    !defined(EXTRA_HYDRO_LOOP)
+  if (cooling->h2_shielding_sobolev)
+    error(
+        "GeajayCooling:h2_shielding_path: " RADIATION_SELECTION_SOBOLEV_PATH
+        " needs the density gradient of the GEAR feedback: build with "
+        "--with-feedback=GEAR, the ISRF part of --with-subgrid-radiation and a "
+        "hydro scheme with a gradient loop.");
+#endif
+  if (cooling->h2_shielding_sobolev !=
+      radiation_selection_wants_density_gradient(parameter_file))
+    error(
+        "The cooling and the feedback disagree on whether "
+        "GeajayCooling:h2_shielding_path selects the Sobolev length.");
 
   /* Sub-cycle iteration limit */
   cooling->max_substeps =

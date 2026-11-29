@@ -207,6 +207,11 @@ struct radiation_packet_constants {
       #radiation_dissociating_input. Set by
       GEARFeedback:ISRF_cooling_dissociating_input. */
   int cooling_dissociating_input;
+
+  /*! Does the gradient loop sum the density gradient of the gas, for the
+      Sobolev length rho / |grad rho| of the H2 self-shielding? Set by
+      GeajayCooling:h2_shielding_path: sobolev. */
+  int density_gradient;
 };
 
 /*! Reception slots of the packet of a gas particle: one per cell of an
@@ -816,13 +821,22 @@ struct feedback_part_data {
   /*! Sum of the kernel weights of that sum. Scratch of the force loop. */
   float ngb_ln_transmission_weight;
 
-  /*! Unused. With 10 chemistry elements #LW_line_H2_column,
-      #ISRF_log_mean_transmission_input, the three fields above and this array
-      together keep sizeof(struct part) at 4256 B. Other builds can still reach
-      4096 B, where a stride was measured to cost 7 per cent more CPU time
-      without H2 line absorption; the start-up refuses that with H2 line
-      absorption on (#feedback_props_init). */
-  char ISRF_packet_stride_padding[16];
+  /*! Sum over the neighbours of the comoving density gradient, before the
+      factor h^-(d+1). Scratch of the gradient loop, zeroed when the loop is
+      closed. Only with #radiation_packet_constants.density_gradient. */
+  float density_gradient_sum[3];
+
+  /*! Comoving Sobolev length rho / |grad rho| of the last gradient loop,
+      capped at kernel_gamma h. Set to -1 at first init: no gradient summed
+      yet. Only with #radiation_packet_constants.density_gradient. */
+  float sobolev_length;
+
+  /* With 10 chemistry elements, #LW_line_H2_column,
+     #ISRF_log_mean_transmission_input and the fields after them keep
+     sizeof(struct part) at 4256 B. Other builds can still reach 4096 B, where
+     a stride was measured to cost 7 per cent more CPU time without H2 line
+     absorption; the start-up refuses that with H2 line absorption on
+     (#feedback_props_init). */
 #endif
 };
 

@@ -374,7 +374,76 @@ radiation_set_star_will_do_HII_ionization(struct spart *sp, const char flag) {}
 /* Local LW/PE radiation field (--with-subgrid-radiation part isrf)           */
 /*----------------------------------------------------------------------------*/
 
+/**
+ * @brief Sobolev length rho / |grad rho|, capped.
+ *
+ * The test needs no division, so a zero gradient gives the cap exactly under
+ * -ffast-math.
+ *
+ * @param rho Density, above 0.
+ * @param grad_norm Norm of the density gradient, finite and at least 0.
+ * @param cap The cap, in the length unit of rho / grad_norm.
+ * @return min(rho / grad_norm, cap).
+ */
+__attribute__((always_inline)) INLINE static double radiation_sobolev_length(
+    const double rho, const double grad_norm, const double cap) {
+  if (grad_norm * cap <= rho) return cap;
+  return rho / grad_norm;
+}
+
 #ifdef GEAR_SUBGRID_RADIATION_ISRF
+
+/**
+ * @brief Close the density gradient sum of a particle after its gradient loop:
+ * store its comoving Sobolev length, capped at the kernel support radius
+ * kernel_gamma h, and zero the sum for the next loop.
+ *
+ * @param p The #part.
+ * @param constants The #radiation_packet_constants, or NULL.
+ */
+__attribute__((always_inline)) INLINE static void
+radiation_end_density_gradient(
+    struct part *p, const struct radiation_packet_constants *constants) {
+  if (constants == NULL || !constants->density_gradient) return;
+
+  float *sum = p->feedback_data.density_gradient_sum;
+  const double sum_norm =
+      sqrt((double)sum[0] * sum[0] + (double)sum[1] * sum[1] +
+           (double)sum[2] * sum[2]);
+
+  /* In double: h^-(d+1) overflows a float for a small h. */
+  const double grad_norm =
+      sum_norm * pow(1. / (double)p->h, hydro_dimension + 1.);
+  p->feedback_data.sobolev_length = (float)radiation_sobolev_length(
+      hydro_get_comoving_density(p), grad_norm, kernel_gamma * p->h);
+
+  sum[0] = 0.f;
+  sum[1] = 0.f;
+  sum[2] = 0.f;
+}
+
+/**
+ * @brief Has a gradient loop set the Sobolev length of a particle?
+ *
+ * @param p The #part.
+ */
+__attribute__((always_inline)) INLINE static int
+radiation_part_has_sobolev_length(const struct part *p) {
+  return p->feedback_data.sobolev_length >= 0.f;
+}
+
+/**
+ * @brief Comoving Sobolev length of a gas particle from its last gradient
+ * loop, capped at the kernel support radius kernel_gamma h. The cap before the
+ * first gradient loop.
+ *
+ * @param p The #part.
+ */
+__attribute__((always_inline)) INLINE static double
+radiation_get_part_sobolev_length(const struct part *p) {
+  if (!radiation_part_has_sobolev_length(p)) return kernel_gamma * p->h;
+  return p->feedback_data.sobolev_length;
+}
 
 void radiation_reset_part_ISRF_illumination_tag(struct part *p,
                                                 const struct engine *e);
@@ -486,7 +555,16 @@ radiation_set_star_packet_photon_fraction(struct spart *sp,
 
 #else /* GEAR_SUBGRID_RADIATION_ISRF */
 
-/* Without the part: the gas carries no LW/PE field. */
+/* Without the part: the gas carries no LW/PE field and no density gradient. */
+
+__attribute__((always_inline)) INLINE static int
+radiation_part_has_sobolev_length(const struct part *p) {
+  return 0;
+}
+__attribute__((always_inline)) INLINE static double
+radiation_get_part_sobolev_length(const struct part *p) {
+  return kernel_gamma * p->h;
+}
 
 __attribute__((always_inline)) INLINE static void
 radiation_reset_part_ISRF_illumination_tag(struct part *p,

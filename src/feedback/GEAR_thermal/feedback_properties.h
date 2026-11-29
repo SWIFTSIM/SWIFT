@@ -857,6 +857,8 @@ __attribute__((always_inline)) INLINE static void feedback_props_init(
   packet_constants->cooling_reads_own_field = 0;
   packet_constants->cooling_dissociating_input =
       radiation_dissociating_input_kernel_mean;
+  packet_constants->density_gradient =
+      radiation_selection_wants_density_gradient(params);
 
   if (with_interstellar_radiation_field) {
     fp->radiation_policy |= radiation_policy_isrf;
@@ -969,9 +971,8 @@ __attribute__((always_inline)) INLINE static void feedback_props_init(
           "sizeof(struct part) is 4096 B in this build (%d chemistry "
           "elements). A particle of exactly 4096 bytes costs about 7 per cent "
           "more CPU time in a test without H2 line absorption; the cost with "
-          "it on was not measured. Change the size of "
-          "feedback_part_data.ISRF_packet_stride_padding or the number of "
-          "chemistry elements.",
+          "it on was not measured. Pad feedback_part_data or change the "
+          "number of chemistry elements.",
           n_elements);
 
     /* Parsed even with ISRF_propagation off. */
