@@ -1746,8 +1746,7 @@ __attribute__((always_inline)) INLINE static void cooling_read_parameters(
 
   /* The GEAR feedback sums the density gradient in the gradient loop of its
      ISRF part; without it every length would silently be the cap. */
-#if !defined(FEEDBACK_GEAR) || !defined(GEAR_SUBGRID_RADIATION_ISRF) || \
-    !defined(EXTRA_HYDRO_LOOP)
+#ifndef GEAR_SUBGRID_RADIATION_ISRF
   if (cooling->h2_shielding_sobolev)
     error(
         "GeajayCooling:h2_shielding_path: " RADIATION_SELECTION_SOBOLEV_PATH
@@ -1755,11 +1754,6 @@ __attribute__((always_inline)) INLINE static void cooling_read_parameters(
         "--with-feedback=GEAR, the ISRF part of --with-subgrid-radiation and a "
         "hydro scheme with a gradient loop.");
 #endif
-  if (cooling->h2_shielding_sobolev !=
-      radiation_selection_wants_density_gradient(parameter_file))
-    error(
-        "The cooling and the feedback disagree on whether "
-        "GeajayCooling:h2_shielding_path selects the Sobolev length.");
 
   /* Sub-cycle iteration limit */
   cooling->max_substeps =

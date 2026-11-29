@@ -551,7 +551,7 @@ __attribute__((always_inline)) INLINE static int feedback_write_particles(
         "Physical. DOUBLE.");
   }
 
-  if (feedback_props != NULL &&
+  if (feedback_props == NULL ||
       feedback_props->ISRF_packet_constants.density_gradient)
     list[num++] = io_make_output_field_convert_part(
         "SobolevLengths", FLOAT, 1, UNIT_CONV_LENGTH, 1.f, parts, xparts,
