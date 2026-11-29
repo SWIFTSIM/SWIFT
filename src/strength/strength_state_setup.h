@@ -171,6 +171,19 @@ __attribute__((always_inline)) INLINE static float strength_state_get_pressure(
 }
 
 /**
+ * @brief Get the sound speed.
+ *
+ * @param s The strength state of the particle.
+ * @param mp The material parameters.
+ */
+__attribute__((always_inline)) INLINE static float
+strength_state_get_soundspeed(struct strength_state *s,
+                              const struct mat_params *mp) {
+
+  return gas_soundspeed_from_internal_energy(s->density, s->u, s->mat_id);
+}
+
+/**
  * @brief Get the temperature, from the EoS.
  *
  * @param s The strength state of the particle.

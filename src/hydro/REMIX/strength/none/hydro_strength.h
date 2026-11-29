@@ -45,6 +45,19 @@ hydro_get_comoving_pressure_strength(const struct part *restrict p,
 }
 
 /**
+ * @brief Without strength, the sound speed from the EoS is used unchanged.
+ *
+ * @param p The particle of interest.
+ * @param soundspeed The sound speed from the EoS.
+ */
+__attribute__((always_inline)) INLINE static float
+hydro_get_comoving_soundspeed_strength(const struct part *restrict p,
+                                       const float soundspeed) {
+
+  return soundspeed;
+}
+
+/**
  * @brief Updates the hydro (+ strength) time-step based on strength methods.
  *
  *

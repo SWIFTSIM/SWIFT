@@ -125,6 +125,21 @@ __attribute__((always_inline)) INLINE static float hydro_get_comoving_pressure(
 }
 
 /**
+ * @brief Computes the comoving sound speed of a particle
+ *
+ * Computes the sound speed based on the particle's properties.
+ *
+ * @param p The particle of interest
+ */
+__attribute__((always_inline)) INLINE static float
+hydro_compute_comoving_soundspeed(const struct part *restrict p) {
+
+  const float soundspeed =
+      gas_soundspeed_from_internal_energy(p->rho_evol, p->u, p->mat_id);
+  return hydro_get_comoving_soundspeed_strength(p, soundspeed);
+}
+
+/**
  * @brief Returns the physical pressure of a particle
  *
  * Computes the pressure based on the particle's properties and
@@ -403,7 +418,7 @@ hydro_set_drifted_physical_internal_energy(struct part *p,
 
   /* Compute the sound speed */
   const float pressure = hydro_get_comoving_pressure(p);
-  const float soundspeed = hydro_get_comoving_soundspeed(p);
+  const float soundspeed = hydro_compute_comoving_soundspeed(p);
 
   /* Update variables. */
   p->force.pressure = pressure;
@@ -674,8 +689,7 @@ __attribute__((always_inline)) INLINE static void hydro_prepare_force(
   hydro_prepare_force_strength(p, xp);
 
   /* Compute the sound speed */
-  const float soundspeed =
-      gas_soundspeed_from_internal_energy(p->rho_evol, p->u, p->mat_id);
+  const float soundspeed = hydro_compute_comoving_soundspeed(p);
 
   const float div_v = p->dv_norm_kernel[0][0] + p->dv_norm_kernel[1][1] +
                       p->dv_norm_kernel[2][2];
@@ -767,8 +781,7 @@ __attribute__((always_inline)) INLINE static void hydro_reset_predicted_values(
   const float pressure = hydro_get_comoving_pressure(p);
 
   /* Compute the sound speed */
-  const float soundspeed =
-      gas_soundspeed_from_internal_energy(p->rho_evol, p->u, p->mat_id);
+  const float soundspeed = hydro_compute_comoving_soundspeed(p);
 
   p->force.pressure = pressure;
   p->force.soundspeed = soundspeed;
@@ -841,8 +854,7 @@ __attribute__((always_inline)) INLINE static void hydro_predict_extra(
   const float pressure = hydro_get_comoving_pressure(p);
 
   /* Compute the new sound speed */
-  const float soundspeed =
-      gas_soundspeed_from_internal_energy(p->rho_evol, p->u, p->mat_id);
+  const float soundspeed = hydro_compute_comoving_soundspeed(p);
 
   p->force.pressure = pressure;
   p->force.soundspeed = soundspeed;
@@ -958,8 +970,7 @@ __attribute__((always_inline)) INLINE static void hydro_convert_quantities(
   const float pressure = hydro_get_comoving_pressure(p);
 
   /* Compute the sound speed */
-  const float soundspeed =
-      gas_soundspeed_from_internal_energy(p->rho_evol, p->u, p->mat_id);
+  const float soundspeed = hydro_compute_comoving_soundspeed(p);
 
   p->force.pressure = pressure;
   p->force.soundspeed = soundspeed;

@@ -118,6 +118,24 @@ hydro_get_comoving_pressure_strength(const struct part *restrict p,
 }
 
 /**
+ * @brief Gets the sound speed from the strength state.
+ *
+ * @param p The particle of interest.
+ * @param soundspeed The sound speed from the EoS.
+ */
+__attribute__((always_inline)) INLINE static float
+hydro_get_comoving_soundspeed_strength(const struct part *restrict p,
+                                       const float soundspeed) {
+
+  /* Strength state from the drifted values. */
+  const struct mat_params *mp = material_params(p->mat_id);
+  struct strength_state s;
+  hydro_strength_state_init_drift(&s, p, mp);
+
+  return strength_state_get_soundspeed(&s, mp);
+}
+
+/**
  * @brief Updates the hydro (+ strength) time-step based on strength methods.
  *
  *
