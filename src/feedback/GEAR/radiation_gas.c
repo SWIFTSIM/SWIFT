@@ -492,7 +492,7 @@ void radiation_mark_part_claimed_since_drift(struct part *p) {
 
 /**
  * @brief Clear the fresh-claim mark of a #part. Called at every drift, which
- * comes after the time step of the claim step.
+ * comes after the time step of the claim step, and at first initialisation.
  *
  * @param p The particle.
  */

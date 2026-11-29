@@ -202,7 +202,7 @@ range as the uncertainty:
 At $\bar E_{\rm LW}=12.2$\,eV $=1.9546\times10^{-11}$\,erg this is
 $\sigma_{\rm H_2}=2.82\times10^{-18}$\,cm$^2$. The constant is
 \code{RADIATION\_SIGMA\_H2\_OVER\_E\_LW\_CGS}, $1.4425206587\times10^{-7}$ in
-cm$^2$\,erg$^{-1}$ (\code{src/feedback/GEAR/radiation.h:113}); the mean of the
+cm$^2$\,erg$^{-1}$ (\code{src/feedback/GEAR/radiation.h:115}); the mean of the
 three computations above is $1.44253\times10^{-7}$, which agrees with the
 constant within the rounding of the printed values. The energy $12.2$\,eV is
 \code{RADIATION\_LW\_PHOTON\_ENERGY\_EV} (:117, from \citealt{Kim2023},
@@ -3465,12 +3465,12 @@ transport needs the HEALPix C library (\code{--with-chealpix}).
 Eq.~\eqref{eq:isrf-G0}, is \code{radiation\_get\_part\_isrf\_habing}
 (\code{src/feedback/GEAR/radiation\_gas.c:792-811}), and $k_{\rm diss}$,
 Eq.~\eqref{eq:isrf-kdiss}, is
-\code{radiation\_get\_part\_LW\_dissociation\_rate\_internal} (:776-797). Each
+\code{radiation\_get\_part\_LW\_dissociation\_rate\_internal} (:829-850). Each
 band is clamped to zero by \code{radiation\_get\_band\_u\_nonnegative}
-(:707-722). The constants $F_{\rm H}$ and $\sigma_{\rm H_2}/\bar E_{\rm LW}$ are
+(:760-776). The constants $F_{\rm H}$ and $\sigma_{\rm H_2}/\bar E_{\rm LW}$ are
 \code{RADIATION\_HABING\_FLUX\_CGS} and
 \code{RADIATION\_SIGMA\_H2\_OVER\_E\_LW\_CGS}
-(\code{src/feedback/GEAR/radiation.h:104}, :113). Grackle reads the two rates
+(\code{src/feedback/GEAR/radiation.h:106}, :115). Grackle reads the two rates
 through \code{cooling\_get\_isrf\_habing\_subgrid} and
 \code{cooling\_get\_LW\_dissociation\_rate\_subgrid}
 (\code{src/cooling/radiation\_rates\_to\_chemistry.h:289-339}). The second
@@ -3529,8 +3529,8 @@ choice of the length $\ell$, \code{GEARFeedback:ISRF\_extinction\_path}, at
 Eq.~\eqref{eq:isrf-kappa} is \code{radiation\_get\_part\_linear\_absorption\_rate}
 (\code{radiation\_isrf\_extinction.h:181-188}), through
 \code{radiation\_get\_dust\_mass\_opacity} (:140-146) and
-\code{radiation\_get\_dust\_to\_gas\_ratio\_relative\_to\_MW} (\code{radiation.h:95-101}). The
-constants are at \code{radiation.h:68-81}.
+\code{radiation\_get\_dust\_to\_gas\_ratio\_relative\_to\_MW} (\code{radiation.h:97-103}). The
+constants are at \code{radiation.h:70-83}.
 
 \paragraph{Band-edge weights (Sec.~\ref{sec:isrf-rte-comoving}).}
 $\lambda_E({\rm PE})$, $\lambda_E({\rm LW})$ and $\lambda_N({\rm LW})$ are
@@ -3539,7 +3539,7 @@ computed from the integrated table by
 (\code{src/feedback/GEAR/radiation.c:55-180}). They fall back to \code{RADIATION\_BAND\_EDGE\_WEIGHT\_PE\_DEFAULT} (2.154),
 \code{RADIATION\_BAND\_EDGE\_WEIGHT\_LW\_DEFAULT} (6.508) and
 \code{RADIATION\_BAND\_EDGE\_PHOTON\_WEIGHT\_LW\_DEFAULT} (6.0)
-(\code{radiation.h:167-169}) when radiation is inactive or a luminosity
+(\code{radiation.h:169-171}) when radiation is inactive or a luminosity
 vanishes. They are stored as \code{band\_edge\_weight\_pe},
 \code{band\_edge\_weight\_lw} and \code{band\_edge\_photon\_weight\_lw}
 (\code{src/feedback/GEAR\_thermal/feedback\_properties.h:189-191}).
@@ -3729,7 +3729,7 @@ $\kappa_b$ is \code{isrf\_operator[b].kappa} of the receiver
 (\code{feedback\_struct.h:113-116}), set by
 \code{radiation\_snapshot\_part\_propagation} (\code{radiation\_isrf.c:206-220}).
 That function runs at each drift of the particle, through
-\code{feedback\_reset\_part} (\code{src/feedback/GEAR\_thermal/feedback.c:422-427},
+\code{feedback\_reset\_part} (\code{src/feedback/GEAR\_thermal/feedback.c:422-428},
 called at \code{src/cell\_drift.c:381}).
 The hop path, Eq.~\eqref{eq:packet-path} first line, is at
 \code{radiation\_packet.h:1064}, with $a$ applied at the call, :1130; the star

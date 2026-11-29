@@ -37,6 +37,8 @@
 #include "stellar_evolution_struct.h"
 #include "units.h"
 
+#include <float.h>
+
 /*! Scale of the dot_N_ion tables: they store (raw value / this factor) to fit
     float, and every reader multiplies back. */
 #define RADIATION_DOT_N_ION_TABLE_SCALING 1e50
@@ -323,8 +325,6 @@ radiation_set_star_will_do_HII_ionization(struct spart *sp, const char flag) {
 }
 
 #else /* GEAR_SUBGRID_RADIATION_HII */
-
-#include <float.h>
 
 /* Without the part: no gas is ever tagged, and the star carries no HII
    state. */

@@ -322,7 +322,7 @@ energy is \code{cooling\_cool\_part} (\code{src/cooling/grackle/cooling.c:1481-1
 The fit of
 Eq.~\ref{eq:tcollisional} is \code{radiation\_get\_T\_collisional\_K}
 (\code{src/feedback/GEAR/radiation\_gas.c:135-153}), with the
-$Z \ge 10^{-3}Z_\odot$ guard at line 144 and the base-10 logarithm at line 146.
+$Z \ge 10^{-3}Z_\odot$ guard at line 145 and the base-10 logarithm at line 147.
 
 \subsection{Temperature dependence of $\beta$}
 \label{sec:beta-temperature}
@@ -708,6 +708,12 @@ The bound guarantees that the gas is heated before its tag ends. It does not
 shorten the wait below the tag lifetime, which after the first pass is about
 twice the rebuild interval.
 
+\paragraph{Limit.} Gas that is inactive in the claim step keeps its step,
+capped at the longest step active then, and is not woken at once. After a
+later claim such gas can stay cold for up to one gas step. That step is always
+shorter than the tag of the gas, so the heating still comes before the tag
+ends.
+
 A claim made on another MPI rank reaches the owner of the particle in
 \code{recv\_part\_hii\_tag}, which the owner's \code{timestep} waits for, so
 the bound acts in the claim step there too.
@@ -721,7 +727,7 @@ in \code{feedback\_hii\_claim\_part} (\code{feedback\_common.c:901}) and in
 (\code{src/feedback/GEAR\_thermal/feedback.h:241}, \code{:252}), and cleared
 by \code{feedback\_reset\_part} at the drift. The owner's dependency is wired
 in \code{engine\_radiation\_wire\_hii\_tag\_recv\_timestep}
-(\code{src/engine\_maketasks.c:4943}).
+(\code{src/engine\_maketasks.c:4947-4948}).
 
 \subsubsection{Maintenance: Renewing Gas Already Held Ionized}
 
