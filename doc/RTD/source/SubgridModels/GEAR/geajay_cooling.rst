@@ -209,7 +209,10 @@ Self-shielding
        the high value, above 0.4 (default: 7).
    * - ``h2_shielding_path``
      - (optional) Path for ``given_length``, also the path of the dust column of the backgrounds:
-       ``kernel_radius`` (kernel_gamma * h) or ``kernel_diameter`` (default: ``kernel_radius``).
+       ``kernel_radius`` (kernel_gamma * h), ``kernel_diameter``, or ``sobolev``: the Sobolev length
+       rho / \|grad rho\| of the gas, capped at kernel_gamma * h (default: ``kernel_radius``).
+       ``sobolev`` needs ``--with-feedback=GEAR`` with the isrf part of the subgrid radiation, whose
+       gradient loop estimates the density gradient; the run must have the feedback on.
 
 The ``hybrid_chimes`` length
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^

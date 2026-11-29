@@ -2071,8 +2071,19 @@ The five forms are as follows.
   with $x_{{\rm H}_2,i}$ the number of H$_2$ molecules per hydrogen nucleus, $X_{\rm H}$
   the hydrogen mass fraction, $\rho_i$ the gas density and $b_{5,i}$ the line width of the
   particle. The energy that $t_i$ multiplies is the kernel mean $\bar u_i$. The column
-  that the packets carry is not used. A variant takes the length
-  $L_i=\min\{\gamma h_i,\max[0.42\,\gamma h_i,\;0.5\,\rho_i/|\nabla\rho_i|]\}$.
+  that the packets carry is not used. With \code{GeajayCooling:h2\_shielding\_path}
+  \code{sobolev} the length is the Sobolev length of the gas, capped at the kernel radius,
+  \begin{equation}
+    L_i=\min\!\left(\frac{\rho_i}{|\nabla\rho_i|},\,\gamma h_i\right),\quad
+    \nabla\rho_i=\sum_j m_j\left(1-\frac{\rho_i}{\rho_j}\right)\nabla_i W(r_{ij},h_i),
+    \label{eq:h2-input-sobolev}
+  \end{equation}
+  with the sum over the neighbours $j$ in the gradient loop. The difference form vanishes
+  in uniform gas, where $L_i=\gamma h_i$ exactly. Both lengths are comoving; the library
+  receives $a\,L_i$. The Sobolev length has no lower limit: next to a sharp density step
+  it can fall well below the particle spacing. The kernel smoothing of the gradient also
+  makes it shorter than $\rho/|\nabla\rho|$ when the density changes over less than a
+  kernel radius.
 \end{enumerate}
 The two transmission forms need \code{GEARFeedback:ISRF\_H2\_line\_absorption} 1, because
 without it there is no $t_j$, and \code{GEARFeedback:ISRF\_cooling\_reads\_own\_field} 0; the code
