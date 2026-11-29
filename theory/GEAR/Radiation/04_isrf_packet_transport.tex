@@ -202,10 +202,10 @@ range as the uncertainty:
 At $\bar E_{\rm LW}=12.2$\,eV $=1.9546\times10^{-11}$\,erg this is
 $\sigma_{\rm H_2}=2.82\times10^{-18}$\,cm$^2$. The constant is
 \code{RADIATION\_SIGMA\_H2\_OVER\_E\_LW\_CGS}, $1.4425206587\times10^{-7}$ in
-cm$^2$\,erg$^{-1}$ (\code{src/feedback/GEAR/radiation.h:113}); the mean of the
+cm$^2$\,erg$^{-1}$ (\code{src/feedback/GEAR/radiation.h:115}); the mean of the
 three computations above is $1.44253\times10^{-7}$, which agrees with the
 constant within the rounding of the printed values. The energy $12.2$\,eV is
-\code{RADIATION\_LW\_PHOTON\_ENERGY\_EV} (:117, from \citealt{Kim2023},
+\code{RADIATION\_LW\_PHOTON\_ENERGY\_EV} (:119, from \citealt{Kim2023},
 Table~3), which the rate does not read. The mean LW photon energy of the
 yields table sets the LW photon number of the light, not the rate
 (Section~\ref{sec:packet-state}). Two more
@@ -3585,14 +3585,14 @@ transport needs the HEALPix C library (\code{--with-chealpix}).
 
 \paragraph{Coupling to Grackle (Sec.~\ref{sec:isrf-problem}).} $G_0$,
 Eq.~\eqref{eq:isrf-G0}, is \code{radiation\_get\_part\_isrf\_habing}
-(\code{src/feedback/GEAR/radiation\_gas.c:739-758}), and $k_{\rm diss}$,
+(\code{src/feedback/GEAR/radiation\_gas.c:792-811}), and $k_{\rm diss}$,
 Eq.~\eqref{eq:isrf-kdiss}, is
-\code{radiation\_get\_part\_LW\_dissociation\_rate\_internal} (:776-797). Each
+\code{radiation\_get\_part\_LW\_dissociation\_rate\_internal} (:829-850). Each
 band is clamped to zero by \code{radiation\_get\_band\_u\_nonnegative}
-(:707-722). The constants $F_{\rm H}$ and $\sigma_{\rm H_2}/\bar E_{\rm LW}$ are
+(:760-776). The constants $F_{\rm H}$ and $\sigma_{\rm H_2}/\bar E_{\rm LW}$ are
 \code{RADIATION\_HABING\_FLUX\_CGS} and
 \code{RADIATION\_SIGMA\_H2\_OVER\_E\_LW\_CGS}
-(\code{src/feedback/GEAR/radiation.h:104}, :113). Grackle reads the two rates
+(\code{src/feedback/GEAR/radiation.h:106}, :115). Grackle reads the two rates
 through \code{cooling\_get\_isrf\_habing\_subgrid} and
 \code{cooling\_get\_LW\_dissociation\_rate\_subgrid}
 (\code{src/cooling/radiation\_rates\_to\_chemistry.h:289-339}). The second
@@ -3651,8 +3651,8 @@ choice of the length $\ell$, \code{GEARFeedback:ISRF\_extinction\_path}, at
 Eq.~\eqref{eq:isrf-kappa} is \code{radiation\_get\_part\_linear\_absorption\_rate}
 (\code{radiation\_isrf\_extinction.h:181-188}), through
 \code{radiation\_get\_dust\_mass\_opacity} (:140-146) and
-\code{radiation\_get\_dust\_to\_gas\_ratio\_relative\_to\_MW} (\code{radiation.h:95-101}). The
-constants are at \code{radiation.h:68-81}.
+\code{radiation\_get\_dust\_to\_gas\_ratio\_relative\_to\_MW} (\code{radiation.h:97-103}). The
+constants are at \code{radiation.h:70-83}.
 
 \paragraph{Band-edge weights (Sec.~\ref{sec:isrf-rte-comoving}).}
 $\lambda_E({\rm PE})$, $\lambda_E({\rm LW})$ and $\lambda_N({\rm LW})$ are
@@ -3661,7 +3661,7 @@ computed from the integrated table by
 (\code{src/feedback/GEAR/radiation.c:55-180}). They fall back to \code{RADIATION\_BAND\_EDGE\_WEIGHT\_PE\_DEFAULT} (2.154),
 \code{RADIATION\_BAND\_EDGE\_WEIGHT\_LW\_DEFAULT} (6.508) and
 \code{RADIATION\_BAND\_EDGE\_PHOTON\_WEIGHT\_LW\_DEFAULT} (6.0)
-(\code{radiation.h:167-169}) when radiation is inactive or a luminosity
+(\code{radiation.h:169-171}) when radiation is inactive or a luminosity
 vanishes. They are stored as \code{band\_edge\_weight\_pe},
 \code{band\_edge\_weight\_lw} and \code{band\_edge\_photon\_weight\_lw}
 (\code{src/feedback/GEAR\_thermal/feedback\_properties.h:189-191}).
@@ -3679,7 +3679,7 @@ Eq.~\eqref{eq:packet-meanE} is the definition in the comment of
 \code{feedback\_isrf\_packet\_band\_data} (\code{feedback\_struct.h:343-350}).
 Eq.~\eqref{eq:packet-photonfrac} is
 \code{radiation\_set\_star\_packet\_photon\_fraction}
-(\code{src/feedback/GEAR/radiation.h:463-484}, the ratio at :484). The
+(\code{src/feedback/GEAR/radiation.h:478-499}, the ratio at :499). The
 transport stops at start-up if a yields table lacks \code{MeanPhotonEnergyPE}
 or \code{Integrated\_MeanPhotonEnergyPE}
 (\code{src/feedback/GEAR\_thermal/feedback\_properties.h:1069-1076}).
@@ -3822,7 +3822,7 @@ called in \code{radiation\_packet\_star\_emit}
 number follow from the fraction (:1408-1411), then the delivery (:1436-1445). The
 star zeroes its cone sums before the density loop
 (\code{radiation\_packet\_init\_star\_cones}, \code{radiation\_packet.h:1269-1287},
-called at \code{src/feedback/GEAR\_thermal/feedback.c:538}).
+called at \code{src/feedback/GEAR\_thermal/feedback.c:542}).
 
 \paragraph{Redshift and band-edge transfer (Sec.~\ref{sec:packet-transfer}).}
 The constants are set at start-up by \code{radiation\_packet\_startup}
@@ -3851,7 +3851,7 @@ $\kappa_b$ is \code{isrf\_operator[b].kappa} of the receiver
 (\code{feedback\_struct.h:113-116}), set by
 \code{radiation\_snapshot\_part\_propagation} (\code{radiation\_isrf.c:213-227}).
 That function runs at each drift of the particle, through
-\code{feedback\_reset\_part} (\code{src/feedback/GEAR\_thermal/feedback.c:420-424},
+\code{feedback\_reset\_part} (\code{src/feedback/GEAR\_thermal/feedback.c:422-428},
 called at \code{src/cell\_drift.c:381}).
 The hop path, Eq.~\eqref{eq:packet-path} first line, is at
 \code{radiation\_packet.h:1078}, with $a$ applied at the call, :1144; the star
@@ -3997,7 +3997,7 @@ The own fields of Eq.~\eqref{eq:h2-own} are formed at the end of the gradient
 loop by \code{radiation\_packet\_end\_gradient} (:4256-4337). The field factor
 is at :4292, and the weights and sums are at :4298-4303. The running mean of
 the dissociating field is at :4328-4329. $\Sigma^{\rm own}$ is at :4330-4332,
-stored in \code{LW\_line\_H2\_column} (\code{feedback\_struct.h:803}). The
+stored in \code{LW\_line\_H2\_column} (\code{feedback\_struct.h:807}). The
 snapshot field \code{LWLineH2ColumnDensities} is declared at
 \code{feedback\_io.h:535-540}. Its converter (:400-407) multiplies by the square
 of the length unit, so that the inverse-area unit attribute gives cm$^{-2}$.
@@ -4125,19 +4125,19 @@ a sink is \code{feedback\_isrf\_packet\_removed\_data}
 (\code{feedback\_struct.h:598-612}). The emission and escape of a star are
 \code{emitted\_energy}, \code{emitted\_photons}, \code{escaped\_energy} and
 \code{escaped\_photons} in the \code{packet} struct of the star
-(\code{feedback\_struct.h:1149-1194}). The emission is booked by
+(\code{feedback\_struct.h:1153-1198}). The emission is booked by
 \code{radiation\_packet\_star\_book\_emission}
 (\code{radiation\_packet.c:4475-4506}), called at
-\code{src/feedback/GEAR\_thermal/feedback.c:606}. The removal is
+\code{src/feedback/GEAR\_thermal/feedback.c:610}. The removal is
 \code{radiation\_packet\_book\_removed\_gas} (\code{radiation\_packet.c:1762-1800},
 the inherited sum with the redshift ledger at :1795-1798). It is reached from
 \code{feedback\_book\_removed\_gas\_to\_spart},
 \code{feedback\_book\_removed\_gas\_to\_sink} and
 \code{feedback\_book\_sink\_merger}
-(\code{src/feedback/GEAR/feedback\_common.c:1594-1619}). Gas that leaves a
+(\code{src/feedback/GEAR/feedback\_common.c:1595-1620}). Gas that leaves a
 non-periodic box is booked by \code{radiation\_packet\_book\_gas\_left\_box}
 (\code{radiation\_packet.c:1833-1835}) through
-\code{feedback\_book\_removed\_gas\_left\_box} (\code{feedback\_common.c:1627-1629},
+\code{feedback\_book\_removed\_gas\_left\_box} (\code{feedback\_common.c:1628-1630},
 called at \code{src/cell\_drift.c:340}). The sum over the ranks is
 \code{radiation\_packet\_reduce\_left\_box} (\code{radiation\_packet.c:1891-1915}),
 and \code{feedback\_write\_flavour}

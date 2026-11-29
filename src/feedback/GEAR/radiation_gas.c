@@ -36,6 +36,7 @@
 #include "radiation.h"
 #include "units.h"
 
+#include <float.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -474,6 +475,58 @@ __attribute__((always_inline)) INLINE void radiation_reset_part_ionized_tag(
 __attribute__((always_inline)) INLINE char radiation_is_part_tagged_as_ionized(
     const struct part *p, const struct xpart *xp) {
   return p->feedback_data.is_ionized;
+}
+
+/**
+ * @brief Mark a #part as freshly claimed by an HII pass, so that its next
+ * time step is bounded by its tag (#radiation_hii_claim_part_timestep).
+ *
+ * A renewal does not mark: bounding every held particle would pull the whole
+ * region down to the time bin of its star.
+ *
+ * @param p The particle.
+ */
+void radiation_mark_part_claimed_since_drift(struct part *p) {
+  p->feedback_data.HII_claimed_since_drift = 1;
+}
+
+/**
+ * @brief Clear the fresh-claim mark of a #part. Called at every drift, which
+ * comes after the time step of the claim step, and at first initialisation.
+ *
+ * @param p The particle.
+ */
+void radiation_clear_part_claimed_since_drift(struct part *p) {
+  p->feedback_data.HII_claimed_since_drift = 0;
+}
+
+/**
+ * @brief Time-step bound of a #part freshly claimed by an HII pass: the
+ * remaining life of its tag.
+ *
+ * A particle active in the claim step cannot act on the time-step
+ * synchronization the claim asks for. Without this bound it keeps its long
+ * step and stays cold until that step ends. Cooling heats tagged gas at its
+ * next call, also after the end time, so the floors only delay the heating.
+ *
+ * @param p The particle.
+ * @param e The #engine.
+ * @return The bound (before the cosmology factor), or FLT_MAX for a particle
+ * not claimed since its last drift or whose tag has ended.
+ */
+float radiation_hii_claim_part_timestep(const struct part *p,
+                                        const struct engine *e) {
+  if (!p->feedback_data.HII_claimed_since_drift || !p->feedback_data.is_ionized)
+    return FLT_MAX;
+
+  const double remaining = p->feedback_data.end_time - e->time;
+  if (remaining <= 0.) return FLT_MAX;
+
+  /* The shortest tag the scheme intends, and a factor 2 above dt_min after
+     the cosmology factor against rounding under -ffast-math. */
+  const double floor_tag = 2. * e->feedback_props->HII_rebuild_floor_Myr;
+  const double floor_dt_min = 2. * e->dt_min / e->cosmology->time_step_factor;
+  return (float)max3(remaining, floor_tag, floor_dt_min);
 }
 
 /**
