@@ -148,10 +148,9 @@ Stars:
   max_timestep_old_Myr:                 1
   CFL_condition: 0.5        # Looser than the global 0.1 default: this example stress-tests
                             # HII ionization physics, not stellar dynamical resolution.
-  HII_max_search_radius: 0.0049   # 4.9 pc: just inside the box half-width (5 pc), so the
-                                  # search can reach essentially the full box without tripping
-                                  # the T6 startup warning about exceeding the periodic wrap
-                                  # distance.
+  HII_max_search_radius: 0.0049   # 4.9 pc: below the 10 pc half-width of the default box. A smaller
+                                  # box needs it below half the box size, or the T6 startup
+                                  # warning about exceeding the periodic wrap distance fires.
   HII_max_retry_full_buffer: 30
   HII_max_radius_expansion_tries: 5
   HII_radius_expansion_factor: 1.1
