@@ -11,7 +11,7 @@ in words. Section~\ref{sec:isrf-discrete} maps each term of the equation to a
 step of the scheme and gives the discrete equations; it ends with two short
 summaries, how light merges and how it is absorbed.
 Section~\ref{sec:isrf-numerics} gives the numerics: the speed of the light,
-conservation, rounding, the measured accuracy and the known limits.
+conservation, rounding, the accuracy of the transport and the known limits.
 Section~\ref{sec:isrf-traphic} compares the scheme with TRAPHIC, the method it
 is closest to. Section~\ref{sec:isrf-code} gives the code locations. Only that
 last section names files, functions, run-time parameters and build options.
@@ -2714,7 +2714,7 @@ merge adds; the redshift moves the lost part to $Y$; the absorption moves the
 absorbed part to $A$. The cell fractions of a star sum to one only if the
 pass that sums $S_c$ and the later pass that delivers the shares see the same
 receivers and the same $h_\star$. The balance holds up to the rounding of float
-arithmetic, as the beam tests of Section~\ref{sec:isrf-accuracy} show. The term
+arithmetic. The term
 ``left'' of Eq.~\eqref{eq:packet-balance} is the ledger of the gas that left a
 non-periodic box ($X_\star=0$ there). Test beams, light placed directly into
 the gas at the start of a run without a star, are in no ledger and are not part
@@ -2754,7 +2754,7 @@ does not change the balance of Eq.~\eqref{eq:packet-balance} beyond the
 rounding of each addition. At the default speed it stays small. At a slow limit
 speed in the step-bounding mode the difference between two runs grows by a
 mechanism not yet identified; one-thread runs are bit-identical. The sizes are
-in the logbook (Section~\ref{sec:isrf-accuracy}).
+in the logbook section on the accuracy of the packet transport.
 
 \subsubsection{Accuracy of the transport}
 \label{sec:isrf-accuracy}
@@ -3812,7 +3812,8 @@ compiles the line absorption but refuses the switch at start-up
 (\code{src/cooling/grackle/cooling\_io.h:289-292}), because Grackle shields the
 transported LW rate with its own factor. The switch also stops a build whose
 \code{struct part} is 4096 bytes (\code{feedback\_properties.h:967-975}). A particle padded to a stride of exactly 4096
-bytes costs more CPU time than one without that padding.
+bytes costs more CPU time than one without that padding. The cost with H$_2$ line
+absorption on is not measured.
 
 The fit and the hop are in \code{src/feedback/GEAR/radiation\_h2\_shielding.h}.
 The constants of the fit are at :38-76: the clamps of $T$ and $n$, $\Sigma_0$,
