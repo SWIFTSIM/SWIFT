@@ -18,11 +18,16 @@
 #
 ################################################################################
 
+import os
+import sys
 import h5py
 import numpy as np
 import argparse
 from astropy import units
 from astropy import constants
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from glass_lattice import glass_for_target  # noqa: E402
 
 
 class store_as_array(argparse._StoreAction):
@@ -63,6 +68,18 @@ def parse_options():
         type=int,
         default=5,
         help="Resolution level: N = (2**l)**3",
+    )
+
+    parser.add_argument(
+        "--glass",
+        action="store",
+        dest="glass",
+        type=str,
+        default=None,
+        help="Periodic glass cube file (see getGlass.sh). The glass is tiled to the "
+        "particle number closest to the one the box mass and --mass give, and the "
+        "particle mass follows from the box mass. Needs --boxsize. Without it, "
+        "particles are placed at random.",
     )
 
     parser.add_argument(
@@ -172,6 +189,14 @@ else:
             "If the opt.level and opt.boxsize are None, then we cannot determine the number of particles"
         )
 
+glass_pos = None
+if opt.glass is not None:
+    if opt.boxsize is None:
+        raise RuntimeError("--glass needs --boxsize")
+    glass_pos, glass_tiles = glass_for_target(opt.glass, N)
+    N = len(glass_pos)
+    m = (M / N).to(units.Msun)
+    print("Glass tiled {} times per side: particle mass {:.4g}".format(glass_tiles, m))
 
 # Gravitational constant
 G = constants.G
@@ -186,7 +211,10 @@ L = L.to(UnitLength).value
 rho = rho.to(UnitMass / UnitLength**3).value
 
 # Generate the particles
-pos = np.random.random([N, 3]) * np.array([L, L, L])
+if glass_pos is not None:
+    pos = glass_pos * L
+else:
+    pos = np.random.random([N, 3]) * np.array([L, L, L])
 vel = np.zeros([N, 3])
 mass = np.ones(N) * m
 u = np.ones(N)
