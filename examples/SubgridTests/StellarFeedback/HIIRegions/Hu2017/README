@@ -13,9 +13,16 @@ Hu et al. (2017) and Smith et al. (2021, Fig. 1) both plot a late-time curve lab
 `boxsize=0.1` kpc (100 pc), `Stars:HII_max_search_radius=0.04` (40 pc). `hu_smith_analytic_check.py` limits its comparison window to when the analytic prediction fits in the box.
 
 ## Resolution
-Hu et al. tested four gas particle masses: 4, 0.5, 0.0625, 0.0078125 Msun (each 8x finer). `gas_mass=4.0` (default) is the target for their coarsest.
+Hu et al. tested four gas particle masses: 4, 0.5, 0.0625, 0.0078125 Msun (each 8x finer). On the glass the box holds a whole number of glass blocks per side, so the masses are not exactly these. Tiling the 16-per-side glass 5, 10, 20 and 40 times per side keeps the factor 8 between levels. Set `gas_mass` to the value in the table:
 
-The gas sits on a periodic glass (`getGlass.sh` fetches a cube of `glass_n^3` particles, `glass_n=16` by default), which gives an SPH density equal to the mean density at the start. A glass holds a fixed number of particles, so `makeIC_clump.py` repeats it a whole number of times along each axis, whichever gives a particle number closest to the one `gas_mass` asks for, and sets the particle mass from the box mass. The default is 80^3 = 512000 particles of 4.8 Msun.
+| Level | Blocks per side | Particles | Particle mass (Msun) | `gas_mass` |
+|---|---|---|---|---|
+| 1 (default) | 5 | 80^3 | 4.827 | 4.827 |
+| 2 | 10 | 160^3 | 0.6034 | 0.6034 |
+| 3 | 20 | 320^3 | 0.07542 | 0.07542 |
+| 4 | 40 | 640^3 | 0.009428 | 0.009428 |
+
+The gas sits on a periodic glass (`getGlass.sh` fetches a cube of `glass_n^3` particles, `glass_n=16` by default), which gives an SPH density within 1.5 per cent of the mean density at the start. A glass holds a fixed number of particles, so `makeIC_clump.py` repeats it a whole number of times along each axis, whichever gives a particle number closest to the one `gas_mass` asks for, and sets the particle mass from the box mass. The default is 80^3 = 512000 particles of 4.83 Msun.
 
 ## Gravity
 `--external-gravity` is passed but no `Potential:` block is set, so there is no gravitational force, matching both papers' purely hydrodynamical test.

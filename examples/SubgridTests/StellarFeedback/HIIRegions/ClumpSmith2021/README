@@ -19,18 +19,19 @@ Combine `initial_metallicity=0` with the
 T_collisional=1e4 K exactly) reaches the same T_i without the build flag.
 
 ## Resolution
-Gas particle mass targets 20 Msun, matching Smith et al. 2021's own
-resolution. Hu et al. 2017's convergence-test levels (4, 0.5, 0.0625,
-0.0078125 Msun) are also available via `gas_mass=X ./run.sh`; particle
-count scales as 1/gas_mass.
+The default target is 20 Msun, Smith et al. 2021's own resolution. The glass
+tiling gives 22.35 Msun, the closest it can reach. Other masses are set with
+`gas_mass=X ./run.sh`; particle count scales as 1/gas_mass, and the real mass
+is printed by `makeIC_clump.py`. For Hu et al. 2017's convergence-test levels
+use `../Hu2017/`.
 
 The background and the clump sit on periodic glasses (`getGlass.sh` fetches a
 cube of `glass_n^3` particles, `glass_n=16` by default), which gives an SPH
-density equal to the mean density at the start. A glass holds a fixed number of
+density within 1.5 per cent of the mean density at the start. A glass holds a fixed number of
 particles, so `makeIC_clump.py` repeats it a whole number of times along each
 axis, whichever gives a particle number closest to the one `gas_mass` asks for,
 and sets the particle mass from the box mass. The clump uses the same glass
-at the spacing of its density. The default gives 22.3 Msun and about 156k
+at the spacing of its density. The default gives 22.35 Msun and about 156k
 particles in total.
 
 ## Temperature IC

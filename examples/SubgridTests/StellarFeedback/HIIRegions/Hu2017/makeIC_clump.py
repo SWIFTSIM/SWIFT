@@ -32,7 +32,7 @@ from astropy import units
 from astropy import constants
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from glass_lattice import glass_for_target, read_glass, tile_glass  # noqa: E402
+from glass_lattice import glass_for_target, glass_sphere  # noqa: E402
 
 
 def parse_options():
@@ -192,27 +192,23 @@ print(
 #####################
 # Dense clump, uniform within a sphere of radius R_clump around clump_center.
 #####################
-mass_clump_code = (
-    (
-        opt.density_factor
-        * rho
-        * (4.0 / 3.0)
-        * np.pi
-        * (opt.clump_radius_pc * units.pc) ** 3
-    )
-    .to(UnitMass)
-    .value
-)
 if glass_pos is not None and R_clump_code > 0.0:
-    # The clump glass has the spacing that gives the clump density at this mass.
-    glass_unit, glass_side = read_glass(opt.glass)
-    spacing = (m_code / (opt.density_factor * rho_code)) ** (1.0 / 3.0)
-    clump_tiles = int(np.ceil(2.0 * R_clump_code / (glass_side * spacing)))
-    cube_side = clump_tiles * glass_side * spacing
-    cand = (tile_glass(glass_unit, glass_side, clump_tiles) - 0.5) * cube_side
-    pos_clump = cand[np.sum(cand**2, axis=1) <= R_clump_code**2]
+    pos_clump = glass_sphere(
+        opt.glass, R_clump_code, m_code, opt.density_factor * rho_code
+    )
     N_clump = pos_clump.shape[0]
 else:
+    mass_clump_code = (
+        (
+            opt.density_factor
+            * rho
+            * (4.0 / 3.0)
+            * np.pi
+            * (opt.clump_radius_pc * units.pc) ** 3
+        )
+        .to(UnitMass)
+        .value
+    )
     N_clump = int(np.ceil(mass_clump_code / m_code))
     pos_clump = np.empty([N_clump, 3])
     n_filled = 0

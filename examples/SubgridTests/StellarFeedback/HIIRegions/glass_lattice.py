@@ -48,3 +48,23 @@ def glass_for_target(path, n_target):
     pos, n_side = read_glass(path)
     tiles = max(1, int(round(n_target ** (1.0 / 3.0) / n_side)))
     return tile_glass(pos, n_side, tiles), tiles
+
+
+def glass_sphere(path, radius, particle_mass, density):
+    """Return glass positions inside a sphere of the given radius, centred on the origin.
+
+    The glass spacing is set so that one particle of `particle_mass` fills a volume
+    of mass / density, which gives the sphere that density. A cube of whole glass
+    tiles is scaled to that spacing, centred, and cut to the sphere.
+
+    @param path Glass file.
+    @param radius Sphere radius, in code length units.
+    @param particle_mass Particle mass, in code mass units.
+    @param density Mass density of the sphere, in code units.
+    """
+    glass_unit, glass_side = read_glass(path)
+    spacing = (particle_mass / density) ** (1.0 / 3.0)
+    tiles = int(np.ceil(2.0 * radius / (glass_side * spacing)))
+    cube_side = tiles * glass_side * spacing
+    cand = (tile_glass(glass_unit, glass_side, tiles) - 0.5) * cube_side
+    return cand[np.sum(cand**2, axis=1) <= radius**2]
