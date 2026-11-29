@@ -1184,8 +1184,7 @@ __attribute__((always_inline)) INLINE static void feedback_props_init(
  * @return The floor of the HII rebuild interval.
  */
 __attribute__((always_inline)) INLINE static float
-feedback_get_HII_rebuild_floor_Myr(
-    const struct feedback_props *feedback_props) {
+feedback_get_HII_rebuild_floor(const struct feedback_props *feedback_props) {
   return feedback_props->HII_rebuild_floor_Myr;
 }
 

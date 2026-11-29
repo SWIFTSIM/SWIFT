@@ -83,17 +83,6 @@ __attribute__((always_inline)) INLINE static int feedback_HII_tags_expire(
 #endif
 }
 
-/**
- * @brief Upper bound on the angular pixels a star splits its photon budget
- * across (configure option --with-number-of-hii-angular-pixels).
- *
- * @return The number of pixels the per-star budget arrays hold.
- */
-__attribute__((always_inline)) INLINE static int
-feedback_get_HII_max_angular_pixels(void) {
-  return HII_MAX_ANGULAR_PIXELS;
-}
-
 void feedback_will_do_HII_ionization(
     struct spart *sp, const struct feedback_props *feedback_props,
     const double star_age_beg_step, const double star_age_end_step);

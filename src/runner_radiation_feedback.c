@@ -344,13 +344,15 @@ void feedback_radiation_startup_diagnostics(const struct engine *e) {
   if (e->s->periodic && e->nodeID == 0) {
     const double half_width =
         0.5 * min3(e->s->dim[0], e->s->dim[1], e->s->dim[2]);
-    if (stars_get_HII_max_search_radius(e->stars_properties) > half_width)
+    const float max_search_radius =
+        stars_get_HII_max_search_radius(e->stars_properties);
+    if (max_search_radius > half_width)
       warning(
           "Stars:HII_max_search_radius (%g) exceeds the periodic box's "
           "half-width (%g): the HII search radius will silently never "
           "reach the configured value, capping out at the box's own "
           "periodic wrap distance instead.",
-          stars_get_HII_max_search_radius(e->stars_properties), half_width);
+          max_search_radius, half_width);
   }
 
   /* Once a star's HII reach outgrows the top-level cell width there is no
@@ -585,7 +587,9 @@ struct hii_pixel_diagnostics {
   /*! Claims in this pixel. */
   int claimed_count;
 
-  /*! Last roll outcome: -1 never rolled, 0 lost, 1 won. */
+  /*! Last roll outcome: -1 never rolled, 0 lost, 1 won. Only the last outcome
+      is kept, since the fixed per-pixel random draw makes every loss this pass
+      identical. */
   int roll_state;
 
   /*! Photon budget of the pixel when the claim walk starts. */
@@ -608,7 +612,7 @@ struct hii_pass_diagnostics {
       not UB. */
   unsigned long long claimed_id_hash;
 
-  /*! Per angular pixel; allocated by _init(), freed by _print(). */
+  /*! Per angular pixel; allocated by _init(), freed by _free(). */
   struct hii_pixel_diagnostics *pixel;
 
   /*! Candidates offered to a cone. */
@@ -631,10 +635,13 @@ static void hii_pass_diagnostics_init(struct hii_pass_diagnostics *diag,
                                       const struct spart *si) {
   diag->count_claimed = 0;
   diag->claimed_id_hash = 0;
+  const int pixel_count = feedback_get_star_HII_pixel_count(si);
   diag->pixel = (struct hii_pixel_diagnostics *)swift_calloc(
-      "hii_pass_diagnostics", feedback_get_HII_max_angular_pixels(),
+      "hii_pass_diagnostics", pixel_count,
       sizeof(struct hii_pixel_diagnostics));
-  for (int p = 0; p < feedback_get_star_HII_pixel_count(si); p++) {
+  if (diag->pixel == NULL)
+    error("Failed to allocate the HII pixel diagnostics of star %lld.", si->id);
+  for (int p = 0; p < pixel_count; p++) {
     diag->pixel[p].roll_state = -1;
     diag->pixel[p].budget_start = feedback_get_star_ionization_budget(si, p);
   }
@@ -672,7 +679,7 @@ static void hii_pass_diagnostics_record_candidate(
 
 /**
  * @brief Print the cost of the claim walk, the repeat-run comparator and the
- * per-pixel accounting of a star pass, then free the per-pixel counters.
+ * per-pixel accounting of a star pass.
  *
  * @param diag The #hii_pass_diagnostics.
  * @param e The #engine.
@@ -716,7 +723,14 @@ static void hii_pass_diagnostics_print(struct hii_pass_diagnostics *diag,
     }
     message("HII pixels: star %lld %s", si->id, pixel_summary);
   }
+}
 
+/**
+ * @brief Free the per-pixel counters.
+ *
+ * @param diag The #hii_pass_diagnostics.
+ */
+static void hii_pass_diagnostics_free(struct hii_pass_diagnostics *diag) {
   swift_free("hii_pass_diagnostics", diag->pixel);
 }
 #else
@@ -731,6 +745,7 @@ static void hii_pass_diagnostics_print(struct hii_pass_diagnostics *diag,
                                        const struct engine *e,
                                        const struct spart *si,
                                        const int count_held) {}
+static void hii_pass_diagnostics_free(struct hii_pass_diagnostics *diag) {}
 #endif
 
 /**
@@ -797,7 +812,7 @@ static int runner_hii_open_star_pass(const struct engine *e,
      the floor interval: with a positive rebuild time a newborn star first
      passes at about one cadence of age. */
   const double dt_floor =
-      (double)feedback_get_HII_rebuild_floor_Myr(feedback_props);
+      (double)feedback_get_HII_rebuild_floor(feedback_props);
   const double issued_age = feedback_get_star_HII_photons_issued_age(si);
   const int is_emitting = feedback_get_star_ionization_rate(si, 0) > 0.0;
   const double issue_until_age = feedback_get_star_HII_issue_until_age(
@@ -913,11 +928,9 @@ static int runner_hii_maintain_held_region(
     const double dt_back, const double dt_tag, const float covered_radius,
     float *held_radius) {
 
-  /* Tags that never expire need no renewal. */
   *held_radius = 0.f;
   if (!feedback_HII_tags_expire()) return 0;
 
-  int count_held = 0;
   const struct engine *e = r->e;
   const struct cosmology *cosmo = e->cosmology;
   const struct hydro_props *hydro_props = e->hydro_properties;
@@ -956,7 +969,7 @@ static int runner_hii_maintain_held_region(
                                          .ctx = &maintenance_ctx,
                                          .frame = frame};
   runner_hii_visit_neighbors(c, &held_gather);
-  count_held = held_gather.count_found;
+  const int count_held = held_gather.count_found;
 #ifdef SWIFT_DEBUG_CHECKS_VERBOSE
   const ticks held_gather_ticks = getticks() - tic_held_gather;
 #endif
@@ -1594,6 +1607,7 @@ void runner_dosub_stars_hii_ionization_feedback(struct runner *r,
     hii_pass_diagnostics_print(&diag, e, si, count_held);
     runner_hii_close_star_pass(c, si, pass.star_age_safe, &summary, &diag,
                                count_held);
+    hii_pass_diagnostics_free(&diag);
   } /* Loop over sparts */
 }
 
