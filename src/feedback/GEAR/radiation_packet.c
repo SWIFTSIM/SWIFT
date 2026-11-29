@@ -4175,6 +4175,66 @@ void radiation_packet_set_first_step(
 }
 
 /**
+ * @brief Store the natural log of the H2 transmission of the own light of this
+ * step: the dissociating over the LW energy, from the double sums.
+ *
+ * The double sums do not read the stored single-precision dissociating energy,
+ * whose flush to zero depends on the units. The LW sum adds float products,
+ * which can flush in a slot where the double dissociating product does not.
+ * A transmission of 0 is stored as #RADIATION_PACKET_LN_TRANSMISSION_FLOOR.
+ * The two logs are subtracted, so that the ratio is never formed. A particle
+ * with no LW light stores the floor too.
+ *
+ * Kept out of line so that the code of the default kernel mean is the one
+ * compiled without the log-mean transmission input.
+ *
+ * @param p The particle.
+ * @param dissociating Dissociating energy of the own light, double sum.
+ * @param lw LW energy of the own light, double sum.
+ */
+__attribute__((noinline)) static void radiation_packet_set_ln_transmission(
+    struct part *p, const double dissociating, const double lw) {
+
+  double ln_transmission = RADIATION_PACKET_LN_TRANSMISSION_FLOOR;
+  if (dissociating > 0. && lw > 0.) {
+    ln_transmission = log(dissociating) - log(lw);
+    if (ln_transmission < RADIATION_PACKET_LN_TRANSMISSION_FLOOR)
+      ln_transmission = RADIATION_PACKET_LN_TRANSMISSION_FLOOR;
+  }
+  p->feedback_data.LW_ln_transmission = (float)ln_transmission;
+}
+
+/**
+ * @brief Force loop, log-mean transmission input: add a neighbour with own LW
+ * light to the weighted sum of the clipped difference of its log transmission
+ * from that of the particle updated in this visit.
+ *
+ * The difference is clipped to +-#RADIATION_PACKET_LN_TRANSMISSION_CLIP, so
+ * that a neighbour in the shadow or with almost no light cannot move the mean
+ * by more than its weight times the clip.
+ *
+ * Out of line for the reason given at #radiation_packet_set_ln_transmission.
+ *
+ * @param w Kernel weight times neighbour mass.
+ * @param pi The updated particle.
+ * @param pj The neighbour.
+ */
+__attribute__((noinline)) void radiation_packet_gather_ln_transmission(
+    const float w, struct part *pi, const struct part *pj) {
+
+  if (pj->feedback_data.isrf_packet.band[ISRF_OPERATOR_LW].field_energy > 0.f) {
+    float difference = pj->feedback_data.LW_ln_transmission -
+                       pi->feedback_data.LW_ln_transmission;
+    if (difference > RADIATION_PACKET_LN_TRANSMISSION_CLIP)
+      difference = RADIATION_PACKET_LN_TRANSMISSION_CLIP;
+    else if (difference < -RADIATION_PACKET_LN_TRANSMISSION_CLIP)
+      difference = -RADIATION_PACKET_LN_TRANSMISSION_CLIP;
+    pi->feedback_data.ngb_ln_transmission_sum += w * difference;
+    pi->feedback_data.ngb_ln_transmission_weight += w;
+  }
+}
+
+/**
  * @brief End of the gradient loop: normalise the forward advance of each slot
  * and read the own field off the held packets, or let a slot with no
  * downstream neighbour escape into the ledger.
@@ -4270,6 +4330,9 @@ void radiation_packet_end_gradient(
     p->feedback_data.LW_line_H2_column =
         field_dissociating > 0. ? (float)(field_column_sum / field_dissociating)
                                 : 0.f;
+    if (p->feedback_data.ISRF_log_mean_transmission_input)
+      radiation_packet_set_ln_transmission(p, field_dissociating,
+                                           field_energy[ISRF_OPERATOR_LW]);
   }
 }
 
@@ -4301,6 +4364,9 @@ void radiation_packet_end_force(struct part *p) {
        (double)mw * (double)pk->field_dissociating_energy) *
       (double)norm;
 
+  if (p->feedback_data.ISRF_log_mean_transmission_input)
+    radiation_packet_gather_ln_transmission(mw, p, p);
+
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
     struct feedback_isrf_packet_band_data *band = &pk->band[b];
     band->ngb_mean_field_energy =
@@ -4308,6 +4374,44 @@ void radiation_packet_end_force(struct part *p) {
     band->ngb_mean_field_photons =
         (band->ngb_mean_field_photons + mw * band->field_photons) * norm;
   }
+}
+
+/**
+ * @brief The H2-dissociating energy of the two inputs that multiply the kernel
+ * mean of the LW energy with a transmission. Out of line, like
+ * #radiation_packet_set_ln_transmission.
+ *
+ * With #radiation_dissociating_input_own_transmission the transmission is
+ * that of the particle's own light. With
+ * #radiation_dissociating_input_log_mean_transmission it is the clipped log
+ * mean over the neighbours and the particle with own LW light. With either, a
+ * particle with no own LW light keeps the kernel mean of the dissociating
+ * energy.
+ *
+ * @param p The particle, after the force loop and #radiation_packet_end_force.
+ * @param input The #radiation_dissociating_input.
+ * @param lw_mean Kernel mean of the LW energy.
+ * @param kernel_mean Kernel mean of the dissociating energy.
+ * @return The dissociating energy, before the cap.
+ */
+__attribute__((noinline)) static double
+radiation_packet_dissociating_from_transmission(const struct part *p,
+                                                const int input,
+                                                const double lw_mean,
+                                                const double kernel_mean) {
+
+  const struct feedback_part_data *fd = &p->feedback_data;
+  const float lw_own = fd->isrf_packet.band[ISRF_OPERATOR_LW].field_energy;
+  if (!(lw_own > 0.f)) return kernel_mean;
+
+  if (input == radiation_dissociating_input_own_transmission)
+    return lw_mean *
+           ((double)fd->isrf_packet.field_dissociating_energy / (double)lw_own);
+
+  if (!(fd->ngb_ln_transmission_weight > 0.f)) return kernel_mean;
+  return lw_mean * exp((double)fd->LW_ln_transmission +
+                       (double)fd->ngb_ln_transmission_sum /
+                           (double)fd->ngb_ln_transmission_weight);
 }
 
 /**
@@ -4349,6 +4453,10 @@ void radiation_packet_couple_field(
       (double)constants->LW_dissociating_factor_max * lw;
   double dissociating = own ? (double)pk->field_dissociating_energy
                             : pk->ngb_mean_field_dissociating_energy;
+  if (constants->cooling_dissociating_input !=
+      radiation_dissociating_input_kernel_mean)
+    dissociating = radiation_packet_dissociating_from_transmission(
+        p, constants->cooling_dissociating_input, lw, dissociating);
   if (dissociating > dissociating_max) dissociating = dissociating_max;
   p->feedback_data.LW_dissociating_u = dissociating;
 }

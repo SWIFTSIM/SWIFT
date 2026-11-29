@@ -69,6 +69,18 @@
    energy and the mean photon energy would leave the band. */
 #define RADIATION_PACKET_MIN_PHOTONS 1e-35f
 
+/*! Clip of the difference of the log H2 transmission of a neighbour from that
+    of the particle in the log-mean transmission input
+    (#radiation_dissociating_input_log_mean_transmission). A neighbour more
+    than a factor exp(3) = 20 away in transmission counts as exactly that far.
+ */
+#define RADIATION_PACKET_LN_TRANSMISSION_CLIP 3.f
+
+/*! Natural log stored for an H2 transmission of 0 (#LW_ln_transmission). Above
+    the log of the smallest normal double, so that its exponential is a double
+    that does not flush. */
+#define RADIATION_PACKET_LN_TRANSMISSION_FLOOR (-700.)
+
 /*! Relative cut of both radii of the reach of a sender for narrow cell frames
    (#radiation_packet_in_reach). About 100 float ulp of the square distance. A
    wider frame adds the rounding of its positions
@@ -252,6 +264,8 @@ void radiation_packet_end_gradient(
     struct part *p, const float a, const float speed_of_light, const float dt,
     const float tau, const struct radiation_packet_constants *constants);
 void radiation_packet_end_force(struct part *p);
+void radiation_packet_gather_ln_transmission(const float w, struct part *pi,
+                                             const struct part *pj);
 void radiation_packet_line_refit(struct part *p, const float old_alpha,
                                  const float old_b5);
 int radiation_packet_octant(const float frame[9], const float direction[3]);
@@ -1191,6 +1205,8 @@ radiation_packet_reset_field_mean(struct part *p) {
   struct feedback_isrf_packet_data *pk = &p->feedback_data.isrf_packet;
   pk->ngb_field_weight_sum = 0.f;
   pk->ngb_mean_field_dissociating_energy = 0.;
+  p->feedback_data.ngb_ln_transmission_sum = 0.f;
+  p->feedback_data.ngb_ln_transmission_weight = 0.f;
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
     pk->band[b].ngb_mean_field_energy = 0.f;
     pk->band[b].ngb_mean_field_photons = 0.f;
@@ -1224,6 +1240,9 @@ __attribute__((always_inline)) INLINE static void radiation_packet_gather_field(
     pk->ngb_mean_field_dissociating_energy +=
         (double)w *
         (double)pj->feedback_data.isrf_packet.field_dissociating_energy;
+
+  if (pi->feedback_data.ISRF_log_mean_transmission_input)
+    radiation_packet_gather_ln_transmission(w, pi, pj);
 
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
     pk->band[b].ngb_mean_field_energy +=

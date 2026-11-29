@@ -1080,7 +1080,8 @@ GEARFeedback:
                                                           # is negative, every star (also its timestep). Must be > 0,
                                                           # and at most HII_rebuild_time_Myr if that is positive.
                                                           # (Default: 1e-4)
-  HII_carry_photons_at_coverage_stop: 1                   # 1: a pass stopped where the tree covers no more gas keeps its unspent photons for the star's next pass if the tree reach grew since its last such stop; otherwise, and with 0, they are counted as escaped. (Default: 1)
+  HII_carry_photons_at_coverage_stop: 1                   # 1: a pass stopped where the tree covers no more gas keeps its unspent photons for the star's next pass if the tree reach grew
+                                                          # since its last such stop; otherwise, and with 0, they are counted as escaped. (Default: 1)
   HII_couple_ionization_rate: 0                           # 1: couple the HII rate into the Grackle RT fields, 0: flag-and-floor scheme. Needs COOLING_GRACKLE_MODE >= 1. One MPI rank only. (Default: 0)
 
   # ISRF (local interstellar radiation field: photoelectric heating and H2 photodissociation; --with-subgrid-radiation part isrf)
@@ -1089,6 +1090,9 @@ GEARFeedback:
   ISRF_H2_line_absorption:     0                           # 1: the H2 lines absorb the LW band along the packet path and the H2 dissociation rate follows the line transmission. Needs ISRF_propagation 1, an H2 network and geajay. (Default: 0)
   ISRF_LW_population_dissociation: 1                      # 1: each star dissociates H2 at the rate of its own LW spectrum, from L_LW_dissociating in the yields table. 0, or a table without it: the constant rate per unit LW energy. (Default: 1)
   ISRF_cooling_reads_own_field: 0                         # 1: own field, 0: kernel mean (cooling input). (Default: 0)
+  ISRF_cooling_dissociating_input: kernel_mean            # Dissociating LW energy the cooling reads: kernel_mean; own_transmission (mean energy times own transmission);
+                                                          # log_mean_transmission (clipped log mean). The last two need ISRF_H2_line_absorption 1 and
+                                                          # ISRF_cooling_reads_own_field 0; log_mean_transmission also needs ISRF_packet_read_mean_time_Myr 0. (Default: kernel_mean)
   ISRF_extinction_path: pair_separation                   # Dust path: pair_separation, constant_kernel_path or temperature_capped_jeans. (Default: pair_separation)
   ISRF_extinction_path_in_kernel_radii: 1.0                # Path in kernel support radii, constant_kernel_path only. (Default: 1.0)
   ISRF_extinction_jeans_temperature_cap_K: 40              # Temperature cap in K of the Jeans length, temperature_capped_jeans only. (Default: 40)

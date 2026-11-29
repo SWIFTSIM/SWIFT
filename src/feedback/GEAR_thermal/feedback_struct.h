@@ -116,6 +116,49 @@ struct feedback_isrf_operator_data {
   float kappa;
 };
 
+/*! What the cooling reads as the LW energy that dissociates H2, for the
+    kernel-mean field (#radiation_packet_constants.cooling_reads_own_field 0).
+    Set by GEARFeedback:ISRF_cooling_dissociating_input. */
+enum radiation_dissociating_input {
+
+  /*! Kernel mean of the dissociating energy of the neighbours. */
+  radiation_dissociating_input_kernel_mean = 0,
+
+  /*! Kernel mean of the LW energy times the H2 transmission of the particle's
+      own light. */
+  radiation_dissociating_input_own_transmission,
+
+  /*! Kernel mean of the LW energy times the clipped log mean of the H2
+      transmission of the lit neighbours
+      (#RADIATION_PACKET_LN_TRANSMISSION_CLIP). */
+  radiation_dissociating_input_log_mean_transmission
+};
+
+/*! Values of GEARFeedback:ISRF_cooling_dissociating_input. */
+#define radiation_dissociating_input_name_kernel_mean "kernel_mean"
+#define radiation_dissociating_input_name_own_transmission "own_transmission"
+#define radiation_dissociating_input_name_log_mean_transmission \
+  "log_mean_transmission"
+
+/**
+ * @brief Name of a #radiation_dissociating_input, as in the parameter file.
+ *
+ * @param input The #radiation_dissociating_input.
+ * @return The name. A value outside the enum gives the name of the kernel
+ * mean, the default.
+ */
+__attribute__((always_inline)) static inline const char *
+radiation_dissociating_input_name(const int input) {
+  switch (input) {
+    case radiation_dissociating_input_own_transmission:
+      return radiation_dissociating_input_name_own_transmission;
+    case radiation_dissociating_input_log_mean_transmission:
+      return radiation_dissociating_input_name_log_mean_transmission;
+    default:
+      return radiation_dissociating_input_name_kernel_mean;
+  }
+}
+
 /*! Number of test beams of the packet transport, see
     #radiation_packet_inject_test_beams. */
 #define RADIATION_PACKET_TEST_BEAMS 2
@@ -159,6 +202,11 @@ struct radiation_packet_constants {
   /*! Does the cooling read the particle's own field, not its kernel mean?
       Set by GEARFeedback:ISRF_cooling_reads_own_field. */
   int cooling_reads_own_field;
+
+  /*! The H2-dissociating energy that the cooling reads, as an
+      #radiation_dissociating_input. Set by
+      GEARFeedback:ISRF_cooling_dissociating_input. */
+  int cooling_dissociating_input;
 };
 
 /*! Reception slots of the packet of a gas particle: one per cell of an
@@ -676,9 +724,11 @@ struct feedback_part_data {
   struct feedback_isrf_operator_data isrf_operator[ISRF_OPERATOR_COUNT];
 
   /*! LW specific energy weighted by the H2 line transmission, the fraction of
-      the dissociation rate that the lines let through; the kernel mean of the
-      packet field. Written with #isrf_moment, read for the H2 dissociation
-      rate with H2 line absorption on. */
+      the dissociation rate that the lines let through. The kernel mean of the
+      packet field, the own value with
+      GEARFeedback:ISRF_cooling_reads_own_field 1, or the input of
+      GEARFeedback:ISRF_cooling_dissociating_input. Written with #isrf_moment,
+      read for the H2 dissociation rate with H2 line absorption on. */
   double LW_dissociating_u;
 
   /*! H2 column per unit internal length of path, in cm^-2, of the gas of this
@@ -733,6 +783,12 @@ struct feedback_part_data {
       ghost, so the neighbour loops read it without the engine. */
   char ISRF_packet_transport;
 
+  /*! Is the log-mean transmission input on
+      (#radiation_dissociating_input_log_mean_transmission)? Set at drift like
+      #ISRF_packet_transport. Gates the neighbour sums of
+      #ngb_ln_transmission_sum. */
+  char ISRF_log_mean_transmission_input;
+
   /*! Bits of the LW dissociation transport, set at the drift:
       #RADIATION_ISRF_H2_LINES (#feedback_props.ISRF_H2_line_absorption) and
       #RADIATION_ISRF_LW_POPULATION
@@ -746,13 +802,27 @@ struct feedback_part_data {
       or without H2 line absorption. */
   float LW_line_H2_column;
 
-  /*! Unused. With 10 chemistry elements #LW_line_H2_column and this array
-      together keep sizeof(struct part) at 4256 B. Other builds can still
-      reach 4096 B, where a stride was measured to cost 7 per cent more CPU time
-      without H2 line absorption; the
-      start-up refuses that with H2 line absorption on
-      (#feedback_props_init). */
-  char ISRF_packet_stride_padding[28];
+  /*! Natural log of the H2 transmission of the own light of this step, own
+      dissociating over own LW energy, formed from the double sums at the end
+      of the gradient loop. #RADIATION_PACKET_LN_TRANSMISSION_FLOOR stands for
+      a transmission of 0. Only with #ISRF_log_mean_transmission_input. */
+  float LW_ln_transmission;
+
+  /*! Sum, over the neighbours and the particle with a positive own LW field,
+      of the kernel weight times the clipped difference of #LW_ln_transmission
+      from that of this particle. Scratch of the force loop. */
+  float ngb_ln_transmission_sum;
+
+  /*! Sum of the kernel weights of that sum. Scratch of the force loop. */
+  float ngb_ln_transmission_weight;
+
+  /*! Unused. With 10 chemistry elements #LW_line_H2_column,
+      #ISRF_log_mean_transmission_input, the three fields above and this array
+      together keep sizeof(struct part) at 4256 B. Other builds can still reach
+      4096 B, where a stride was measured to cost 7 per cent more CPU time
+      without H2 line absorption; the start-up refuses that with H2 line
+      absorption on (#feedback_props_init). */
+  char ISRF_packet_stride_padding[16];
 #endif
 };
 
