@@ -11,13 +11,13 @@ scripts_location="../../../../GEAR_ICs_and_SCRIPTS"
 set -eo pipefail
 
 # Defaults reproduce STARBENCH's late-phase D-type expansion test; see README.
-n_threads=${n_threads:=8}  #Number of threads to use
+n_threads=${n_threads:=32}  #Number of threads to use (the default box holds about 7 million particles)
 gas_density=${gas_density:=3115} #Gas density in atom/cm^3
-gas_particle_mass=${gas_mass:=0.1} #Mass of the gas particles (Msun); see README's Resolution section
+gas_particle_mass=${gas_mass:=0.087} #Mass of the gas particles (Msun); see README's Resolution section
 star_mass=${star_mass:=26.75} #Star mass (Msun); see README's Star mass section
 star_type=${star_type:="single_star"}
 with_cooling=${with_cooling:=1}
-L=${boxsize:=0.01} #boxsize in kpc
+L=${boxsize:=0.02} #boxsize in kpc (20 pc); see README's Resolution section
 time_end=${time_end:=3.068e-3} #TimeIntegration:time_end override (internal units) -- 3.0 Myr
 dt_max=${dt_max:=1e-5} #TimeIntegration:dt_max override (internal units). Must stay
                         #below time_end (engine_config() errors otherwise) -- lower
@@ -30,7 +30,7 @@ max_radius_expansion_tries=${max_radius_expansion_tries:=5} #Stars:HII_max_radiu
 radius_expansion_factor=${radius_expansion_factor:=1.1} #Stars:HII_radius_expansion_factor override
 run_name=${run_name:=""}
 restart=${restart:=0}
-glass_n=${glass_n:=32} # Particles per side of the glass cube the gas is laid on (0 = random positions, no glass); see README's Resolution section
+glass_n=${glass_n:=16} # Particles per side of the glass cube the gas is laid on (0 = random positions, no glass); see README's Resolution section
 
 glass_args=()
 if [ "$glass_n" -gt 0 ]
