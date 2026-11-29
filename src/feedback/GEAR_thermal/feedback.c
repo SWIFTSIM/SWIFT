@@ -378,10 +378,11 @@ void feedback_end_force(struct part *p, const struct engine *e) {
 }
 
 /**
- * @brief Radiation timestep bound of a particle, see
- * #radiation_isrf_part_timestep.
+ * @brief Radiation timestep bound of a particle: the smaller of the ISRF
+ * bound (#radiation_isrf_part_timestep) and the bound of a fresh HII claim
+ * (#radiation_hii_claim_part_timestep).
  *
- * Stops the run if the bound is below TimeIntegration:dt_min.
+ * Stops the run if the ISRF bound is below TimeIntegration:dt_min.
  *
  * @param p The particle to consider.
  * @param e The #engine.
@@ -406,7 +407,8 @@ float feedback_compute_part_timestep(const struct part *restrict p,
         p->id, dt_isrf, dt_isrf_scaled, e->dt_min,
         e->feedback_props->ISRF_packet_light_speed_fraction_of_c);
   }
-  return dt_isrf;
+
+  return min(dt_isrf, radiation_hii_claim_part_timestep(p, e));
 }
 
 /**
@@ -421,6 +423,7 @@ void feedback_reset_part(struct part *p, struct xpart *xp,
                          const struct engine *e) {
   radiation_snapshot_part_propagation(p, xp, e);
   radiation_reset_part_ISRF_illumination_tag(p, e);
+  radiation_clear_part_claimed_since_drift(p);
 }
 
 /**
@@ -437,6 +440,7 @@ void feedback_reset_part(struct part *p, struct xpart *xp,
  */
 void feedback_first_init_part(struct part *restrict p) {
   radiation_first_init_part(p);
+  radiation_clear_part_claimed_since_drift(p);
 #if defined(WITH_MPI) && defined(GEAR_SUBGRID_RADIATION_HII)
   p->feedback_data.mu_eligibility = -1.f;
 #endif

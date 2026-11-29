@@ -36,7 +36,7 @@ implementation splits the work into two different kinds of task:
     \code{\_out}} (self and pair): created once at the
     \emph{top-level} cell grid (27-neighbour stencil,
     \code{engine\_make\_radiationloop\_tasks\_mapper},
-    \code{engine\_maketasks.c:5061-5196}), \textbf{as implicit tasks}
+    \code{engine\_maketasks.c:5065-5200}), \textbf{as implicit tasks}
     (\code{implicit=1} in \code{scheduler\_addtask}): they run no
     compute code at all (no case for them in \code{runner\_main.c}'s
     dispatch switch). Their only job is to exist as dependency nodes:

@@ -3463,7 +3463,7 @@ transport needs the HEALPix C library (\code{--with-chealpix}).
 
 \paragraph{Coupling to Grackle (Sec.~\ref{sec:isrf-problem}).} $G_0$,
 Eq.~\eqref{eq:isrf-G0}, is \code{radiation\_get\_part\_isrf\_habing}
-(\code{src/feedback/GEAR/radiation\_gas.c:739-758}), and $k_{\rm diss}$,
+(\code{src/feedback/GEAR/radiation\_gas.c:792-811}), and $k_{\rm diss}$,
 Eq.~\eqref{eq:isrf-kdiss}, is
 \code{radiation\_get\_part\_LW\_dissociation\_rate\_internal} (:776-797). Each
 band is clamped to zero by \code{radiation\_get\_band\_u\_nonnegative}
@@ -3557,7 +3557,7 @@ Eq.~\eqref{eq:packet-meanE} is the definition in the comment of
 \code{feedback\_isrf\_packet\_band\_data} (\code{feedback\_struct.h:295-302}).
 Eq.~\eqref{eq:packet-photonfrac} is
 \code{radiation\_set\_star\_packet\_photon\_fraction}
-(\code{src/feedback/GEAR/radiation.h:463-484}, the ratio at :484). The
+(\code{src/feedback/GEAR/radiation.h:478-499}, the ratio at :499). The
 transport stops at start-up if a yields table lacks \code{MeanPhotonEnergyPE}
 or \code{Integrated\_MeanPhotonEnergyPE}
 (\code{src/feedback/GEAR\_thermal/feedback\_properties.h:1012-1019}).
@@ -3700,7 +3700,7 @@ called in \code{radiation\_packet\_star\_emit}
 number follow from the fraction (:1389-1392), then the delivery (:1417-1426). The
 star zeroes its cone sums before the density loop
 (\code{radiation\_packet\_init\_star\_cones}, \code{radiation\_packet.h:1250-1268},
-called at \code{src/feedback/GEAR\_thermal/feedback.c:538}).
+called at \code{src/feedback/GEAR\_thermal/feedback.c:542}).
 
 \paragraph{Redshift and band-edge transfer (Sec.~\ref{sec:packet-transfer}).}
 The constants are set at start-up by \code{radiation\_packet\_startup}
@@ -3729,7 +3729,7 @@ $\kappa_b$ is \code{isrf\_operator[b].kappa} of the receiver
 (\code{feedback\_struct.h:113-116}), set by
 \code{radiation\_snapshot\_part\_propagation} (\code{radiation\_isrf.c:206-220}).
 That function runs at each drift of the particle, through
-\code{feedback\_reset\_part} (\code{src/feedback/GEAR\_thermal/feedback.c:420-424},
+\code{feedback\_reset\_part} (\code{src/feedback/GEAR\_thermal/feedback.c:422-427},
 called at \code{src/cell\_drift.c:381}).
 The hop path, Eq.~\eqref{eq:packet-path} first line, is at
 \code{radiation\_packet.h:1064}, with $a$ applied at the call, :1130; the star
@@ -3875,7 +3875,7 @@ The own fields of Eq.~\eqref{eq:h2-own} are formed at the end of the gradient
 loop by \code{radiation\_packet\_end\_gradient} (:4196-4274). The field factor
 is at :4232, and the weights and sums are at :4238-4243. The running mean of
 the dissociating field is at :4268-4269. $\Sigma^{\rm own}$ is at :4270-4272,
-stored in \code{LW\_line\_H2\_column} (\code{feedback\_struct.h:743}). The
+stored in \code{LW\_line\_H2\_column} (\code{feedback\_struct.h:751}). The
 snapshot field \code{LWLineH2ColumnDensities} is declared at
 \code{feedback\_io.h:531-535}. Its converter (:400-407) multiplies by the square
 of the length unit, so that the inverse-area unit attribute gives cm$^{-2}$.
@@ -3994,19 +3994,19 @@ a sink is \code{feedback\_isrf\_packet\_removed\_data}
 (\code{feedback\_struct.h:546-560}). The emission and escape of a star are
 \code{emitted\_energy}, \code{emitted\_photons}, \code{escaped\_energy} and
 \code{escaped\_photons} in the \code{packet} struct of the star
-(\code{feedback\_struct.h:1079-1124}). The emission is booked by
+(\code{feedback\_struct.h:1083-1128}). The emission is booked by
 \code{radiation\_packet\_star\_book\_emission}
 (\code{radiation\_packet.c:4367-4398}), called at
-\code{src/feedback/GEAR\_thermal/feedback.c:606}. The removal is
+\code{src/feedback/GEAR\_thermal/feedback.c:610}. The removal is
 \code{radiation\_packet\_book\_removed\_gas} (\code{radiation\_packet.c:1762-1800},
 the inherited sum with the redshift ledger at :1795-1798). It is reached from
 \code{feedback\_book\_removed\_gas\_to\_spart},
 \code{feedback\_book\_removed\_gas\_to\_sink} and
 \code{feedback\_book\_sink\_merger}
-(\code{src/feedback/GEAR/feedback\_common.c:1594-1619}). Gas that leaves a
+(\code{src/feedback/GEAR/feedback\_common.c:1595-1620}). Gas that leaves a
 non-periodic box is booked by \code{radiation\_packet\_book\_gas\_left\_box}
 (\code{radiation\_packet.c:1833-1835}) through
-\code{feedback\_book\_removed\_gas\_left\_box} (\code{feedback\_common.c:1627-1629},
+\code{feedback\_book\_removed\_gas\_left\_box} (\code{feedback\_common.c:1628-1630},
 called at \code{src/cell\_drift.c:340}). The sum over the ranks is
 \code{radiation\_packet\_reduce\_left\_box} (\code{radiation\_packet.c:1891-1915}),
 and \code{feedback\_write\_flavour}

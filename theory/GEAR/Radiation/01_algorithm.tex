@@ -77,8 +77,8 @@ Section~\ref{sec:front-radius} relies on. ``Tagged'' below always
 means holding an active (not yet lapsed) claim.
 
 \paragraph{Implementation.} The tag is applied by \code{radiation\_tag\_part\_as\_ionized}
-(\code{src/feedback/GEAR/radiation\_gas.c:437-453}) and reset by
-\code{radiation\_reset\_part\_ionized\_tag} (\code{radiation\_gas.c:461-465}),
+(\code{src/feedback/GEAR/radiation\_gas.c:438-454}) and reset by
+\code{radiation\_reset\_part\_ionized\_tag} (\code{radiation\_gas.c:462-466}),
 which leaves the star id in place.
 
 \subsubsection{Candidate Gating and the Recombination Rate}
@@ -152,7 +152,7 @@ electrons are already stripped, so there is no neutral-hydrogen term to
 pay again.
 
 \paragraph{Implementation.} $N_{HI,b}$ is \code{radiation\_get\_part\_number\_neutral\_hydrogen\_atoms}
-(\code{src/feedback/GEAR/radiation\_gas.c:106-122}).
+(\code{src/feedback/GEAR/radiation\_gas.c:107-123}).
 
 \subsubsection{Implicit Region Growth}
 
@@ -321,7 +321,7 @@ cooling step that applies Eq.~\ref{eq:cool-dudt} and records the radiated
 energy is \code{cooling\_cool\_part} (\code{src/cooling/grackle/cooling.c:1481-1593}).
 The fit of
 Eq.~\ref{eq:tcollisional} is \code{radiation\_get\_T\_collisional\_K}
-(\code{src/feedback/GEAR/radiation\_gas.c:134-152}), with the
+(\code{src/feedback/GEAR/radiation\_gas.c:135-153}), with the
 $Z \ge 10^{-3}Z_\odot$ guard at line 144 and the base-10 logarithm at line 146.
 
 \subsection{Temperature dependence of $\beta$}
@@ -379,12 +379,12 @@ highest.
 \code{src/rt/SPHM1RT/rt\_cooling\_rates.h}, with $\lambda = 315614\,{\rm K}/T$
 at lines 169 and 262. In this model,
 \code{radiation\_get\_case\_b\_recombination\_coefficient\_cgs}
-(\code{src/feedback/GEAR/radiation\_gas.c:235-240}) implements
+(\code{src/feedback/GEAR/radiation\_gas.c:236-241}) implements
 Eq.~\ref{eq:alphaB-huignedin}, and
 \code{radiation\_get\_part\_ionized\_internal\_energy}
-(\code{radiation\_gas.c:203-225}) is shared by
+(\code{radiation\_gas.c:204-226}) is shared by
 \code{radiation\_get\_part\_rate\_to\_fully\_ionize}
-(\code{radiation\_gas.c:250}) and \code{cooling\_ionize\_part\_subgrid}, to
+(\code{radiation\_gas.c:251}) and \code{cooling\_ionize\_part\_subgrid}, to
 guarantee the two never disagree.
 
 \subsection{Applying a tag: flag-and-floor vs.\ rate-coupled}
@@ -456,7 +456,7 @@ differently; see Section~\ref{sec:front-radius}.
 gate recurs at line 125. The rate-coupled branch starts at line 101 and leaves the energy alone.
 $\Gamma_{\rm HI}$ is
 \code{radiation\_get\_photoionization\_rate\_coefficient\_from\_flux\_HI}
-(\code{src/feedback/GEAR/radiation\_gas.c:564-573}); the excess photon energy is
+(\code{src/feedback/GEAR/radiation\_gas.c:617-626}); the excess photon energy is
 \code{radiation\_get\_star\_mean\_excess\_photon\_energy\_HI}
 (\code{src/feedback/GEAR/radiation\_getters.c:578-585}); the fields are handed to
 Grackle by \code{cooling\_get\_rate\_coupled\_RT\_fields\_subgrid}
@@ -605,7 +605,7 @@ or at the end of the age window.
 
 \paragraph{Implementation.} The nominal cadence and its floor are
 \code{feedback\_get\_star\_HII\_nominal\_interval}
-(\code{src/feedback/GEAR/feedback\_common.c:1257-1268}). The issued
+(\code{src/feedback/GEAR/feedback\_common.c:1258-1269}). The issued
 interval, the skips and the tag gap are set in
 \code{runner\_hii\_open\_star\_pass}
 (\code{src/runner\_radiation\_feedback.c:768-864}).
@@ -680,6 +680,48 @@ they are identical, not because the code enforces it.
 \code{feedback\_will\_do\_HII\_ionization}
 (\code{src/feedback/GEAR/feedback\_common.c:438-513}), from
 \code{HII\_rebuild\_time} at lines 451-486.
+
+\subsubsection{Time Step of Freshly Claimed Gas}
+
+The floor is applied by the cooling call of the particle, so a claimed
+particle stays cold until its next step begins. A fresh claim therefore asks
+for a time-step synchronization of the particle. A particle that is active in
+the claim step cannot act on that request, because its step is already
+synchronized. The next step that the particle computes after a fresh claim is
+therefore bounded by
+\begin{equation}
+  \Delta t \le \max\left(t_{\rm end} - t,\ 2\,\Delta t_{\rm floor},\
+  2\,\Delta t_{\min} / f_{\rm c}\right),
+  \label{eq:hii-claim-timestep}
+\end{equation}
+where $t_{\rm end}$ is the \code{end\_time} of the tag, $t$ the current time,
+$\Delta t_{\rm floor}$ is \code{GEARFeedback:HII\_rebuild\_floor\_Myr},
+$\Delta t_{\min}$ is \code{TimeIntegration:dt\_min} and $f_{\rm c}$ the
+cosmology factor of the time step (1 without cosmology). The bound is a
+physical time, like the other time-step criteria before that factor. The two
+floors keep the step at or above the shortest tag the scheme intends and
+away from $\Delta t_{\min}$. The floor heats a tagged particle at any call
+until the tag is reset, also after $t_{\rm end}$, so a floored step only
+delays the heating. A renewal does not bound the step: bounding the held
+gas every pass would pull the whole region down to the time bin of its star.
+The bound guarantees that the gas is heated before its tag ends. It does not
+shorten the wait below the tag lifetime, which after the first pass is about
+twice the rebuild interval.
+
+A claim made on another MPI rank reaches the owner of the particle in
+\code{recv\_part\_hii\_tag}, which the owner's \code{timestep} waits for, so
+the bound acts in the claim step there too.
+
+\paragraph{Implementation.} The bound is
+\code{radiation\_hii\_claim\_part\_timestep}
+(\code{src/feedback/GEAR/radiation\_gas.c:517-530}), taken in
+\code{feedback\_compute\_part\_timestep}. The mark of a fresh claim is set
+in \code{feedback\_hii\_claim\_part} (\code{feedback\_common.c:901}) and in
+\code{feedback\_unpack\_hii\_tag\_report}
+(\code{src/feedback/GEAR\_thermal/feedback.h:241}, \code{:252}), and cleared
+by \code{feedback\_reset\_part} at the drift. The owner's dependency is wired
+in \code{engine\_radiation\_wire\_hii\_tag\_recv\_timestep}
+(\code{src/engine\_maketasks.c:4943}).
 
 \subsubsection{Maintenance: Renewing Gas Already Held Ionized}
 
@@ -785,7 +827,7 @@ counted in \code{runner\_hii\_count\_held\_by\_other\_star}
 \code{runner\_hii\_probe\_count\_met} (\code{src/runner\_radiation\_feedback.h:407}).
 The carry decision is
 \code{feedback\_carry\_star\_HII\_unspent\_photons}
-(\code{src/feedback/GEAR/feedback\_common.c:1336-1348}). The one-probe stops are
+(\code{src/feedback/GEAR/feedback\_common.c:1337-1349}). The one-probe stops are
 counted in \code{runner\_hii\_count\_one\_probe\_stop}
 (\code{src/runner\_radiation\_feedback.c:1160}), the tries and ceiling stops in
 \code{runner\_hii\_count\_growth\_limit\_stop} (\code{:1208}). The counters are summed in
@@ -794,7 +836,7 @@ counted in \code{runner\_hii\_count\_one\_probe\_stop}
 \code{feedback\_radiation\_hii\_coverage\_report}, called at
 \code{src/engine.c:2798}. The charge and renewal are
 \code{feedback\_iact\_HII\_maintain\_ionized\_part}
-(\code{feedback\_common.c:946-1016}), called at
+(\code{feedback\_common.c:947-1017}), called at
 \code{src/runner\_radiation\_feedback.c:996}.
 
 \subsubsection{Maintenance Order: A Receding Front Recedes from the
@@ -834,10 +876,10 @@ same rule governs every pixel a star's maintenance and new-candidate
 spending draw from.
 
 \paragraph{Implementation.} \code{feedback\_iact\_HII\_maintain\_ionized\_part}
-(\code{src/feedback/GEAR/feedback\_common.c:946-1016}) passes the pixel index found
+(\code{src/feedback/GEAR/feedback\_common.c:947-1017}) passes the pixel index found
 for the particle's current direction when it was gathered to
 \code{radiation\_consume\_ionizing\_photons}
-(\code{src/feedback/GEAR/radiation\_gas.c:406-419}).
+(\code{src/feedback/GEAR/radiation\_gas.c:407-420}).
 
 \subsection{Front-radius measure}
 \label{sec:front-radius}
@@ -879,8 +921,8 @@ historical-extent measure would instead freeze at the historical
 maximum once the region starts to recede.
 
 \paragraph{Implementation.} The id is written by \code{radiation\_tag\_part\_as\_ionized}
-(\code{src/feedback/GEAR/radiation\_gas.c:437-453}) and is left in place by
-\code{radiation\_reset\_part\_ionized\_tag} (\code{radiation\_gas.c:461-465}).
+(\code{src/feedback/GEAR/radiation\_gas.c:438-454}) and is left in place by
+\code{radiation\_reset\_part\_ionized\_tag} (\code{radiation\_gas.c:462-466}).
 
 \subsubsection{Robust Historical Extent: Gap-Aware Outlier Rejection}
 

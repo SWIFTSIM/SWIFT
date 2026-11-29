@@ -715,6 +715,10 @@ struct feedback_part_data {
 #ifdef GEAR_SUBGRID_RADIATION_HII
   /*! Tag to mark the particle as ionized. */
   char is_ionized;
+
+  /*! Set by a fresh HII claim and cleared at the next drift, so that only
+      the time step computed right after the claim is bounded by the tag. */
+  char HII_claimed_since_drift;
 #endif
 
 #if defined(WITH_MPI) && defined(GEAR_SUBGRID_RADIATION_HII)
