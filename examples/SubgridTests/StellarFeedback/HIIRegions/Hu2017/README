@@ -4,7 +4,7 @@ Reproduces the D-type expansion convergence test from Hu et al. (2017, MNRAS 471
 This example uses the uniform (`nside=0`) budget-splitting scheme. `../ClumpSmith2021/` (clump intact) runs both the uniform and the angular (`nside=1`) scheme.
 
 ## Reference curve
-Hu et al. (2017) and Smith et al. (2021, Fig. 1) both plot a late-time curve labeled "STARBENCH". This curve is Hosokawa & Inutsuka (2006)'s shell-inertia ODE (Raga-II, Eqn 11). `hu_smith_analytic_check.py` compares with Raga-II by default (`--reference raga2`); `--reference {raga1,starbench}` selects the others.
+Hu et al. (2017) and Smith et al. (2021, Fig. 1) both plot a late-time curve labeled "STARBENCH". This curve is Hosokawa & Inutsuka (2006)'s shell-inertia ODE (Raga-II, Eqn 11). `hu_smith_analytic_check.py` judges against Raga-I, the first-order pressure-driven thin-shell curve (Eqn 8), by default (`--reference raga1`). It reports Raga-II and the STARBENCH blend too; `--reference {raga2,starbench}` judges against those instead.
 
 ## Temperature
 `GEARChemistry:initial_metallicity=0` (no metals, as in both papers; with `hydrogen_mass_fraction=1` the medium is pure hydrogen). This code computes `T_i` from metallicity; at `Z=0` it gives `T_i~47500 K`, not the papers' flat `T_i=1e4 K`. To match their convention, build with the flag below. `SPH:minimal_temperature=1000` floors the neutral gas at `T_o` regardless of build (already set in `params.yml`).
