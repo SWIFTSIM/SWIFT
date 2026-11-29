@@ -289,7 +289,7 @@ def print_n_H_with_source(n_H, source, files, label="n_H"):
 # -----------------------------------------------------------------------------
 # Read the simulated, PHYSICAL r_hii(t) from the snapshots
 # -----------------------------------------------------------------------------
-def read_simulated_r_hii(snapshot_glob):
+def read_simulated_r_hii(snapshot_glob, X_H_override=None):
     files = sorted(glob.glob(snapshot_glob))
     if not files:
         raise RuntimeError(f"No snapshots found matching {snapshot_glob!r}.")
@@ -402,7 +402,11 @@ def read_simulated_r_hii(snapshot_glob):
                     * ((u_M * u.g) / (u_L * u.cm) ** 3).to(u.g / u.cm**3).value
                 )
                 # The Parameters attributes are byte strings of the parameter text.
-                X_H, _ = read_hydrogen_mass_fraction(h["Parameters"].attrs)
+                X_H, _ = read_hydrogen_mass_fraction(
+                    h["Parameters"].attrs,
+                    h["SubgridScheme"].attrs.get("Cooling Model"),
+                    X_H_override,
+                )
                 n_H_atom_cc = (rho_g_cm3 * u.g / u.cm**3 * X_H / const.m_p).to(
                     1 / u.cm**3
                 )
@@ -658,6 +662,14 @@ def main():
         help="Ionized-gas temperature alpha_B and c_s are evaluated at. "
         "Default: measured from the run's own tagged gas.",
     )
+    parser.add_argument(
+        "--hydrogen-mass-fraction",
+        type=float,
+        default=None,
+        dest="hydrogen_mass_fraction",
+        help="X_H of the run. Default: read from the snapshot parameters. "
+        "Required for a geajay mode 0 snapshot, which records -1.",
+    )
     args = parser.parse_args()
     files = sorted(glob.glob(args.snapshot_glob))
     T_ionized_K, T_i_marker = resolve_T_ionized_K(args.T_ionized_K, files)
@@ -679,7 +691,7 @@ def main():
         n_H,
         n_H_source,
         files,
-    ) = read_simulated_r_hii(args.snapshot_glob)
+    ) = read_simulated_r_hii(args.snapshot_glob, args.hydrogen_mass_fraction)
 
     if star_mass_msun is None or n_H is None:
         raise RuntimeError("Could not infer star mass / n_H from the snapshots.")

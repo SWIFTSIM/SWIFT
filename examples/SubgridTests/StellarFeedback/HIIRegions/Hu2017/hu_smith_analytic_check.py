@@ -581,7 +581,9 @@ def read_simulated_r_hii(snapshot_glob, X_H_override=None, estimator="ionized"):
             star_mass_msun = float(masses[0])
         if n_H_atom_cc is None:
             X_H, X_H_source = read_hydrogen_mass_fraction(
-                data.metadata.parameters, X_H_override
+                data.metadata.parameters,
+                data.metadata.subgrid_scheme.get("Cooling Model"),
+                X_H_override,
             )
             n_H_atom_cc = mean_hydrogen_density(data, X_H)
             rho_g_cm3 = float(np.mean(data.gas.densities).to("g/cm**3").value)
@@ -915,7 +917,8 @@ def main():
         dest="hydrogen_mass_fraction",
         help="X_H of the run. Default: read from the snapshot parameters "
         "(GrackleCooling:HydrogenFractionByMass or "
-        "GeajayCooling:hydrogen_mass_fraction), else 0.76.",
+        "GeajayCooling:hydrogen_mass_fraction); a value of -1 gives 0.76 in "
+        "geajay modes 1 to 4. Required for a geajay mode 0 snapshot.",
     )
     parser.add_argument(
         "--precursor-shell-pc",

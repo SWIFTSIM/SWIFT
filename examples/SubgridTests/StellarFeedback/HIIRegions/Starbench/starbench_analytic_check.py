@@ -396,7 +396,7 @@ def print_n_H_with_source(n_H, source, files, label="n_H"):
 # the module docstring): ever-tagged gas extent and the star's own current
 # HIIRegionRadii (instantaneous front).
 # -----------------------------------------------------------------------------
-def read_simulated_r_hii(snapshot_glob):
+def read_simulated_r_hii(snapshot_glob, X_H_override=None):
     if sw is None:
         raise RuntimeError("swiftsimio is required to read the snapshots.")
 
@@ -442,7 +442,11 @@ def read_simulated_r_hii(snapshot_glob):
             star_mass_msun = float(np.max(data.stars.masses).to("Msun").value)
         if n_H_atom_cc is None:
             rho_g_cm3 = float(np.mean(data.gas.densities).to("g/cm**3").value)
-            X_H, _ = read_hydrogen_mass_fraction(data.metadata.parameters)
+            X_H, _ = read_hydrogen_mass_fraction(
+                data.metadata.parameters,
+                data.metadata.subgrid_scheme.get("Cooling Model"),
+                X_H_override,
+            )
             n_H_atom_cc = (rho_g_cm3 * u.g / u.cm**3 * X_H / const.m_p).to(1 / u.cm**3)
             n_H_source = f
 
@@ -853,6 +857,14 @@ def main():
         "before the shell wave reaches it. An explicit value overrides the "
         "measurement but warns loudly if the two disagree by >10%%.",
     )
+    parser.add_argument(
+        "--hydrogen-mass-fraction",
+        type=float,
+        default=None,
+        dest="hydrogen_mass_fraction",
+        help="X_H of the run. Default: read from the snapshot parameters. "
+        "Required for a geajay mode 0 snapshot, which records -1.",
+    )
     args = parser.parse_args()
     snapshot_files = sorted(glob.glob(args.snapshot_glob))
     T_ionized_K, T_i_marker = resolve_T_ionized_K(args.T_ionized_K, snapshot_files)
@@ -870,7 +882,7 @@ def main():
         n_H_source,
         boxsize,
         files,
-    ) = read_simulated_r_hii(args.snapshot_glob)
+    ) = read_simulated_r_hii(args.snapshot_glob, args.hydrogen_mass_fraction)
     box_half_width = 0.5 * boxsize
 
     script_dir = os.path.dirname(os.path.abspath(__file__))

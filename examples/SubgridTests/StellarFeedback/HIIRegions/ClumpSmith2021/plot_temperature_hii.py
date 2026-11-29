@@ -66,7 +66,9 @@ def get_gas_mu(data: sw.SWIFTDataset) -> np.array:
     gamma = data.metadata.gas_gamma[0]
 
     u = data.gas.internal_energies.to_physical().to(unyt.erg / unyt.g)
-    H_frac, _ = read_hydrogen_mass_fraction(data.metadata.parameters)
+    H_frac, _ = read_hydrogen_mass_fraction(
+        data.metadata.parameters, data.metadata.subgrid_scheme.get("Cooling Model")
+    )
 
     T_over_mu = (gamma - 1.0) * u.value * mh.value / k_B_cgs.value
     T_trans = 1.1e4
@@ -213,7 +215,9 @@ def make_density_slice(data, image_resolution, z_slice):
         parallel=True,
         periodic=True,
     )
-    X_H, _ = read_hydrogen_mass_fraction(data.metadata.parameters)
+    X_H, _ = read_hydrogen_mass_fraction(
+        data.metadata.parameters, data.metadata.subgrid_scheme.get("Cooling Model")
+    )
     n_H = (rho_map.to_physical().to(unyt.g / unyt.cm**3) * X_H / mh).to(1 / unyt.cm**3)
     return n_H.value.T
 
