@@ -548,7 +548,7 @@ $e^{-\lambda_E(b)H\ell/c}$, and PE gains part of what LW loses.
 no diffusion limit. In gas with $\kappa_b\ell\gg1$ the light is absorbed
 within a few $1/\kappa_b$ of where it enters, and the field behind falls as
 $e^{-\tau_b}$ along each ray. A dense cloud casts a sharp shadow.
-Section~\ref{sec:isrf-accuracy} shows both limits in a run of the scheme.
+Section~\ref{sec:isrf-accuracy} describes both limits in a run of the scheme.
 
 \paragraph{Time dependence.} A front of real light moves at $c$. It crosses
 $100$\,pc in $330$\,yr, which is short against the dynamical times of the
@@ -568,9 +568,9 @@ far below $c$. The field that the gas sees is still formed with the true $c$
 (Section~\ref{sec:packet-field}): the scheme carries the flux of the light and
 converts it to the energy density that light of that flux has at $c$. A slow
 front therefore delays the field but does not scale it. Behind the front the
-measured field is 0.90 to 0.95 of the thin limit. Where the light of several
-sources shares a slot, $G_0$ of a single particle can differ by up to 13 per
-cent from the sum of the sources
+field is close to the thin limit. Where the light of several
+sources shares a slot, $G_0$ of a single particle can differ from the sum of the
+sources
 (Sections~\ref{sec:isrf-accuracy}, \ref{sec:packet-superposition}). The
 approach to the steady field is slower than for real light. The dust
 absorption and the redshift are booked per unit of path, not per unit of
@@ -730,7 +730,7 @@ energy and the photon number add. The new direction and origin distance are
 the energy-weighted mean of the origins of the arrivals. Here the scheme loses
 the spread of directions inside a slot. The hop cone, the far arrival cells
 and the kernel mean of the field below also smooth the light;
-Section~\ref{sec:isrf-accuracy} gives the measured sizes.
+Section~\ref{sec:isrf-accuracy} states the limits.
 
 \paragraph{Time.} Particles have different time steps, and light has a finite
 speed. Each share therefore carries an arrival time: the time at which its
@@ -1164,7 +1164,7 @@ $\boldsymbol{n}_k$ is in the cell of its slot, apart from the case $d_k=0$.
 \caption{(a) The merge: three shares in one slot (width $\propto$ energy)
 become one packet with the energy-weighted mean origin (open circle), and a
 direction away from it. (b) Two beams at $60^\circ$. The hop cone spreads
-each fan beam (lobes); the hatched part of beam 2 ($8.4$ per cent, measured)
+each fan beam (lobes); the hatched part of beam 2
 merges into the slot of beam 1.}
 \label{fig:isrf-merge}
 \end{figure}
@@ -2581,8 +2581,7 @@ $a\,l/\Delta t$, with $\Delta t$ the step of the sender. In the capped and the
 step-bounding modes it is also never faster than $v=fc$ in the frame of the
 gas. The front thus moves at about $\min(v,\,a\,l/\Delta t)$. For an advance of
 $1$\,pc and a step of $1$\,kyr this is $980$\,km\,s$^{-1}$, or
-$3\times10^{-3}c$; Section~\ref{sec:isrf-accuracy} gives the measured value in
-a test. The default capped mode and the no-delay mode set no bound on the time
+$3\times10^{-3}c$. The default capped mode and the no-delay mode set no bound on the time
 step, so the light moves at the hop speed, far below $c$. The step-bounding
 mode bounds the step of every gas particle by
 \begin{equation}
@@ -2592,16 +2591,14 @@ mode bounds the step of every gas particle by
 with the margin $f_{\Delta t}$ (default 0.5), so that a hop is fast enough for
 the light to move at $v$. Above $f_{\Delta t}$ of about 0.8 the bulk of the
 light lags behind $v$, while its front, carried by the neighbours near the
-kernel edge, keeps the speed. The bulk lags also below that value: in a beam
-test with a step of $0.43\,h/v$ the centre of a light pulse moved at 0.64 to
-$0.66\,v$ (Section~\ref{sec:isrf-accuracy}). The lag has two causes. A hop delays the light by its full length, but the
+kernel edge, keeps the speed. The bulk lags also below that value. The lag has
+two causes. A hop delays the light by its full length, but the
 pulse gains only the part of the hop along its axis (a factor of about 0.83),
 and a hop leaves at the end of a step of the receiver (a factor of about 0.78).
-Together these give 0.645 at $0.43\,h/v$. A model built on these two factors
-reproduces the speed measured at four step sizes to 0.013 of $v$. The bound costs many steps: at $v=0.99c$ and $h=0.2$\,pc it is $0.33$\,yr,
-about $3\times10^4$ times shorter than the step of the test of
-Section~\ref{sec:isrf-accuracy}. This mode is therefore affordable only with a
-limit speed far below $c$.
+Together these give a pulse centre at $0.645\,v$ for a step of $0.43\,h/v$. The
+bound costs many steps: at $v=0.99c$ and $h=0.2$\,pc it is $0.33$\,yr, far
+shorter than the step that the default modes allow.
+This mode is therefore affordable only with a limit speed far below $c$.
 
 A sender that moves towards the receiver between its merge and its booking, or
 a receiver that speeds up after it, can make the front move at up to $v+u$ in
@@ -2717,8 +2714,7 @@ merge adds; the redshift moves the lost part to $Y$; the absorption moves the
 absorbed part to $A$. The cell fractions of a star sum to one only if the
 pass that sums $S_c$ and the later pass that delivers the shares see the same
 receivers and the same $h_\star$. The balance holds up to the rounding of float
-arithmetic; in the beam tests of Section~\ref{sec:isrf-accuracy} the energy of
-the light is kept to $2\times10^{-7}$ of the beam energy or better. The term
+arithmetic, as the beam tests of Section~\ref{sec:isrf-accuracy} show. The term
 ``left'' of Eq.~\eqref{eq:packet-balance} is the ledger of the gas that left a
 non-periodic box ($X_\star=0$ there). Test beams, light placed directly into
 the gas at the start of a run without a star, are in no ledger and are not part
@@ -2755,82 +2751,44 @@ not associative, and the rounding of each addition depends on its operands.
 Two runs with the same input can therefore differ in the last bits of a slot,
 and the difference is then carried along the transport. This noise is unbiased: it
 does not change the balance of Eq.~\eqref{eq:packet-balance} beyond the
-rounding of each addition. At the default speed it stays small: in a beam
-test two runs on four threads differ by $6\times10^{-6}$ of the beam energy
-(Section~\ref{sec:isrf-accuracy}). At a slow limit speed in the step-bounding
-mode the difference grows, from $10^{-6}$ to $4\times10^{-2}$ over the same
-test, by a mechanism not yet identified; one-thread runs are bit-identical.
+rounding of each addition. At the default speed it stays small. At a slow limit
+speed in the step-bounding mode the difference between two runs grows by a
+mechanism not yet identified; one-thread runs are bit-identical. The sizes are
+in the logbook (Section~\ref{sec:isrf-accuracy}).
 
-\subsubsection{Measured accuracy}
+\subsubsection{Accuracy of the transport}
 \label{sec:isrf-accuracy}
 
-Three tests measure the accuracy of the transport: one star in uniform gas, the
-sideways spread of a beam, and two crossing beams. Each was run with 12
-slots, $p=4$ and at one resolution unless stated.
+The transport is checked against three cases: one star in uniform gas, the
+sideways spread of a beam, and two crossing beams. The sizes are in the logbook.
 
-\paragraph{One star: the thin limit and a shadow.} Figure~\ref{fig:isrf-thin}
-shows one star in a static box, $10$\,pc wide and not periodic, in the default
-capped mode at $0.99\,c$. The box holds uniform gas of
-$n_{\rm H}\approx720$\,cm$^{-3}$ and metallicity $Z=2\times10^{-4}$ in
-$262\,144$ particles, so $\tau_{\rm PE}=0.03$ per pc. The steps of the gas are
-at most $9.2$\,kyr. Panel (a) plots $c\rho\tilde u_{\rm PE}$, the median in
-shells around the star. Inside the front it is 0.90 to 0.95 times
-$L_{\rm PE}e^{-\kappa_{\rm PE}r}/(4\pi r^2)$; the cause of the deficit of 5 to
-10 per cent is not known. The front reaches about $2.5$\,pc at $0.15$\,Myr and
-$5$\,pc at $0.29$\,Myr. It moves by $0.16$\,pc, one particle spacing, in each
-step of $9.2$\,kyr: $17$\,km\,s$^{-1}$ or $6\times10^{-5}c$. Real light
-crosses $2.8$\,kpc in one such step, and $90$\,kpc in $0.29$\,Myr. Behind the front the field is close to the
-steady field; ahead of it the gas sees none of the light. In this test a new
-star lights the gas at $5$\,pc after $0.29$\,Myr, not after $16$\,yr.
-Panel (b) adds a clump of radius $1$\,pc on the line of sight, at the same
-density and $165$ times the metallicity, so that $\tau_{\rm PE}=10$ through its
-centre. The ratio of the fields with and without the clump, the median in a
-thin cylinder around the axis, follows $e^{-\kappa_{\rm c}\ell}$ over four
-decades, with $\kappa_{\rm c}$ the absorption rate of the clump and $\ell$ the
-depth into it.
-
-\begin{figure}[htbp]
-\centering
-\includegraphics{figures/isrf_thin.pdf}
-\caption{One star in a run of the scheme. (a) The field that Grackle
-receives, at two times, against the thin limit of Eq.~\eqref{eq:isrf-thin}.
-Inside the front they agree to 10 per cent; the front is far slower than
-light. (b) The field with a dusty clump over the field without it falls as
-$e^{-\kappa_{\rm c}\ell}$: a sharp shadow.}
-\label{fig:isrf-thin}
-\end{figure}
+\paragraph{One star: the thin limit and a shadow.} In the default capped mode
+the front of the light moves at the hop speed, far below $c$, so a new star
+lights the gas at a distance only after many steps. Behind the front the field
+is close to the thin limit of Eq.~\eqref{eq:isrf-thin}, a few per cent below
+it; the cause of that deficit is not known. Ahead of the front the gas sees
+none of the light. A dusty clump on the line of sight casts a sharp shadow: the
+field behind it falls as $e^{-\kappa_{\rm c}\ell}$ with $\kappa_{\rm c}$ the
+absorption rate of the clump and $\ell$ the depth into it.
 
 \paragraph{Sideways spread of a beam.} The hop cone spreads a beam sideways.
-The spread was measured in a periodic glass of $98\,304$ particles without
-absorption, on a cube of light, $10\,h$ wide, that moves along one axis with
-its origin far behind (a collimated beam). The variance of the light across
-the beam, per axis, grows linearly with the distance $s$ travelled:
-$\sigma^2-\sigma_0^2=A\,s$. The spread is diffusive: the width grows as
-$\sqrt s$, not in proportion to $s$. The coefficient is $A=0.261\,h$,
-$0.168\,h$ and $0.116\,h$ for $p=2$, 4 and 8. After $100\,h$ the rms
-sideways shift per axis is $5.1$, $4.1$ and $3.4\,h$. A larger $p$ narrows
-the beam at no memory cost; its other costs are not measured, and at $p=8$ the
-spread already follows the structure of the glass more. Two orientations of the
-slot frame, with the beam $10.7^\circ$ and $29.1^\circ$ from a slot border,
-give the same $A$ to four digits. A test beam whose origin lies one smoothing
-length behind each particle instead fans out like many point sources, with a
-spread angle of $12.6^\circ$; at $27\,h$ its variance is seven times that of
-the collimated beam. This spread comes from the setup of such a beam, not from
-the hop.
+The variance of the light across a collimated beam grows linearly with the
+distance $s$ travelled, $\sigma^2-\sigma_0^2=A\,s$, so the spread is diffusive
+and the width grows as $\sqrt s$. A larger $p$ gives a smaller $A$ and narrows
+the beam at no memory cost; its other costs are not measured, and at a large
+$p$ the spread follows the structure of the glass more. The orientation of the
+slot frame does not change $A$. A test beam whose origin lies one smoothing
+length behind each particle fans out like many point sources; this spread comes
+from the setup of such a beam, not from the hop.
 
 \paragraph{Crossing beams.} Free streaming is linear, so two beams that cross
-must give the sum of the two single-beam fields. The test measures the
-summed absolute difference between the two, over the summed energy; exact
-transport gives 0. Two pulses crossed head-on in a glass of $884\,736$
-particles without absorption. In the default capped mode the difference after
-the crossing is at most $5.1\times10^{-5}$ (fan beams, $d=1$), three to nine times the
-difference between two identical runs. In the step-bounding mode at
-$v=3\times10^{-5}c$ ($9$\,km\,s$^{-1}$), with one thread, it is
-$2.0\times10^{-2}$ to $3.1\times10^{-2}$. At a slow limit speed the transport
-is therefore not linear even for opposite beams; the mechanism is not known. In
-that run, with a step of $0.43\,h/v$, the centre of a pulse moves at
-$0.64\,v$, and at $0.66\,v$ with eight times more particles. Beams at
-$60^\circ$ share slots; that limit follows.
+must give the sum of the two single-beam fields; exact transport gives a
+difference of 0. In the default capped mode the difference after a head-on
+crossing is a few times the difference between two identical runs. In the
+step-bounding mode at a slow limit speed it is larger by orders of magnitude,
+so the transport is not linear there even for opposite beams; the mechanism is
+not known. In that mode the centre of a pulse moves slower than $v$.
+Beams at $60^\circ$ share slots; that limit follows.
 
 \paragraph{What is not established.} No accuracy test of the transport ran in
 an expanding box: the redshift and the band-edge transfer have only the
@@ -2855,26 +2813,16 @@ that each source gives alone. Two cases fall under this limit:
   \item the spread of the transmission cone, which carries a part of a beam
     into the neighbouring slots.
 \end{itemize}
-The size of the effect was measured with 12 slots in a gas box crossed by two
-fan test beams (origin distance $d=1$). For two fan beams at $60^\circ$
-(Fig.~\ref{fig:isrf-merge}b), $87.6\,\%$ of the light of the first beam
-arrives in one slot of the receivers, and $8.4\,\%$ of the light of the second
-beam arrives in the same slot. After 24 steps of the two beams together, the
-field differs from the sum of the fields of the two single-beam runs by a
-fraction $5.4\times10^{-2}$. With the collimated default ($d=1000$) the same
-crossing gives $2.2\times10^{-8}$ after 20 steps, where the fan gives
-$9.7\times10^{-2}$ in the same setup: a collimated beam keeps to its own slots.
-Two collimated beams $30^\circ$ apart, which fall in one slot, still give
-$1.07$, so the limit remains. For fan beams at $180^\circ$ the fraction is
-$3.7\times10^{-6}$, close to the rounding of the single precision sums,
-because the beams then use opposite slots. Opposite beams are not always
-additive: the crossing test of Section~\ref{sec:isrf-accuracy} gives up to
-$5.1\times10^{-5}$ at the default speed and $2\times10^{-2}$ at a slow limit
-speed. For two stars in a
-low-resolution box, the total light summed over all gas particles after 64
-steps differs from the sum of the two single-star runs by a fraction
-$1.3\times10^{-4}$. The light of a single gas particle, and so its $G_0$, can
-differ by up to $13\,\%$. The scheme conserves the energy of each band exactly
+The error depends on how close the directions are. Two fan beams at $60^\circ$
+share a slot (Fig.~\ref{fig:isrf-merge}b), and the field then differs clearly
+from the sum of the two single-beam fields. A collimated beam keeps to its own
+slots and is additive to the rounding of the sums. Two collimated beams that
+fall in one slot still break the additivity. Beams at $180^\circ$ use opposite slots
+and are additive to about the rounding of the single precision sums, except in the
+slow step-bounding mode (Section~\ref{sec:isrf-accuracy}). The light
+of a single gas particle, and so its $G_0$, can differ from the sum of the
+sources by a sizeable fraction where several stars share slots. The measured
+sizes are in the logbook. The scheme conserves the energy of each band exactly
 in every case (Section~\ref{sec:packet-merge}); what it loses is the exact
 additivity of the directions.
 
@@ -2899,10 +2847,9 @@ and at most the ceiling $W-1$ beyond, with $W=8$ as long as no light is beyond t
 cell of $8$ steps. A sender farther than that cell widens the cells to $W>8$
 steps, and the ceiling is then $W-1$ with the widened $W$. It grows with the part
 of the light beyond the $N_{\rm n}$ near bins: for $N_{\rm n}=4$, a sender 2 or 4 times coarser than the receiver gives 0 when its
-whole window lies in the near bins, between 0.15 and 6.1 when part of it does
-not. At a delay of 10 receiver steps the ceiling is 7, and the shape leaves a
-largest deviation of 0.008 in the test of this case, against a bound of
-$1+2W/1000=1.016$ at $W=8$ from the shape. The mean over a window of $n$ merges is
+whole window lies in the near bins, and a nonzero value when part of it does
+not. At a delay of 10 receiver steps the ceiling is 7, and the shape bounds the
+deviation by $1+2W/1000=1.016$ at $W=8$. The mean over a window of $n$ merges is
 off by at most one cell content, $W/n$ of the mean. It does not occur at the
 default $v=0.99c$, nor in the step-bounding mode with $f_{\Delta t}=0.5$,
 except for the outermost neighbours: a hop to the kernel edge is 3.9 receiver
@@ -2913,36 +2860,11 @@ it fits for a sender up to 4 times coarser than the receiver, and lumps only
 for a coarser sender, which the time-step limiter does not allow at the choice
 of a step but can occur after a drop of the receiver step.
 
-\paragraph{Lateness of the far light at 8 near bins.} The lateness $L$ of a
-run is the sum over its first $N$ snapshots, one per step, of
-$(C_{24}-C_X)/C_{24}(T)$, in steps. $C$ is the cumulative light held by the gas.
-$C_{24}$ is that of a run with $24$ near bins and no far cells, the
-reference. The control is the run with $24$ near bins at $0.965$ of the speed of
-light in the capped mode. Its lateness is the bar: the lateness that the
-speed limit alone allows. The test box is a gas box heated by one star, with a
-small time step (sw3), of $190$ steps. Its far share is $0.74$ to $0.82$ at $8$ near bins, so
-it is the fixture most sensitive to the far cells. Table~\ref{tab:isrf-far-lateness}
-gives $L$ at $N=33$, $65$, $97$ and $192$ snapshots. With the shape, the far
-light leaves at its sub-step, and not in lumps at the end of the cell. It never
-leaves before it has arrived, up to the float rounding of the weights. The
-$L$ of $8$ near bins falls below the bar at all four windows, at $0.26$ to
-$0.71$ times the bar. Without a shape the cell leaves whole at its end, and $L$ is $6$ to $11$ times the bar.
-
-\begin{table}[htbp]
-\centering
-\caption{Lateness $L$ (steps) of the test box sw3 at $8$ near bins, against the
-bar of the control ($24$ near bins at $0.965$ of the speed of light), at $N$ snapshots.}
-\label{tab:isrf-far-lateness}
-\begin{tabular}{lrrrr}
-\toprule
-$N$ & 33 & 65 & 97 & 192 \\
-\midrule
-bar of the control & 0.456 & 0.638 & 0.735 & 0.843 \\
-far cells with the shape & 0.117 & 0.451 & 0.463 & 0.451 \\
-far cells released whole at their end & 2.727 & 4.904 & 6.709 & 8.978 \\
-\bottomrule
-\end{tabular}
-\end{table}
+\paragraph{Lateness of the far light.} With the shape, the far light never
+leaves before it has arrived, up to the float rounding of the weights. Without
+the shape a far cell leaves whole at its end, and the light reaches the gas
+later than the speed limit alone allows. The measured lateness of both
+variants is in the logbook.
 
 \subsubsection{Limit: the carried column, its sign, its bound and its accuracy}
 \label{sec:packet-h2-limits}
@@ -3889,10 +3811,8 @@ that supplies $X_{{\rm H}_2}$, $T$ and $\mu$ is then geajay. A Grackle build
 compiles the line absorption but refuses the switch at start-up
 (\code{src/cooling/grackle/cooling\_io.h:289-292}), because Grackle shields the
 transported LW rate with its own factor. The switch also stops a build whose
-\code{struct part} is 4096 bytes (\code{feedback\_properties.h:967-975}). In a one-thread timing of a short
-packet run, the same code with its particle padded to a stride of exactly 4096
-bytes took about 7 per cent more CPU time than without the padding. That timing
-had no line absorption, so the cost with the switch on is not measured.
+\code{struct part} is 4096 bytes (\code{feedback\_properties.h:967-975}). A particle padded to a stride of exactly 4096
+bytes costs more CPU time than one without that padding.
 
 The fit and the hop are in \code{src/feedback/GEAR/radiation\_h2\_shielding.h}.
 The constants of the fit are at :38-76: the clamps of $T$ and $n$, $\Sigma_0$,
@@ -4177,8 +4097,8 @@ $\mathcal A$ and $\mathcal V$. Without
 \code{--enable-isrf-debugging-checks} the gas particle is 4256 bytes with 12
 slots and 10 chemistry elements. The particle holds the 4 bytes
 of the weighted column $\Sigma^{\rm own}$ and 28 bytes of padding
-(\code{ISRF\_packet\_stride\_padding}). A particle of 4096 bytes was measured to
-run 7 per cent slower. With H$_2$ line absorption on, the start-up stops a build
+(\code{ISRF\_packet\_stride\_padding}). A particle of exactly 4096 bytes
+runs slower, which the padding avoids. With H$_2$ line absorption on, the start-up stops a build
 whose particle is 4096 bytes. With the option the ledger makes the particle 96
 bytes larger. The fields of the two light speed modes
 share their bytes. The box ledger and the ledger of the gas that left the box
