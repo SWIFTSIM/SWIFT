@@ -300,7 +300,7 @@ class ImpactICs:
             grp.attrs["BoxSize"] = [
                 surface_width,
                 surface_width,
-                surface_depth + cfg.box_height,
+                surface_depth + self.cfg.box_height,
             ]
             grp.attrs["NumPart_Total"] = [N_part, 0, 0, 0, 0, 0]
             grp.attrs["NumPart_Total_HighWord"] = [0, 0, 0, 0, 0, 0]
