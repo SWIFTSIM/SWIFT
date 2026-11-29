@@ -2,26 +2,26 @@
 InternalUnitSystem:
   UnitMass_in_cgs:     1   # Grams
   UnitLength_in_cgs:   1   # Centimeters
-  UnitVelocity_in_cgs: 1   # Centimeters per second
+  UnitVelocity_in_cgs: 2000   # 20 m/s, so the unit of time is t_slip = 5e-4 s
   UnitCurrent_in_cgs:  1   # Amperes
   UnitTemp_in_cgs:     1   # Kelvin
 
 # Parameters governing the time integration
 TimeIntegration:
   time_begin: 0.0    # The starting time of the simulation (in internal units).
-  time_end:   1.5e-4 # The end time of the simulation (in internal units).
-  dt_min:     1e-20  # The minimal time-step size of the simulation (in internal units).
-  dt_max:     1e-6   # The maximal time-step size of the simulation (in internal units).
+  time_end:   32     # The end time of the simulation (in internal units).
+  dt_min:     1e-6   # The minimal time-step size of the simulation (in internal units).
+  dt_max:     0.01   # The maximal time-step size of the simulation (in internal units).
 
 # Parameters governing the snapshots
 Snapshots:
   basename:            solid_solid  # Common part of the name of output files
   time_first:          0.                # Time of the first output (in internal units)
-  delta_time:          1e-5             # Time difference between consecutive outputs (in internal units).
+  delta_time:          1                # Time difference between consecutive outputs (in internal units).
 
 # Parameters governing the conserved quantities statistics
 Statistics:
-  delta_time:          1e-6 # Time between statistics output
+  delta_time:          0.1  # Time between statistics output
 
 # Parameters for the hydrodynamics scheme
 SPH:

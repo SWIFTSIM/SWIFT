@@ -22,15 +22,19 @@ import h5py
 import numpy as np
 
 # Generates a swift IC file for the Fluid--Solid interaction test in a periodic box
+#
+# The particle separation, density, and relative velocity are all 1, so time
+# is in units of t_slip, the time to slip past one particle separation. With
+# units of cm, g, and t_slip = 5e-4 s, the relative velocity is 20 m/s.
 
 # Parameters
-N_l = 128  # Particles along one edge in the low-density region
-N_depth = 18  # Particles in z direction in low-density region
+N_l = 32  # Particles along one edge in the low-density region
+N_depth = 16  # Particles in z direction in low-density region
 rho1 = 1  # Central region density
 rho2 = 1  # Outskirts density
-v1 = 1000  # Central region velocity
+v1 = 1  # Central region velocity
 v2 = 0  # Outskirts velocity
-boxsize_l = 1  # size of simulation box in x and y dimension
+boxsize_l = 32  # size of simulation box in x and y dimension
 boxsize_depth = boxsize_l * N_depth / N_l  # size of simulation box in z dimension
 fileOutputName = "fluid_solid.hdf5"
 
@@ -58,13 +62,13 @@ ids = np.arange(1, num_part + 1)
 u = np.zeros(num_part)
 
 # region masks
-mask_out = (coords[:, 1] >= 0.25) & (coords[:, 1] <= 0.75)
+mask_out = (coords[:, 1] >= 0.25 * boxsize_l) & (coords[:, 1] <= 0.75 * boxsize_l)
 mask_in = ~mask_out
 
 # density and mass
 rho[mask_out] = rho1
 rho[mask_in] = rho2
-m = rho / (N_l ** 3)
+m = rho * (boxsize_l / N_l) ** 3
 
 # shear velocity
 vel[mask_out, 0] = v1
@@ -90,7 +94,7 @@ with h5py.File(fileOutputName, "w") as f:
     units = f.create_group("/Units")
     units.attrs["Unit length in cgs (U_L)"] = 1.0
     units.attrs["Unit mass in cgs (U_M)"] = 1.0
-    units.attrs["Unit time in cgs (U_t)"] = 1.0
+    units.attrs["Unit time in cgs (U_t)"] = 5e-4
     units.attrs["Unit current in cgs (U_I)"] = 1.0
     units.attrs["Unit temperature in cgs (U_T)"] = 1.0
 
