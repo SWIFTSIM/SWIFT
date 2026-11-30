@@ -719,7 +719,7 @@ void engine_redistribute(struct engine *e) {
         s->bparts[-s->gparts[nr_gparts].id_or_neg_offset].gpart =
             &s->gparts[nr_gparts];
       } else if (s->gparts[nr_gparts].type == swift_type_sink) {
-        s->sinks[-s->gparts[nr_sinks].id_or_neg_offset].gpart =
+        s->sinks[-s->gparts[nr_gparts].id_or_neg_offset].gpart =
             &s->gparts[nr_gparts];
       }
     } else {
