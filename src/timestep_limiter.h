@@ -23,6 +23,7 @@
 #include <config.h>
 
 /* Local headers. */
+#include "active.h"
 #include "kick.h"
 
 /**
