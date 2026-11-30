@@ -2085,7 +2085,7 @@ The five forms are as follows.
   in uniform gas, where $L_i=\gamma h_i$ exactly. Both lengths are comoving; the library
   receives $a\,L_i$. The floor $\Delta_i$ is the scale below which the SPH gradient does not
   resolve a density change; with $\eta$ the resolution eta of the hydro scheme, it is
-  $0.42\,\gamma h_i$ for $\eta=1.2348$. The same length sets the dust column of the backgrounds
+  the fraction $1/(\eta\gamma)$ of the kernel radius, 0.42 for $\eta=1.2348$ with the Wendland C2 kernel. The same length sets the dust column of the backgrounds
   with \code{per\_band} dust attenuation. The kernel smoothing of the gradient makes the unfloored
   ratio shorter than $\rho/|\nabla\rho|$ when the density changes over less than a kernel radius.
   The factor $1/2$ of Richings and Schaye (2016) is not applied.

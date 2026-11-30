@@ -868,6 +868,12 @@ __attribute__((always_inline)) INLINE static void feedback_props_init(
   packet_constants->density_gradient =
       radiation_selection_wants_density_gradient(params);
   packet_constants->sobolev_floor_over_h = 1.f / hydro_props->eta_neighbours;
+  if (packet_constants->density_gradient &&
+      packet_constants->sobolev_floor_over_h > kernel_gamma)
+    error(
+        "SPH:resolution_eta = %g is below 1 / kernel_gamma: the floor h / eta "
+        "of the Sobolev length would exceed its cap kernel_gamma h.",
+        hydro_props->eta_neighbours);
 
   if (with_interstellar_radiation_field) {
     fp->radiation_policy |= radiation_policy_isrf;
