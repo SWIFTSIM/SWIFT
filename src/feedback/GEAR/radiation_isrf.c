@@ -286,16 +286,20 @@ void radiation_snapshot_part_propagation(struct part *p, const struct xpart *xp,
 }
 
 /**
- * @brief Radiation timestep bound `f_dt a h_i / v` of the packet transport,
- * with `f_dt` the time step margin
- * (#feedback_props.ISRF_packet_light_speed_time_step_margin) and `v` the limit
- * speed (#feedback_props.ISRF_packet_light_speed_fraction_of_c times c).
+ * @brief Radiation timestep bound of the packet transport.
  *
  * A packet makes one hop per own step, so its light is too slow unless the
- * step is short. Only the `fixed` light speed mode asks for that, for every
- * gas particle. The cap and the unlimited mode give FLT_MAX, and so does
- * ISRF_propagation off. Above `f_dt` of about 0.8 the bulk of the light lags
- * behind `v` while its front keeps the speed.
+ * step is short. With the `fixed` light speed the bound is `f_dt a h_i / v`,
+ * with `f_dt` the time step margin
+ * (#feedback_props.ISRF_packet_light_speed_time_step_margin) and `v` the limit
+ * speed (#feedback_props.ISRF_packet_light_speed_fraction_of_c times c). Above
+ * `f_dt` of about 0.8 the bulk of the light lags behind `v` while its front
+ * keeps the speed.
+ *
+ * With the `cap` light speed the bound is `a h_i / v_min`, with `v_min` the
+ * minimum hop speed (#feedback_props.ISRF_packet_minimum_hop_speed). It has no
+ * margin, as `v_min` is the speed the user asks for. The unlimited mode gives
+ * FLT_MAX, and so does ISRF_propagation off.
  *
  * @param p The #part to consider.
  * @param e The #engine.
@@ -303,17 +307,22 @@ void radiation_snapshot_part_propagation(struct part *p, const struct xpart *xp,
  */
 float radiation_isrf_part_timestep(const struct part *restrict p,
                                    const struct engine *e) {
-  if (!e->feedback_props->ISRF_propagation) return FLT_MAX;
-  if (e->feedback_props->ISRF_packet_light_speed !=
-      isrf_packet_light_speed_fixed)
-    return FLT_MAX;
+  const struct feedback_props *fp = e->feedback_props;
+  if (!fp->ISRF_propagation) return FLT_MAX;
+
   const float h_hop = (float)e->cosmology->a * p->h;
   if (h_hop <= 0.f) return FLT_MAX;
-  const float c_limit =
-      e->feedback_props->ISRF_packet_light_speed_fraction_of_c *
-      (float)e->physical_constants->const_speed_light_c;
-  return e->feedback_props->ISRF_packet_light_speed_time_step_margin * h_hop /
-         c_limit;
+
+  if (fp->ISRF_packet_light_speed == isrf_packet_light_speed_cap &&
+      fp->ISRF_packet_minimum_hop_speed > 0.f)
+    return h_hop / fp->ISRF_packet_minimum_hop_speed;
+
+  if (fp->ISRF_packet_light_speed != isrf_packet_light_speed_fixed)
+    return FLT_MAX;
+
+  const float c_limit = fp->ISRF_packet_light_speed_fraction_of_c *
+                        (float)e->physical_constants->const_speed_light_c;
+  return fp->ISRF_packet_light_speed_time_step_margin * h_hop / c_limit;
 }
 
 /**

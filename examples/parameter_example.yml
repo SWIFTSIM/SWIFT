@@ -1106,6 +1106,7 @@ GEARFeedback:
                                                            # cap and fixed: keep a star step at or below 16 gas steps; at 32 and 64 the light pulses.
                                                            # cap and fixed need ISRF_propagation 1. (Default: cap with ISRF_propagation 1, unlimited with 0)
   ISRF_packet_light_speed_fraction_of_c: 0.99              # Limit speed as a fraction of c, in (0, 1]. (Default: 0.99)
+  ISRF_packet_minimum_hop_speed_km_s: 0                    # Bound each gas step by a h / this speed so the light hops at least this fast, cap only. 0 is off. (Default: 0)
   ISRF_packet_cone_power: 4                                # Power p >= 1 of the transmission cone, larger is narrower. (Default: 4)
   ISRF_packet_read_mean_time_Myr: 0                        # Time constant in Myr of the running mean of the field, 0 is off. (Default: 0)
   ISRF_packet_octant_frame_angles_deg: [24, 36, 66]        # Rotation angles in degrees about x, y, z of the frame of the reception slots. (Default: [24, 36, 66])
