@@ -2590,7 +2590,7 @@ $3\times10^{-3}c$. The default capped mode and the no-delay mode set no bound on
 step, so the light moves at the hop speed, far below $c$. The capped mode with
 a minimum hop speed $v_{\min}>0$ bounds the step of every gas particle by
 $a\,h/v_{\min}$, with no margin. The light then moves at about $v_{\min}$,
-because the hop length is the separation of the neighbour, up to $\gamma h$.
+because the hop length is the separation of the neighbour, about $h$.
 It is meant for tests and validation, not for production. The step-bounding
 mode bounds the step of every gas particle by
 \begin{equation}
@@ -2895,7 +2895,7 @@ random inputs, in the paragraphs whose titles begin with ``Numerical accuracy''.
 third is the float rounding.
 
 \paragraph{Limit: the carried column is retarded early on.} In the capped mode
-the light makes one hop per step of the gas, a fraction of $h$ long
+the light makes one hop per step of the gas, about $h$ long
 (Section~\ref{sec:isrf-speed}), and each hop books the H$_2$ of the path as it
 is at that hop. Near a young star
 the gas loses its H$_2$ while the light is still on its way outward, so the
@@ -3594,7 +3594,7 @@ deposit with $e^{-\kappa_b\ell}$ is in \code{radiation\_iact.h}
 \code{GEARFeedback:ISRF\_propagation} (0 off, 1 the transport) is parsed at
 \code{src/feedback/GEAR\_thermal/feedback\_properties.h:872-873}, and the
 choice of the length $\ell$, \code{GEARFeedback:ISRF\_extinction\_path}, at
-:812-814.
+:820-822.
 
 \paragraph{Dust absorption rate (Sec.~\ref{sec:isrf-rte-static}).}
 Eq.~\eqref{eq:isrf-kappa} is \code{radiation\_get\_part\_linear\_absorption\_rate}
@@ -3715,7 +3715,7 @@ set to zero at the end of the force loop (\code{radiation\_packet\_end\_force},
 at \code{radiation\_packet.c:4308-4315}. The parameter $p$ is
 \code{radiation\_packet\_constants.cone\_power} (read at \code{radiation\_packet.h:521}, in
 \code{radiation\_packet\_slot\_weight}, which the gradient and the force loop share), and \code{GEARFeedback:ISRF\_packet\_cone\_power} is parsed at \code{src/feedback/GEAR\_thermal/feedback\_properties.h:1019-1021}
-and checked at :1066-1068.
+and checked at :1090-1092.
 
 \paragraph{The reach (Sec.~\ref{sec:isrf-reach}).} The membership test is
 \code{radiation\_packet\_in\_reach} (\code{radiation\_packet.c:1192-1206}) and the
@@ -3976,7 +3976,7 @@ is \code{GEARFeedback:ISRF\_packet\_light\_speed\_fraction\_of\_c}. Both are
 parsed at \code{src/feedback/GEAR\_thermal/feedback\_properties.h:554-613}.
 The margin $f_{\Delta t}$ is
 \code{GEARFeedback:ISRF\_packet\_light\_speed\_time\_step\_margin}
-(:978-987); the code accepts values in $(0,\sqrt{2/0.70}]$, about $(0,1.69]$,
+(:986-995); the code accepts values in $(0,\sqrt{2/0.70}]$, about $(0,1.69]$,
 a range check that the packet transport does not derive. The cap 100 on
 $v/(v-u_j)$ is \code{RADIATION\_PACKET\_RECEDING\_MAX\_FACTOR}
 (\code{radiation\_packet.h:62}). The near bins and the two far cells are
