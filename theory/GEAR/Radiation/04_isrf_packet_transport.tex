@@ -574,7 +574,10 @@ sources
 (Sections~\ref{sec:isrf-accuracy}, \ref{sec:packet-superposition}). The
 approach to the steady field is slower than for real light. The dust
 absorption and the redshift are booked per unit of path, not per unit of
-time, so a slow front does not change them.
+time, so a slow front does not change them. The H$_2$ line absorption is
+different: the column that the light carries is the H$_2$ of the path at the
+hop, and the H$_2$ changes while the light is on its way
+(Section~\ref{sec:packet-h2-limits}).
 
 \begin{table}[htbp]
 \centering
@@ -2900,6 +2903,20 @@ weighted by $\hat e_s$ (Eq.~\eqref{eq:h2-harmonic}). A later hop through gas
 of the fit $r$ adds a column $\Delta\Sigma$ and multiplies the transmission by
 $\mathcal S_r(\Sigma+\Delta\Sigma)/\mathcal S_r(\Sigma)$
 (Eq.~\eqref{eq:h2-hop}).
+
+\paragraph{Limit: the carried column is retarded early on.} In the capped mode
+the light moves one kernel per step of the gas (Section~\ref{sec:isrf-speed}),
+and each hop books the H$_2$ of the path as it is at that hop. Near a young star
+the gas loses its H$_2$ while the light is still on its way outward, so the
+light at a larger radius keeps the column of the earlier, H$_2$-rich gas. Early
+on, the carried column is then larger than the present column of the gas, and
+the light is shielded too much. The effect fades once the H$_2$ profile stops
+changing. Bounding the step of the gas removes it, because the light then hops
+faster than the H$_2$ changes. The fixed mode is exact, but it needs steps of
+about $0.5\,a\,h/(0.99\,c)$ (Eq.~\eqref{eq:isrf-dt}), far shorter than the
+steps of a production run. A run without a bound accepts this limit. A galaxy
+in which H$_2$ forms along the light paths has the opposite sign, and
+it is not measured here.
 
 \paragraph{The reference.} The reference is the transport in which every share
 keeps its own $(\mathcal T_s,\Sigma_s)$ through all later hops. Let $\eta_s=e_s/\sum_j e_j$
