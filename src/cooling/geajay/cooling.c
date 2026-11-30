@@ -42,6 +42,7 @@
 #include <geajay_particle.h>
 
 /* Local includes. */
+#include "../cooling_catch_up.h"
 #include "atomic.h"
 #include "chemistry.h"
 #include "cooling_io.h"
@@ -1681,10 +1682,8 @@ static geajay_float cooling_new_energy_or_keep_previous(
   /* The particle keeps its previous state on a final failure */
   inputs.store_on_failure = 0;
 
-  /* The species also catch up on the stretch of a cut step */
-  const double dt_skipped = timestep_limiter_get_skipped_time(
-      p, cooling->ti_current, cooling->time_base, cosmo,
-      cooling->with_cosmology);
+  const double dt_skipped =
+      cooling_get_catch_up_time_subgrid(cooling, p, xp, cosmo);
   const double dt_solve = dt + dt_skipped;
 
   geajay_particle_status status = {.size = sizeof(status)};
