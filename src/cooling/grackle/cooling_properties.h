@@ -25,6 +25,9 @@
 /* include grackle */
 #include <grackle.h>
 
+/* Local includes */
+#include "timeline.h"
+
 /**
  * @file src/cooling/grackle/cooling_properties.h
  * @brief Empty infrastructure for the cases without cooling function
@@ -158,6 +161,11 @@ struct cooling_function_data {
 
   /*! Duration for switching off cooling after an event (e.g. supernovae) */
   double thermal_time;
+
+  /*! Engine time-line, copied at each step to find a cut step */
+  integertime_t ti_current;
+  double time_base;
+  int with_cosmology;
 
   /*! Maximal allowed density for cooling (in internal units). */
   double cooling_density_max;

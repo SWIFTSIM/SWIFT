@@ -37,12 +37,14 @@
 /* Local includes. */
 #include "chemistry.h"
 #include "cooling_io.h"
+#include "engine.h"
 #include "entropy_floor.h"
 #include "error.h"
 #include "hydro.h"
 #include "parser.h"
 #include "part.h"
 #include "physical_constants.h"
+#include "timestep_limiter.h"
 #include "units.h"
 
 /* need to rework (and check) code if changed */
@@ -101,6 +103,10 @@ void cooling_update(const struct phys_const *phys_const,
     cooling->units.a_value = cosmo->a;
   else
     cooling->units.a_value = 1. / (1. + cooling->redshift);
+
+  cooling->ti_current = s->e->ti_current;
+  cooling->time_base = s->e->time_base;
+  cooling->with_cosmology = (s->e->policy & engine_policy_cosmology);
 }
 
 /**
@@ -977,14 +983,26 @@ gr_float cooling_new_energy(const struct phys_const *phys_const,
   /* Apply the self shielding if requested */
   cooling_apply_self_shielding(cooling, &chemistry_grackle, p, cosmo);
 
+  /* The species also catch up on the stretch of a cut step */
+  const double dt_skipped = timestep_limiter_get_skipped_time(
+      p, cooling->ti_current, cooling->time_base, cosmo,
+      cooling->with_cosmology);
+  const double dt_solve = dt + dt_skipped;
+  const gr_float energy_before = energy;
+
   /* solve chemistry */
   if (local_solve_chemistry(&chemistry_grackle, &rates_grackle, &units, &data,
-                            dt) == 0) {
+                            dt_solve) == 0) {
     error("Error in solve_chemistry.");
   }
 
   /* copy from grackle data to particle */
   cooling_copy_from_grackle(&data, p, xp, density, cooling);
+
+  /* The kicks already applied the energy change of the cut stretch: keep
+     only this step's share of the solved change. */
+  if (dt_skipped > 0.)
+    energy = energy_before + (energy - energy_before) * dt / dt_solve;
 
   return energy;
 }
@@ -1416,6 +1434,11 @@ void cooling_init_backend(struct swift_params *parameter_file,
 
   /* Set up grackle */
   cooling_init_grackle(cooling);
+
+  /* No skipped time until the engine sets its time-line (e.g. unit tests) */
+  cooling->ti_current = 0;
+  cooling->time_base = 0.;
+  cooling->with_cosmology = 0;
 }
 
 /**

@@ -114,6 +114,7 @@ void space_first_init_parts_mapper(void *restrict map_data, int count,
     p[k].limiter_data.min_ngb_time_bin = num_time_bins + 1;
     p[k].limiter_data.wakeup = time_bin_not_awake;
     p[k].limiter_data.to_be_synchronized = 0;
+    p[k].limiter_data.ti_step_end = 0;
 
 #ifdef WITH_CSDS
     csds_part_data_init(&xp[k].csds_data);
