@@ -26,6 +26,7 @@
 
 /* PARSER_MAX_LINE_SIZE */
 #include "parser.h"
+#include "timeline.h"
 
 /**
  * @file src/cooling/geajay/cooling_properties.h
@@ -479,6 +480,11 @@ struct cooling_function_data {
 
   /*! Duration for switching off cooling after an event (e.g. supernovae) */
   double thermal_time;
+
+  /*! Engine time-line, copied at each step to find a cut step */
+  integertime_t ti_current;
+  double time_base;
+  int with_cosmology;
 
   /*! Lookup beyond the density range of the Cloudy table
    * (GeajayCooling:table_density_edge). */
