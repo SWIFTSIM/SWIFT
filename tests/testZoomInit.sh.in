@@ -1,25 +1,25 @@
 #!/bin/bash
 
-# Stop at the first failing case, otherwise only the last one is reported.
-set -e
+# crash if anything in this script fails
+set -euo pipefail
 
-# Arguments: <params> <width_x> <width_y> <width_z> <cdim_x> <cdim_y> <cdim_z> <depth>
-./testZoomInit @srcdir@/zoom_params_small.yml 20 20 20 16 16 16 3
-./testZoomInit @srcdir@/zoom_params_large.yml 80 80 80 8 8 8 2
-./testZoomInit @srcdir@/zoom_params_cells_exact.yml 80 80 80 8 8 8 2
-./testZoomInit @srcdir@/zoom_params_cells.yml 80 80 80 16 16 16 3
+./testZoomInit @srcdir@/zoom_params_small.yml 20 16 3
+./testZoomInit @srcdir@/zoom_params_large.yml 80 8 2
+./testZoomInit @srcdir@/zoom_params_cells_exact.yml 80 8 2
+./testZoomInit @srcdir@/zoom_params_cells.yml 80 16 3
 
-# Elongated high resolution particle distributions give non-cubic regions.
-./testZoomInit @srcdir@/zoom_params_small.yml 20 20 150 16 16 32 3
-./testZoomInit @srcdir@/zoom_params_small.yml 150 20 20 32 16 16 3
-./testZoomInit @srcdir@/zoom_params_cells.yml 20 20 150 16 16 32 3
+# Non-cubic regions: trailing <axis> <width> <cdim> triples stretch the high
+# resolution particles along an axis and give the expected cdim along it.
+./testZoomInit @srcdir@/zoom_params_small.yml 20 16 3 2 150 32
+./testZoomInit @srcdir@/zoom_params_small.yml 20 16 3 0 150 32
+./testZoomInit @srcdir@/zoom_params_cells.yml 20 16 3 2 150 32
 
 # A slab, i.e. two long axes and one short one.
-./testZoomInit @srcdir@/zoom_params_small.yml 150 150 20 32 32 16 3
+./testZoomInit @srcdir@/zoom_params_small.yml 20 16 3 0 150 32 1 150 32
 
 # Automatic background cells: an elongated region that fits in one background
 # cell stays cubic, while one long enough to hit the minimum of 8 background
 # cells spans several of them along its long axis and is non-cubic.
-./testZoomInit @srcdir@/zoom_params_auto.yml 20 20 80 4 4 4 2
-./testZoomInit @srcdir@/zoom_params_auto.yml 20 20 300 8 8 16 2
-./testZoomInit @srcdir@/zoom_params_auto.yml 300 20 20 16 8 8 2
+./testZoomInit @srcdir@/zoom_params_auto.yml 20 4 2 2 80 4
+./testZoomInit @srcdir@/zoom_params_auto.yml 20 8 2 2 300 16
+./testZoomInit @srcdir@/zoom_params_auto.yml 20 8 2 0 300 16

@@ -58,14 +58,6 @@ double random_gaussian_coordinate(const double mean, const double std,
   return z0;
 }
 
-/**
- * @brief Make a mock space with a gaussian cloud of high resolution particles
- * centred in the volume.
- *
- * @param s The #space.
- * @param stretch Factor by which to stretch the cloud of high resolution
- * particles along the z axis (1 gives the same extent along every axis).
- */
 void make_mock_space(struct space *s, const double stretch) {
 
   /* Define the boxsize. */

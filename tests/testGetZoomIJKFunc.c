@@ -32,14 +32,6 @@
 #include "swift.h"
 #include "zoom_region/zoom.h"
 
-/**
- * @brief Make a mock space with the high resolution particles at the corners
- * of a box centred in the volume.
- *
- * @param s The #space.
- * @param stretch Factor by which to stretch the box of high resolution
- * particles along the z axis (1 gives a cube).
- */
 void make_mock_space(struct space *s, const double stretch) {
 
   /* Define the members we need for the test. */

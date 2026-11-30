@@ -63,14 +63,6 @@ double random_gaussian_coordinate(const double mean, const double std,
  * in a run during a regrid, populates the cells and then tests all particles
  * have ended up where they are supposed to be. */
 
-/**
- * @brief Make a mock space with a gaussian cloud of high resolution particles
- * centred in the volume.
- *
- * @param s The #space.
- * @param stretch Factor by which to stretch the cloud of high resolution
- * particles along the z axis (1 gives the same extent along every axis).
- */
 void make_mock_space(struct space *s, const double stretch) {
 
   /* Define the boxsize. */
@@ -246,6 +238,11 @@ int main(int argc, char *argv[]) {
 
   /* Run the regridding. */
   space_regrid(s, /*verbose*/ 0);
+
+  /* A stretched particle distribution must give a non-cubic zoom region. */
+  if (stretch > 1.0) {
+    assert(s->zoom_props->cdim[2] > s->zoom_props->cdim[0]);
+  }
 
   /* Associate gparts. */
   associate_gparts_to_cells(s);
