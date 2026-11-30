@@ -190,7 +190,7 @@ int main(int argc, char **argv) {
       /* compute implicit solution */
       cooling_cool_part(&phys_const, &us, &cosmo, &hydro_properties,
                         &floor_props, &pressure_floor, &cooling, &p, &xp,
-                        dt_cool, dt_therm, 0);
+                        dt_cool, dt_therm, /*dt_uncooled=*/0., 0);
       du_dt_check = hydro_get_physical_internal_energy_dt(&p, &cosmo);
 
       /* Now we can test the cooling at various redshifts and compare the result
@@ -212,7 +212,7 @@ int main(int argc, char **argv) {
         /* compute implicit solution */
         cooling_cool_part(&phys_const, &us, &cosmo, &hydro_properties,
                           &floor_props, &pressure_floor, &cooling, &p, &xp,
-                          dt_cool, dt_therm, 0.);
+                          dt_cool, dt_therm, /*dt_uncooled=*/0., 0.);
         du_dt_implicit = hydro_get_physical_internal_energy_dt(&p, &cosmo);
 
         /* check if the two solutions are consistent */

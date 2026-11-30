@@ -116,7 +116,7 @@ int main(int argc, char **argv) {
 
   const double dt_cool = 1e-6;
   cooling_cool_part(&pc, &us, &cosmo, &hp, &ef, &pf, &cooling, &p, &xp,
-                    dt_cool, dt_cool, 0.);
+                    dt_cool, dt_cool, /*dt_uncooled=*/0., 0.);
 
   if (argc > 3) xp.cooling_data.cosmic_ray_energy_loss_rate = atof(argv[3]);
 
