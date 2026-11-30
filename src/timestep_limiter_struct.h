@@ -44,6 +44,9 @@ struct timestep_limiter_data {
   /* Do we want this particle to be synched back on the time-line? */
   char to_be_synchronized;
 
+  /*! Integer time at which the last full time-step of this particle ended */
+  integertime_t ti_step_end;
+
 #ifdef SWIFT_HYDRO_DENSITY_CHECKS
   /* Weighted number of neighbours in the limiter loop */
   float n_limiter;
