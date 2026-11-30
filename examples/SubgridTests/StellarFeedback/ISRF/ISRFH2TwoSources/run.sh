@@ -46,7 +46,7 @@ esac
 glass_file="glassCube_$((2**level)).hdf5"
 if [ ! -e "$glass_file" ]; then
     echo "Fetching the glass file ($glass_file)..."
-    ./getGlass.sh $((2**level))
+    "$scripts_location"/getGlass.sh $((2**level))
 fi
 if [ ! -e CloudyData_UVB=HM2012.h5 ]; then
     "$scripts_location"/getGrackleCoolingTable.sh
@@ -83,7 +83,7 @@ run_stars() {
 
 if [ "$leg" = "stale_key" ]; then
     run_stars ab
-    python3 ../ISRFH2StarLit/checkH2Attenuation.py stale_key --log output.log --exit-status $swift_status
+    python3 "$scripts_location"/checkH2Attenuation.py stale_key --log output.log --exit-status $swift_status
     exit $?
 fi
 
@@ -99,7 +99,7 @@ run_stars ab "$run_name"
 slots=$(sed -n 's/^#define RADIATION_PACKET_SLOTS //p' "$(dirname "$swift_exe")/config.h")
 [ -n "$slots" ] || { echo "RADIATION_PACKET_SLOTS not found in $(dirname "$swift_exe")/config.h"; exit 1; }
 if [ "$leg" = "merge" ]; then
-    python3 ../ISRFH2StarLit/checkH2Attenuation.py merge \
+    python3 "$scripts_location"/checkH2Attenuation.py merge \
         --first "$run_name"/snap/snapshot_0001.hdf5 \
         --last "$(ls "$run_name"/snap/snapshot_*.hdf5 | tail -n 1)" \
         --fixture "$run_name"/fixture.json --params "$run_name"/used_parameters.yml --startup-log "$run_name"/output.log \
@@ -107,7 +107,7 @@ if [ "$leg" = "merge" ]; then
         --only-a only_a --only-b only_b --slots "$slots"
     exit $?
 fi
-python3 ../ISRFH2StarLit/checkH2Attenuation.py twosource \
+python3 "$scripts_location"/checkH2Attenuation.py twosource \
     --first "$run_name"/snap/snapshot_0001.hdf5 \
     --last "$(ls "$run_name"/snap/snapshot_*.hdf5 | tail -n 1)" \
     --fixture "$run_name"/fixture.json --params "$run_name"/used_parameters.yml --startup-log "$run_name"/output.log \

@@ -22,7 +22,8 @@ import numpy as np
 import scipy.sparse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
+SHARED = os.path.join(HERE, "../../../../GEAR_ICs_and_SCRIPTS")
+sys.path.insert(0, SHARED)
 import checkH2Attenuation as gate  # noqa: E402
 import h2_fixture_common as gate_common  # noqa: E402
 
@@ -137,7 +138,11 @@ def tier_row(name, argv, want1, want2=None, want3=None):
 def make_ic(work, name, level=4, extra=(), subdir=None):
     d = os.path.join(work, subdir or name)
     os.makedirs(d, exist_ok=True)
-    script = os.path.join(ROOT, f"ISRFH2{name}", "makeIC.py")
+    script = (
+        os.path.join(SHARED, "makeH2StarLitIC.py")
+        if name == "StarLit"
+        else os.path.join(ROOT, f"ISRFH2{name}", "makeIC.py")
+    )
     subprocess.run(
         [sys.executable, script, "--level", str(level), *extra],
         cwd=d,

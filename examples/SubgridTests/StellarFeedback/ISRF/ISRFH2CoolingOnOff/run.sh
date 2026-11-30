@@ -2,7 +2,6 @@
 
 # Shared GEAR example scripts (tables)
 scripts_location="../../../../GEAR_ICs_and_SCRIPTS"
-starlit=../ISRFH2StarLit
 
 # swift's exit status is piped into tee: without pipefail a refused or crashed run looks complete.
 set -eo pipefail
@@ -27,7 +26,7 @@ fi
 glass_file="glassCube_$((2**level)).hdf5"
 if [ ! -e "$glass_file" ]; then
     echo "Fetching the glass file ($glass_file)..."
-    "$starlit"/getGlass.sh $((2**level))
+    "$scripts_location"/getGlass.sh $((2**level))
 fi
 if [ ! -e CloudyData_UVB=HM2012.h5 ]; then
     "$scripts_location"/getGrackleCoolingTable.sh
@@ -36,7 +35,7 @@ fi
 "$scripts_location"/checkRadiationTable.sh PopII_parsec_spectral.hdf5 --with-isrf || exit 1
 
 rm -f "$ic_file"
-python3 "$starlit"/makeIC.py --level $level --rho $gas_density --mass $gas_mass \
+python3 "$scripts_location"/makeH2StarLitIC.py --level $level --rho $gas_density --mass $gas_mass \
     --h2_ratio $h2_ratio -o "$ic_file"
 
 rm -rf snap restart

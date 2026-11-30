@@ -65,7 +65,7 @@ glass_file="glassCube_${glass_n}.hdf5"
 if [ ! -e "$glass_file" ]
 then
     echo "Fetching initial glass file (${glass_file})..."
-    ./getGlass.sh $glass_n
+    "$scripts_location"/getGlass.sh $glass_n
 fi
 
 # Get the Grackle cooling table

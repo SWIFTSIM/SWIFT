@@ -7,7 +7,10 @@ import sys
 import numpy as np
 
 sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ISRFH2StarLit")
+    0,
+    os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "../../../../GEAR_ICs_and_SCRIPTS"
+    ),
 )
 import h2_fixture_common as common  # noqa: E402
 
