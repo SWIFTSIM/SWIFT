@@ -4081,10 +4081,10 @@ the inherited sum with the redshift ledger at :1795-1798). It is reached from
 \code{feedback\_book\_removed\_gas\_to\_spart},
 \code{feedback\_book\_removed\_gas\_to\_sink} and
 \code{feedback\_book\_sink\_merger}
-(\code{src/feedback/GEAR/feedback\_common.c:1595-1620}). Gas that leaves a
+(\code{src/feedback/GEAR/feedback\_common.c:1609-1634}). Gas that leaves a
 non-periodic box is booked by \code{radiation\_packet\_book\_gas\_left\_box}
 (\code{radiation\_packet.c:1833-1835}) through
-\code{feedback\_book\_removed\_gas\_left\_box} (\code{feedback\_common.c:1628-1630},
+\code{feedback\_book\_removed\_gas\_left\_box} (\code{feedback\_common.c:1642-1644},
 called at \code{src/cell\_drift.c:340}). The sum over the ranks is
 \code{radiation\_packet\_reduce\_left\_box} (\code{radiation\_packet.c:1891-1915}),
 and \code{feedback\_write\_flavour}

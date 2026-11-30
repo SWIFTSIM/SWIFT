@@ -85,6 +85,17 @@ runner_hii_candidate_outcome(const int deterministic, const double budget,
 }
 
 /**
+ * @brief Is the outcome of a candidate an ionization front?
+ *
+ * @param outcome The #hii_candidate_outcome.
+ * @return True if the candidate absorbed the rest of the budget as a front.
+ */
+__attribute__((always_inline)) INLINE static int runner_hii_outcome_is_front(
+    const int outcome) {
+  return outcome == hii_candidate_front;
+}
+
+/**
  * @brief Decide whether a held particle whose upkeep was paid in part keeps
  * its ionization tag.
  *

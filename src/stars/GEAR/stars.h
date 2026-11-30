@@ -368,4 +368,51 @@ __attribute__((always_inline)) INLINE static void stars_reset_feedback(
 #endif
 }
 
+/**
+ * @brief Maximal search radius of the HII ionization
+ * (Stars:HII_max_search_radius).
+ *
+ * @param stars_properties The #stars_props.
+ */
+__attribute__((always_inline)) INLINE static float
+stars_get_HII_max_search_radius(const struct stars_props *stars_properties) {
+  return stars_properties->HII_max_search_radius;
+}
+
+/**
+ * @brief Maximal number of full-buffer retries of an HII search pass
+ * (Stars:HII_max_retry_full_buffer).
+ *
+ * @param stars_properties The #stars_props.
+ */
+__attribute__((always_inline)) INLINE static int
+stars_get_HII_max_retry_full_buffer(
+    const struct stars_props *stars_properties) {
+  return stars_properties->HII_max_retry_full_buffer;
+}
+
+/**
+ * @brief Maximal number of search-radius expansions of an HII search pass
+ * (Stars:HII_max_radius_expansion_tries).
+ *
+ * @param stars_properties The #stars_props.
+ */
+__attribute__((always_inline)) INLINE static int
+stars_get_HII_max_radius_expansion_tries(
+    const struct stars_props *stars_properties) {
+  return stars_properties->HII_max_radius_expansion_tries;
+}
+
+/**
+ * @brief Growth factor of the HII search radius per expansion
+ * (Stars:HII_radius_expansion_factor).
+ *
+ * @param stars_properties The #stars_props.
+ */
+__attribute__((always_inline)) INLINE static float
+stars_get_HII_radius_expansion_factor(
+    const struct stars_props *stars_properties) {
+  return stars_properties->HII_radius_expansion_factor;
+}
+
 #endif /* SWIFT_GEAR_STARS_H */

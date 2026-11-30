@@ -1200,4 +1200,16 @@ __attribute__((always_inline)) INLINE static void feedback_props_init(
   }
 }
 
+/**
+ * @brief Shortest interval between two HII passes of a star
+ * (GEARFeedback:HII_rebuild_floor_Myr), in internal units.
+ *
+ * @param feedback_props The #feedback_props.
+ * @return The floor of the HII rebuild interval.
+ */
+__attribute__((always_inline)) INLINE static float
+feedback_get_HII_rebuild_floor(const struct feedback_props *feedback_props) {
+  return feedback_props->HII_rebuild_floor_Myr;
+}
+
 #endif /* SWIFT_GEAR_FEEDBACK_PROPERTIES_H */

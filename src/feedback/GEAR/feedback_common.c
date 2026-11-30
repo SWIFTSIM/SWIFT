@@ -1348,6 +1348,20 @@ double feedback_carry_star_HII_unspent_photons(
   return feedback_get_star_ionization_budget_total(sp);
 }
 
+/**
+ * @brief Ceiling on the interval the photon budget of one star pass is
+ * integrated over: #HII_DT_BACK_MAX_INTERVALS nominal cadences.
+ *
+ * @param feedback_props The #feedback_props.
+ * @param dt_enrichment This star's current enrichment timestep.
+ * @return The ceiling of the budget interval.
+ */
+double feedback_get_star_HII_budget_interval_ceiling(
+    const struct feedback_props *feedback_props, const double dt_enrichment) {
+  return HII_DT_BACK_MAX_INTERVALS *
+         feedback_get_star_HII_nominal_interval(feedback_props, dt_enrichment);
+}
+
 #endif /* GEAR_SUBGRID_RADIATION_HII */
 
 /**
