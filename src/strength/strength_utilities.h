@@ -30,29 +30,46 @@
 /**
  * @brief Computes the J_2 invariant of a deviatoric symmetric tensor.
  *
+ * In 1D and 2D, the tensor is assumed to have no out-of-plane off-diagonal
+ * elements, so its out-of-plane diagonal elements follow from it being
+ * traceless.
+ *
  * @param M The deviatoric symmetric matrix.
  */
 __attribute__((always_inline)) INLINE static float
 strength_compute_deviatoric_sym_matrix_J_2(const struct sym_matrix M) {
 
-  /* Compute J_2 invariant. */
-  return 0.5f * M.xx * M.xx + 0.5f * M.yy * M.yy + 0.5f * M.zz * M.zz +
-         M.xy * M.xy + M.xz * M.xz + M.yz * M.yz;
+#if defined(HYDRO_DIMENSION_3D)
+  return 0.5f * (M.xx * M.xx + M.yy * M.yy + M.zz * M.zz) + M.xy * M.xy +
+         M.xz * M.xz + M.yz * M.yz;
+#elif defined(HYDRO_DIMENSION_2D)
+  /* M_zz = -(M_xx + M_yy) */
+  const float M_zz = -(M.xx + M.yy);
+  return 0.5f * (M.xx * M.xx + M.yy * M.yy + M_zz * M_zz) + M.xy * M.xy;
+#elif defined(HYDRO_DIMENSION_1D)
+  /* M_yy = M_zz = -M_xx / 2 */
+  return 0.75f * M.xx * M.xx;
+#endif
 }
 
 /**
- * @brief Computes the J_2 invariant of a symmetric tensor.
+ * @brief Computes the J_2 invariant of a symmetric tensor, with zero
+ * out-of-plane elements in 1D and 2D (e.g. the strain rate).
  *
  * @param M The symmetric matrix.
  */
 __attribute__((always_inline)) INLINE static float
 strength_compute_sym_matrix_J_2(const struct sym_matrix M) {
 
-  /* Calculate deviatoric tensor. */
+  /* Calculate deviatoric tensor (the diagonal elements come first). */
+  float trace = 0.f;
+  for (int i = 0; i < hydro_dimension_integer; i++) {
+    trace += M.elements[i];
+  }
   struct sym_matrix M_dev = M;
-  M_dev.xx -= (M.xx + M.yy + M.zz) / 3.f;
-  M_dev.yy -= (M.xx + M.yy + M.zz) / 3.f;
-  M_dev.zz -= (M.xx + M.yy + M.zz) / 3.f;
+  for (int i = 0; i < hydro_dimension_integer; i++) {
+    M_dev.elements[i] -= trace / 3.f;
+  }
 
   /* Compute J_2 invariant. */
   return strength_compute_deviatoric_sym_matrix_J_2(M_dev);
@@ -71,12 +88,13 @@ strength_compute_sym_matrix_J_2(const struct sym_matrix M) {
  * @param volume_j Volume of the neighbour.
  */
 __attribute__((always_inline)) INLINE static void
-strength_add_velocity_gradient_contribution(float dv[3][3], const float vi[3],
-                                            const float vj[3], const float G[3],
-                                            const float volume_j) {
+strength_add_velocity_gradient_contribution(
+    float dv[hydro_dimension_integer][hydro_dimension_integer],
+    const float vi[3], const float vj[3], const float G[3],
+    const float volume_j) {
 
-  for (int i = 0; i < 3; ++i) {
-    for (int j = 0; j < 3; ++j) {
+  for (int i = 0; i < hydro_dimension_integer; ++i) {
+    for (int j = 0; j < hydro_dimension_integer; ++j) {
       dv[i][j] += (vj[j] - vi[j]) * G[i] * volume_j;
     }
   }
@@ -89,19 +107,15 @@ strength_add_velocity_gradient_contribution(float dv[3][3], const float vi[3],
  * @param dv The velocity gradient dv/dr.
  */
 __attribute__((always_inline)) INLINE static void
-strength_compute_strain_rate_tensor(float strain_rate_tensor[3][3],
-                                    const float dv[3][3]) {
+strength_compute_strain_rate_tensor(
+    float strain_rate_tensor[hydro_dimension_integer][hydro_dimension_integer],
+    const float dv[hydro_dimension_integer][hydro_dimension_integer]) {
 
-  /* Compute strain rate tensor elements. */
-  strain_rate_tensor[0][0] = dv[0][0];
-  strain_rate_tensor[1][1] = dv[1][1];
-  strain_rate_tensor[2][2] = dv[2][2];
-  strain_rate_tensor[0][1] = 0.5f * (dv[0][1] + dv[1][0]);
-  strain_rate_tensor[0][2] = 0.5f * (dv[0][2] + dv[2][0]);
-  strain_rate_tensor[1][0] = 0.5f * (dv[1][0] + dv[0][1]);
-  strain_rate_tensor[1][2] = 0.5f * (dv[1][2] + dv[2][1]);
-  strain_rate_tensor[2][0] = 0.5f * (dv[2][0] + dv[0][2]);
-  strain_rate_tensor[2][1] = 0.5f * (dv[2][1] + dv[1][2]);
+  for (int i = 0; i < hydro_dimension_integer; i++) {
+    for (int j = 0; j < hydro_dimension_integer; j++) {
+      strain_rate_tensor[i][j] = 0.5f * (dv[i][j] + dv[j][i]);
+    }
+  }
 }
 
 /**
@@ -113,19 +127,16 @@ strength_compute_strain_rate_tensor(float strain_rate_tensor[3][3],
  * @param dv The velocity gradient dv/dr, with dv[i][j] = dv_j/dx_i
  */
 __attribute__((always_inline)) INLINE static void
-strength_compute_rotation_rate_tensor(float rotation_rate_tensor[3][3],
-                                      const float dv[3][3]) {
+strength_compute_rotation_rate_tensor(
+    float rotation_rate_tensor[hydro_dimension_integer]
+                              [hydro_dimension_integer],
+    const float dv[hydro_dimension_integer][hydro_dimension_integer]) {
 
-  /* Compute rotation rate tensor elements. */
-  rotation_rate_tensor[0][0] = 0.f;
-  rotation_rate_tensor[1][1] = 0.f;
-  rotation_rate_tensor[2][2] = 0.f;
-  rotation_rate_tensor[0][1] = 0.5f * (dv[1][0] - dv[0][1]);
-  rotation_rate_tensor[0][2] = 0.5f * (dv[2][0] - dv[0][2]);
-  rotation_rate_tensor[1][0] = 0.5f * (dv[0][1] - dv[1][0]);
-  rotation_rate_tensor[1][2] = 0.5f * (dv[2][1] - dv[1][2]);
-  rotation_rate_tensor[2][0] = 0.5f * (dv[0][2] - dv[2][0]);
-  rotation_rate_tensor[2][1] = 0.5f * (dv[1][2] - dv[2][1]);
+  for (int i = 0; i < hydro_dimension_integer; i++) {
+    for (int j = 0; j < hydro_dimension_integer; j++) {
+      rotation_rate_tensor[i][j] = 0.5f * (dv[j][i] - dv[i][j]);
+    }
+  }
 }
 
 /**
@@ -146,15 +157,17 @@ strength_compute_rotation_rate_tensor(float rotation_rate_tensor[3][3],
  * @param M The tensor to rotate.
  */
 __attribute__((always_inline)) INLINE static void
-strength_compute_rotation_term(float rotation_term[3][3],
-                               const float rotation_rate_tensor[3][3],
-                               const float M[3][3]) {
+strength_compute_rotation_term(
+    float rotation_term[hydro_dimension_integer][hydro_dimension_integer],
+    const float rotation_rate_tensor[hydro_dimension_integer]
+                                    [hydro_dimension_integer],
+    const float M[hydro_dimension_integer][hydro_dimension_integer]) {
 
   /* Compute rotation term elements. */
-  for (int i = 0; i < 3; i++) {
-    for (int j = 0; j < 3; j++) {
+  for (int i = 0; i < hydro_dimension_integer; i++) {
+    for (int j = 0; j < hydro_dimension_integer; j++) {
       rotation_term[i][j] = 0.f;
-      for (int k = 0; k < 3; k++) {
+      for (int k = 0; k < hydro_dimension_integer; k++) {
         rotation_term[i][j] += rotation_rate_tensor[i][k] * M[k][j] -
                                M[i][k] * rotation_rate_tensor[k][j];
       }

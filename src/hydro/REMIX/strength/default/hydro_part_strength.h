@@ -77,7 +77,7 @@ struct strength_part_data {
   struct sym_matrix strain_rate_tensor;
 
   // Gradient of velocity, calculated using linear-order reproducing kernel.
-  float dv_force_loop[3][3];
+  float dv_force_loop[hydro_dimension_integer][hydro_dimension_integer];
 
   // Initial damage, from the ICs and constant
   float initial_damage;

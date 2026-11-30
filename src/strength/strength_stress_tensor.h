@@ -82,10 +82,18 @@ strength_set_pairwise_stress_tensors(
   if (!strength_is_strengthless_interaction(pi, pj)) {
 
     /* Get stress tensors. */
-    get_matrix_from_sym_matrix(pairwise_stress_tensor_i,
+    float stress_tensor_i[hydro_dimension_integer][hydro_dimension_integer];
+    float stress_tensor_j[hydro_dimension_integer][hydro_dimension_integer];
+    get_matrix_from_sym_matrix(stress_tensor_i,
                                &pi->strength_data.stress_tensor);
-    get_matrix_from_sym_matrix(pairwise_stress_tensor_j,
+    get_matrix_from_sym_matrix(stress_tensor_j,
                                &pj->strength_data.stress_tensor);
+    for (int i = 0; i < hydro_dimension_integer; i++) {
+      for (int j = 0; j < hydro_dimension_integer; j++) {
+        pairwise_stress_tensor_i[i][j] = stress_tensor_i[i][j];
+        pairwise_stress_tensor_j[i][j] = stress_tensor_j[i][j];
+      }
+    }
 
     /* Apply artificial stress. */
     artif_stress_apply_artif_stress_to_pairwise_stress_tensors(
@@ -121,54 +129,42 @@ strength_reset_predicted_values_stress_tensor(struct part *restrict p,
  * @param mp The material parameters.
  */
 __attribute__((always_inline)) INLINE static void stress_tensor_compute_dS_dt(
-    struct sym_matrix *dS_dt, const float rotation_rate_tensor[3][3],
+    struct sym_matrix *dS_dt,
+    const float rotation_rate_tensor[hydro_dimension_integer]
+                                    [hydro_dimension_integer],
     struct strength_state *s, const struct mat_params *mp) {
 
   const float shear_mod = mp->shear_mod;
 
-  /* Convert strain rate to 3x3 float. */
-  float strain_rate_tensor[3][3];
+  /* Convert strain rate and deviatoric stress to arrays. */
+  float strain_rate_tensor[hydro_dimension_integer][hydro_dimension_integer];
   get_matrix_from_sym_matrix(strain_rate_tensor, &s->strain_rate_tensor);
-
-  /* Convert deviatoric stress to 3x3 float to compute the rotation term . */
-  float deviatoric_stress_tensor[3][3];
+  float deviatoric_stress_tensor[hydro_dimension_integer]
+                                [hydro_dimension_integer];
   get_matrix_from_sym_matrix(deviatoric_stress_tensor,
                              &s->deviatoric_stress_tensor);
 
   /* Compute rotation term. */
-  float rotation_term[3][3];
+  float rotation_term[hydro_dimension_integer][hydro_dimension_integer];
   strength_compute_rotation_term(rotation_term, rotation_rate_tensor,
                                  deviatoric_stress_tensor);
 
-  /* Compute time derivative of the deviatoric stress tensor (Hooke's law). */
-  float dS_dt_matrix[3][3];
-  dS_dt_matrix[0][0] = 2.0f * shear_mod * strain_rate_tensor[0][0];
-  dS_dt_matrix[0][1] = 2.0f * shear_mod * strain_rate_tensor[0][1];
-  dS_dt_matrix[0][2] = 2.0f * shear_mod * strain_rate_tensor[0][2];
-  dS_dt_matrix[1][0] = 2.0f * shear_mod * strain_rate_tensor[1][0];
-  dS_dt_matrix[1][1] = 2.0f * shear_mod * strain_rate_tensor[1][1];
-  dS_dt_matrix[1][2] = 2.0f * shear_mod * strain_rate_tensor[1][2];
-  dS_dt_matrix[2][0] = 2.0f * shear_mod * strain_rate_tensor[2][0];
-  dS_dt_matrix[2][1] = 2.0f * shear_mod * strain_rate_tensor[2][1];
-  dS_dt_matrix[2][2] = 2.0f * shear_mod * strain_rate_tensor[2][2];
+  /* Trace of the strain rate. */
+  float trace = 0.f;
+  for (int i = 0; i < hydro_dimension_integer; i++) {
+    trace += strain_rate_tensor[i][i];
+  }
 
-  /* Subtract trace from diagonal elements. */
-  const float trace = strain_rate_tensor[0][0] + strain_rate_tensor[1][1] +
-                      strain_rate_tensor[2][2];
-  dS_dt_matrix[0][0] -= 2.0f * shear_mod * trace / 3.f;
-  dS_dt_matrix[1][1] -= 2.0f * shear_mod * trace / 3.f;
-  dS_dt_matrix[2][2] -= 2.0f * shear_mod * trace / 3.f;
-
-  /* Add rotation terms. */
-  dS_dt_matrix[0][0] += rotation_term[0][0];
-  dS_dt_matrix[0][1] += rotation_term[0][1];
-  dS_dt_matrix[0][2] += rotation_term[0][2];
-  dS_dt_matrix[1][0] += rotation_term[1][0];
-  dS_dt_matrix[1][1] += rotation_term[1][1];
-  dS_dt_matrix[1][2] += rotation_term[1][2];
-  dS_dt_matrix[2][0] += rotation_term[2][0];
-  dS_dt_matrix[2][1] += rotation_term[2][1];
-  dS_dt_matrix[2][2] += rotation_term[2][2];
+  /* Compute time derivative of the deviatoric stress tensor (Hooke's law),
+   * plus rotation terms. */
+  float dS_dt_matrix[hydro_dimension_integer][hydro_dimension_integer];
+  for (int i = 0; i < hydro_dimension_integer; i++) {
+    for (int j = 0; j < hydro_dimension_integer; j++) {
+      dS_dt_matrix[i][j] =
+          2.0f * shear_mod * strain_rate_tensor[i][j] + rotation_term[i][j];
+    }
+    dS_dt_matrix[i][i] -= 2.0f * shear_mod * trace / 3.f;
+  }
 
   /* Convert to sym_matrix. */
   get_sym_matrix_from_matrix(dS_dt, dS_dt_matrix);
@@ -196,12 +192,9 @@ stress_tensor_evolve_deviatoric_stress_tensor(
   }
 
   /* Evolve deviatoric stress. */
-  deviatoric_stress_tensor->xx += dS_dt.xx * dt_therm;
-  deviatoric_stress_tensor->yy += dS_dt.yy * dt_therm;
-  deviatoric_stress_tensor->zz += dS_dt.zz * dt_therm;
-  deviatoric_stress_tensor->xy += dS_dt.xy * dt_therm;
-  deviatoric_stress_tensor->xz += dS_dt.xz * dt_therm;
-  deviatoric_stress_tensor->yz += dS_dt.yz * dt_therm;
+  for (int i = 0; i < sym_matrix_num_elements; i++) {
+    deviatoric_stress_tensor->elements[i] += dS_dt.elements[i] * dt_therm;
+  }
 }
 
 /**

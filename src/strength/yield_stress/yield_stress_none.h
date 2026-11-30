@@ -59,12 +59,7 @@ yield_apply_damage_to_deviatoric_stress(struct sym_matrix *S,
                                         const struct mat_params *mp) {
 
   const float factor = 1.f - s->damage.total;
-  S->xx *= factor;
-  S->yy *= factor;
-  S->zz *= factor;
-  S->xy *= factor;
-  S->xz *= factor;
-  S->yz *= factor;
+  sym_matrix_multiply_by_scalar(S, factor);
 }
 
 /**

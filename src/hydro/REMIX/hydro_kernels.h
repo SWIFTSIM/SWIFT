@@ -254,9 +254,10 @@ hydro_runner_iact_gradient_extra_kernel(struct part *restrict pi,
     }
   }
 
-  for (int j = 0; j < 3; j++) {
-    for (int k = j; k < 3; k++) {
-      int i = (j == k) ? j : 2 + j + k;
+  for (int j = 0; j < hydro_dimension_integer; j++) {
+    for (int k = j; k < hydro_dimension_integer; k++) {
+      /* Index of element jk in sym_matrix.elements */
+      const int i = (j == k) ? j : hydro_dimension_integer - 1 + j + k;
       pi->gradient.m2_bar.elements[i] += dx[j] * dx[k] * wi_term * volume_j;
       pj->gradient.m2_bar.elements[i] += dx[j] * dx[k] * wj_term * volume_i;
 
@@ -342,9 +343,10 @@ hydro_runner_iact_nonsym_gradient_extra_kernel(
     }
   }
 
-  for (int j = 0; j < 3; j++) {
-    for (int k = j; k < 3; k++) {
-      int i = (j == k) ? j : 2 + j + k;
+  for (int j = 0; j < hydro_dimension_integer; j++) {
+    for (int k = j; k < hydro_dimension_integer; k++) {
+      /* Index of element jk in sym_matrix.elements */
+      const int i = (j == k) ? j : hydro_dimension_integer - 1 + j + k;
       pi->gradient.m2_bar.elements[i] += dx[j] * dx[k] * wi_term * volume_j;
 
       pi->gradient.grad_m2_bar_gradhterm.elements[i] +=
@@ -388,11 +390,27 @@ hydro_end_gradient_extra_kernel(struct part *restrict p) {
       p->gradient.grad_m1_bar[i][j] +=
           p->gradient.grad_m1_bar_gradhterm[j] * p->dh_norm_kernel[i];
     }
-    for (int k = 0; k < 6; k++) {
+    for (int k = 0; k < sym_matrix_num_elements; k++) {
       p->gradient.grad_m2_bar[i].elements[k] +=
           p->gradient.grad_m2_bar_gradhterm.elements[k] * p->dh_norm_kernel[i];
     }
   }
+}
+
+/**
+ * @brief Set the linear-order reproducing kernel parameters to their
+ * "defaults", so that standard kernel gradients are used.
+ *
+ * @param p The particle to act upon
+ */
+__attribute__((always_inline)) INLINE static void
+hydro_set_standard_kernel_gradients(struct part *restrict p) {
+
+  p->force.A = 1.f;
+  p->force.vac_switch = 1.f;
+  memset(p->force.B, 0.f, 3 * sizeof(float));
+  memset(p->force.grad_A, 0.f, 3 * sizeof(float));
+  memset(p->force.grad_B, 0.f, 3 * 3 * sizeof(float));
 }
 
 /**
@@ -403,15 +421,9 @@ hydro_end_gradient_extra_kernel(struct part *restrict p) {
 __attribute__((always_inline)) INLINE static void
 hydro_prepare_force_extra_kernel(struct part *restrict p) {
 
+  /* Use standard kernel gradients if h=h_max */
   if (p->is_h_max) {
-    /* Use standard kernal gradients if h=h_max */
-    /* Linear-order reproducing kernel parameters are set to "defaults" */
-    p->force.A = 1.f;
-    p->force.vac_switch = 1.f;
-    memset(p->force.B, 0.f, 3 * sizeof(float));
-    memset(p->force.grad_A, 0.f, 3 * sizeof(float));
-    memset(p->force.grad_B, 0.f, 3 * 3 * sizeof(float));
-
+    hydro_set_standard_kernel_gradients(p);
     return;
   }
 
@@ -421,27 +433,33 @@ hydro_prepare_force_extra_kernel(struct part *restrict p) {
     p->gradient.grad_m1_bar[i][i] += p->gradient.m0_bar;
   }
 
-  p->gradient.grad_m2_bar[0].xx += 2.f * p->gradient.m1_bar[0];
-  p->gradient.grad_m2_bar[0].xy += p->gradient.m1_bar[1];
-  p->gradient.grad_m2_bar[0].xz += p->gradient.m1_bar[2];
-
-  p->gradient.grad_m2_bar[1].yy += 2.f * p->gradient.m1_bar[1];
-  p->gradient.grad_m2_bar[1].xy += p->gradient.m1_bar[0];
-  p->gradient.grad_m2_bar[1].yz += p->gradient.m1_bar[2];
-
-  p->gradient.grad_m2_bar[2].zz += 2.f * p->gradient.m1_bar[2];
-  p->gradient.grad_m2_bar[2].xz += p->gradient.m1_bar[0];
-  p->gradient.grad_m2_bar[2].yz += p->gradient.m1_bar[1];
+  for (int j = 0; j < hydro_dimension_integer; j++) {
+    for (int k = j; k < hydro_dimension_integer; k++) {
+      /* Index of element jk in sym_matrix.elements */
+      const int i = (j == k) ? j : hydro_dimension_integer - 1 + j + k;
+      p->gradient.grad_m2_bar[j].elements[i] += p->gradient.m1_bar[k];
+      p->gradient.grad_m2_bar[k].elements[i] += p->gradient.m1_bar[j];
+    }
+  }
 
   /* Inverse of symmetric geometric moment m_2 (bar) */
   struct sym_matrix m2_bar_inv;
   /* Make m2_bar dimensionless for calculation of inverse */
   struct sym_matrix m2_bar_over_h2;
-  for (int i = 0; i < 6; i++) {
+  for (int i = 0; i < sym_matrix_num_elements; i++) {
     m2_bar_over_h2.elements[i] = p->gradient.m2_bar.elements[i] / (p->h * p->h);
   }
-  sym_matrix_invert(&m2_bar_inv, &m2_bar_over_h2);
-  for (int i = 0; i < 6; i++) {
+  /* Regularise the inverse in directions in which the neighbourhood is
+   * (nearly) degenerate, e.g. planar or filamentary configurations, and use
+   * standard kernel gradients if m2_bar cannot be inverted at all */
+  int regularised = 0;
+  if (sym_matrix_invert_regularised(&m2_bar_inv, &m2_bar_over_h2,
+                                    const_remix_m2_bar_max_condition_number,
+                                    &regularised)) {
+    hydro_set_standard_kernel_gradients(p);
+    return;
+  }
+  for (int i = 0; i < sym_matrix_num_elements; i++) {
     m2_bar_inv.elements[i] /= (p->h * p->h);
   }
 
@@ -449,22 +467,23 @@ hydro_prepare_force_extra_kernel(struct part *restrict p) {
    * Eqns. 22 and 23), and gradients (Eqns. B.8 and B.9) that are calculated
    * with sym_matrix functions from combinations of geometric moments and
    * their gradients */
-  float m2_bar_inv_mult_m1_bar[3];
-  float m2_bar_inv_mult_grad_m1_bar[3][3];
-  struct sym_matrix m2_bar_inv_mult_grad_m2_bar_mult_m2_bar_inv[3];
-  float ABA_mult_m1_bar[3][3];
+  float m2_bar_inv_mult_m1_bar[3] = {0.f};
+  float m2_bar_inv_mult_grad_m1_bar[3][3] = {{0.f}};
+  float ABA_mult_m1_bar[3][3] = {{0.f}};
 
   sym_matrix_multiply_by_vector(m2_bar_inv_mult_m1_bar, &m2_bar_inv,
                                 p->gradient.m1_bar);
   for (int i = 0; i < 3; i++) {
     sym_matrix_multiply_by_vector(m2_bar_inv_mult_grad_m1_bar[i], &m2_bar_inv,
                                   p->gradient.grad_m1_bar[i]);
-    sym_matrix_multiplication_ABA(
-        &m2_bar_inv_mult_grad_m2_bar_mult_m2_bar_inv[i], &m2_bar_inv,
-        &p->gradient.grad_m2_bar[i]);
-    sym_matrix_multiply_by_vector(
-        ABA_mult_m1_bar[i], &m2_bar_inv_mult_grad_m2_bar_mult_m2_bar_inv[i],
-        p->gradient.m1_bar);
+
+    /* (m2_bar_inv grad_m2_bar m2_bar_inv) m1_bar, as matrix-vector products */
+    float grad_m2_bar_mult_vec[3] = {0.f};
+    sym_matrix_multiply_by_vector(grad_m2_bar_mult_vec,
+                                  &p->gradient.grad_m2_bar[i],
+                                  m2_bar_inv_mult_m1_bar);
+    sym_matrix_multiply_by_vector(ABA_mult_m1_bar[i], &m2_bar_inv,
+                                  grad_m2_bar_mult_vec);
   }
 
   /* Linear-order reproducing kernel's A and B components (Sandnes+2025

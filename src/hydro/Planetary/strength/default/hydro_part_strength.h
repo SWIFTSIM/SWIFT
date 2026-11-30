@@ -87,7 +87,7 @@ struct strength_part_data {
 
   // Gradient of velocity, calculated using the kernel gradient in the force
   // loop.
-  float dv_force_loop[3][3];
+  float dv_force_loop[hydro_dimension_integer][hydro_dimension_integer];
 
   // Initial damage, from the ICs and constant
   float initial_damage;

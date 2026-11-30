@@ -267,12 +267,7 @@ yield_apply_yield_stress_to_sym_matrix(
   }
 
   /* Reduce elements of symmetric matrix based on yield stress */
-  M->xx *= f;
-  M->yy *= f;
-  M->zz *= f;
-  M->xy *= f;
-  M->xz *= f;
-  M->yz *= f;
+  sym_matrix_multiply_by_scalar(M, f);
 
   return 1;
 }

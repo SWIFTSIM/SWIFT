@@ -108,9 +108,11 @@ INLINE static void hydro_write_particles_strength(const struct part *parts,
   *num_fields += 1;
 
   list[*num_fields] = io_make_output_field(
-      "DeviatoricStressTensors", FLOAT, 6, UNIT_CONV_PRESSURE,
-      -3.f * hydro_gamma, parts, strength_data.deviatoric_stress_tensor,
-      "Deviatoric stress tensors of the particles (xx, yy, zz, xy, xz, yz)");
+      "DeviatoricStressTensors", FLOAT, sym_matrix_num_elements,
+      UNIT_CONV_PRESSURE, -3.f * hydro_gamma, parts,
+      strength_data.deviatoric_stress_tensor,
+      "Deviatoric stress tensors of the particles (3D: xx, yy, zz, xy, xz, yz; "
+      "2D: xx, yy, xy; 1D: xx)");
   *num_fields += 1;
 
 #ifdef STRENGTH_YIELD_STRESS

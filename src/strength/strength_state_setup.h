@@ -341,9 +341,10 @@ strength_state_get_stress_tensor(struct strength_state *s,
     const float pressure = strength_state_get_pressure(s, mp);
     struct sym_matrix stress_tensor = s->deviatoric_stress_tensor;
     yield_apply_damage_to_deviatoric_stress(&stress_tensor, s, mp);
-    stress_tensor.xx -= pressure;
-    stress_tensor.yy -= pressure;
-    stress_tensor.zz -= pressure;
+    /* The diagonal elements come first */
+    for (int i = 0; i < hydro_dimension_integer; i++) {
+      stress_tensor.elements[i] -= pressure;
+    }
     s->cache.stress_tensor = stress_tensor;
     s->cache.stress_tensor_computed = true;
   }
@@ -363,8 +364,39 @@ strength_state_get_principal_stresses(struct strength_state *s,
                                       const struct mat_params *mp) {
 
   if (!s->cache.principal_stresses_computed) {
-    sym_matrix_compute_eigenvalues(s->cache.principal_stresses,
-                                   strength_state_get_stress_tensor(s, mp));
+    const struct sym_matrix stress_tensor =
+        strength_state_get_stress_tensor(s, mp);
+    float stress_tensor_array[hydro_dimension_integer][hydro_dimension_integer];
+    get_matrix_from_sym_matrix(stress_tensor_array, &stress_tensor);
+
+    /* Full 3x3 stress tensor */
+    double stress_tensor_3x3[3][3] = {{0.}};
+    for (int i = 0; i < hydro_dimension_integer; i++) {
+      for (int j = 0; j < hydro_dimension_integer; j++) {
+        stress_tensor_3x3[i][j] = stress_tensor_array[i][j];
+      }
+    }
+
+    /* Out-of-plane principal stresses in 1D and 2D, from the deviatoric
+     * stress being traceless (no out-of-plane strain rate) */
+#if defined(HYDRO_DIMENSION_2D)
+    /* Plane strain */
+    const float pressure = strength_state_get_pressure(s, mp);
+    stress_tensor_3x3[2][2] =
+        -(stress_tensor_array[0][0] + stress_tensor_array[1][1]) -
+        3.f * pressure;
+#elif defined(HYDRO_DIMENSION_1D)
+    /* Uniaxial strain */
+    const float pressure = strength_state_get_pressure(s, mp);
+    stress_tensor_3x3[1][1] = -0.5f * (stress_tensor_array[0][0] + 3.f * pressure);
+    stress_tensor_3x3[2][2] = stress_tensor_3x3[1][1];
+#endif
+
+    double principal_stresses[3];
+    matrix_3x3_symmetric_eigenvalues(stress_tensor_3x3, principal_stresses);
+    for (int i = 0; i < 3; i++) {
+      s->cache.principal_stresses[i] = principal_stresses[i];
+    }
     s->cache.principal_stresses_computed = true;
   }
   return s->cache.principal_stresses;

@@ -229,7 +229,8 @@ hydro_reset_acceleration_strength(struct part *restrict p) {
 
   p->strength_data.drho_dt = 0.0f;
 
-  memset(p->strength_data.dv_force_loop, 0, 3 * 3 * sizeof(float));
+  memset(p->strength_data.dv_force_loop, 0,
+         sizeof(p->strength_data.dv_force_loop));
   zero_sym_matrix(&p->strength_data.dS_dt);
 }
 
@@ -242,7 +243,8 @@ __attribute__((always_inline)) INLINE static void hydro_end_force_strength(
     struct part *restrict p) {
 
   /* Compute strain rate and rotation rate. */
-  float strain_rate_tensor[3][3], rotation_rate_tensor[3][3];
+  float strain_rate_tensor[hydro_dimension_integer][hydro_dimension_integer];
+  float rotation_rate_tensor[hydro_dimension_integer][hydro_dimension_integer];
   strength_compute_strain_rate_tensor(strain_rate_tensor,
                                       p->strength_data.dv_force_loop);
   strength_compute_rotation_rate_tensor(rotation_rate_tensor,
