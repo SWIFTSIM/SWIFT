@@ -747,6 +747,7 @@ void runner_do_timestep(struct runner *r, struct cell *c, const int timer) {
         /* Update particle */
         p->time_bin = get_time_bin(ti_new_step);
         if (p->gpart != NULL) p->gpart->time_bin = p->time_bin;
+        p->limiter_data.ti_step_end = ti_current;
 
         /* Update the tracers properties */
         tracers_after_timestep_part(
