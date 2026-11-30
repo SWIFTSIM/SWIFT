@@ -1170,6 +1170,10 @@ void cooling_print_backend(const struct cooling_function_data *cooling) {
           cooling->chemistry_data.H2_self_shielding);
   message("h2_shielding_length_method = %d",
           (int)cooling->h2_shielding_length_method);
+  if (cooling->h2_shielding_sobolev)
+    message(
+        "h2_shielding_path = sobolev: rho / |grad rho|, between the particle "
+        "spacing and kernel_gamma h");
   message("h2_transported_lw_rate_shielding = %d",
           (int)cooling->h2_transported_lw_rate_shielding);
   if (cooling->h2_shielding_length_method ==
@@ -1301,6 +1305,13 @@ static void cooling_fill_inputs(const struct phys_const *phys_const,
     inputs->H2_self_shielding_length =
         cooling->h2_shielding_path_in_kernel_radii * kernel_gamma * p->h *
         cosmo->a;
+
+  /* Sobolev length rho / |grad rho| of the gas, between the particle spacing
+     and the kernel radius. The comoving ratio times a is the physical ratio.
+     It also sets the dust column of the backgrounds below. */
+  if (cooling->h2_shielding_sobolev)
+    inputs->H2_self_shielding_length =
+        radiation_get_part_sobolev_length(p) * cosmo->a;
 
   /* Proper length in length_units for the column shielding of the UV
      background; SWIFT runs with comoving_coordinates = 0. */
@@ -1901,6 +1912,15 @@ void cooling_cool_part(const struct phys_const *phys_const,
         hydro_get_physical_internal_energy(p, xp, cosmo));
     return;
   }
+
+  /* A gradient loop has run before any step with dt > 0, unless the feedback
+     is off (no --feedback) and never summed the gradient. */
+  if (cooling->h2_shielding_sobolev && !radiation_part_has_sobolev_length(p))
+    error(
+        "Particle %lld has no density gradient for "
+        "GeajayCooling:h2_shielding_path: " RADIATION_SELECTION_SOBOLEV_PATH
+        ". Run with the feedback on.",
+        p->id);
 
   /* Current energy */
   const float u_old = hydro_get_physical_internal_energy(p, xp, cosmo);

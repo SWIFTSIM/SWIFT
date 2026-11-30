@@ -419,8 +419,14 @@ struct cooling_function_data {
    * for "kernel_radius" (default), 2 for "kernel_diameter"
    * (GeajayCooling:h2_shielding_path). The length handed to geajay is
    * this path, and geajay forms N_H2 = n_H2 l from it. The dust column of the
-   * backgrounds uses the same path. */
+   * backgrounds uses the same path. 1 for "sobolev", where it is the
+   * cap above the floor. */
   float h2_shielding_path_in_kernel_radii;
+
+  /*! Is the mode-2 length the Sobolev length rho / |grad rho| of the gas,
+   * between the particle spacing h / eta and one kernel support radius
+   * (GeajayCooling:h2_shielding_path: sobolev)? */
+  int h2_shielding_sobolev;
 
   /*! Source of the length of the column shielding, with the method 4
    * (GeajayCooling:uv_shielding_length_method):

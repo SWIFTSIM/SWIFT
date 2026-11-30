@@ -209,7 +209,13 @@ Self-shielding
        the high value, above 0.4 (default: 7).
    * - ``h2_shielding_path``
      - (optional) Path for ``given_length``, also the path of the dust column of the backgrounds:
-       ``kernel_radius`` (kernel_gamma * h) or ``kernel_diameter`` (default: ``kernel_radius``).
+       ``kernel_radius`` (kernel_gamma * h), ``kernel_diameter``, or ``sobolev``: the Sobolev length
+       rho / \|grad rho\| of the gas, at least the particle spacing h / ``resolution_eta`` (1 / (``resolution_eta`` * kernel_gamma)
+       of the kernel radius, 0.42 for the default 1.2348 with Wendland C2), the scale below which the SPH gradient is not resolved, and at most kernel_gamma * h (default: ``kernel_radius``).
+       With ``per_band`` dust attenuation the dust column of the backgrounds follows the chosen path, so
+       ``sobolev`` shortens it too. No Richings and Schaye (2016) factor 1/2 is applied.
+       ``sobolev`` needs ``--with-feedback=GEAR`` with the isrf part of the subgrid radiation, whose
+       gradient loop estimates the density gradient; the run must have the feedback on.
 
 The ``hybrid_chimes`` length
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^

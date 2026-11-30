@@ -63,8 +63,39 @@ feedback_get_radiation_packet_constants(const struct feedback_props *fp) {
 #endif
 
 /**
+ * @brief Add the term of neighbour j to the density gradient sum of i.
+ *
+ * Difference form sum_j m_j (1 - rho_i / rho_j) W'(r / h_i) dx / r, which is
+ * zero in uniform gas. #radiation_end_density_gradient applies h_i^-(d+1).
+ * Two particles at one position give no term.
+ *
+ * @param r2 Comoving square distance between the two particles.
+ * @param dx Comoving vector separating both particles (pi - pj).
+ * @param hi Comoving smoothing-length of particle i.
+ * @param pi Particle whose sum is updated.
+ * @param pj Neighbour.
+ */
+__attribute__((always_inline)) INLINE static void
+radiation_density_gradient_accumulate(const float r2, const float dx[3],
+                                      const float hi, struct part *restrict pi,
+                                      const struct part *restrict pj) {
+  if (!(r2 > 0.f)) return;
+
+  const float r = sqrtf(r2);
+  float wi, wi_dx;
+  kernel_deval(r / hi, &wi, &wi_dx);
+
+  const float rho_i = hydro_get_comoving_density(pi);
+  const float rho_j = hydro_get_comoving_density(pj);
+  const float term = hydro_get_mass(pj) * (1.f - rho_i / rho_j) * wi_dx / r;
+  for (int k = 0; k < 3; k++)
+    pi->feedback_data.density_gradient_sum[k] += term * dx[k];
+}
+
+/**
  * @brief Gradient-loop interaction between two particles (symmetric): the
- * gradient accumulators of the packet transport of both are updated.
+ * gradient accumulators of the packet transport of both are updated, and their
+ * density gradient sums if the run asks for them.
  *
  * @param r2 Comoving square distance between the two particles.
  * @param dx Comoving vector separating both particles (pi - pj).
@@ -81,11 +112,17 @@ __attribute__((always_inline)) INLINE static void runner_iact_isrf_gradient(
     struct part *restrict pi, struct part *restrict pj, const float a,
     const float H, const struct radiation_packet_constants *constants) {
 
+  const float dx_ij[3] = {-dx[0], -dx[1], -dx[2]};
+
+  if (constants != NULL && constants->density_gradient) {
+    radiation_density_gradient_accumulate(r2, dx, hi, pi, pj);
+    radiation_density_gradient_accumulate(r2, dx_ij, hj, pj, pi);
+  }
+
   /* The flag copies the run-wide switch (radiation_set_part_transport), so it
    * is the same for pj. */
   if (!pi->feedback_data.ISRF_packet_transport) return;
 
-  const float dx_ij[3] = {-dx[0], -dx[1], -dx[2]};
   radiation_packet_gradient_accumulate(
       dx_ij, hi, hj, 1, RADIATION_PACKET_REACH_ALL, pi, pj, constants);
   radiation_packet_gradient_accumulate(
@@ -96,7 +133,8 @@ __attribute__((always_inline)) INLINE static void runner_iact_isrf_gradient(
  * @brief Gradient-loop interaction between two particles (non-symmetric):
  * particle i is updated and gathers its inner part of the reach. If j is
  * active, its outer part of the reach, which this visit of i is the only one to
- * see, is added to the accumulators of j.
+ * see, is added to the accumulators of j. The density gradient sum, if the run
+ * asks for it, is updated for i only.
  *
  * @param r2 Comoving square distance between the two particles.
  * @param dx Comoving vector separating both particles (pi - pj).
@@ -115,6 +153,10 @@ runner_iact_nonsym_isrf_gradient(
     struct part *restrict pi, struct part *restrict pj, const float a,
     const float H, const struct radiation_packet_constants *constants,
     const int pj_active) {
+
+  /* Only i: the visit of j adds its own term. */
+  if (constants != NULL && constants->density_gradient)
+    radiation_density_gradient_accumulate(r2, dx, hi, pi, pj);
 
   if (pi->feedback_data.ISRF_packet_transport) {
     const float dx_ij[3] = {-dx[0], -dx[1], -dx[2]};

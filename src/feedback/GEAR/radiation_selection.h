@@ -89,6 +89,33 @@ __attribute__((always_inline)) INLINE static int radiation_selection_get_switch(
   return parser_get_opt_param_int(params, name, 0);
 }
 
+/*! Value of GeajayCooling:h2_shielding_path that selects the Sobolev length
+    rho / |grad rho|. */
+#define RADIATION_SELECTION_SOBOLEV_PATH "sobolev"
+
+/**
+ * @brief Does the H2 self-shielding of the cooling use the Sobolev length,
+ * which needs the density gradient of the gradient loop?
+ *
+ * Read here so that the feedback, which sums the gradient, and the cooling,
+ * which reads it, agree. An absent key is not saved as a default.
+ *
+ * @param params The parsed parameters.
+ * @return 1 if GeajayCooling:h2_shielding_path is sobolev, 0 otherwise.
+ */
+__attribute__((always_inline)) INLINE static int
+radiation_selection_wants_density_gradient(struct swift_params *params) {
+#if defined(COOLING_GEAJAY)
+  const char *key = "GeajayCooling:h2_shielding_path";
+  if (!parser_does_param_exist(params, key)) return 0;
+  char path[PARSER_MAX_LINE_SIZE];
+  parser_get_param_string(params, key, path);
+  return strcmp(path, RADIATION_SELECTION_SOBOLEV_PATH) == 0;
+#else
+  return 0;
+#endif
+}
+
 /**
  * @brief Stop the run if H2 line absorption is on and the cooling cannot
  * support it.
