@@ -22,7 +22,11 @@
 /* Config parameters. */
 #include <config.h>
 
+/* Local headers. */
+#include "inline.h"
+
 /* Standard headers. */
+#include <stddef.h>
 #include <stdio.h>
 
 /* Forward declarations. */
@@ -43,14 +47,20 @@ struct zoom_pm_mesh {
   /*! The number of threads used by the FFTW library */
   int nr_threads;
 
+  /*! Use FFTW-MPI slab decomposition, matching the global mesh option */
+  int distributed_mesh;
+
   /*! Use private cell patches instead of per-particle atomic writes */
   int use_local_patches;
 
   /*! Number of background top-level cell shells around the zoom region */
   int buffer_cells;
 
-  /*! Side-length of the mesh */
-  int N;
+  /*! Requested number of mesh cells along the longest covered axis */
+  int side_length;
+
+  /*! Number of mesh cells along each axis */
+  int N[3];
 
   /*! Lower corner of the mesh in box coordinates */
   double loc[3];
@@ -58,7 +68,7 @@ struct zoom_pm_mesh {
   /*! Side-length of the mesh region along each axis */
   double dim[3];
 
-  /*! Conversion factor between box and mesh size */
+  /*! Conversion factor between box and mesh size (the same on all axes) */
   double cell_fac;
 
   /*! Lower bound of the region in which forces can be interpolated */
@@ -79,12 +89,38 @@ struct zoom_pm_mesh {
   /*! Distance below which tree forces are retained */
   double r_cut_min;
 
+  /*! Largest covered softening already reported as exceeding r_s */
+  double max_softening_reported;
+
   /*! Full zero-padded mesh used as density and potential field */
   double *potential_global;
 
   /*! Fourier transform of the static isolated-convolution kernel */
   void *kernel_fft;
 };
+
+/**
+ * @brief Returns the 1D index of a cell in the zero-padded zoom mesh.
+ *
+ * The zero-padded mesh has 2 N[i] cells along axis i and is stored in
+ * row-major order. As in row_major_id_periodic(), indices wrap around along
+ * each axis.
+ *
+ * @param i Index along x.
+ * @param j Index along y.
+ * @param k Index along z.
+ * @param N Number of cells of the active zoom mesh along each axis.
+ */
+__attribute__((always_inline)) INLINE static size_t zoom_mesh_padded_id(
+    const int i, const int j, const int k, const int N[3]) {
+
+  const int M[3] = {2 * N[0], 2 * N[1], 2 * N[2]};
+  const size_t i_wrap = (size_t)((i + M[0]) % M[0]);
+  const size_t j_wrap = (size_t)((j + M[1]) % M[1]);
+  const size_t k_wrap = (size_t)((k + M[2]) % M[2]);
+
+  return (i_wrap * M[1] + j_wrap) * M[2] + k_wrap;
+}
 
 /* Prototypes. */
 void zoom_mesh_init(struct zoom_pm_mesh *mesh, struct swift_params *params,
@@ -95,13 +131,15 @@ void zoom_mesh_clean(struct zoom_pm_mesh *mesh);
 void zoom_mesh_allocate(struct zoom_pm_mesh *mesh);
 void zoom_mesh_free(struct zoom_pm_mesh *mesh);
 void zoom_mesh_regrid(struct zoom_pm_mesh *mesh, const struct space *s);
+double zoom_mesh_check_softening(struct zoom_pm_mesh *mesh,
+                                 const struct space *s);
 void zoom_mesh_compute_potential(struct zoom_pm_mesh *mesh,
                                  const struct space *s, struct threadpool *tp,
                                  int verbose);
 int zoom_mesh_cell_is_covered(const struct zoom_pm_mesh *mesh,
-                              const struct cell *c, const int use_max_dx);
+                              const struct cell *c);
 double zoom_mesh_CIC_deconvolution(const int kx, const int ky, const int kz,
-                                   const int N);
+                                   const int N[3]);
 void zoom_mesh_struct_dump(const struct zoom_pm_mesh *mesh, FILE *stream);
 void zoom_mesh_struct_restore(struct zoom_pm_mesh *mesh, FILE *stream);
 
