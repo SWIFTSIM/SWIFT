@@ -133,6 +133,45 @@ static double zoom_mesh_expected_acceleration_x(const double cell_fac,
 
   return cell_fac * a;
 }
+
+/**
+ * @brief Compute the expected mesh acceleration along one axis from the
+ * analytic kernel, for an arbitrary separation.
+ *
+ * As zoom_mesh_expected_acceleration_x(), but for a probe displaced from the
+ * source by a whole number of mesh cells along each axis.
+ *
+ * @param cell_fac The mesh cell conversion factor.
+ * @param offset The probe mesh index minus the source mesh index, per axis.
+ * @param axis The axis along which to compute the acceleration.
+ * @param r_s_zoom The zoom mesh smoothing scale.
+ * @param r_s_global The global mesh smoothing scale.
+ * @return The expected acceleration for unit mass and G=1.
+ */
+static double zoom_mesh_expected_acceleration(const double cell_fac,
+                                              const int offset[3],
+                                              const int axis,
+                                              const double r_s_zoom,
+                                              const double r_s_global) {
+
+  double phi[5];
+  for (int n = -2; n <= 2; ++n) {
+    double r2 = 0.;
+    for (int i = 0; i < 3; ++i) {
+      const double dx = (offset[i] + (i == axis ? n : 0)) / cell_fac;
+      r2 += dx * dx;
+    }
+    phi[n + 2] = zoom_mesh_test_kernel(sqrt(r2), r_s_zoom, r_s_global);
+  }
+
+  double a = 0.;
+  a += (1. / 12.) * phi[4];
+  a -= (2. / 3.) * phi[3];
+  a += (2. / 3.) * phi[1];
+  a -= (1. / 12.) * phi[0];
+
+  return cell_fac * a;
+}
 #endif
 
 /**
@@ -186,14 +225,17 @@ int main(int argc, char *argv[]) {
   /* The zoom mesh */
   zoom_mesh.enabled = 1;
   zoom_mesh.use_local_patches = 1;
-  zoom_mesh.N = 16;
+  zoom_mesh.side_length = 16;
+  zoom_mesh.N[0] = 16;
+  zoom_mesh.N[1] = 16;
+  zoom_mesh.N[2] = 16;
   zoom_mesh.loc[0] = 10.;
   zoom_mesh.loc[1] = 10.;
   zoom_mesh.loc[2] = 10.;
   zoom_mesh.dim[0] = 30.;
   zoom_mesh.dim[1] = 30.;
   zoom_mesh.dim[2] = 30.;
-  zoom_mesh.cell_fac = zoom_mesh.N / zoom_mesh.dim[0];
+  zoom_mesh.cell_fac = zoom_mesh.N[0] / zoom_mesh.dim[0];
 
   /* Where can forces be interpolated? (As done in zoom_mesh_gravity.c) */
   for (int i = 0; i < 3; ++i) {
@@ -232,8 +274,9 @@ int main(int argc, char *argv[]) {
     const double x = M_PI * test_mode[axis] / 32.;
     expected_deconvolution *= pow(x / sin(x), 4.);
   }
-  const double measured_deconvolution =
-      zoom_mesh_CIC_deconvolution(test_mode[0], test_mode[1], test_mode[2], 32);
+  const int test_mode_N[3] = {32, 32, 32};
+  const double measured_deconvolution = zoom_mesh_CIC_deconvolution(
+      test_mode[0], test_mode[1], test_mode[2], test_mode_N);
   if (fabs(measured_deconvolution - expected_deconvolution) > 1e-12) {
     error("Shared CIC deconvolution differs from the global PM convention");
   }
@@ -255,10 +298,10 @@ int main(int argc, char *argv[]) {
   cell_make_multipoles(&cj, /*ti_current=*/0, &props);
 
   /* Both should be covered */
-  if (!zoom_mesh_cell_is_covered(&zoom_mesh, &ci, /*use_max_dx=*/0)) {
+  if (!zoom_mesh_cell_is_covered(&zoom_mesh, &ci)) {
     error("ci should be covered by the zoom mesh");
   }
-  if (!zoom_mesh_cell_is_covered(&zoom_mesh, &cj, /*use_max_dx=*/0)) {
+  if (!zoom_mesh_cell_is_covered(&zoom_mesh, &cj)) {
     error("cj should be covered by the zoom mesh");
   }
 
@@ -270,10 +313,17 @@ int main(int argc, char *argv[]) {
     straddling_top.width[axis] = 6.;
   }
   ci.top = &straddling_top;
-  if (zoom_mesh_cell_is_covered(&zoom_mesh, &ci, /*use_max_dx=*/0)) {
+  if (zoom_mesh_cell_is_covered(&zoom_mesh, &ci)) {
     error("Leaf in a partially covered top cell used the zoom mesh");
   }
   ci.top = &ci;
+
+  /* Move cj outside the zoom mesh and check it is no longer covered. */
+  cj.loc[0] = 39.5;
+  cell_make_multipoles(&cj, /*ti_current=*/1, &props);
+  if (zoom_mesh_cell_is_covered(&zoom_mesh, &cj)) {
+    error("cj should not be covered by the zoom mesh");
+  }
 
 #ifdef HAVE_FFTW
   /* Check the force of a source on a probe against the analytic kernel
@@ -311,16 +361,16 @@ int main(int argc, char *argv[]) {
 
   threadpool_init(&e.threadpool, /*num_threads=*/4);
 
-  /* Do the calculation */
   zoom_mesh_allocate(&zoom_mesh);
-  zoom_mesh_compute_potential(&zoom_mesh, &s, &e.threadpool, /*verbose=*/0);
 
-  /* Did we get the force we expected? */
+  /* Do the calculation */
+  zoom_mesh_compute_potential(&zoom_mesh, &s, &e.threadpool, /*verbose=*/0);
   const double expected_ax = zoom_mesh_expected_acceleration_x(
       zoom_mesh.cell_fac, source_i, probe_i, zoom_mesh.r_s, mesh.r_s);
   const double measured_ax = mesh_cells[1].grav.parts[0].a_grav_mesh[0];
   const double analytic_tolerance = 4e-3 * max(1., fabs(expected_ax));
 
+  /* Did we get the force we expected? */
   if (fabs(measured_ax - expected_ax) > analytic_tolerance) {
     error(
         "Zoom mesh Hockney force mismatch: measured=%e expected=%e diff=%e "
@@ -418,8 +468,14 @@ int main(int argc, char *argv[]) {
     error("Zoom mesh kernel should have been cached before regrid");
   }
   zoom_mesh_regrid(&zoom_mesh, &s);
-  if (zoom_mesh.loc[0] != 11. || zoom_mesh.dim[0] != 32. ||
-      fabs(zoom_mesh.r_s - props.a_smooth * 2.) > 1e-12 ||
+  /* The 32 wide covered region spans N - 5 = 11 mesh cells, with two more
+   * below it and three above. */
+  const double regrid_width = 32. / 11.;
+  if (fabs(zoom_mesh.loc[0] - (11. - 2. * regrid_width)) > 1e-12 ||
+      fabs(zoom_mesh.dim[0] - 16. * regrid_width) > 1e-12 ||
+      fabs(zoom_mesh.active_min[0] - 11.) > 1e-4 ||
+      fabs(zoom_mesh.active_max[0] - 43.) > 1e-4 ||
+      fabs(zoom_mesh.r_s - props.a_smooth * regrid_width) > 1e-12 ||
       zoom_mesh.kernel_fft != NULL) {
     error("Zoom mesh regrid did not update geometry and discard cached kernel");
   }
@@ -431,6 +487,122 @@ int main(int argc, char *argv[]) {
       !isfinite(mesh_cells[1].grav.parts[0].a_grav_mesh[0]) ||
       mesh_cells[1].grav.parts[0].a_grav_mesh[0] == 0.f) {
     error("Regridded zoom mesh failed to reconstruct its kernel and force");
+  }
+
+  /* A zoom region that is not cubic gives a mesh with the same spacing along
+   * all axes but fewer cells along the shorter ones. The 30 wide z axis spans
+   * the 11 covered cells, so the 12 wide x and y axes need 5 covered cells
+   * with the slack shared between the two sides. */
+  zoom_props.dim[2] = 30.;
+  zoom_mesh.buffer_cells = 0;
+  zoom_mesh_regrid(&zoom_mesh, &s);
+  const double slab_width = 30. / 11.;
+  const double slab_slack = 5. * slab_width - 12.;
+  if (zoom_mesh.N[0] != 10 || zoom_mesh.N[1] != 10 || zoom_mesh.N[2] != 16) {
+    error("Non-cubic zoom mesh has [%d, %d, %d] cells instead of [10, 10, 16]",
+          zoom_mesh.N[0], zoom_mesh.N[1], zoom_mesh.N[2]);
+  }
+  if (fabs(zoom_mesh.cell_fac - 1. / slab_width) > 1e-12 ||
+      fabs(zoom_mesh.r_s - props.a_smooth * slab_width) > 1e-12 ||
+      fabs(zoom_mesh.loc[0] - (21. - 0.5 * slab_slack - 2. * slab_width)) >
+          1e-12 ||
+      fabs(zoom_mesh.loc[2] - (21. - 2. * slab_width)) > 1e-12 ||
+      fabs(zoom_mesh.dim[0] - 10. * slab_width) > 1e-12 ||
+      fabs(zoom_mesh.dim[2] - 16. * slab_width) > 1e-12 ||
+      fabs(zoom_mesh.active_min[0] - 21.) > 1e-4 ||
+      fabs(zoom_mesh.active_max[0] - 33.) > 1e-4 ||
+      fabs(zoom_mesh.active_max[2] - 51.) > 1e-4) {
+    error("Non-cubic zoom mesh regrid gave the wrong geometry");
+  }
+
+  /* Check the forces on an elongated mesh with a different number of cells
+   * along each axis, for a source and a probe on mesh nodes. The probe is
+   * displaced along the shortest axis, along the longest axis and along a
+   * diagonal. Everything is then repeated with the order of the axes
+   * reversed, which must give the same forces with the axes swapped. */
+  const double long_width = 30. / 16.;
+  const int long_N[3] = {16, 24, 40};
+  const int long_source = 6;
+  const int long_offsets[3][3] = {{3, 0, 0}, {0, 0, 10}, {0, 4, 8}};
+  float long_measured[3][3];
+
+  for (int reversed = 0; reversed < 2; ++reversed) {
+
+    zoom_mesh_clean(&zoom_mesh);
+    zoom_mesh.enabled = 1;
+    zoom_mesh.side_length = 40;
+    zoom_mesh.cell_fac = 1. / long_width;
+    for (int axis = 0; axis < 3; ++axis) {
+      zoom_mesh.N[axis] = long_N[reversed ? 2 - axis : axis];
+      zoom_mesh.loc[axis] = 10.;
+      zoom_mesh.dim[axis] = zoom_mesh.N[axis] * long_width;
+      const double tol = 1e-6 * zoom_mesh.dim[axis];
+      zoom_mesh.active_min[axis] = zoom_mesh.loc[axis] + 2. * long_width - tol;
+      zoom_mesh.active_max[axis] =
+          zoom_mesh.loc[axis] + zoom_mesh.dim[axis] - 3. * long_width + tol;
+    }
+    zoom_mesh.r_cut_max = 2.;
+    zoom_mesh.r_s = 1.;
+    zoom_mesh.r_s_inv = 1.;
+    zoom_mesh_allocate(&zoom_mesh);
+
+    for (int test = 0; test < 3; ++test) {
+
+      int offset[3];
+      for (int axis = 0; axis < 3; ++axis) {
+        offset[axis] = long_offsets[test][reversed ? 2 - axis : axis];
+        const double x_source = zoom_mesh.loc[axis] + long_source * long_width;
+        const double x_probe = x_source + offset[axis] * long_width;
+        mesh_cells[0].grav.parts[0].x[axis] = x_source;
+        mesh_cells[0].loc[axis] = x_source - 0.5;
+        mesh_cells[1].grav.parts[0].x[axis] = x_probe;
+        mesh_cells[1].loc[axis] = x_probe - 0.5;
+      }
+
+      double expected[3], expected_norm = 0.;
+      for (int axis = 0; axis < 3; ++axis) {
+        expected[axis] = zoom_mesh_expected_acceleration(
+            zoom_mesh.cell_fac, offset, axis, zoom_mesh.r_s, mesh.r_s);
+        expected_norm += expected[axis] * expected[axis];
+      }
+      expected_norm = sqrt(expected_norm);
+
+      /* Both deposition methods must agree with the analytic kernel. As
+       * above, CIC deconvolution modifies the sampled reference slightly. */
+      for (int use_local_patches = 0; use_local_patches < 2;
+           ++use_local_patches) {
+
+        zoom_mesh.use_local_patches = use_local_patches;
+        for (int axis = 0; axis < 3; ++axis) {
+          mesh_cells[1].grav.parts[0].a_grav_mesh[axis] = 0.f;
+        }
+        zoom_mesh_compute_potential(&zoom_mesh, &s, &e.threadpool,
+                                    /*verbose=*/0);
+
+        const float *measured = mesh_cells[1].grav.parts[0].a_grav_mesh;
+        message(
+            "Zoom mesh [%d, %d, %d], offset [%d, %d, %d], local_patches=%d: "
+            "measured=[%e, %e, %e] expected=[%e, %e, %e]",
+            zoom_mesh.N[0], zoom_mesh.N[1], zoom_mesh.N[2], offset[0],
+            offset[1], offset[2], use_local_patches, measured[0], measured[1],
+            measured[2], expected[0], expected[1], expected[2]);
+
+        for (int axis = 0; axis < 3; ++axis) {
+          if (fabs(measured[axis] - expected[axis]) > 0.15 * expected_norm) {
+            error("Non-cubic zoom mesh force mismatch along axis %d", axis);
+          }
+
+          /* The force must not depend on which axis is the long one. */
+          const int original_axis = reversed ? 2 - axis : axis;
+          if (!reversed) {
+            long_measured[test][axis] = measured[axis];
+          } else if (fabs(measured[axis] - long_measured[test][original_axis]) >
+                     1e-6 * expected_norm) {
+            error("Zoom mesh force changed when reversing the mesh axes");
+          }
+        }
+      }
+    }
   }
 
   zoom_mesh_clean(&zoom_mesh);
