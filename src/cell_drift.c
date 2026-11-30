@@ -1250,16 +1250,14 @@ void cell_drift_multipole(struct cell *c, const struct engine *e) {
   /* Update the time of the last drift. Release store: a thread that reads
    * the new time in cell_drift_multipole_if_needed() without taking the lock
    * also sees the drifted multipole. */
-  __atomic_store_n(&c->grav.ti_old_multipole, ti_current, __ATOMIC_RELEASE);
+  lock_store_release_ll(&c->grav.ti_old_multipole, ti_current);
 }
 
 /**
  * @brief Drifts the multipole of a cell to the current time if it has not
  * been drifted yet, safely when several threads may do so concurrently.
  *
- * The multipoles of the cells near the active ones are visited many times
- * by the threads of the unskip, and almost all the visits find them already
- * drifted. We hence first check the time of the last drift without taking
+ * We hence first check the time of the last drift without taking
  * the lock, and only lock (and check again) when a drift may be needed.
  *
  * @param c The #cell.
@@ -1269,9 +1267,7 @@ void cell_drift_multipole_if_needed(struct cell *c, const struct engine *e) {
 
   /* Already drifted? Acquire load: pairs with the release store at the end
    * of cell_drift_multipole(), so the drifted multipole is visible. */
-  if (__atomic_load_n(&c->grav.ti_old_multipole, __ATOMIC_ACQUIRE) >=
-      e->ti_current)
-    return;
+  if (lock_load_acquire_ll(&c->grav.ti_old_multipole) >= e->ti_current) return;
 
   /* Atomically drift the multipole */
   lock_lock(&c->grav.mlock);
