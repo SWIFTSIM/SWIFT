@@ -52,7 +52,8 @@ void cooling_cool_part(const struct phys_const *phys_const,
                        const struct pressure_floor_props *pressure_floor,
                        const struct cooling_function_data *cooling,
                        struct part *p, struct xpart *xp, const float dt,
-                       const float dt_therm, const double time);
+                       const float dt_therm, const double dt_uncooled,
+                       const double time);
 
 float cooling_timestep(const struct cooling_function_data *cooling,
                        const struct phys_const *phys_const,

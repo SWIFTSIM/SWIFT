@@ -38,11 +38,24 @@ max_radius_expansion_tries=${max_radius_expansion_tries:=5} # Stars:HII_max_radi
 radius_expansion_factor=${radius_expansion_factor:=1.1} # Stars:HII_radius_expansion_factor override
 run_name=${run_name:=""}
 restart=${restart:=0}
+glass_n=${glass_n:=16}           # Particles per side of the glass cube the gas is laid on (0 = random positions, no glass); see README's Resolution section
 hydrogen_mass_fraction=${hydrogen_mass_fraction:=} # Empty keeps params.yml (0.76); 1 = the paper's pure hydrogen. Also sets SPH:H_mass_fraction
 
 hydrogen_args=()
 if [ -n "$hydrogen_mass_fraction" ]; then
     hydrogen_args=(-P "GrackleCooling:HydrogenFractionByMass:$hydrogen_mass_fraction" -P "SPH:H_mass_fraction:$hydrogen_mass_fraction")
+fi
+
+glass_args=()
+if [ "$glass_n" -gt 0 ]
+then
+    glass_file="glassCube_${glass_n}.hdf5"
+    if [ ! -e "$glass_file" ]
+    then
+        echo "Fetching the glass file ($glass_file)..."
+        ./getGlass.sh $glass_n
+    fi
+    glass_args=(--glass "$glass_file")
 fi
 
 if [ -e ICs_husmith.hdf5 ]
@@ -60,6 +73,7 @@ then
                 --clump_distance_pc $clump_distance_pc \
                 --clump_radius_pc $clump_radius_pc \
                 --n_cells $n_cells --star_type $star_type \
+                "${glass_args[@]}" \
             -o ICs_husmith.hdf5
 fi
 

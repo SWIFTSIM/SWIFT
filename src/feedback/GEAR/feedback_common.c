@@ -898,6 +898,7 @@ __attribute__((always_inline)) INLINE static void feedback_hii_claim_part(
   }
 #endif
   timestep_sync_part(pj);
+  radiation_mark_part_claimed_since_drift(pj);
 
   /* A candidate costing more than the budget takes what is left. */
   radiation_consume_ionizing_photons(si, pixel, cost);

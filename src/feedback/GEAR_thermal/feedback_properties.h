@@ -212,6 +212,10 @@ struct feedback_props {
    * Read only when #ISRF_packet_light_speed is not unlimited. */
   float ISRF_packet_light_speed_fraction_of_c;
 
+  /*! Minimum speed of the packet hops with the cap light speed, internal
+   * units. The gas time step is bounded by `a h_i / v`. 0 is off. */
+  float ISRF_packet_minimum_hop_speed;
+
   /*! Time constant of the running mean of the packet field, internal units. 0
    * is off. */
   float ISRF_packet_read_mean_time;
@@ -450,6 +454,10 @@ __attribute__((always_inline)) INLINE static void feedback_props_print(
         message(
             "ISRF packet light speed time step margin                   = %g",
             feedback_props->ISRF_packet_light_speed_time_step_margin);
+      if (feedback_props->ISRF_packet_minimum_hop_speed > 0.f)
+        message(
+            "ISRF packet minimum hop speed (internal units)             = %g",
+            feedback_props->ISRF_packet_minimum_hop_speed);
       message("ISRF packet field read mean time (internal units, 0 = off) = %g",
               feedback_props->ISRF_packet_read_mean_time);
       message("ISRF H2 line absorption along the packet path              = %s",
@@ -992,6 +1000,22 @@ __attribute__((always_inline)) INLINE static void feedback_props_init(
           fp->ISRF_packet_light_speed_time_step_margin);
 
     feedback_props_read_packet_light_speed(params, fp);
+
+    const float minimum_hop_speed_km_s = parser_get_opt_param_float(
+        params, "GEARFeedback:ISRF_packet_minimum_hop_speed_km_s", 0.f);
+    if (!(minimum_hop_speed_km_s >= 0.f))
+      error(
+          "GEARFeedback:ISRF_packet_minimum_hop_speed_km_s must be >= 0 (got "
+          "%g).",
+          minimum_hop_speed_km_s);
+    if (minimum_hop_speed_km_s > 0.f &&
+        fp->ISRF_packet_light_speed != isrf_packet_light_speed_cap)
+      error(
+          "GEARFeedback:ISRF_packet_minimum_hop_speed_km_s acts only with "
+          "GEARFeedback:ISRF_packet_light_speed: cap.");
+    fp->ISRF_packet_minimum_hop_speed =
+        1e5 * minimum_hop_speed_km_s /
+        units_cgs_conversion_factor(us, UNIT_CONV_SPEED);
 
     fp->ISRF_packet_constants.cone_power = parser_get_opt_param_float(
         params, "GEARFeedback:ISRF_packet_cone_power",

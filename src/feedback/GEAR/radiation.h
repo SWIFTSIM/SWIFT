@@ -37,6 +37,8 @@
 #include "stellar_evolution_struct.h"
 #include "units.h"
 
+#include <float.h>
+
 /*! Scale of the dot_N_ion tables: they store (raw value / this factor) to fit
     float, and every reader multiplies back. */
 #define RADIATION_DOT_N_ION_TABLE_SCALING 1e50
@@ -279,6 +281,10 @@ void radiation_tag_part_as_ionized(struct part *p, struct xpart *xp,
 void radiation_reset_part_ionized_tag(struct part *p, struct xpart *xp);
 char radiation_is_part_tagged_as_ionized(const struct part *p,
                                          const struct xpart *xp);
+void radiation_mark_part_claimed_since_drift(struct part *p);
+void radiation_clear_part_claimed_since_drift(struct part *p);
+float radiation_hii_claim_part_timestep(const struct part *p,
+                                        const struct engine *e);
 double radiation_get_part_ionized_end_time(const struct part *p,
                                            const struct xpart *xp);
 long long radiation_get_part_ionized_star_id(const struct part *p,
@@ -338,6 +344,15 @@ __attribute__((always_inline)) INLINE static char
 radiation_is_part_tagged_as_ionized(const struct part *p,
                                     const struct xpart *xp) {
   return 0;
+}
+__attribute__((always_inline)) INLINE static void
+radiation_mark_part_claimed_since_drift(struct part *p) {}
+__attribute__((always_inline)) INLINE static void
+radiation_clear_part_claimed_since_drift(struct part *p) {}
+__attribute__((always_inline)) INLINE static float
+radiation_hii_claim_part_timestep(const struct part *p,
+                                  const struct engine *e) {
+  return FLT_MAX;
 }
 __attribute__((always_inline)) INLINE static double
 radiation_get_part_ionized_end_time(const struct part *p,

@@ -378,10 +378,11 @@ void feedback_end_force(struct part *p, const struct engine *e) {
 }
 
 /**
- * @brief Radiation timestep bound of a particle, see
- * #radiation_isrf_part_timestep.
+ * @brief Radiation timestep bound of a particle: the smaller of the ISRF
+ * bound (#radiation_isrf_part_timestep) and the bound of a fresh HII claim
+ * (#radiation_hii_claim_part_timestep).
  *
- * Stops the run if the bound is below TimeIntegration:dt_min.
+ * Stops the run if the ISRF bound is below TimeIntegration:dt_min.
  *
  * @param p The particle to consider.
  * @param e The #engine.
@@ -395,18 +396,23 @@ float feedback_compute_part_timestep(const struct part *restrict p,
    * candidates in get_part_timestep(). */
   const float dt_isrf_scaled = dt_isrf * e->cosmology->time_step_factor;
   if (dt_isrf_scaled < e->dt_min) {
+    const char *remedy =
+        e->feedback_props->ISRF_packet_light_speed ==
+                isrf_packet_light_speed_fixed
+            ? "GEARFeedback:ISRF_packet_light_speed=fixed forces "
+              "dt_rad = margin*a*h/(f*c) below dt_min for this particle's h. "
+              "Lower GEARFeedback:ISRF_packet_light_speed_fraction_of_c "
+              "(dt_rad grows as 1/f), use the mode cap, or lower dt_min."
+            : "GEARFeedback:ISRF_packet_minimum_hop_speed_km_s forces "
+              "dt_rad = a*h/v_min below dt_min for this particle's h. Lower "
+              "it (dt_rad grows as 1/v_min), set it to 0, or lower dt_min.";
     error(
         "part (id=%lld) wants an ISRF radiation time-step (%e, %e after "
-        "the cosmology factor) below TimeIntegration:dt_min (%e): "
-        "GEARFeedback:ISRF_packet_light_speed=fixed with "
-        "GEARFeedback:ISRF_packet_light_speed_fraction_of_c=%g forces "
-        "dt_rad = margin*a*h/(f*c) below dt_min for this particle's h. "
-        "Lower the fraction (dt_rad grows as 1/f), use the mode cap, or "
-        "lower dt_min.",
-        p->id, dt_isrf, dt_isrf_scaled, e->dt_min,
-        e->feedback_props->ISRF_packet_light_speed_fraction_of_c);
+        "the cosmology factor) below TimeIntegration:dt_min (%e): %s",
+        p->id, dt_isrf, dt_isrf_scaled, e->dt_min, remedy);
   }
-  return dt_isrf;
+
+  return min(dt_isrf, radiation_hii_claim_part_timestep(p, e));
 }
 
 /**
@@ -421,6 +427,7 @@ void feedback_reset_part(struct part *p, struct xpart *xp,
                          const struct engine *e) {
   radiation_snapshot_part_propagation(p, xp, e);
   radiation_reset_part_ISRF_illumination_tag(p, e);
+  radiation_clear_part_claimed_since_drift(p);
 }
 
 /**
@@ -437,6 +444,7 @@ void feedback_reset_part(struct part *p, struct xpart *xp,
  */
 void feedback_first_init_part(struct part *restrict p) {
   radiation_first_init_part(p);
+  radiation_clear_part_claimed_since_drift(p);
 #if defined(WITH_MPI) && defined(GEAR_SUBGRID_RADIATION_HII)
   p->feedback_data.mu_eligibility = -1.f;
 #endif

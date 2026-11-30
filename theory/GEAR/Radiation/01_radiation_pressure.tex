@@ -140,8 +140,8 @@ much of the coupling volume around a star can be diffuse.
 A temperature-weighted single opacity (blending
 \citet{Hopkins2020}'s $\kappa_{\rm FUV}/\kappa_{\rm NUV}/\kappa_{\rm opt}$
 via the star's own blackbody fit) was considered and rejected: the
-blackbody fit is known (pychem validation) to be measurably wrong, up to
-35\%, for \code{single\_star}-type particles at this codebase's mass
+blackbody fit is known (pychem validation) to be measurably wrong
+for \code{single\_star}-type particles at this codebase's mass
 range, making a blackbody-weighted opacity indefensible for the actual
 spectral model in use. Implemented instead: a single fixed
 $\kappa_{\rm NUV}=1800\,{\rm cm^2\,g^{-1}}\,(Z/Z_\odot)$
@@ -291,8 +291,8 @@ momentum is applied only to flagged particles.
 \code{radiation\_pressure\_apply}
 (\code{src/feedback/GEAR/radiation\_iact.h:204-235}), called by
 \code{radiation\_iact\_nonsym\_feedback\_apply} (\code{radiation\_iact.h:406-432}). The two
-momentum fields are \code{src/feedback/GEAR\_thermal/feedback\_struct.h:947}
-(supernova and wind) and \code{:977} (radiation). The radiation kick is applied
+momentum fields are \code{src/feedback/GEAR\_thermal/feedback\_struct.h:951}
+(supernova and wind) and \code{:981} (radiation). The radiation kick is applied
 in \code{feedback\_update\_part\_radiation} (\code{radiation\_iact.h:454-469}). The
 flag \code{hit\_by\_radiation} is set at \code{radiation\_iact.h:233}.
 

@@ -14,7 +14,7 @@ Each star carries a band luminosity interpolated from the radiation datasets of 
 
 Injection alone illuminates only the stars' immediate neighbourhoods. Optionally (``GEARFeedback:ISRF_propagation: 1``), the light of each star is instead handed from particle to particle by a packet-hop transport: the light travels as packets of energy from one gas particle to the next, reaches gas beyond the source kernels at a finite speed and is shadowed by the gas in between. This is the only transport scheme of the module. The terms of the transport are explained in :ref:`gear_isrf_glossary`.
 
-The resulting per-particle field is handed to Grackle every step. The Lyman-Werner band alone sets the :math:`\mathrm{H}_2` photodissociation rate (Grackle mode 2 or 3 only; see :ref:`gear_radiation`'s Grackle cooling mode paragraph). Photoelectric heating uses a different field, the Habing field :math:`G_0`. The Habing band spans 6 to 13.6 eV, so :math:`G_0` sums the PE and Lyman-Werner band energies. Lyman-Werner energy therefore still feeds photoelectric heating at every Grackle mode, including below mode 2.
+The resulting per-particle field is handed to Grackle every step. The Lyman-Werner band alone sets the :math:`\mathrm{H}_2` photodissociation rate (Grackle mode 2 or 3, or geajay with an :math:`\mathrm{H}_2` network; see :ref:`gear_radiation`'s Grackle cooling mode paragraph). Photoelectric heating uses a different field, the Habing field :math:`G_0`. The Habing band spans 6 to 13.6 eV, so :math:`G_0` sums the PE and Lyman-Werner band energies. Lyman-Werner energy therefore still feeds photoelectric heating at every Grackle mode, including below mode 2.
 
 Working configurations are shipped in ``examples/SubgridTests/StellarFeedback/ISRF/``; each example directory carries its own README with its configure line, run command and check script.
 
@@ -46,8 +46,8 @@ See :ref:`gear_radiation` for the per-band Grackle mode gating shared by every r
 
 - The run-time key ``GeajayCooling:primordial_chemistry_network`` (``tabulated``, ``H_He``, ``H_He_H2`` or ``H_He_H2_D``, or 0 to 3) selects the species that the solver follows. It cannot exceed the mode chosen at configure time. :math:`\mathrm{H}_2` photodissociation acts only with ``H_He_H2`` or above.
 - ``GEARFeedback:with_interstellar_radiation_field`` sets ``GeajayCooling:dust_model`` to ``basic``, whatever the parameter file says.
-- ``GeajayCooling:isrf_from_field`` has no effect. With the ISRF on, the cooling always reads the field of the particle.
-- **H2 self-shielding.** Set ``GeajayCooling:h2_shielding_length_method`` to ``Jeans`` (local Jeans length) or ``given_length`` (column set by ``GeajayCooling:h2_shielding_path``) in every ISRF run that tracks :math:`\mathrm{H}_2`. The default ``none`` applies no :math:`\mathrm{H}_2` self-shielding to the local Lyman-Werner rate, and the gas can not keep its :math:`\mathrm{H}_2` in an illuminated cloud. If you leave ``none`` with the ISRF on and ``H_He_H2`` or above, SWIFT prints a warning at start-up and the run goes on. The shipped examples set the key explicitly.
+- ``GeajayCooling:isrf_from_field`` is not needed with the ISRF on: the cooling always reads the field of the particle. With ``background_mode`` other than ``per_band``, a nonzero value stops the run at start-up.
+- **H2 self-shielding.** Set ``GeajayCooling:h2_shielding_length_method`` to ``Jeans`` (local Jeans length) or ``given_length`` (column set by ``GeajayCooling:h2_shielding_path``) in every ISRF run that tracks :math:`\mathrm{H}_2`. The default ``none`` applies no :math:`\mathrm{H}_2` self-shielding to the local Lyman-Werner rate, and the gas can not keep its :math:`\mathrm{H}_2` in an illuminated cloud. If you leave ``none`` with the ISRF on and ``H_He_H2`` or above, SWIFT prints a warning at start-up and the run goes on. The shipped examples set the key explicitly. With ``GEARFeedback:ISRF_H2_line_absorption`` on, this length shields only the background rate: the H2 column of the packet shields the transported rate, so a kernel-radius length (``given_length`` with ``kernel_radius``) does not act on it.
 - **HII photoionization needs a species network.** With ``GEARFeedback:with_photoionization`` on and ``GeajayCooling:primordial_chemistry_network`` set to ``tabulated`` (0) in a build of mode 1 or higher, SWIFT stops at start-up. The tabulated solve does not write the species back, so the neutral hydrogen of gas that leaves an HII region would stay at zero. Use ``H_He`` or above, or build ``geajay_0`` to run with the tabulated network.
 
 **The yields table must carry the ISRF datasets.** This module additionally needs the ``L_PE``, ``L_LW``, ``Integrated_L_PE`` and ``Integrated_L_LW`` datasets in the table's ``Data/Radiation`` group, on top of the datasets every radiation channel needs. See :ref:`gear_radiation_tables` for the full requirement and how to get and check a table.
@@ -87,6 +87,9 @@ Light held by a gas particle with no downstream neighbour escapes and leaves the
 
 ``GEARFeedback:ISRF_packet_light_speed_time_step_margin`` (default ``0.5``)
   Margin :math:`f_{\Delta t}` of the time step bound of ``fixed``, in :math:`(0, 1.69]`. Above about :math:`0.8` the bulk of the light lags behind the limit speed while its front keeps it.
+
+``GEARFeedback:ISRF_packet_minimum_hop_speed_km_s`` (default ``0``, off)
+  Only with ``cap``. Bounds the time step of each gas particle by :math:`a\,h / v_{\min}`, so that the light moves at about :math:`v_{\min}` (in km/s), since the hop length is the separation of the neighbour, up to the kernel radius. Production runs leave it off; it makes the steps shorter.
 
 ``GEARFeedback:ISRF_packet_cone_power`` (default ``4``)
   Power :math:`p \geq 1` of the transmission cone. A larger value gives a narrower beam and less lateral spread.
@@ -135,7 +138,7 @@ Accuracy.
 Which mode?
 ~~~~~~~~~~~
 
-Use the default (no transport) when only the gas inside the source kernels matters, for instance for photoelectric heating in a well-resolved interstellar medium. Use ``ISRF_propagation: 1`` when the light must reach gas beyond the kernels of its stars, be shadowed by the gas in between, or arrive after a delay. The transport costs memory in every gas particle (see below). Measured on one fixture (32768 gas particles in a periodic box, one star, all gas in one time bin, 12 slots, one thread, Grackle cooling on), a step with the transport costs 1.21 times a step without it during the first steps (steps 2 to 8, 904 against 749 ms). The cost then grows as the light fills the box and is 3.92 times the cost without transport from step 40 on (2946 against 752 ms). The cost follows the number of pairs of a particle and a non-empty slot, so a run with many stars reaches this plateau at once, and a fixture with more expensive cooling shows a smaller ratio. Runs with MPI, with several time bins or with many stars were not measured. With ``ISRF_packet_light_speed: fixed`` the time step of the gas is also bounded, which can make the run slower.
+Use the default (no transport) when only the gas inside the source kernels matters, for instance for photoelectric heating in a well-resolved interstellar medium. Use ``ISRF_propagation: 1`` when the light must reach gas beyond the kernels of its stars, be shadowed by the gas in between, or arrive after a delay. The transport costs memory in every gas particle (see below). Measured on one fixture (32768 gas particles in a periodic box, one star, all gas in one time bin, 12 slots, one thread, Grackle cooling on), a step with the transport costs 1.21 times a step without it during the first steps (steps 2 to 8, 904 against 749 ms). The cost then grows as the light fills the box and is 3.92 times the cost without transport from step 40 on (2946 against 752 ms). The cost follows the number of pairs of a particle and a non-empty slot, so a run with many stars reaches this plateau at once, and a fixture with more expensive cooling shows a smaller ratio. Runs with MPI, with several time bins or with many stars were not measured. With ``ISRF_packet_light_speed: fixed``, or with ``ISRF_packet_minimum_hop_speed_km_s`` above 0, the time step of the gas is also bounded, which can make the run slower.
 
 .. _gear_isrf_glossary:
 
@@ -243,6 +246,7 @@ The ISRF section of the ``GEARFeedback`` block, with every parameter at its defa
      ISRF_packet_light_speed_time_step_margin: 0.5           # Margin of the time step bound, ISRF_packet_light_speed fixed only
      ISRF_packet_light_speed: cap                            # Speed limit of the light: cap, fixed or unlimited
      ISRF_packet_light_speed_fraction_of_c: 0.99             # Limit speed as a fraction of c
+     ISRF_packet_minimum_hop_speed_km_s: 0                   # Minimum hop speed of the light, cap only, 0 is off
      ISRF_packet_cone_power: 4                               # Power of the transmission cone
      ISRF_packet_read_mean_time_Myr: 0                       # Running mean time of the field read, 0 is off
      ISRF_packet_octant_frame_angles_deg: [24, 36, 66]       # Rotation of the frame of the reception slots

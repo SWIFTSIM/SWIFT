@@ -17,9 +17,10 @@
 #
 ################################################################################
 """
-Compare the simulated growth of the HII region radius against Hosokawa &
-Inutsuka (2006)'s shell-inertia D-type expansion ODE (Raga-II, Eqn 11 in
-the numbering below) -- the curve Hu et al. (2017, MNRAS 471, 2151,
+Compare the simulated growth of the HII region radius against the
+first-order thin-shell D-type expansion ODE (Raga-I, Eqn 8 in the
+numbering below). Raga-II is Hosokawa & Inutsuka (2006)'s shell-inertia
+ODE (Eqn 11), the curve Hu et al. (2017, MNRAS 471, 2151,
 Appendix A) and Smith et al. (2021, MNRAS 506, 3882, Fig. 1) actually plot
 and label "STARBENCH" in their own figures for this exact configuration
 (reaching ~25 pc by t=8 Myr, confirmed against their published curves),
@@ -37,11 +38,11 @@ spread.
                      closed-form solution is what you get by dropping the
                      small mu_i*T_o/(mu_o*T_i) term from this).
   Eqn 11 (Raga-II): Hosokawa & Inutsuka (2006)'s ODE, including the inertia
-                     of the swept-up shell (2nd order in R) -- this
-                     example's actual validation target, see above.
+                     of the swept-up shell (2nd order in R), reported
+                     but not judged by default.
   Eqn 28: R_SB = R_II + f_SB * (R_I - R_II) -- Bisbas et al. (2015)'s own
                      single-source blend, available via --reference
-                     starbench but not this example's target.
+                     starbench.
   Eqn 29: f_SB = 1 - 0.733 * exp(-t / 1 Myr)
 
 Default config matches Hu et al. (2017) Appendix A's D-type convergence
@@ -124,6 +125,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
+from hydrogen_mass_fraction import read_hydrogen_mass_fraction
 from radiation_table_reader import ionizing_photon_rate, load_radiation_table
 
 
@@ -383,46 +385,12 @@ def largest_ionized_radius(offsets_kpc):
     return float(radii.max())
 
 
-# Keys that hold the hydrogen mass fraction the cooling module uses, in the
-# order tried.
-HYDROGEN_FRACTION_KEYS = (
-    "GrackleCooling:HydrogenFractionByMass",
-    "GeajayCooling:hydrogen_mass_fraction",
-)
-
-
-def read_hydrogen_mass_fraction(parameters, override=None):
-    """Return (X_H, source) of the cooling module of the run.
-
-    A geajay value of -1 means "the library's own value", which the snapshot
-    does not record, so it is refused instead of guessed.
-
-    @param parameters Snapshot parameter dictionary (metadata.parameters).
-    @param override X_H given on the command line, or None.
-    """
-    if override is not None:
-        return float(override), "--hydrogen-mass-fraction"
-    for key in HYDROGEN_FRACTION_KEYS:
-        raw = parameters.get(key)
-        if raw is None:
-            continue
-        value = float(raw)
-        if value > 0.0:
-            return value, key
-    raise RuntimeError(
-        "The snapshot records no positive hydrogen mass fraction under "
-        f"{' or '.join(HYDROGEN_FRACTION_KEYS)} (a geajay value of -1 takes "
-        "the library's own value, which the snapshot does not record). "
-        "Pass --hydrogen-mass-fraction."
-    )
-
-
 def mean_hydrogen_density(data, X_H):
     """Return the true mean hydrogen number density of the box in 1/cm3.
 
     Total gas mass times X_H over the box volume and the proton mass: the
-    density the initial conditions describe. The SPH estimate of the mean
-    density is higher on randomly placed particles and is not used here.
+    density the initial conditions describe. The SPH estimate depends on the
+    particle arrangement and is not used here.
 
     @param data swiftsimio dataset of a snapshot.
     @param X_H Hydrogen mass fraction of the gas.
@@ -440,12 +408,11 @@ def mean_hydrogen_density(data, X_H):
 def resolve_n_H(n_H_true, n_H_sph, X_H, X_H_source, source, override):
     """Return (n_H the curves use, verdict marker) and print both estimates.
 
-    The true mean is the default. The SPH estimate of random initial
-    positions sits about 1.4 times above it (kernel self-weight and
-    clumping), so the two differ by more than 5 per cent on every run of this
-    example's initial conditions: a NOTE line says so, it is not a fault. An
-    explicit --n-H that differs from the true mean by more than 5 per cent is
-    flagged in the verdict.
+    The true mean is the default. On glass initial positions the SPH estimate
+    agrees with it to a few per cent; a larger difference prints a NOTE line
+    (random positions give about 1.4 times the true mean). An explicit --n-H
+    that differs from the true mean by more than 5 per cent is flagged in the
+    verdict.
 
     @param n_H_true True mean hydrogen density [1/cm3].
     @param n_H_sph Mean SPH density times X_H [1/cm3], for information.
@@ -463,12 +430,12 @@ def resolve_n_H(n_H_true, n_H_sph, X_H, X_H_source, source, override):
     sph = n_H_sph.to(1 / u.cm**3).value
     print(
         f"n_H (SPH estimate) : {sph:.4g}  (information only; {sph / true:.3f} "
-        f"times the true mean, which is expected for random particle positions)"
+        "times the true mean)"
     )
     if abs(sph / true - 1.0) > 0.05:
         print(
             "  NOTE: the SPH estimate differs from the true mean by more than "
-            "5%. Expected for random initial positions; the curves use the "
+            "5%: the initial positions are not relaxed. The curves use the "
             "true mean."
         )
     if override is None:
@@ -615,7 +582,9 @@ def read_simulated_r_hii(snapshot_glob, X_H_override=None, estimator="ionized"):
             star_mass_msun = float(masses[0])
         if n_H_atom_cc is None:
             X_H, X_H_source = read_hydrogen_mass_fraction(
-                data.metadata.parameters, X_H_override
+                data.metadata.parameters,
+                data.metadata.subgrid_scheme.get("Cooling Model"),
+                X_H_override,
             )
             n_H_atom_cc = mean_hydrogen_density(data, X_H)
             rho_g_cm3 = float(np.mean(data.gas.densities).to("g/cm**3").value)
@@ -949,8 +918,8 @@ def main():
         dest="hydrogen_mass_fraction",
         help="X_H of the run. Default: read from the snapshot parameters "
         "(GrackleCooling:HydrogenFractionByMass or "
-        "GeajayCooling:hydrogen_mass_fraction); required for a geajay run "
-        "that left the value at -1.",
+        "GeajayCooling:hydrogen_mass_fraction); a value of -1 gives 0.76 in "
+        "geajay modes 1 to 4. Required for a geajay mode 0 snapshot.",
     )
     parser.add_argument(
         "--precursor-shell-pc",
@@ -963,17 +932,13 @@ def main():
     parser.add_argument(
         "--reference",
         choices=["starbench", "raga1", "raga2"],
-        default="raga2",
+        default="raga1",
         help="Which analytic curve to check the window/verdict against "
-        "(default: raga2, Hosokawa & Inutsuka (2006)'s shell-inertia "
-        "equation, Eqn 11). This is the curve Hu et al. (2017) and Smith "
-        "et al. (2021) actually plot and label 'STARBENCH' in their own "
-        "figures for this exact configuration (~25 pc by t=8 Myr) -- not "
-        "the Bisbas et al. (2015) Eqn 28-29 blend that name refers to in "
-        "the single-source STARBENCH project itself, which reads ~20 pc "
-        "here (its time-dependent weight was calibrated against "
-        "single-source RHD sims). All curves are reported every run; a "
-        "simulation bracketed by Raga-II and the blend agrees with the "
+        "(default: raga1, the first-order pressure-driven thin-shell "
+        "equation, Eqn 8). raga2 is Hosokawa & Inutsuka (2006)'s "
+        "shell-inertia equation, Eqn 11, the curve Hu et al. (2017) and "
+        "Smith et al. (2021) label 'STARBENCH'. All curves are reported "
+        "every run; a simulation bracketed by them agrees with the "
         "references to within their own ~15-25%% systematic spread. See "
         "README.",
     )

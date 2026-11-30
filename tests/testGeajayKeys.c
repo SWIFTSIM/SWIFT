@@ -334,7 +334,8 @@ static void run_particle(struct swift_params *params, struct unit_system *us,
   cooling_energy_rates(phys_const, us, hydro_properties, &cosmo, c, &p, &xp,
                        rates);
   cooling_cool_part(phys_const, us, &cosmo, hydro_properties, &floor_props,
-                    &pressure_floor, c, &p, &xp, time_step, time_step, 0.);
+                    &pressure_floor, c, &p, &xp, time_step, time_step,
+                    /*dt_uncooled=*/0., 0.);
   /* The report of the solves of the step that has just ended */
   cooling_update(phys_const, &cosmo, &pressure_floor, c, NULL, 0.);
 #ifndef NO_CR_MODES
