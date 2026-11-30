@@ -245,9 +245,11 @@ void cooling_update(const struct phys_const *phys_const,
           GEAJAY_FAIL)
     error("Error in geajay_context_update of the sink context.");
 
-  cooling->ti_current = s->e->ti_current;
-  cooling->time_base = s->e->time_base;
-  cooling->with_cosmology = (s->e->policy & engine_policy_cosmology);
+  if (s != NULL) {
+    cooling->ti_current = s->e->ti_current;
+    cooling->time_base = s->e->time_base;
+    cooling->with_cosmology = (s->e->policy & engine_policy_cosmology);
+  }
 
   /* Report the geajay failures of the previous step */
   long long failed, not_finite, recovered;
@@ -1055,7 +1057,7 @@ static double cooling_energy_of_this_step(const double energy_before,
  * @param p Pointer to the particle data.
  * @param xp Pointer to the particle extra data.
  * @param inputs The inputs of the solve.
- * @param dt The time-step of this particle.
+ * @param dt The time to integrate over (time-step plus skipped time).
  * @param energy The energy passed to geajay.
  * @param status (return) What happened in the solve.
  * @param kept_previous_state (return) 1 if every solve failed.

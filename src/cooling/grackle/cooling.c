@@ -151,9 +151,11 @@ void cooling_update(const struct phys_const *phys_const,
   else
     cooling->units.a_value = 1. / (1. + cooling->redshift);
 
-  cooling->ti_current = s->e->ti_current;
-  cooling->time_base = s->e->time_base;
-  cooling->with_cosmology = (s->e->policy & engine_policy_cosmology);
+  if (s != NULL) {
+    cooling->ti_current = s->e->ti_current;
+    cooling->time_base = s->e->time_base;
+    cooling->with_cosmology = (s->e->policy & engine_policy_cosmology);
+  }
 
   /* Report the Grackle failures of the previous step */
   long long failed, recovered;
