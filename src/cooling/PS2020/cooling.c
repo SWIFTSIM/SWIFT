@@ -730,9 +730,6 @@ static INLINE double bisection_iter(
  * @param xp Pointer to the extended particle data.
  * @param dt The cooling time-step of this particle.
  * @param dt_therm The hydro time-step of this particle.
- * @param dt_uncooled The time before this step that cooling has not yet
- *        integrated, 0 otherwise. Unused: this model has no species to
- *        catch up, and the kicks already applied the energy of that time.
  * @param time Time since Big Bang
  */
 void cooling_cool_part(const struct phys_const *phys_const,
@@ -743,8 +740,7 @@ void cooling_cool_part(const struct phys_const *phys_const,
                        const struct pressure_floor_props *pressure_floor,
                        const struct cooling_function_data *cooling,
                        struct part *p, struct xpart *xp, const float dt,
-                       const float dt_therm, const double dt_uncooled,
-                       const double time) {
+                       const float dt_therm, const double time) {
 
   /* No cooling happens over zero time */
   if (dt == 0.) {

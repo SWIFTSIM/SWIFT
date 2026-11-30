@@ -1043,8 +1043,6 @@ void cooling_apply_self_shielding(
  * @param xp Pointer to the particle extra data
  * @param dt The time-step of this particle.
  * @param dt_therm The time-step operator used for thermal quantities.
- * @param dt_uncooled The time before this step that cooling has not yet
- *        integrated, 0 otherwise.
  * @param time The current simulation time.
  * @param kept_previous_state (return) 1 if the particle kept its previous
  * state (every solve failed, or the solve was skipped), 0 otherwise.
@@ -1057,8 +1055,8 @@ static gr_float cooling_new_energy_or_keep_previous(
     const struct cosmology *cosmo, const struct hydro_props *hydro_props,
     const struct pressure_floor_props *pressure_floor,
     const struct cooling_function_data *cooling, struct part *p,
-    struct xpart *xp, double dt, double dt_therm, double dt_uncooled,
-    double time, int *kept_previous_state) {
+    struct xpart *xp, double dt, double dt_therm, double time,
+    int *kept_previous_state) {
 
   *kept_previous_state = 0;
 
@@ -1194,12 +1192,9 @@ static gr_float cooling_new_energy_or_keep_previous(
          sizeof(species_densities_before));
   const gr_float metal_density_before = *data.metal_density;
 
-  /* The species also catch up on the time before this step */
-  const double dt_solve = dt + dt_uncooled;
-
   /* solve chemistry */
   int solved = local_solve_chemistry(&chemistry_grackle, &rates_grackle, &units,
-                                     &data, dt_solve) != 0;
+                                     &data, dt) != 0;
 
   for (int retry = 1; !solved && retry <= cooling->subcycle_on_failure;
        retry++) {
@@ -1212,7 +1207,7 @@ static gr_float cooling_new_energy_or_keep_previous(
     solved = 1;
     for (int i = 0; solved && i < n_sub_steps; i++)
       solved = local_solve_chemistry(&chemistry_grackle, &rates_grackle, &units,
-                                     &data, dt_solve / n_sub_steps) != 0;
+                                     &data, dt / n_sub_steps) != 0;
 
     if (solved) atomic_inc(&cooling_grackle_recovered_solves);
   }
@@ -1230,11 +1225,6 @@ static gr_float cooling_new_energy_or_keep_previous(
 
   /* copy from grackle data to particle */
   cooling_copy_from_grackle(&data, p, xp, density, cooling);
-
-  /* The kicks already applied the energy change of the time before this
-     step: keep only this step's share of the solved change. */
-  if (dt_uncooled > 0.)
-    energy = energy_before + (energy - energy_before) * dt / dt_solve;
 
   /* Expire the tag only once a solve has consumed it. */
   cooling_expire_rate_coupled_tag_subgrid(cooling, p, xp, time);
@@ -1281,7 +1271,7 @@ gr_float cooling_new_energy(const struct phys_const *phys_const,
   int kept_previous_state;
   return cooling_new_energy_or_keep_previous(
       phys_const, us, cosmo, hydro_props, pressure_floor, cooling, p, xp, dt,
-      dt_therm, /*dt_uncooled=*/0., time, &kept_previous_state);
+      dt_therm, time, &kept_previous_state);
 }
 
 /**
@@ -1485,8 +1475,6 @@ gr_float cooling_get_dust_temperature(
  * @param xp Pointer to the particle' extended data.
  * @param dt The time-step of this particle.
  * @param dt_therm The time-step operator used for thermal quantities.
- * @param dt_uncooled The time before this step that cooling has not yet
- *        integrated (a step cut by the synchronisation), 0 otherwise.
  * @param time The current time (since the Big Bang or start of the run) in
  * internal units.
  */
@@ -1498,8 +1486,7 @@ void cooling_cool_part(const struct phys_const *phys_const,
                        const struct pressure_floor_props *pressure_floor,
                        const struct cooling_function_data *cooling,
                        struct part *p, struct xpart *xp, const double dt,
-                       const double dt_therm, const double dt_uncooled,
-                       const double time) {
+                       const double dt_therm, const double time) {
 
   /* Nothing to do here? The first step has dt = 0: write the caches a
      foreign copy reads, so that gas not yet cooled is not left at the
@@ -1564,7 +1551,7 @@ void cooling_cool_part(const struct phys_const *phys_const,
     int kept_previous_state;
     u_new = cooling_new_energy_or_keep_previous(
         phys_const, us, cosmo, hydro_props, pressure_floor, cooling, p, xp, dt,
-        dt_therm, dt_uncooled, time, &kept_previous_state);
+        dt_therm, time, &kept_previous_state);
 
     /* No cooling this step: exactly the adiabatic energy */
     if (kept_previous_state) {
