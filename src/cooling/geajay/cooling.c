@@ -1566,8 +1566,8 @@ static void cooling_finish_hii_after_solve(
  * species that became NaN or infinite) is retried subcycle_on_failure times
  * by geajay, retry i with 2^i sub-steps of dt/2^i. If every retry fails, the
  * species are not changed and this step's cooling and heating are skipped,
- * not deferred: the next step integrates only its own dt. The failure is
- * counted, and a species that is not finite is counted apart. A refused
+ * not deferred: the next step integrates its dt and any cut stretch.
+ * The failure is counted, as is a non-finite species. A refused
  * argument (a value that is not finite, a species included) stops the run
  * with the particle ID. A non-positive energy after the
  * minimal-energy floor (a legitimate state, not a geajay failure) takes the
