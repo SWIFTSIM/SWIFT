@@ -31,7 +31,7 @@ esac
 glass_file="glassCube_$((2**level)).hdf5"
 if [ ! -e "$glass_file" ]; then
     echo "Fetching the glass file ($glass_file)..."
-    ./getGlass.sh $((2**level))
+    "$scripts_location"/getGlass.sh $((2**level))
 fi
 if [ ! -e CloudyData_UVB=HM2012.h5 ]; then
     "$scripts_location"/getGrackleCoolingTable.sh
