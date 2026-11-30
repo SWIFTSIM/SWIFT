@@ -78,6 +78,29 @@ void zoom_mesh_init_no_mesh(struct zoom_pm_mesh *mesh) {
 }
 
 /**
+ * @brief Returns the smallest size not below the given one whose only prime
+ * factors are 2, 3 and 5, for which the FFTs are efficient.
+ *
+ * @param size The smallest acceptable size.
+ */
+static int zoom_mesh_fft_friendly_size(int size) {
+
+  for (;; ++size) {
+    int rest = size;
+    while (rest % 2 == 0) {
+      rest /= 2;
+    }
+    while (rest % 3 == 0) {
+      rest /= 3;
+    }
+    while (rest % 5 == 0) {
+      rest /= 5;
+    }
+    if (rest == 1) return size;
+  }
+}
+
+/**
  * @brief Set the zoom mesh geometry from the current zoom region.
  *
  * The mesh covers the zoom region plus an optional buffer of background
@@ -98,42 +121,72 @@ static void zoom_mesh_set_geometry(struct zoom_pm_mesh *mesh,
   const struct zoom_region_properties *z = s->zoom_props;
 
   /* The mesh covers the zoom region plus the shells of background cells
-   * around it, and extends beyond them by the margin needed by the force
-   * interpolation. The five-point force stencil needs two cells on the low
-   * side for i-2 and three on the high side because the i+2 stencil point is
-   * CIC-interpolated and therefore also reads i+3. The N - 5 remaining cells
-   * span the covered region, so that the background shells can use the
-   * mesh. A small tolerance allows for roundoff in the cell construction. */
+   * around it. This covered region need not be cubic. */
+  double covered_min[3], covered_dim[3];
+  int longest = 0;
   for (int i = 0; i < 3; ++i) {
     const double buffer = mesh->buffer_cells * z->bkg_cells_top[0].width[i];
-    const double covered_min = z->region_lower_bounds[i] - buffer;
-    const double covered_dim = z->dim[i] + 2. * buffer;
-    const double cell_width = covered_dim / (mesh->N - 5);
-    mesh->loc[i] = covered_min - 2. * cell_width;
-    mesh->dim[i] = mesh->N * cell_width;
+    covered_min[i] = z->region_lower_bounds[i] - buffer;
+    covered_dim[i] = z->dim[i] + 2. * buffer;
+    if (covered_dim[i] > covered_dim[longest]) longest = i;
+  }
+
+  /* The mesh spacing is the same along all axes and is set by the longest
+   * covered axis, which the requested side length refers to. The mesh extends
+   * beyond the covered region by the margin needed by the force
+   * interpolation. The five-point force stencil needs two cells on the low
+   * side for i-2 and three on the high side because the i+2 stencil point is
+   * CIC-interpolated and therefore also reads i+3. The remaining
+   * side_length - 5 cells span the longest covered axis, so that the
+   * background shells can use the mesh. */
+  const double cell_width = covered_dim[longest] / (mesh->side_length - 5);
+
+  for (int i = 0; i < 3; ++i) {
+
+    /* The other axes get as many cells as they need at this spacing, rounding
+     * up. The tolerance stops roundoff from adding a cell when the covered
+     * axis is a whole number of cells long, as the longest one always is.
+     * The number of cells is then rounded up to a size the FFTs are efficient
+     * for, without exceeding the requested side length. */
+    const int needed_cells = (int)ceil(covered_dim[i] / cell_width - 1e-6) + 5;
+    mesh->N[i] =
+        min(zoom_mesh_fft_friendly_size(needed_cells), mesh->side_length);
+    const int covered_cells = mesh->N[i] - 5;
+
+    /* Rounding up leaves some slack, shared equally between the two sides. */
+    const double slack = max(covered_cells * cell_width - covered_dim[i], 0.);
+    mesh->loc[i] = covered_min[i] - 0.5 * slack - 2. * cell_width;
+    mesh->dim[i] = mesh->N[i] * cell_width;
+
+    /* A small tolerance allows for roundoff in the cell construction. */
     const double tol = 1e-6 * mesh->dim[i];
-    mesh->active_min[i] = covered_min - tol;
-    mesh->active_max[i] = covered_min + covered_dim + tol;
+    mesh->active_min[i] = covered_min[i] - tol;
+    mesh->active_max[i] = covered_min[i] + covered_dim[i] + tol;
   }
-  /* TODO: The zoom mesh must be adapted to handle non-cubic zoom regions. The
-   * zoom cells themselves have to be cubic, but nothing requires the region
-   * they tile to be. The mesh only needs an isotropic cell spacing (a single
-   * cell_fac and r_s), so it could have a different side length along each
-   * axis rather than demanding a cubic domain. */
-  if (mesh->dim[0] != mesh->dim[1] || mesh->dim[0] != mesh->dim[2]) {
-    error("Gravity:zoom_mesh requires a cubic zoom mesh domain.");
-  }
-  mesh->cell_fac = mesh->N / mesh->dim[0];
+  mesh->cell_fac = mesh->N[longest] / mesh->dim[longest];
 
   /* The smoothing scale must track the zoom mesh's own grid resolution
    * (mirroring how the background mesh derives r_s from dim/mesh_size in
    * gravity_props_init), NOT the zoom region's top-level tree cell width.
    * The tree cdim is set independently for domain-decomposition/load
    * balancing and can be far coarser than the requested mesh resolution. */
-  mesh->r_s = props->a_smooth * mesh->dim[0] / mesh->N;
+  mesh->r_s = props->a_smooth * mesh->dim[longest] / mesh->N[longest];
   mesh->r_s_inv = 1. / mesh->r_s;
   mesh->r_cut_max = mesh->r_s * r_cut_max_ratio;
   mesh->r_cut_min = mesh->r_s * r_cut_min_ratio;
+
+  /* The replicated mesh is indexed and reduced over MPI with plain ints. */
+  if (!mesh->distributed_mesh &&
+      8. * mesh->N[0] * mesh->N[1] * mesh->N[2] > (double)INT_MAX) {
+    error(
+        "Gravity:zoom_mesh_side_length is too large for the current "
+        "zero-padded zoom mesh implementation. The active mesh has "
+        "[%d, %d, %d] cells, but the zero padded Hockney-Eastwood FFT uses "
+        "twice as many along each axis, which is more than %d cells in "
+        "total. Decrease Gravity:zoom_mesh_side_length or enable "
+        "Gravity:distributed_mesh.",
+        mesh->N[0], mesh->N[1], mesh->N[2], INT_MAX);
+  }
 
   /* A new geometry means a new r_s, so report any softening excess afresh. */
   mesh->max_softening_reported = 0.;
@@ -151,7 +204,7 @@ static void zoom_mesh_set_geometry(struct zoom_pm_mesh *mesh,
         "smaller than the background mesh's (r_s=%.6e, from "
         "Gravity:mesh_side_length). Increase Gravity:zoom_mesh_side_length "
         "or shrink the zoom region.",
-        mesh->r_s, mesh->N, mesh->dim[0], props->r_s);
+        mesh->r_s, mesh->side_length, mesh->dim[longest], props->r_s);
   }
 
   /* The search ranges used when constructing the gravity tasks are set by the
@@ -223,22 +276,12 @@ void zoom_mesh_init(struct zoom_pm_mesh *mesh, struct swift_params *params,
   }
 
   /* Unpack the active mesh parameters and sanity check them. The user-provided
-   * side length refers to the inner N^3 zoom mesh, not the zero-padded FFT
-   * domain used by the zero padded Hockney-Eastwood method. */
+   * side length refers to the longest axis of the inner zoom mesh, not the
+   * zero-padded FFT domain used by the zero padded Hockney-Eastwood method. */
   const int side_length =
       parser_get_param_int(params, "Gravity:zoom_mesh_side_length");
   if (side_length < 8) {
     error("Gravity:zoom_mesh_side_length must be at least 8.");
-  }
-
-  /* Replicated transforms retain the global mesh's practical serial limit. */
-  if (!props->distributed_mesh && 2 * side_length > 1290) {
-    error(
-        "Gravity:zoom_mesh_side_length is too large for the current "
-        "zero-padded zoom mesh implementation. The active side length N is "
-        "%d, but the zero padded Hockney-Eastwood FFT uses side length 2N=%d. "
-        "Use N <= 645 or enable Gravity:distributed_mesh.",
-        side_length, 2 * side_length);
   }
 
   const double r_cut_max_ratio =
@@ -287,16 +330,17 @@ void zoom_mesh_init(struct zoom_pm_mesh *mesh, struct swift_params *params,
   mesh->distributed_mesh = props->distributed_mesh;
   mesh->use_local_patches = props->mesh_uses_local_patches;
   mesh->buffer_cells = buffer_cells;
-  mesh->N = side_length;
+  mesh->side_length = side_length;
   zoom_mesh_set_geometry(mesh, s, props, r_cut_max_ratio, r_cut_min_ratio);
 
   /* Report the mesh geometry to the user if requested. */
   if (verbose) {
     message(
-        "Zoom gravity mesh: enabled with N=%d, loc=[%.6e %.6e %.6e], "
+        "Zoom gravity mesh: enabled with N=[%d %d %d], loc=[%.6e %.6e %.6e], "
         "dim=[%.6e %.6e %.6e], buffer_cells=%d, r_cut_max=%.6e.",
-        mesh->N, mesh->loc[0], mesh->loc[1], mesh->loc[2], mesh->dim[0],
-        mesh->dim[1], mesh->dim[2], buffer_cells, mesh->r_cut_max);
+        mesh->N[0], mesh->N[1], mesh->N[2], mesh->loc[0], mesh->loc[1],
+        mesh->loc[2], mesh->dim[0], mesh->dim[1], mesh->dim[2], buffer_cells,
+        mesh->r_cut_max);
   }
 
   /* The FFTs are performed on the zero-padded mesh. */
@@ -325,8 +369,9 @@ void zoom_mesh_clean(struct zoom_pm_mesh *mesh) {
  * @brief Rebuild the zoom mesh after rebuilding the zoom top-level cells.
  *
  * The Fourier kernel depends on the mesh spacing, so invalidate it before
- * updating the mesh position and smoothing scale. The side-length of the mesh
- * does not change so the potential grid is kept.
+ * updating the mesh position and smoothing scale. The number of cells along
+ * the shorter axes can change with the shape of the zoom region, so the
+ * potential grid is reallocated if it is currently allocated.
  *
  * @param mesh The #zoom_pm_mesh to rebuild.
  * @param s The #space containing the new zoom region geometry.
@@ -342,6 +387,11 @@ void zoom_mesh_regrid(struct zoom_pm_mesh *mesh, const struct space *s) {
   zoom_mesh_free_kernel(mesh);
   zoom_mesh_set_geometry(mesh, s, s->e->gravity_properties, r_cut_max_ratio,
                          r_cut_min_ratio);
+
+  if (mesh->potential_global != NULL) {
+    zoom_mesh_free(mesh);
+    zoom_mesh_allocate(mesh);
+  }
 }
 
 /**
@@ -358,16 +408,17 @@ void zoom_mesh_allocate(struct zoom_pm_mesh *mesh) {
 
   } else {
 
-    /* The active mesh is embedded in a zero-padded mesh twice as large */
-    const size_t N = 2 * mesh->N;
+    /* The active mesh is embedded in a zero-padded mesh twice as large along
+     * each axis */
+    const size_t real_size = (size_t)8 * mesh->N[0] * mesh->N[1] * mesh->N[2];
 
     /* Allocate the memory for the combined density and potential array */
-    mesh->potential_global = (double *)fftw_malloc(sizeof(double) * N * N * N);
+    mesh->potential_global = (double *)fftw_malloc(sizeof(double) * real_size);
     if (mesh->potential_global == NULL) {
       error("Error allocating memory for the zoom gravity mesh.");
     }
     memuse_log_allocation("fftw_zoom_mesh.potential", mesh->potential_global, 1,
-                          sizeof(double) * N * N * N);
+                          sizeof(double) * real_size);
   }
 #else
   error("No FFTW library found. Cannot compute zoom mesh gravity.");
@@ -444,7 +495,7 @@ void zoom_mesh_struct_restore(struct zoom_pm_mesh *mesh, FILE *stream) {
 
   if (mesh->enabled) {
 
-    initialise_fftw(2 * mesh->N, mesh->nr_threads);
+    initialise_fftw(2 * mesh->side_length, mesh->nr_threads);
     zoom_mesh_allocate(mesh);
   }
 }
@@ -458,16 +509,15 @@ void zoom_mesh_struct_restore(struct zoom_pm_mesh *mesh, FILE *stream) {
  * @param kx Fourier mode along x.
  * @param ky Fourier mode along y.
  * @param kz Fourier mode along z.
- * @param N Mesh side length.
+ * @param N Mesh side length along each axis.
  * @return The CIC deconvolution factor.
  */
 double zoom_mesh_CIC_deconvolution(const int kx, const int ky, const int kz,
-                                   const int N) {
+                                   const int N[3]) {
 
-  const double k_fac = M_PI / (double)N;
-  const double fx = k_fac * (double)kx;
-  const double fy = k_fac * (double)ky;
-  const double fz = k_fac * (double)kz;
+  const double fx = M_PI / (double)N[0] * (double)kx;
+  const double fy = M_PI / (double)N[1] * (double)ky;
+  const double fz = M_PI / (double)N[2] * (double)kz;
   const double sinc_kx_inv = (kx != 0) ? fx / sin(fx) : 1.;
   const double sinc_ky_inv = (ky != 0) ? fy / sin(fy) : 1.;
   const double sinc_kz_inv = (kz != 0) ? fz / (sin(fz) + FLT_MIN) : 1.;
@@ -513,8 +563,8 @@ __attribute__((always_inline, const)) INLINE static double zoom_mesh_CIC_get(
 /**
  * @brief Interpolate a value to a mesh using CIC.
  *
- * @param mesh The mesh to write to
- * @param N The side-length of the mesh
+ * @param mesh The zero-padded mesh to write to
+ * @param N The side-length of the active mesh along each axis
  * @param i The index of the cell along x
  * @param j The index of the cell along y
  * @param k The index of the cell along z
@@ -527,26 +577,26 @@ __attribute__((always_inline, const)) INLINE static double zoom_mesh_CIC_get(
  * @param value The value to interpolate.
  */
 __attribute__((always_inline)) INLINE static void zoom_mesh_CIC_set(
-    double *mesh, const int N, const int i, const int j, const int k,
+    double *mesh, const int N[3], const int i, const int j, const int k,
     const double tx, const double ty, const double tz, const double dx,
     const double dy, const double dz, const double value) {
 
   /* Classic CIC interpolation */
-  atomic_add_d(&mesh[row_major_id_periodic(i + 0, j + 0, k + 0, N)],
+  atomic_add_d(&mesh[zoom_mesh_padded_id(i + 0, j + 0, k + 0, N)],
                value * tx * ty * tz);
-  atomic_add_d(&mesh[row_major_id_periodic(i + 0, j + 0, k + 1, N)],
+  atomic_add_d(&mesh[zoom_mesh_padded_id(i + 0, j + 0, k + 1, N)],
                value * tx * ty * dz);
-  atomic_add_d(&mesh[row_major_id_periodic(i + 0, j + 1, k + 0, N)],
+  atomic_add_d(&mesh[zoom_mesh_padded_id(i + 0, j + 1, k + 0, N)],
                value * tx * dy * tz);
-  atomic_add_d(&mesh[row_major_id_periodic(i + 0, j + 1, k + 1, N)],
+  atomic_add_d(&mesh[zoom_mesh_padded_id(i + 0, j + 1, k + 1, N)],
                value * tx * dy * dz);
-  atomic_add_d(&mesh[row_major_id_periodic(i + 1, j + 0, k + 0, N)],
+  atomic_add_d(&mesh[zoom_mesh_padded_id(i + 1, j + 0, k + 0, N)],
                value * dx * ty * tz);
-  atomic_add_d(&mesh[row_major_id_periodic(i + 1, j + 0, k + 1, N)],
+  atomic_add_d(&mesh[zoom_mesh_padded_id(i + 1, j + 0, k + 1, N)],
                value * dx * ty * dz);
-  atomic_add_d(&mesh[row_major_id_periodic(i + 1, j + 1, k + 0, N)],
+  atomic_add_d(&mesh[zoom_mesh_padded_id(i + 1, j + 1, k + 0, N)],
                value * dx * dy * tz);
-  atomic_add_d(&mesh[row_major_id_periodic(i + 1, j + 1, k + 1, N)],
+  atomic_add_d(&mesh[zoom_mesh_padded_id(i + 1, j + 1, k + 1, N)],
                value * dx * dy * dz);
 }
 
@@ -587,7 +637,7 @@ INLINE static void zoom_mesh_gpart_to_mesh_CIC(
     const struct gpart *gp, double *rho, const struct zoom_pm_mesh *mesh,
     const struct neutrino_model *nu_model) {
 
-  const int N = mesh->N;
+  const int *N = mesh->N;
   const double fac = mesh->cell_fac;
 
   /* Position relative to the corner of the zoom mesh */
@@ -613,9 +663,9 @@ INLINE static void zoom_mesh_gpart_to_mesh_CIC(
     error("Found an extra particle in mesh CIC.");
   }
 
-  if (i < 0 || i >= N) error("Invalid gpart position in x");
-  if (j < 0 || j >= N) error("Invalid gpart position in y");
-  if (k < 0 || k >= N) error("Invalid gpart position in z");
+  if (i < 0 || i >= N[0]) error("Invalid gpart position in x");
+  if (j < 0 || j >= N[1]) error("Invalid gpart position in y");
+  if (k < 0 || k >= N[2]) error("Invalid gpart position in z");
 #endif
 
   /* Compute weight (for neutrino delta-f weighting) */
@@ -628,7 +678,7 @@ INLINE static void zoom_mesh_gpart_to_mesh_CIC(
   const double value = mass * weight;
 
   /* CIC ! (on the zero-padded mesh) */
-  zoom_mesh_CIC_set(rho, 2 * N, i, j, k, tx, ty, tz, dx, dy, dz, value);
+  zoom_mesh_CIC_set(rho, N, i, j, k, tx, ty, tz, dx, dy, dz, value);
 }
 
 /**
@@ -651,6 +701,36 @@ static void zoom_mesh_cell_gpart_to_mesh_CIC(
   for (int i = 0; i < gcount; ++i) {
     if (gparts[i].time_bin == time_bin_inhibited) continue;
     zoom_mesh_gpart_to_mesh_CIC(&gparts[i], rho, mesh, nu_model);
+  }
+}
+
+/**
+ * @brief Write the content of a mesh patch back to the zero-padded zoom mesh
+ * using atomic operations.
+ *
+ * Zoom mesh equivalent of pm_add_patch_to_global_mesh(), for a mesh with a
+ * different number of cells along each axis.
+ *
+ * @param rho The zero-padded zoom mesh to write to.
+ * @param patch The #pm_mesh_patch object to write from.
+ * @param mesh The #zoom_pm_mesh.
+ */
+static void zoom_mesh_add_patch_to_mesh(double *const rho,
+                                        const struct pm_mesh_patch *patch,
+                                        const struct zoom_pm_mesh *mesh) {
+
+  for (int i = 0; i < patch->mesh_size[0]; ++i) {
+    for (int j = 0; j < patch->mesh_size[1]; ++j) {
+      for (int k = 0; k < patch->mesh_size[2]; ++k) {
+
+        const int patch_index = pm_mesh_patch_index(patch, i, j, k);
+        const size_t mesh_index =
+            zoom_mesh_padded_id(i + patch->mesh_min[0], j + patch->mesh_min[1],
+                                k + patch->mesh_min[2], mesh->N);
+
+        atomic_add_d(&rho[mesh_index], patch->mesh[patch_index]);
+      }
+    }
   }
 }
 
@@ -697,7 +777,7 @@ static void zoom_mesh_deposit_cells_mapper(void *map_data, int num,
                                                data->nu_model);
 
       /* Copy the local patch values back onto the zoom mesh */
-      pm_add_patch_to_global_mesh(data->rho, &patch);
+      zoom_mesh_add_patch_to_mesh(data->rho, &patch, data->mesh);
 
       /* Free the allocated memory */
       pm_mesh_patch_clean(&patch);
@@ -751,8 +831,7 @@ static void zoom_mesh_to_gpart_CIC(struct gpart *gp, const double *pot,
                                    const struct zoom_pm_mesh *mesh,
                                    const float const_G) {
 
-  /* The potential is stored on the zero-padded mesh */
-  const int N = 2 * mesh->N;
+  const int *N = mesh->N;
   const double fac = mesh->cell_fac;
 
   /* Position relative to the corner of the zoom mesh */
@@ -777,18 +856,19 @@ static void zoom_mesh_to_gpart_CIC(struct gpart *gp, const double *pot,
     error("Found an extra particle when computing gravity from mesh.");
   }
 
-  if (i < 0 || i >= mesh->N) error("Invalid gpart position in x");
-  if (j < 0 || j >= mesh->N) error("Invalid gpart position in y");
-  if (k < 0 || k >= mesh->N) error("Invalid gpart position in z");
+  if (i < 0 || i >= N[0]) error("Invalid gpart position in x");
+  if (j < 0 || j >= N[1]) error("Invalid gpart position in y");
+  if (k < 0 || k >= N[2]) error("Invalid gpart position in z");
 #endif
 
-  /* First, copy the necessary part of the mesh for stencil operations */
+  /* First, copy the necessary part of the zero-padded mesh for stencil
+   * operations */
   double phi[6][6][6];
   for (int iii = -2; iii <= 3; ++iii) {
     for (int jjj = -2; jjj <= 3; ++jjj) {
       for (int kkk = -2; kkk <= 3; ++kkk) {
         phi[iii + 2][jjj + 2][kkk + 2] =
-            pot[row_major_id_periodic(i + iii, j + jjj, k + kkk, N)];
+            pot[zoom_mesh_padded_id(i + iii, j + jjj, k + kkk, N)];
       }
     }
   }
@@ -990,8 +1070,13 @@ struct zoom_kernel_data {
   /*! Padding of the last dimension of the real-space array. */
   int pad;
 
-  /*! The x coordinate of the start of the slice on this MPI rank. */
+  /*! The coordinate of the start of the slice on this MPI rank, along the
+   * first axis of the array. */
   int slice_offset;
+
+  /*! The mesh axis stored along the first axis of the Fourier-space array.
+   * This is 1 when FFTW-MPI transposes the first two axes of its output. */
+  int first_axis;
 };
 
 /**
@@ -1013,9 +1098,9 @@ static void zoom_mesh_kernel_mapper(void *map_data, const int num,
   /* Unpack the array */
   double *const kernel = data->kernel;
   const struct zoom_pm_mesh *mesh = data->mesh;
-  const int N = mesh->N;
-  const int M = 2 * N;
-  const size_t M_pad = M + data->pad;
+  const int *N = mesh->N;
+  const int M[3] = {2 * N[0], 2 * N[1], 2 * N[2]};
+  const size_t M_pad = M[2] + data->pad;
 
   /* Unpack the split scales of the zoom and periodic meshes */
   const double r_s_inv = mesh->r_s_inv;
@@ -1026,23 +1111,24 @@ static void zoom_mesh_kernel_mapper(void *map_data, const int num,
 
   /* Range of x coordinates in the full mesh handled by this call */
   const int i_start =
-      (int)(((double *)map_data - kernel) / ((size_t)M * M_pad)) + slice_offset;
+      (int)(((double *)map_data - kernel) / ((size_t)M[1] * M_pad)) +
+      slice_offset;
   const int i_end = i_start + num;
 
   /* Loop over the x range corresponding to this thread */
   for (int i = i_start; i < i_end; ++i) {
 
-    const int ii = (i < N ? i : i - M);
+    const int ii = (i < N[0] ? i : i - M[0]);
     const double dx = ii / mesh->cell_fac;
 
-    for (int j = 0; j < M; ++j) {
+    for (int j = 0; j < M[1]; ++j) {
 
-      const int jj = (j < N ? j : j - M);
+      const int jj = (j < N[1] ? j : j - M[1]);
       const double dy = jj / mesh->cell_fac;
 
-      for (int k = 0; k < M; ++k) {
+      for (int k = 0; k < M[2]; ++k) {
 
-        const int kk = (k < N ? k : k - M);
+        const int kk = (k < N[2] ? k : k - M[2]);
         const double dz = kk / mesh->cell_fac;
 
         const double r = sqrt(dx * dx + dy * dy + dz * dz);
@@ -1058,7 +1144,7 @@ static void zoom_mesh_kernel_mapper(void *map_data, const int num,
 
         /* Store the correction to the periodic mesh */
         const size_t index =
-            ((size_t)(i - slice_offset) * M + j) * M_pad + (size_t)k;
+            ((size_t)(i - slice_offset) * M[1] + j) * M_pad + (size_t)k;
         kernel[index] = zoom_long - global_long;
       }
     }
@@ -1070,7 +1156,8 @@ static void zoom_mesh_kernel_mapper(void *map_data, const int num,
  *
  * @param tp The threadpool.
  * @param mesh The #zoom_pm_mesh.
- * @param kernel The MxMx(M+pad) real array of the kernel.
+ * @param kernel The M[0]xM[1]x(M[2]+pad) real array of the kernel, where
+ * M[i] = 2 N[i].
  * @param global_r_s_inv Inverse of the smoothing scale of the periodic mesh.
  * @param slice_offset The x coordinate of the start of the slice on this MPI
  * rank
@@ -1083,7 +1170,7 @@ static void zoom_mesh_kernel(struct threadpool *tp,
                              const int slice_offset, const int slice_width,
                              const int pad) {
 
-  const int M = 2 * mesh->N;
+  const size_t slab_size = (size_t)(2 * mesh->N[1]) * (2 * mesh->N[2] + pad);
 
   struct zoom_kernel_data data;
   data.mesh = mesh;
@@ -1092,19 +1179,20 @@ static void zoom_mesh_kernel(struct threadpool *tp,
   data.global_r_s_inv = global_r_s_inv;
   data.pad = pad;
   data.slice_offset = slice_offset;
+  data.first_axis = 0;
 
   /* Parallelize the kernel construction using the threadpool
      to split the x-axis loop over the threads. */
   threadpool_map(tp, zoom_mesh_kernel_mapper, kernel, slice_width,
-                 M * (M + pad) * sizeof(double), threadpool_auto_chunk_size,
-                 &data);
+                 slab_size * sizeof(double), threadpool_auto_chunk_size, &data);
 }
 
 /**
  * @brief Mapper function for the CIC deconvolution of the kernel.
  *
  * @param map_data The array of the kernel Fourier transform.
- * @param num The number of elements to iterate on (along the x-axis).
+ * @param num The number of elements to iterate on (along the first axis of
+ * the array).
  * @param extra The properties of the kernel.
  */
 static void zoom_mesh_deconvolve_kernel_mapper(void *map_data, const int num,
@@ -1114,38 +1202,48 @@ static void zoom_mesh_deconvolve_kernel_mapper(void *map_data, const int num,
 
   /* Unpack the array */
   fftw_complex *const fkernel = data->fkernel;
-  const int M = 2 * data->mesh->N;
-  const int M_half = M / 2;
+  const int *N = data->mesh->N;
+  const int M[3] = {2 * N[0], 2 * N[1], 2 * N[2]};
+
+  /* The mesh axes stored along the first two axes of the array */
+  const int first = data->first_axis;
+  const int second = 1 - first;
+  const size_t M_second = M[second];
+  const size_t M_last = M[2] / 2 + 1;
 
   /* Find what slice of the full mesh is stored on this MPI rank */
   const int slice_offset = data->slice_offset;
 
-  /* Range of x coordinates in the full mesh handled by this call */
-  const int i_start = ((fftw_complex *)map_data - fkernel) + slice_offset;
+  /* Range of coordinates along the first axis handled by this call */
+  const int i_start =
+      (int)(((fftw_complex *)map_data - fkernel) / (M_second * M_last)) +
+      slice_offset;
   const int i_end = i_start + num;
 
-  /* Loop over the x range corresponding to this thread */
+  /* Loop over the range corresponding to this thread */
   for (int i = i_start; i < i_end; ++i) {
 
-    /* kx component of vector in Fourier space */
-    const int kx = (i > M_half ? i - M : i);
+    /* Component of vector in Fourier space along the first array axis */
+    int kvec[3];
+    kvec[first] = (i > N[first] ? i - M[first] : i);
 
-    for (int j = 0; j < M; ++j) {
+    for (int j = 0; j < M[second]; ++j) {
 
-      /* ky component of vector in Fourier space */
-      const int ky = (j > M_half ? j - M : j);
+      /* Component of vector in Fourier space along the second array axis */
+      kvec[second] = (j > N[second] ? j - M[second] : j);
 
-      for (int k = 0; k < M_half + 1; ++k) {
+      for (int k = 0; k < N[2] + 1; ++k) {
 
         /* kz component of vector in Fourier space */
-        const int kz = (k > M_half ? k - M : k);
+        kvec[2] = (k > N[2] ? k - M[2] : k);
 
         /* Deconvolution of CIC */
-        const double CIC_cor4 = zoom_mesh_CIC_deconvolution(kx, ky, kz, M);
+        const double CIC_cor4 =
+            zoom_mesh_CIC_deconvolution(kvec[0], kvec[1], kvec[2], M);
 
         /* Apply to the mesh */
-        const size_t index = (size_t)M * (M_half + 1) * (i - slice_offset) +
-                             (size_t)(M_half + 1) * j + k;
+        const size_t index =
+            ((size_t)(i - slice_offset) * M_second + j) * M_last + k;
         fkernel[index][0] *= CIC_cor4;
         fkernel[index][1] *= CIC_cor4;
       }
@@ -1159,17 +1257,23 @@ static void zoom_mesh_deconvolve_kernel_mapper(void *map_data, const int num,
  *
  * @param tp The threadpool.
  * @param mesh The #zoom_pm_mesh.
- * @param fkernel The MxMx(M/2+1) complex array of the Fourier transform of the
- * kernel.
- * @param slice_offset The x coordinate of the start of the slice on this MPI
- * rank
+ * @param fkernel The complex array of the Fourier transform of the kernel. It
+ * is M[0]xM[1]x(M[2]/2+1) with M[i] = 2 N[i], or M[1]xM[0]x(M[2]/2+1) if
+ * first_axis is 1.
+ * @param slice_offset The coordinate of the start of the slice on this MPI
+ * rank, along the first axis of the array
  * @param slice_width The width of the local slice on this MPI rank
+ * @param first_axis The mesh axis stored along the first axis of the array.
  */
 static void zoom_mesh_deconvolve_kernel(struct threadpool *tp,
                                         const struct zoom_pm_mesh *mesh,
                                         fftw_complex *fkernel,
                                         const int slice_offset,
-                                        const int slice_width) {
+                                        const int slice_width,
+                                        const int first_axis) {
+
+  const size_t slab_size =
+      (size_t)(2 * mesh->N[1 - first_axis]) * (mesh->N[2] + 1);
 
   struct zoom_kernel_data data;
   data.mesh = mesh;
@@ -1178,13 +1282,14 @@ static void zoom_mesh_deconvolve_kernel(struct threadpool *tp,
   data.global_r_s_inv = 0.;
   data.pad = 0;
   data.slice_offset = slice_offset;
+  data.first_axis = first_axis;
 
   /* Parallelize the deconvolution using the threadpool
-     to split the x-axis loop over the threads.
-     The array is M x M x (M/2). We use the thread to each deal with
-     a range [i_min, i_max[ x M x (M/2) */
+     to split the loop over the first axis of the array over the threads.
+     Each thread deals with a range [i_min, i_max[ of slabs. */
   threadpool_map(tp, zoom_mesh_deconvolve_kernel_mapper, fkernel, slice_width,
-                 sizeof(fftw_complex), threadpool_auto_chunk_size, &data);
+                 slab_size * sizeof(fftw_complex), threadpool_auto_chunk_size,
+                 &data);
 }
 
 /**
@@ -1232,8 +1337,9 @@ static void zoom_mesh_multiply_mapper(void *map_data, int num, void *extra) {
  * @brief Compute the zoom mesh correction to the gravity forces.
  *
  * This uses the zero padded Hockney-Eastwood method for isolated boundary
- * conditions: particle mass is deposited on the active N^3 zoom mesh, both the
- * density and Green's function are embedded in a zero-padded (2N)^3 FFT domain,
+ * conditions: particle mass is deposited on the active zoom mesh of N[i] cells
+ * along axis i, both the density and Green's function are embedded in a
+ * zero-padded FFT domain of 2 N[i] cells along each axis,
  * and the resulting circular convolution is therefore the isolated linear
  * convolution on the active mesh. The resulting correction is then interpolated
  * back to particles and added to their existing mesh acceleration and
@@ -1250,11 +1356,9 @@ static void zoom_mesh_compute_potential_global(struct zoom_pm_mesh *mesh,
                                                int verbose) {
 
   /* Unpack sizes and memory requirements for the zero-padded FFT domain. */
-  const int N = mesh->N;
-  const int M = 2 * N;
-  const int M_half = M / 2;
-  const size_t real_size = (size_t)M * M * M;
-  const size_t complex_size = (size_t)M * M * (M_half + 1);
+  const int M[3] = {2 * mesh->N[0], 2 * mesh->N[1], 2 * mesh->N[2]};
+  const size_t real_size = (size_t)M[0] * M[1] * M[2];
+  const size_t complex_size = (size_t)M[0] * M[1] * (M[2] / 2 + 1);
   double *rho = mesh->potential_global;
 
   ticks tic = getticks();
@@ -1311,8 +1415,8 @@ static void zoom_mesh_compute_potential_global(struct zoom_pm_mesh *mesh,
 
   /* Prepare transforms of the density and resulting potential. */
   fftw_plan rho_forward = fftw_plan_dft_r2c_3d(
-      M, M, M, rho, frho, FFTW_ESTIMATE | FFTW_DESTROY_INPUT);
-  fftw_plan inverse = fftw_plan_dft_c2r_3d(M, M, M, frho, rho,
+      M[0], M[1], M[2], rho, frho, FFTW_ESTIMATE | FFTW_DESTROY_INPUT);
+  fftw_plan inverse = fftw_plan_dft_c2r_3d(M[0], M[1], M[2], frho, rho,
                                            FFTW_ESTIMATE | FFTW_DESTROY_INPUT);
 
   /* Build and transform the static correction kernel only once. */
@@ -1329,13 +1433,13 @@ static void zoom_mesh_compute_potential_global(struct zoom_pm_mesh *mesh,
                           complex_size * sizeof(fftw_complex));
 
     zoom_mesh_kernel(tp, mesh, kernel, s->e->mesh->r_s_inv, /*slice_offset=*/0,
-                     /*slice_width=*/M, /*pad=*/0);
+                     /*slice_width=*/M[0], /*pad=*/0);
     fftw_plan kernel_forward = fftw_plan_dft_r2c_3d(
-        M, M, M, kernel, fkernel, FFTW_ESTIMATE | FFTW_DESTROY_INPUT);
+        M[0], M[1], M[2], kernel, fkernel, FFTW_ESTIMATE | FFTW_DESTROY_INPUT);
     fftw_execute(kernel_forward);
     fftw_destroy_plan(kernel_forward);
     zoom_mesh_deconvolve_kernel(tp, mesh, fkernel, /*slice_offset=*/0,
-                                /*slice_width=*/M);
+                                /*slice_width=*/M[0], /*first_axis=*/0);
     memuse_log_allocation("fftw_zoom_mesh.kernel", kernel, 0, 0);
     fftw_free(kernel);
     mesh->kernel_fft = fkernel;
@@ -1345,7 +1449,8 @@ static void zoom_mesh_compute_potential_global(struct zoom_pm_mesh *mesh,
   fftw_execute(rho_forward);
 
   /* Multiply the Fourier-space density and kernel. The inverse FFTW transform
-   * is unnormalised, hence the explicit 1 / M^3 factor here. */
+   * is unnormalised, hence the explicit factor of one over the number of
+   * cells in the zero-padded mesh here. */
   struct zoom_multiply_mapper_data multiply_data = {
       .density = frho,
       .kernel = (const fftw_complex *)mesh->kernel_fft,
@@ -1428,7 +1533,7 @@ static void zoom_mesh_compute_potential_distributed(struct zoom_pm_mesh *mesh,
   const int nr_local_cells = s->nr_local_cells;
 
   /* Some useful constants. The FFTs are performed on the zero-padded mesh. */
-  const int M = 2 * mesh->N;
+  const ptrdiff_t M[3] = {2 * mesh->N[0], 2 * mesh->N[1], 2 * mesh->N[2]};
 
   ticks tic = getticks();
 
@@ -1451,18 +1556,26 @@ static void zoom_mesh_compute_potential_distributed(struct zoom_pm_mesh *mesh,
 
   /* Ask FFTW what slice of the density field we need to store on this task.
      Note that fftw_mpi_local_size_3d works in terms of the size of the complex
-     output. The last dimension of the real input is padded to 2*(M/2+1). */
-  ptrdiff_t local_n0, local_0_start;
-  ptrdiff_t nalloc =
-      fftw_mpi_local_size_3d((ptrdiff_t)M, (ptrdiff_t)M, (ptrdiff_t)(M / 2 + 1),
-                             MPI_COMM_WORLD, &local_n0, &local_0_start);
+     output. The last dimension of the real input is padded to 2*(M[2]/2+1).
+     The first two dimensions of the output are transposed, so the Fourier
+     transform is stored in slices along the y axis. */
+  /* TODO: The mesh is always split into slices along the x axis. For a zoom
+   * region that is short along x this gives few, thick slices and can leave
+   * ranks without any. Splitting along the longest axis instead would balance
+   * the slices better, but requires permuting the axes of the mesh
+   * consistently in the mass assignment, the kernel and the force
+   * interpolation. */
+  ptrdiff_t local_n0, local_0_start, local_n1, local_1_start;
+  ptrdiff_t nalloc = fftw_mpi_local_size_3d_transposed(
+      M[0], M[1], M[2] / 2 + 1, MPI_COMM_WORLD, &local_n0, &local_0_start,
+      &local_n1, &local_1_start);
   if (verbose) {
     message("Zoom mesh: Local density field slice has thickness %d.",
             (int)local_n0);
   }
   if (verbose) {
     message("Zoom mesh: local patch size = %d, local mesh cells = %lld",
-            nr_local_cells, (long long)(local_n0 * M * M));
+            nr_local_cells, (long long)(local_n0 * M[1] * M[2]));
   }
 
   /* Allocate storage for mesh slices.
@@ -1477,8 +1590,8 @@ static void zoom_mesh_compute_potential_distributed(struct zoom_pm_mesh *mesh,
   /* Construct density field slices from contributions stored in the local
    * patches.
    * Note: This cleans up the local_patches entries. */
-  mpi_mesh_local_patches_to_slices(M, (int)local_n0, local_patches,
-                                   nr_local_cells, rho_slice, tp, verbose);
+  zoom_mpi_mesh_local_patches_to_slices(mesh, (int)local_n0, local_patches,
+                                        nr_local_cells, rho_slice, tp, verbose);
   if (verbose) {
     message("Zoom mesh: Assembling mesh slices took %.3f %s.",
             clocks_from_ticks(getticks() - tic), clocks_getunit());
@@ -1499,18 +1612,19 @@ static void zoom_mesh_compute_potential_distributed(struct zoom_pm_mesh *mesh,
     memuse_log_allocation("fftw_zoom_mesh.kernel_fft", fkernel_slice, 1,
                           nalloc * sizeof(fftw_complex));
 
-    /* The last dimension of the real input is padded to 2*(M/2+1). */
+    /* The last dimension of the real input is padded to 2*(M[2]/2+1). */
     zoom_mesh_kernel(tp, mesh, kernel_slice, s->e->mesh->r_s_inv,
                      (int)local_0_start, (int)local_n0, /*pad=*/2);
 
     fftw_plan mpi_kernel_plan = fftw_mpi_plan_dft_r2c_3d(
-        M, M, M, kernel_slice, fkernel_slice, MPI_COMM_WORLD,
+        M[0], M[1], M[2], kernel_slice, fkernel_slice, MPI_COMM_WORLD,
         FFTW_ESTIMATE | FFTW_MPI_TRANSPOSED_OUT | FFTW_DESTROY_INPUT);
     fftw_execute(mpi_kernel_plan);
     fftw_destroy_plan(mpi_kernel_plan);
 
-    zoom_mesh_deconvolve_kernel(tp, mesh, fkernel_slice, (int)local_0_start,
-                                (int)local_n0);
+    /* The transposed output is stored in slices along the y axis. */
+    zoom_mesh_deconvolve_kernel(tp, mesh, fkernel_slice, (int)local_1_start,
+                                (int)local_n1, /*first_axis=*/1);
 
     fftw_free(kernel_slice);
     mesh->kernel_fft = fkernel_slice;
@@ -1532,15 +1646,17 @@ static void zoom_mesh_compute_potential_distributed(struct zoom_pm_mesh *mesh,
    *
    * Layout of the MPI FFTW input and output:
    *
-   * Input mesh contains M*M*M reals, padded to M*M*(2*(M/2+1)).
-   * Output Fourier transform is M*M*(M/2+1) complex values.
+   * Input mesh contains M[0]*M[1]*M[2] reals, padded to
+   * M[0]*M[1]*(2*(M[2]/2+1)). Each MPI rank has a slice of thickness
+   * local_n0 starting at local_0_start in the first dimension.
    *
-   * The first two dimensions of the transform are transposed in
-   * the output. Each MPI rank has slice of thickness local_n0
-   * starting at local_0_start in the first dimension.
+   * Output Fourier transform is M[1]*M[0]*(M[2]/2+1) complex values, as the
+   * first two dimensions of the transform are transposed in the output. Each
+   * MPI rank has a slice of thickness local_n1 starting at local_1_start in
+   * the first dimension.
    */
   fftw_plan mpi_plan = fftw_mpi_plan_dft_r2c_3d(
-      M, M, M, rho_slice, frho_slice, MPI_COMM_WORLD,
+      M[0], M[1], M[2], rho_slice, frho_slice, MPI_COMM_WORLD,
       FFTW_ESTIMATE | FFTW_MPI_TRANSPOSED_OUT | FFTW_DESTROY_INPUT);
   fftw_execute(mpi_plan);
   fftw_destroy_plan(mpi_plan);
@@ -1552,13 +1668,14 @@ static void zoom_mesh_compute_potential_distributed(struct zoom_pm_mesh *mesh,
   tic = getticks();
 
   /* Multiply the local slice of the MPI mesh by the kernel. The inverse FFTW
-   * transform is unnormalised, hence the explicit 1 / M^3 factor here. */
+   * transform is unnormalised, hence the explicit factor of one over the
+   * number of cells in the zero-padded mesh here. */
   struct zoom_multiply_mapper_data multiply_data = {
       .density = frho_slice,
       .kernel = (const fftw_complex *)mesh->kernel_fft,
-      .norm = 1. / ((double)M * M * M)};
+      .norm = 1. / ((double)M[0] * M[1] * M[2])};
   threadpool_map(tp, zoom_mesh_multiply_mapper, frho_slice,
-                 (size_t)local_n0 * M * (M / 2 + 1), sizeof(fftw_complex),
+                 (size_t)local_n1 * M[0] * (M[2] / 2 + 1), sizeof(fftw_complex),
                  threadpool_auto_chunk_size, &multiply_data);
   if (verbose) {
     message("Applying zoom mesh kernel took %.3f %s.",
@@ -1569,7 +1686,7 @@ static void zoom_mesh_compute_potential_distributed(struct zoom_pm_mesh *mesh,
 
   /* Carry out the reverse MPI Fourier transform */
   fftw_plan mpi_inverse_plan = fftw_mpi_plan_dft_c2r_3d(
-      M, M, M, frho_slice, rho_slice, MPI_COMM_WORLD,
+      M[0], M[1], M[2], frho_slice, rho_slice, MPI_COMM_WORLD,
       FFTW_ESTIMATE | FFTW_MPI_TRANSPOSED_IN | FFTW_DESTROY_INPUT);
   fftw_execute(mpi_inverse_plan);
   fftw_destroy_plan(mpi_inverse_plan);
@@ -1822,8 +1939,8 @@ void zoom_mesh_check_geometry(const struct zoom_pm_mesh *mesh,
           "Gravity:zoom_mesh_side_length should be at least %d (currently: "
           "%d).",
           z->width[i], cell_width, i,
-          (int)ceil((mesh->dim[i] - 5. * cell_width) / z->width[i]) + 5,
-          mesh->N);
+          (int)ceil((mesh->side_length - 5) * cell_width / z->width[i]) + 5,
+          mesh->side_length);
     }
 
     /* 2. The active region must contain the whole zoom region. */

@@ -185,14 +185,17 @@ int main(int argc, char *argv[]) {
 
   zoom_mesh.enabled = 1;
   zoom_mesh.use_local_patches = 1;
-  zoom_mesh.N = 16;
+  zoom_mesh.side_length = 16;
+  zoom_mesh.N[0] = 16;
+  zoom_mesh.N[1] = 16;
+  zoom_mesh.N[2] = 16;
   zoom_mesh.loc[0] = 10.;
   zoom_mesh.loc[1] = 10.;
   zoom_mesh.loc[2] = 10.;
   zoom_mesh.dim[0] = 30.;
   zoom_mesh.dim[1] = 30.;
   zoom_mesh.dim[2] = 30.;
-  zoom_mesh.cell_fac = zoom_mesh.N / zoom_mesh.dim[0];
+  zoom_mesh.cell_fac = zoom_mesh.N[0] / zoom_mesh.dim[0];
   for (int i = 0; i < 3; ++i) {
     const double cell_width = 1. / zoom_mesh.cell_fac;
     const double tol = 1e-6 * zoom_mesh.dim[i];
@@ -227,8 +230,9 @@ int main(int argc, char *argv[]) {
     const double x = M_PI * test_mode[axis] / 32.;
     expected_deconvolution *= pow(x / sin(x), 4.);
   }
-  const double measured_deconvolution =
-      zoom_mesh_CIC_deconvolution(test_mode[0], test_mode[1], test_mode[2], 32);
+  const int test_mode_N[3] = {32, 32, 32};
+  const double measured_deconvolution = zoom_mesh_CIC_deconvolution(
+      test_mode[0], test_mode[1], test_mode[2], test_mode_N);
   if (fabs(measured_deconvolution - expected_deconvolution) > 1e-12) {
     error("Shared CIC deconvolution differs from the global PM convention");
   }
