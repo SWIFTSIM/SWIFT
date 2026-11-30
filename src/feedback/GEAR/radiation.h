@@ -390,28 +390,32 @@ radiation_set_star_will_do_HII_ionization(struct spart *sp, const char flag) {}
 /*----------------------------------------------------------------------------*/
 
 /**
- * @brief Sobolev length rho / |grad rho|, capped.
+ * @brief Sobolev length rho / |grad rho|, between a floor and a cap.
  *
  * The test needs no division, so a zero gradient gives the cap exactly under
- * -ffast-math.
+ * -ffast-math. The SPH gradient cannot resolve a density change below the
+ * particle spacing, so no shorter length is returned.
  *
  * @param rho Density, above 0.
  * @param grad_norm Norm of the density gradient, finite and at least 0.
- * @param cap The cap, in the length unit of rho / grad_norm.
- * @return min(rho / grad_norm, cap).
+ * @param floor The particle spacing, in the length unit of rho / grad_norm.
+ * @param cap The cap, above floor, in the same unit.
+ * @return max(min(rho / grad_norm, cap), floor).
  */
 __attribute__((always_inline)) INLINE static double radiation_sobolev_length(
-    const double rho, const double grad_norm, const double cap) {
+    const double rho, const double grad_norm, const double floor,
+    const double cap) {
   if (grad_norm * cap <= rho) return cap;
-  return rho / grad_norm;
+  return fmax(rho / grad_norm, floor);
 }
 
 #ifdef GEAR_SUBGRID_RADIATION_ISRF
 
 /**
  * @brief Close the density gradient sum of a particle after its gradient loop:
- * store its comoving Sobolev length, capped at the kernel support radius
- * kernel_gamma h, and zero the sum for the next loop.
+ * store its comoving Sobolev length, between the particle spacing h / eta and
+ * the kernel support radius kernel_gamma h, and zero the sum for the next
+ * loop.
  *
  * @param p The #part.
  * @param constants The #radiation_packet_constants, or NULL.
@@ -430,7 +434,8 @@ radiation_end_density_gradient(
   const double grad_norm =
       sum_norm * pow(1. / (double)p->h, hydro_dimension + 1.);
   p->feedback_data.sobolev_length = (float)radiation_sobolev_length(
-      hydro_get_comoving_density(p), grad_norm, kernel_gamma * p->h);
+      hydro_get_comoving_density(p), grad_norm,
+      constants->sobolev_floor_over_h * p->h, kernel_gamma * p->h);
 
   sum[0] = 0.f;
   sum[1] = 0.f;
@@ -449,8 +454,8 @@ radiation_part_has_sobolev_length(const struct part *p) {
 
 /**
  * @brief Comoving Sobolev length of a gas particle from its last gradient
- * loop, capped at the kernel support radius kernel_gamma h. The cap before the
- * first gradient loop.
+ * loop, between the particle spacing and the kernel support radius
+ * kernel_gamma h. The cap before the first gradient loop.
  *
  * @param p The #part.
  */

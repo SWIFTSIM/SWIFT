@@ -786,8 +786,8 @@ GeajayCooling:
                                                # against the local LW rate and the run warns: set given_length or Jeans for an ISRF run.
                                                # With GEARFeedback:ISRF_H2_line_absorption 1 the length shields only the background rate: the packet column shields the transported rate, so the kernel-radius length does not act on it.
   h2_shielding_path: kernel_radius             # (optional) Path for given_length, also the path of the dust column of the backgrounds: kernel_radius (kernel_gamma * h),
-                                               # kernel_diameter, or sobolev (rho / |grad rho| of the gas, capped at kernel_gamma * h; needs --with-feedback=GEAR with the
-                                               # isrf part, a hydro scheme with a gradient loop and the feedback on) (default: kernel_radius)
+                                               # kernel_diameter, or sobolev (rho / |grad rho| of the gas, at least the particle spacing h / resolution_eta and at most kernel_gamma * h;
+                                               # the dust column of the backgrounds then uses it too; needs --with-feedback=GEAR with the isrf part, a hydro scheme with a gradient loop and the feedback on) (default: kernel_radius)
   h2_hybrid_chimes_factor: 0.5                 # (optional) Read only with h2_shielding_length_method: hybrid_chimes. Factor R_sh on the HYBRID-CHIMES length, above 0 (default: 0.5)
   h2_hybrid_chimes_turbulent_velocity_km_per_s: 6 # (optional) Read only with hybrid_chimes. 1D turbulent velocity of the column [km/s], 0 or above (default: 6)
   h2_hybrid_chimes_max_length_low_z_kpc: 50    # (optional) Read only with hybrid_chimes. Cap of the length at low redshift [kpc], 0 for no cap (default: 50)

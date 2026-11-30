@@ -867,6 +867,7 @@ __attribute__((always_inline)) INLINE static void feedback_props_init(
       radiation_dissociating_input_kernel_mean;
   packet_constants->density_gradient =
       radiation_selection_wants_density_gradient(params);
+  packet_constants->sobolev_floor_over_h = 1.f / hydro_props->eta_neighbours;
 
   if (with_interstellar_radiation_field) {
     fp->radiation_policy |= radiation_policy_isrf;

@@ -212,6 +212,10 @@ struct radiation_packet_constants {
       Sobolev length rho / |grad rho| of the H2 self-shielding? Set by
       GeajayCooling:h2_shielding_path: sobolev. */
   int density_gradient;
+
+  /*! Floor of the Sobolev length in units of h: the particle spacing h / eta,
+      with eta the resolution_eta of the hydro scheme. */
+  float sobolev_floor_over_h;
 };
 
 /*! Reception slots of the packet of a gas particle: one per cell of an
@@ -831,8 +835,9 @@ struct feedback_part_data {
   float density_gradient_sum[3];
 
   /*! Comoving Sobolev length rho / |grad rho| of the last gradient loop,
-      capped at kernel_gamma h. Set to -1 at first init: no gradient summed
-      yet. Only with #radiation_packet_constants.density_gradient. */
+      between the particle spacing and kernel_gamma h. Set to -1 at first
+      init: no gradient summed yet. Only with
+      #radiation_packet_constants.density_gradient. */
   float sobolev_length;
 
   /* With 10 chemistry elements, #LW_line_H2_column,

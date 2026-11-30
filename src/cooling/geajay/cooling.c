@@ -1172,8 +1172,8 @@ void cooling_print_backend(const struct cooling_function_data *cooling) {
           (int)cooling->h2_shielding_length_method);
   if (cooling->h2_shielding_sobolev)
     message(
-        "h2_shielding_path = sobolev: rho / |grad rho|, capped at kernel_gamma "
-        "h");
+        "h2_shielding_path = sobolev: rho / |grad rho|, between the particle "
+        "spacing and kernel_gamma h");
   message("h2_transported_lw_rate_shielding = %d",
           (int)cooling->h2_transported_lw_rate_shielding);
   if (cooling->h2_shielding_length_method ==
@@ -1306,8 +1306,9 @@ static void cooling_fill_inputs(const struct phys_const *phys_const,
         cooling->h2_shielding_path_in_kernel_radii * kernel_gamma * p->h *
         cosmo->a;
 
-  /* Sobolev length rho / |grad rho| of the gas, capped at the kernel radius.
-     The comoving ratio times a is the physical ratio. */
+  /* Sobolev length rho / |grad rho| of the gas, between the particle spacing
+     and the kernel radius. The comoving ratio times a is the physical ratio.
+     It also sets the dust column of the backgrounds below. */
   if (cooling->h2_shielding_sobolev)
     inputs->H2_self_shielding_length =
         radiation_get_part_sobolev_length(p) * cosmo->a;

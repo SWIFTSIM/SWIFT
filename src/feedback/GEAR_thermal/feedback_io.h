@@ -407,7 +407,7 @@ INLINE static void convert_part_LW_line_H2_column(const struct engine *e,
 }
 
 /**
- * @brief Snapshot converter of the capped Sobolev length, see
+ * @brief Snapshot converter of the Sobolev length, see
  * #feedback_write_particles.
  */
 INLINE static void convert_part_sobolev_length(const struct engine *e,
@@ -556,8 +556,9 @@ __attribute__((always_inline)) INLINE static int feedback_write_particles(
     list[num++] = io_make_output_field_convert_part(
         "SobolevLengths", FLOAT, 1, UNIT_CONV_LENGTH, 1.f, parts, xparts,
         convert_part_sobolev_length,
-        "Co-moving Sobolev length rho / |grad rho| of the gas, capped at the "
-        "kernel support radius, from the last gradient loop of the particle. "
+        "Co-moving Sobolev length rho / |grad rho| of the gas, between the "
+        "particle spacing and the kernel support radius, from the last "
+        "gradient loop of the particle. "
         "Times the scale factor, the H2 self-shielding length of "
         "GeajayCooling:h2_shielding_path: sobolev.");
 
