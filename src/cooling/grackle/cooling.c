@@ -40,12 +40,14 @@
 #include "atomic.h"
 #include "chemistry.h"
 #include "cooling_io.h"
+#include "engine.h"
 #include "entropy_floor.h"
 #include "error.h"
 #include "hydro.h"
 #include "parser.h"
 #include "part.h"
 #include "physical_constants.h"
+#include "timestep_limiter.h"
 #include "units.h"
 
 /* need to rework (and check) code if changed */
@@ -148,6 +150,10 @@ void cooling_update(const struct phys_const *phys_const,
     cooling->units.a_value = cosmo->a;
   else
     cooling->units.a_value = 1. / (1. + cooling->redshift);
+
+  cooling->ti_current = s->e->ti_current;
+  cooling->time_base = s->e->time_base;
+  cooling->with_cosmology = (s->e->policy & engine_policy_cosmology);
 
   /* Report the Grackle failures of the previous step */
   long long failed, recovered;
@@ -1043,8 +1049,6 @@ void cooling_apply_self_shielding(
  * @param xp Pointer to the particle extra data
  * @param dt The time-step of this particle.
  * @param dt_therm The time-step operator used for thermal quantities.
- * @param dt_uncooled The time before this step that cooling has not yet
- *        integrated, 0 otherwise.
  * @param time The current simulation time.
  * @param kept_previous_state (return) 1 if the particle kept its previous
  * state (every solve failed, or the solve was skipped), 0 otherwise.
@@ -1057,8 +1061,8 @@ static gr_float cooling_new_energy_or_keep_previous(
     const struct cosmology *cosmo, const struct hydro_props *hydro_props,
     const struct pressure_floor_props *pressure_floor,
     const struct cooling_function_data *cooling, struct part *p,
-    struct xpart *xp, double dt, double dt_therm, double dt_uncooled,
-    double time, int *kept_previous_state) {
+    struct xpart *xp, double dt, double dt_therm, double time,
+    int *kept_previous_state) {
 
   *kept_previous_state = 0;
 
@@ -1194,8 +1198,11 @@ static gr_float cooling_new_energy_or_keep_previous(
          sizeof(species_densities_before));
   const gr_float metal_density_before = *data.metal_density;
 
-  /* The species also catch up on the time before this step */
-  const double dt_solve = dt + dt_uncooled;
+  /* The species also catch up on the stretch of a cut step */
+  const double dt_skipped = timestep_limiter_get_skipped_time(
+      p, cooling->ti_current, cooling->time_base, cosmo,
+      cooling->with_cosmology);
+  const double dt_solve = dt + dt_skipped;
 
   /* solve chemistry */
   int solved = local_solve_chemistry(&chemistry_grackle, &rates_grackle, &units,
@@ -1231,9 +1238,9 @@ static gr_float cooling_new_energy_or_keep_previous(
   /* copy from grackle data to particle */
   cooling_copy_from_grackle(&data, p, xp, density, cooling);
 
-  /* The kicks already applied the energy change of the time before this
-     step: keep only this step's share of the solved change. */
-  if (dt_uncooled > 0.)
+  /* The kicks already applied the energy change of the cut stretch: keep
+     only this step's share of the solved change. */
+  if (dt_skipped > 0.)
     energy = energy_before + (energy - energy_before) * dt / dt_solve;
 
   /* Expire the tag only once a solve has consumed it. */
@@ -1281,7 +1288,7 @@ gr_float cooling_new_energy(const struct phys_const *phys_const,
   int kept_previous_state;
   return cooling_new_energy_or_keep_previous(
       phys_const, us, cosmo, hydro_props, pressure_floor, cooling, p, xp, dt,
-      dt_therm, /*dt_uncooled=*/0., time, &kept_previous_state);
+      dt_therm, time, &kept_previous_state);
 }
 
 /**
@@ -1485,8 +1492,6 @@ gr_float cooling_get_dust_temperature(
  * @param xp Pointer to the particle' extended data.
  * @param dt The time-step of this particle.
  * @param dt_therm The time-step operator used for thermal quantities.
- * @param dt_uncooled The time before this step that cooling has not yet
- *        integrated (a step cut by the synchronisation), 0 otherwise.
  * @param time The current time (since the Big Bang or start of the run) in
  * internal units.
  */
@@ -1498,8 +1503,7 @@ void cooling_cool_part(const struct phys_const *phys_const,
                        const struct pressure_floor_props *pressure_floor,
                        const struct cooling_function_data *cooling,
                        struct part *p, struct xpart *xp, const double dt,
-                       const double dt_therm, const double dt_uncooled,
-                       const double time) {
+                       const double dt_therm, const double time) {
 
   /* Nothing to do here? The first step has dt = 0: write the caches a
      foreign copy reads, so that gas not yet cooled is not left at the
@@ -1564,7 +1568,7 @@ void cooling_cool_part(const struct phys_const *phys_const,
     int kept_previous_state;
     u_new = cooling_new_energy_or_keep_previous(
         phys_const, us, cosmo, hydro_props, pressure_floor, cooling, p, xp, dt,
-        dt_therm, dt_uncooled, time, &kept_previous_state);
+        dt_therm, time, &kept_previous_state);
 
     /* No cooling this step: exactly the adiabatic energy */
     if (kept_previous_state) {
@@ -1911,6 +1915,11 @@ void cooling_init_backend(struct swift_params *parameter_file,
 
   /* Set up grackle */
   cooling_init_grackle(cooling);
+
+  /* No skipped time until the engine sets its time-line (e.g. unit tests) */
+  cooling->ti_current = 0;
+  cooling->time_base = 0.;
+  cooling->with_cosmology = 0;
 }
 
 /**

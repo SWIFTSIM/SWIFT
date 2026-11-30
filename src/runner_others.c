@@ -168,34 +168,26 @@ void runner_do_cooling(struct runner *r, struct cell *c, const int offset,
       /* Anything to do here? (i.e. does this particle need updating?) */
       if (part_is_active(p, e)) {
 
-        const integertime_t ti_step = get_integer_timestep(p->time_bin);
-        const integertime_t ti_begin =
-            get_integer_time_begin(ti_current - 1, p->time_bin);
-
-        /* A step cut by the sync or the limiter starts after the last
-         * cooling: the cooling catches up on the stretch in between. */
-        const integertime_t ti_cool_begin = p->limiter_data.ti_cooled;
-
-        double dt_cool, dt_therm, dt_uncooled;
+        double dt_cool, dt_therm;
         if (with_cosmology) {
+          const integertime_t ti_step = get_integer_timestep(p->time_bin);
+          const integertime_t ti_begin =
+              get_integer_time_begin(ti_current - 1, p->time_bin);
+
           dt_cool =
               cosmology_get_delta_time(cosmo, ti_begin, ti_begin + ti_step);
           dt_therm = cosmology_get_therm_kick_factor(e->cosmology, ti_begin,
                                                      ti_begin + ti_step);
-          dt_uncooled =
-              cosmology_get_delta_time(cosmo, ti_cool_begin, ti_begin);
 
         } else {
           dt_cool = get_timestep(p->time_bin, time_base);
           dt_therm = get_timestep(p->time_bin, time_base);
-          dt_uncooled = (ti_begin - ti_cool_begin) * time_base;
         }
 
         /* Let's cool ! */
         cooling_cool_part(constants, us, cosmo, hydro_props,
                           entropy_floor_props, pressure_floor, cooling_func, p,
-                          xp, dt_cool, dt_therm, dt_uncooled, time);
-        p->limiter_data.ti_cooled = ti_current;
+                          xp, dt_cool, dt_therm, time);
       }
     }
   }

@@ -84,9 +84,6 @@ INLINE static void cooling_update(
  * @param xp Pointer to the extended particle data.
  * @param dt The time-step of this particle.
  * @param dt_therm The time-step operator used for thermal quantities.
- * @param dt_uncooled The time before this step that cooling has not yet
- *        integrated, 0 otherwise. Unused: this model has no species to
- *        catch up, and the kicks already applied the energy of that time.
  * @param time Time since Big Bang (or start of the simulation) in internal
  * units.
  */
@@ -99,7 +96,7 @@ __attribute__((always_inline)) INLINE static void cooling_cool_part(
     const struct pressure_floor_props *pressure_floor,
     const struct cooling_function_data *restrict cooling,
     struct part *restrict p, struct xpart *restrict xp, const float dt,
-    const float dt_therm, const double dt_uncooled, const double time) {
+    const float dt_therm, const double time) {
 
   /* Internal energy floor */
   const float u_floor = cooling->min_energy;

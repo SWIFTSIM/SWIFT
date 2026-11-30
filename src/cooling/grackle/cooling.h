@@ -138,7 +138,7 @@ void cooling_cool_part(const struct phys_const *restrict phys_const,
                        const struct cooling_function_data *restrict cooling,
                        struct part *restrict p, struct xpart *restrict xp,
                        const double dt, const double dt_therm,
-                       const double dt_uncooled, const double time);
+                       const double time);
 
 float cooling_get_temperature(
     const struct phys_const *restrict phys_const,
