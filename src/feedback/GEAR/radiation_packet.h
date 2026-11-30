@@ -974,8 +974,8 @@ __attribute__((always_inline)) INLINE static void radiation_packet_deliver(
  * @param receiver The receiver.
  * @param constants The #radiation_packet_constants.
  * @param sender_column_per_length H2 column per unit of internal length of the
- * sender's gas, in cm^-2. A star passes that of the receiver, so the whole
- * path holds the receiver's gas.
+ * sender's gas, in cm^-2. A star carries no H2 and passes 0, so only the
+ * receiver's half of the path is booked.
  * @param transmission Line transmission of the share before the hop, times its
  * dissociation factor.
  * @param column Column in cm^-2 of the share before the hop.
@@ -1429,9 +1429,9 @@ radiation_packet_star_emit_body(
   double line_energy_over_factor =
       (double)f_star / radiation_h2_shielding_factor_at_zero();
   if (with_lines && energy[ISRF_OPERATOR_LW] > 0.)
-    radiation_packet_line_hop(
-        pj, constants, pj->feedback_data.H2_column_per_length, f_star, 0.f, 0.f,
-        0., a * r, &line_transmission, &line_shift, &line_energy_over_factor);
+    radiation_packet_line_hop(pj, constants, /*sender_column_per_length=*/0.f,
+                              f_star, 0.f, 0.f, 0., a * r, &line_transmission,
+                              &line_shift, &line_energy_over_factor);
 
   /* Without a limit the reservoir spreads the light over the star's next
      step; with one, the arrival times below are used, and the part that
