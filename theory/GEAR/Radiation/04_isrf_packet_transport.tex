@@ -566,8 +566,9 @@ the light at a reduced speed, set by the time step of the gas and by a limit
 speed $v\le c$ (Section~\ref{sec:isrf-speed}); with the default settings it is
 far below $c$. The field that the gas sees is still formed with the true $c$
 (Section~\ref{sec:packet-field}): the scheme carries the flux of the light and
-converts it to the energy density that light of that flux has at $c$. A slow
-front therefore delays the field but does not scale it. Behind the front the
+converts it to the energy density that light of that flux has at $c$. This
+conversion therefore does not scale the field with the speed: a slow front
+delays it. The H$_2$ line absorption is an exception, stated below. Behind the front the
 field is close to the thin limit. Where the light of several
 sources shares a slot, $G_0$ of a single particle can differ from the sum of the
 sources
@@ -576,8 +577,9 @@ approach to the steady field is slower than for real light. The dust
 absorption and the redshift are booked per unit of path, not per unit of
 time, so a slow front does not change them. The H$_2$ line absorption is
 different: the column that the light carries is the H$_2$ of the path at the
-hop, and the H$_2$ changes while the light is on its way
-(Section~\ref{sec:packet-h2-limits}).
+hop, and the H$_2$ changes while the light is on its way. A slow front can
+therefore also change the strength of the Lyman--Werner light that destroys
+H$_2$ (Section~\ref{sec:packet-h2-limits}).
 
 \begin{table}[htbp]
 \centering
@@ -751,6 +753,9 @@ The hop speed is the advance of the light in one hop over the step of the
 particle.
 The particle sums this over its slots, takes a kernel mean with its
 neighbours, and passes the result to Grackle as $G_0$ and $k_{\rm diss}$.
+When a time step is cut short, the next cooling solve also covers the missed
+time. The HII theory document states the rule (section ``Cooling After a Cut
+Step'').
 
 \paragraph{Nothing is lost unaccounted.} Every unit of energy that a star emits
 is at any time in one of a few places. It is in flight, absorbed by dust,
@@ -2600,9 +2605,11 @@ step-bounding modes it is also never faster than $v=fc$ in the frame of the
 gas. The front thus moves at about $\min(v,\,a\,l/\Delta t)$. For an advance of
 $1$\,pc and a step of $1$\,kyr this is $980$\,km\,s$^{-1}$, or
 $3\times10^{-3}c$. The default capped mode and the no-delay mode set no bound on the time
-step, so the light moves at the hop speed, far below $c$. The capped mode with
-a minimum hop speed $v_{\min}>0$ bounds the step of every gas particle by
-$a\,h/v_{\min}$, with no margin. The light then moves at about $v_{\min}$,
+step, so the light moves at the hop speed, far below $c$. The parameter
+\code{GEARFeedback:ISRF\_packet\_minimum\_hop\_speed\_km\_s} sets a minimum hop
+speed $v_{\min}$ in km\,s$^{-1}$ (default 0, which is off). With $v_{\min}>0$,
+the capped mode bounds the step of every gas particle by $a\,h/v_{\min}$, with
+no margin. The light then moves at about $v_{\min}$,
 because the hop length is the separation of the neighbour, about $h$.
 It is meant for tests and validation, not for production. The step-bounding
 mode bounds the step of every gas particle by
