@@ -45,12 +45,14 @@
 #include "atomic.h"
 #include "chemistry.h"
 #include "cooling_io.h"
+#include "engine.h"
 #include "entropy_floor.h"
 #include "error.h"
 #include "hydro.h"
 #include "parser.h"
 #include "part.h"
 #include "physical_constants.h"
+#include "timestep_limiter.h"
 #include "units.h"
 
 /* TODO: Move these to cooling.h */
@@ -242,6 +244,10 @@ void cooling_update(const struct phys_const *phys_const,
       geajay_context_update(cooling->sink_context, &cooling->units) ==
           GEAJAY_FAIL)
     error("Error in geajay_context_update of the sink context.");
+
+  cooling->ti_current = s->e->ti_current;
+  cooling->time_base = s->e->time_base;
+  cooling->with_cosmology = (s->e->policy & engine_policy_cosmology);
 
   /* Report the geajay failures of the previous step */
   long long failed, not_finite, recovered;
@@ -1017,6 +1023,27 @@ static void cooling_set_cosmic_ray_loss(struct xpart *xp, const double loss) {
 }
 
 /**
+ * @brief The energy at the end of this step after a solve that also covered
+ * the stretch of a cut step before it.
+ *
+ * The kicks already applied the energy change of that stretch, so only this
+ * step's share of the solved change is returned.
+ *
+ * @param energy_before The energy passed to the solve.
+ * @param energy_after The energy the solve returned.
+ * @param dt The time-step of this particle.
+ * @param dt_skipped The time before this step that the solve also covered.
+ */
+static double cooling_energy_of_this_step(const double energy_before,
+                                          const double energy_after,
+                                          const double dt,
+                                          const double dt_skipped) {
+  if (dt_skipped <= 0.) return energy_after;
+  return energy_before +
+         (energy_after - energy_before) * dt / (dt + dt_skipped);
+}
+
+/**
  * @brief The solve of cooling_new_energy_or_keep_previous() with the reduced
  * cosmic-ray network.
  *
@@ -1231,11 +1258,20 @@ static geajay_float cooling_new_energy_or_keep_previous(
   /* The particle keeps its previous state on a final failure */
   inputs.store_on_failure = 0;
 
+  /* The species also catch up on the stretch of a cut step */
+  const double dt_skipped = timestep_limiter_get_skipped_time(
+      p, cooling->ti_current, cooling->time_base, cosmo,
+      cooling->with_cosmology);
+  const double dt_solve = dt + dt_skipped;
+
   geajay_particle_status status = {.size = sizeof(status)};
 
   if (cooling->cosmic_ray_context != NULL) {
-    const double u_cr = cooling_new_energy_cosmic_rays(
-        cooling, p, xp, &inputs, dt, energy, &status, kept_previous_state);
+    const double u_cr = cooling_energy_of_this_step(
+        energy,
+        cooling_new_energy_cosmic_rays(cooling, p, xp, &inputs, dt_solve,
+                                       energy, &status, kept_previous_state),
+        dt, dt_skipped);
     cooling_finish_hii_after_solve(phys_const, us, cosmo, hydro_props, cooling,
                                    p, xp, time, !*kept_previous_state, u_cr);
     return u_cr;
@@ -1244,8 +1280,9 @@ static geajay_float cooling_new_energy_or_keep_previous(
   geajay_particle_output output = {.size = sizeof(output)};
 
   const int solved =
-      geajay_particle_solve(cooling->context, &cooling->layout, xp, &inputs, dt,
-                            /*n_substeps=*/1, &output, &status) != GEAJAY_FAIL;
+      geajay_particle_solve(cooling->context, &cooling->layout, xp, &inputs,
+                            dt_solve, /*n_substeps=*/1, &output,
+                            &status) != GEAJAY_FAIL;
 
   if (status.reason == GEAJAY_PARTICLE_BAD_ARGUMENT) {
     cooling_print_fractions(xp);
@@ -1272,11 +1309,12 @@ static geajay_float cooling_new_energy_or_keep_previous(
   if (status.retries > 0) atomic_inc(&cooling_geajay_recovered_solves);
   cooling_count_accuracy_bound(p, &status);
 
+  const double u_step = cooling_energy_of_this_step(
+      energy, output.internal_energy, dt, dt_skipped);
   cooling_finish_hii_after_solve(phys_const, us, cosmo, hydro_props, cooling, p,
-                                 xp, time, /*solved=*/1,
-                                 output.internal_energy);
+                                 xp, time, /*solved=*/1, u_step);
 
-  return output.internal_energy;
+  return u_step;
 }
 
 /**
@@ -2220,6 +2258,11 @@ void cooling_init_backend(struct swift_params *parameter_file,
 
   /* Set up geajay */
   cooling_init_geajay(cooling);
+
+  /* No skipped time until the engine sets its time-line (e.g. unit tests) */
+  cooling->ti_current = 0;
+  cooling->time_base = 0.;
+  cooling->with_cosmology = 0;
 
   if (engine_rank == 0 && cooling->h2_shielding_length_method ==
                               cooling_h2_shielding_length_hybrid_chimes) {
