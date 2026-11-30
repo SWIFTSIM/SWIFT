@@ -29,12 +29,14 @@
 
 /* Some standard headers. */
 #include <math.h>
+#include <stdlib.h>
 
 /* Local headers. */
 #include "adiabatic_index.h"
 #include "common_io.h"
 #include "eos_setup.h"
 #include "inline.h"
+#include "parser.h"
 #include "physical_constants.h"
 #include "utilities.h"
 
@@ -57,17 +59,16 @@ INLINE static void set_linear_params(struct linear_params *linear,
                                      char *param_file) {
   linear->mat_id = mat_id;
 
-  // Load table contents from file
-  FILE *f = fopen(param_file, "r");
-  if (f == NULL) error("Failed to open the linear EoS file '%s'", param_file);
-
-  // Skip header lines
-  skip_lines(f, 2);
+  // Load parameter file
+  struct swift_params *file_params =
+      (struct swift_params *)malloc(sizeof(struct swift_params));
+  parser_read_file(param_file, file_params);
 
   // Read parameters (SI)
-  int c;
-  c = fscanf(f, "%f %f", &linear->rho_0, &linear->c_s);
-  if (c != 2) error("Failed to read the linear EoS file %s", param_file);
+  linear->rho_0 = parser_get_param_float(file_params, "Linear:rho_0");
+  linear->c_s = parser_get_param_float(file_params, "Linear:c_s");
+
+  free(file_params);
 }
 
 // Convert to internal units

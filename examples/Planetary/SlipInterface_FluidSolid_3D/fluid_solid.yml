@@ -39,11 +39,11 @@ Scheduler:
 # Parameters related to the equation of state
 EoS:
     planetary_use_linear_0:    1
-    planetary_linear_0_param_file: ./fluid_linear_eos_params.txt
+    planetary_linear_0_param_file: ./fluid_linear_eos_params.yml
     linear_0_mat_params_file: ./fluid_linear_mat_params.yml
  
     planetary_use_linear_1:    1
-    planetary_linear_1_param_file: ./solid_linear_eos_params.txt
+    planetary_linear_1_param_file: ./solid_linear_eos_params.yml
     linear_1_mat_params_file: ./solid_linear_mat_params.yml
 
 # Parameters related to material strength

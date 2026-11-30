@@ -1,0 +1,5 @@
+# EoS parameters -- linear
+
+Linear:
+    rho_0:           1000.0     # (kg m^-3)
+    c_s:             57.0087712549569 # (m s^-1)
