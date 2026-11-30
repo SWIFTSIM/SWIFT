@@ -1018,8 +1018,34 @@ __attribute__((always_inline)) INLINE static void black_holes_prepare_feedback(
         N_unsuccessful_energy_injections++;
     }
 
-    /* Store all of this in the black hole for delivery onto the gas. */
-    bp->to_distribute.AGN_delta_u = delta_u;
+/* Split deposited AGN energy between thermal (1 - epsilon_B) and magnetic (epsilon_B) */
+    const double epsilon_B = props->AGN_epsilon_B;
+    const double E_mag = epsilon_B * Energy_deposited;
+
+    /* Compute total physical volume of valid closest neighbours */
+    double V_tot = 0.0;
+    if (E_mag > 0.0) {
+      for (int i = 0; i < eagle_blackhole_number_of_mag_rays; i++) {
+        const double r_perp2 = bp->rays_mag[i].x[0] * bp->rays_mag[i].x[0] + bp->rays_mag[i].x[1] * bp->rays_mag[i].x[1];
+        const double rho_phys = bp->rays_mag[i].rho * cosmo->a3_inv;
+
+        if (bp->rays_mag[i].id_min_length != -1 && r_perp2 > 0.0 && rho_phys > 0.0) {
+          V_tot += bp->rays_mag[i].mass / rho_phys;
+        }
+      }
+    }
+
+    /* Store thermal and magnetic amplitudes in the black hole for delivery */
+    if (V_tot > 0.0) {
+      const double mu_0 = constants->const_vacuum_permeability;
+      bp->to_distribute.AGN_delta_B_norm =
+          (float)sqrt(2.0 * mu_0 * E_mag / V_tot);
+      bp->to_distribute.AGN_delta_u = (float)((1.0 - epsilon_B) * delta_u);
+    } else {
+      bp->to_distribute.AGN_delta_B_norm = 0.f;
+      bp->to_distribute.AGN_delta_u = (float)delta_u;
+    }
+
     bp->to_distribute.AGN_number_of_energy_injections =
         number_of_energy_injections;
 
@@ -1063,8 +1089,9 @@ __attribute__((always_inline)) INLINE static void black_holes_prepare_feedback(
 
   } else {
 
-    /* Flag that we don't want to heat anyone */
+    /* Flag that we don't want to heat or magnetize anyone */
     bp->to_distribute.AGN_number_of_energy_injections = 0;
+    bp->to_distribute.AGN_delta_B_norm = 0.f;
     bp->to_distribute.AGN_delta_u = 0.f;
   }
 }
@@ -1223,6 +1250,7 @@ __attribute__((always_inline)) INLINE static void black_holes_reset_feedback(
     struct bpart *restrict bp) {
 
   bp->to_distribute.AGN_delta_u = 0.f;
+  bp -> to_distribute.AGN_delta_B_norm = 0.f;
   bp->to_distribute.AGN_number_of_energy_injections = 0;
 
 #ifdef DEBUG_INTERACTIONS_BLACK_HOLES

@@ -252,6 +252,9 @@ struct bpart {
     /*! Change in energy from SNII feedback energy injection */
     float AGN_delta_u;
 
+    /* Normalized toroidal magnetic field amplitude B_0 for AGN feedback */
+    float AGN_delta_B_norm;
+
   } to_distribute;
 
   struct {

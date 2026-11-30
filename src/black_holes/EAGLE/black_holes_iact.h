@@ -836,7 +836,42 @@ runner_iact_nonsym_bh_gas_feedback(
       /* Synchronize the particle on the timeline */
       timestep_sync_part(pj);
     }
+  const float delta_B_norm = bi->to_distribute.AGN_delta_B_norm;
+  if (delta_B_norm > 0.f) {
+    /* Inject magnetic energy in the gas particle */
+    int in_mag_rays = 0;
+    for (int i = 0; i < eagle_blackhole_number_of_mag_rays; i++) {
+      if (pj->id == bi->rays_mag[i].id_min_length) {
+        in_mag_rays = 1;
+        break;
+        }
+      } 
+    if (in_mag_rays) {
+      /* Vector from BH to gas particle: r = x_gas - x_BH = - dx */
+      const float rx = -dx[0];
+      const float ry = -dx[1];
+      const float r_perp2 = rx * rx + ry * ry;
+
+      /* Protect against division by zero */
+      if (r_perp2 > 0.f) {
+        const float r_perp_inv = 1.f / sqrtf(r_perp2);
+        const float e_phi_x = -ry * r_perp_inv;
+        const float e_phi_y = rx * r_perp_inv;
+
+  float B_phys[3];
+  mhd_get_physical_magnetic_field(pj, xpj, cosmo, B_phys);
+  B_phys[0] += delta_B_norm * e_phi_x;
+  B_phys[1] += delta_B_norm * e_phi_y;
+  mhd_set_physical_magnetic_field(pj, xpj, cosmo, B_phys);
+
+  mhd_reset_predicted_values(pj, xpj, cosmo, bh_props->mu_0);
+
+  timestep_sync_part(pj);
+      }
+    }
   }
+}  /* End of feedback section */
+
 
 #ifdef DEBUG_INTERACTIONS_BH
   /* Update ngb counters */

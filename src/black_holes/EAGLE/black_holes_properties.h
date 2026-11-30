@@ -151,6 +151,9 @@ struct black_holes_props {
   /*! Fraction of AGN feedback energy inject as magnetic energy */
   float AGN_epsilon_B;
 
+  /*Magnetic Permeability in SI units*/
+  float mu_0;
+
   /*! (Constant) temperature increase induced by AGN feedback [Kelvin], if we
    * use a model with a variable temperature increase than we use this value
    * to initialize a BH that just has formed */
@@ -337,6 +340,8 @@ INLINE static void black_holes_props_init(struct black_holes_props *bp,
 
   bp->AGN_epsilon_B =
       parser_get_opt_param_float(params, "EAGLEAGN:AGN_epsilon_B", 0.0f);
+
+  bp->mu_0 = phys_const->const_vacuum_permeability;    
 
   /* Convert to internal units */
   bp->subgrid_seed_mass *= phys_const->const_solar_mass;
