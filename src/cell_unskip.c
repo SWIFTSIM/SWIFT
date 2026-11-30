@@ -1377,10 +1377,10 @@ void cell_activate_subcell_sinks_tasks(struct cell *ci, struct cell *cj,
 }
 
 /*! Number of cells in each block of a #cell_grav_unskip_list */
-static const int cell_grav_unskip_list_block_size = 4096;
+#define cell_grav_unskip_list_block_size 4096
 
 /*! Maximal number of blocks of a #cell_grav_unskip_list */
-static const int cell_grav_unskip_list_max_blocks = 65536;
+#define cell_grav_unskip_list_max_blocks 65536
 
 /**
  * @brief The cells on which cell_activate_subcell_grav_tasks() set an unskip
