@@ -41,7 +41,8 @@ TESTS = testGreetings testMaths testReading.sh testKernel testKernelAccuracy \
         testNeutrinoFermiDirac \
         testLog testDistance testTimeline testZoomInit.sh testGetZoomIJKFunc.sh \
         testZoomRegrid.sh testSpaceSplit testZoomVoidTree.sh testZoomGravityDown \
-        testZoomMeshGravity testZoomMeshResolutionGuard
+        testZoomMeshGravity testZoomMeshResolutionGuard testSortShiftBound \
+        testCompression
         # testMatrixInversion
 
 # List of test programs to compile
@@ -58,11 +59,14 @@ check_PROGRAMS = testGreetings testReading testTimeIntegration testKernelLongGra
 		 testHashmap testAtomic testHydroMPIrules testGravitySpeed testMeshGravityRebuildCheck \
 		 testNeutrinoCosmology testNeutrinoFermiDirac testLog testTimeline \
 		 testZoomInit testGetZoomIJKFunc testZoomRegrid testSpaceSplit \
-		 testZoomVoidTree testZoomGravityDown \
-		 testZoomMeshGravity testZoomMeshResolutionGuard
+		 testZoomVoidTree testZoomGravityDown testSortShiftBound \
+		 testZoomMeshGravity testZoomMeshResolutionGuard testCompression
 
 # Rebuild tests when SWIFT is updated.
 $(check_PROGRAMS): ../src/.libs/libswiftsim.a
+
+# Files written by the tests that are not removed when a test fails
+CLEANFILES = testCompression.hdf5
 
 # Sources for the individual programs
 testGreetings_SOURCES = testGreetings.c
@@ -89,6 +93,8 @@ testReading_SOURCES = testReading.c
 
 testSelectOutput_SOURCES = testSelectOutput.c
 
+testCompression_SOURCES = testCompression.c
+
 testCosmologyAccuracy_SOURCES = testCosmologyAccuracy.c
 
 testOutputList_SOURCES = testOutputList.c
@@ -107,6 +113,8 @@ testNeutrinoFermiDirac_SOURCES = testNeutrinoFermiDirac.c
 testTimeIntegration_SOURCES = testTimeIntegration.c
 
 testActivePair_SOURCES = testActivePair.c
+
+testSortShiftBound_SOURCES = testSortShiftBound.c
 
 test27cells_SOURCES = test27cells.c
 
