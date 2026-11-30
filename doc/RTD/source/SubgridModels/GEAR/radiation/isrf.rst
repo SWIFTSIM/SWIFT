@@ -88,6 +88,9 @@ Light held by a gas particle with no downstream neighbour escapes and leaves the
 ``GEARFeedback:ISRF_packet_light_speed_time_step_margin`` (default ``0.5``)
   Margin :math:`f_{\Delta t}` of the time step bound of ``fixed``, in :math:`(0, 1.69]`. Above about :math:`0.8` the bulk of the light lags behind the limit speed while its front keeps it.
 
+``GEARFeedback:ISRF_packet_minimum_hop_speed_km_s`` (default ``0``, off)
+  Only with ``cap``. Bounds the time step of each gas particle by :math:`a\,h / v_{\min}`, so that the light hops at least at :math:`v_{\min}` (in km/s). Production runs leave it off; it makes the steps shorter.
+
 ``GEARFeedback:ISRF_packet_cone_power`` (default ``4``)
   Power :math:`p \geq 1` of the transmission cone. A larger value gives a narrower beam and less lateral spread.
 
@@ -243,6 +246,7 @@ The ISRF section of the ``GEARFeedback`` block, with every parameter at its defa
      ISRF_packet_light_speed_time_step_margin: 0.5           # Margin of the time step bound, ISRF_packet_light_speed fixed only
      ISRF_packet_light_speed: cap                            # Speed limit of the light: cap, fixed or unlimited
      ISRF_packet_light_speed_fraction_of_c: 0.99             # Limit speed as a fraction of c
+     ISRF_packet_minimum_hop_speed_km_s: 0                   # Minimum hop speed of the light, cap only, 0 is off
      ISRF_packet_cone_power: 4                               # Power of the transmission cone
      ISRF_packet_read_mean_time_Myr: 0                       # Running mean time of the field read, 0 is off
      ISRF_packet_octant_frame_angles_deg: [24, 36, 66]       # Rotation of the frame of the reception slots
