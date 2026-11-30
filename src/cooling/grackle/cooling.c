@@ -37,6 +37,7 @@
 #include <grackle.h>
 
 /* Local includes. */
+#include "../cooling_catch_up.h"
 #include "atomic.h"
 #include "chemistry.h"
 #include "cooling_io.h"
@@ -1198,15 +1199,8 @@ static gr_float cooling_new_energy_or_keep_previous(
          sizeof(species_densities_before));
   const gr_float metal_density_before = *data.metal_density;
 
-  /* The species also catch up on the stretch of a cut step. Gas under a
-     rate-coupled HII tag does not: the claim that cut its step starts the
-     photoionization then, not at the start of the stretch. */
   const double dt_skipped =
-      cooling_is_part_rate_coupled_subgrid(cooling, p, xp)
-          ? 0.
-          : timestep_limiter_get_skipped_time(p, cooling->ti_current,
-                                              cooling->time_base, cosmo,
-                                              cooling->with_cosmology);
+      cooling_get_catch_up_time_subgrid(cooling, p, xp, cosmo);
   const double dt_solve = dt + dt_skipped;
 
   /* solve chemistry */
