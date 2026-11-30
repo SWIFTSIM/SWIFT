@@ -29,7 +29,13 @@ tests/star_brute_force_27_.dat
 tests/swift_star_dopair_27_.dat
 
 src/version_string.h
+/version_string.h
 swift*.tar.gz
+tests/testCosmology
+tests/testPartitionWeights
+tests/testSinkApertureEdgeRounding
+tests/testSinkDriftFlags
+tests/testZoomGravityDown
 
 doc/doxyfile.stamp
 doc/html/
