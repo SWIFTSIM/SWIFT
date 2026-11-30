@@ -500,6 +500,10 @@ void engine_unskip(struct engine *e) {
                  num_active_cells * multiplier, sizeof(int), /*chunk=*/1,
                  &data);
 
+  /* Clear the flags used to avoid treating cells twice in the activation
+   * of the gravity tasks */
+  cell_clear_grav_unskip_flags(e->s, &e->threadpool);
+
 #ifdef WITH_PROFILER
   ProfilerStop();
 #endif  // WITH_PROFILER
