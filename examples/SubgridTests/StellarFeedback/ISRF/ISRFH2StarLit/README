@@ -71,8 +71,8 @@ every leg, and on `cap_coarse` also `ripple` against `cap_fine`. `run.sh` stops 
 library that reads the key `GeajayCooling:isrf_habing` and a SWIFT built with it.
 
 # Checking
-`checkH2Attenuation.py` reads `used_parameters.yml`, `fixture.json` (written by
-`makeIC.py`), the first and last snapshot, the SWIFT log (`--startup-log output.log`) and
+`checkH2Attenuation.py` (in `examples/GEAR_ICs_and_SCRIPTS`) reads `used_parameters.yml`, `fixture.json` (written by
+`makeH2StarLitIC.py`), the first and last snapshot, the SWIFT log (`--startup-log output.log`) and
 `timesteps.txt` (`--timesteps`). SWIFT does not write the LW shielding option to
 `used_parameters.yml`, so the check reads it from the start-up line
 `h2_transported_lw_rate_shielding = 1` that SWIFT prints. `run.sh` passes the log.
@@ -85,7 +85,7 @@ table that carries `L_LW_dissociating`, it is also multiplied by the dissociatio
 the dissociating energy at the largest factor of the table times the LW energy; `starlit`
 reads that bound from the line `ISRF LW dissociation factor bound` of the start-up log.
 
-`python3 checkH2Attenuation.py starlit --first snap/snapshot_0001.hdf5 --last "$(ls snap/snapshot_*.hdf5 | tail -n 1)" --startup-log output.log --timesteps timesteps.txt`
+`python3 ../../../../GEAR_ICs_and_SCRIPTS/checkH2Attenuation.py starlit --first snap/snapshot_0001.hdf5 --last "$(ls snap/snapshot_*.hdf5 | tail -n 1)" --startup-log output.log --timesteps timesteps.txt`
 
 The reference is `snapshot_0001`, the first snapshot written after the first whole step
 of `dt_max` (two steps at half `dt_max`), before any probe is lit. The last snapshot is the

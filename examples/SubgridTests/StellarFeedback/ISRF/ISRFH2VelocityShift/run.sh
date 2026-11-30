@@ -59,7 +59,7 @@ swift_status=${PIPESTATUS[0]}
 set -e
 
 if [ "$leg" = "stale_key" ]; then
-    python3 ../ISRFH2StarLit/checkH2Attenuation.py stale_key --log output.log --exit-status $swift_status
+    python3 "$scripts_location"/checkH2Attenuation.py stale_key --log output.log --exit-status $swift_status
     exit $?
 fi
 [ $swift_status -eq 0 ] || { echo "swift stopped with status $swift_status"; exit $swift_status; }
@@ -67,7 +67,7 @@ fi
 mkdir -p "$run_name"
 cp used_parameters.yml output.log timesteps.txt fixture.json "$run_name"/
 mv snap "$run_name"/
-python3 ../ISRFH2StarLit/checkH2Attenuation.py velocity \
+python3 "$scripts_location"/checkH2Attenuation.py velocity \
     --first "$run_name"/snap/snapshot_0001.hdf5 \
     --last "$(ls "$run_name"/snap/snapshot_*.hdf5 | tail -n 1)" \
     --fixture "$run_name"/fixture.json --params "$run_name"/used_parameters.yml --startup-log "$run_name"/output.log
