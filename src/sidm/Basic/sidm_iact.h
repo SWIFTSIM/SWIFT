@@ -162,32 +162,62 @@ __attribute__((always_inline)) INLINE static int sidm_sipart_is_active(
 }
 
 /**
+ * @brief Relative speed of a pair (physical) for the given comoving
+ * peculiar velocities.
+ */
+__attribute__((always_inline)) INLINE static double sidm_relative_speed(
+    const float vi[3], const float vj[3], const float a_inv) {
+
+  const double dvx = vi[0] - vj[0];
+  const double dvy = vi[1] - vj[1];
+  const double dvz = vi[2] - vj[2];
+  return sqrt(dvx * dvx + dvy * dvy + dvz * dvz) * a_inv;
+}
+
+/**
+ * @brief Current velocity of a particle: its velocity at the start of the
+ * step plus the SIDM kicks it already received in this step (not applied
+ * yet).
+ */
+__attribute__((always_inline)) INLINE static void sidm_current_velocity(
+    const struct sipart *restrict sip, float v[3]) {
+
+  for (int k = 0; k < 3; k++) v[k] = sip->v[k] + sip->dv_sidm[k];
+}
+
+/**
  * @brief Compute the SIDM velocity kicks for a pair (elastic, isotropic
  * scattering).
  *
+ * The kicks are computed relative to the velocities vi and vj (comoving
+ * peculiar), i.e. vi + dv_i and vj + dv_j are the velocities after the
+ * scattering. Passing the current velocities (including the kicks already
+ * received in this step) makes successive scatterings of a particle within
+ * one step conserve energy exactly.
  *
  * @param sipi First part*icle.
  * @param sipj Second part*icle.
+ * @param vi Velocity of sipi before the scattering.
+ * @param vj Velocity of sipj before the scattering.
  * @param a Current scale factor.
- * @param vij Relative speed.
+ * @param vij Relative speed |vi - vj| (physical).
  * @param ti_current Current integer time.
  * @param dv_i Velocity change of sipi.
  * @param dv_j Velocity change of sipj.
  */
 __attribute__((always_inline)) INLINE static void sidm_compute_kick(
     const struct sipart *restrict sipi, const struct sipart *restrict sipj,
-    const float a, const double vij, const integertime_t ti_current,
-    float dv_i[3], float dv_j[3]) {
+    const float vi[3], const float vj[3], const float a, const double vij,
+    const integertime_t ti_current, float dv_i[3], float dv_j[3]) {
 
   /* Get COM velocity. */
   const float mi = sipi->mass;
   const float mj = sipj->mass;
   const float mi_plus_mj = mi + mj;
 
-  const float v_com[3] = {
-      (mi * sipi->v[0] + mj * sipj->v[0]) / (mi_plus_mj * a),
-      (mi * sipi->v[1] + mj * sipj->v[1]) / (mi_plus_mj * a),
-      (mi * sipi->v[2] + mj * sipj->v[2]) / (mi_plus_mj * a)};
+  const float v_com[3] = {(mi * vi[0] + mj * vj[0]) / (mi_plus_mj * a),
+                          (mi * vi[1] + mj * vj[1]) / (mi_plus_mj * a),
+                          (mi * vi[2] + mj * vj[2]) / (mi_plus_mj * a)};
 
   /* Get scattering direction. */
   /* For isotropic sampling:
@@ -217,8 +247,8 @@ __attribute__((always_inline)) INLINE static void sidm_compute_kick(
   /* By momentum conservation sipj gets the opposite COM-frame kick.
   Also convert velocities back to comoving. */
   for (int k = 0; k < 3; k++) {
-    dv_i[k] = a * (v_com[k] + sign * fi * v_new[k]) - sipi->v[k];
-    dv_j[k] = a * (v_com[k] - sign * fj * v_new[k]) - sipj->v[k];
+    dv_i[k] = a * (v_com[k] + sign * fi * v_new[k]) - vi[k];
+    dv_j[k] = a * (v_com[k] - sign * fj * v_new[k]) - vj[k];
   }
 }
 
@@ -299,15 +329,20 @@ __attribute__((always_inline)) INLINE static void runner_iact_sidm_force(
   sipj->inertia_tensor[4] -= mi * dx[0] * dx[2];
   sipj->inertia_tensor[5] -= mi * dx[1] * dx[2];
 
+  /* Current velocities, including the kicks already received in this step,
+   * so that successive scatterings of a particle conserve energy. Both
+   * particles are in cells locked by this task, so their dv_sidm cannot
+   * change while we use them. */
+  float vi_now[3], vj_now[3];
+  sidm_current_velocity(sipi, vi_now);
+  sidm_current_velocity(sipj, vj_now);
+  const double vij_now = sidm_relative_speed(vi_now, vj_now, cosmo->a_inv);
+
   /* Interaction probability. Use the shorter time-step: the earlier part of
    * the longer step was already covered by the non-symmetric interactions
    * made while only the particle on the shorter step was active. */
-  const float p = pair_rate * min(dt_sipi, dt_sipj);
-
-  /* The kicks are computed from the velocities at the start of the step, so
-   * a second kick on a particle before the first is applied would not
-   * conserve energy. Particles that already scattered are skipped. */
-  if (sipi->scattered || sipj->scattered) return;
+  const float p = m_pair * sidm_props->sigma_over_m * vij_now * lambda_ij *
+                  min(dt_sipi, dt_sipj);
 
   /* Pair interaction? */
   const float x = sidm_random_unit_interval(sipi->id, sipj->id, ti_current,
@@ -317,13 +352,12 @@ __attribute__((always_inline)) INLINE static void runner_iact_sidm_force(
     sidm_debug_interaction(sipi, sipj);
 
     float dv_i[3], dv_j[3];
-    sidm_compute_kick(sipi, sipj, a, vij, ti_current, dv_i, dv_j);
+    sidm_compute_kick(sipi, sipj, vi_now, vj_now, a, vij_now, ti_current, dv_i,
+                      dv_j);
     for (int k = 0; k < 3; k++) {
       sipi->dv_sidm[k] += dv_i[k];
       sipj->dv_sidm[k] += dv_j[k];
     }
-    sipi->scattered = 1;
-    sipj->scattered = 1;
 
     sidm_debug_interaction(sipi, sipj);
   }
@@ -398,19 +432,29 @@ __attribute__((always_inline)) INLINE static void runner_iact_nonsym_sidm_force(
   sipi->inertia_tensor[4] -= mj * dx[0] * dx[2];
   sipi->inertia_tensor[5] -= mj * dx[1] * dx[2];
 
-  /* Interaction probability, as in the symmetric case. sipj is usually
-   * inactive (so dt_sipi is the shorter step), but it can also be active and
-   * excluded here because it is foreign or outside this task's h range. */
-  const float p = pair_rate * min(dt_sipi, dt_sipj);
-
-  /* An active sipj is updated by its own task, which applies its half of
-   * this kick. Both tasks must then take the same decision, which they could
-   * not if it depended on the scattered flags (set by other pairs in between).
-   * This (rare) case therefore only uses the random number. Otherwise skip
-   * particles that already scattered since their last kick (see the
-   * symmetric case). */
+  /* An active sipj is updated by its own task (sipj is foreign or outside
+   * this task's h range), which applies its half of this kick. Both tasks
+   * must then compute the same kick, so this (rare) case uses the velocities
+   * at the start of the step, which both tasks see. Otherwise, as in the
+   * symmetric case, use the current velocities (sipj's cell is locked by
+   * this task). */
   const int sipj_active = sidm_sipart_is_active(sipj, ti_current);
-  if (!sipj_active && (sipi->scattered || sipj->scattered)) return;
+  float vi_now[3], vj_now[3];
+  if (sipj_active) {
+    for (int k = 0; k < 3; k++) {
+      vi_now[k] = sipi->v[k];
+      vj_now[k] = sipj->v[k];
+    }
+  } else {
+    sidm_current_velocity(sipi, vi_now);
+    sidm_current_velocity(sipj, vj_now);
+  }
+  const double vij_now = sidm_relative_speed(vi_now, vj_now, cosmo->a_inv);
+
+  /* Interaction probability, as in the symmetric case. sipj is usually
+   * inactive (so dt_sipi is the shorter step). */
+  const float p = m_pair * sidm_props->sigma_over_m * vij_now * lambda_ij *
+                  min(dt_sipi, dt_sipj);
 
   /* Pair interaction? */
   const float x = sidm_random_unit_interval(sipi->id, sipj->id, ti_current,
@@ -420,15 +464,13 @@ __attribute__((always_inline)) INLINE static void runner_iact_nonsym_sidm_force(
     sidm_debug_interaction(sipi, sipj);
 
     float dv_i[3], dv_j[3];
-    sidm_compute_kick(sipi, sipj, a, vij, ti_current, dv_i, dv_j);
+    sidm_compute_kick(sipi, sipj, vi_now, vj_now, a, vij_now, ti_current, dv_i,
+                      dv_j);
     for (int k = 0; k < 3; k++) sipi->dv_sidm[k] += dv_i[k];
-    sipi->scattered = 1;
 
     /* Only an inactive sipj needs its half applied here. */
-    if (!sipj_active) {
+    if (!sipj_active)
       for (int k = 0; k < 3; k++) sipj->dv_sidm[k] += dv_j[k];
-      sipj->scattered = 1;
-    }
 
     sidm_debug_interaction(sipi, sipj);
   }

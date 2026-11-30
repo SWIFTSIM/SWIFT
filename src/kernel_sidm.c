@@ -17,9 +17,9 @@
  *
  ******************************************************************************/
 
-#include <config.h>
-
 #include "kernel_sidm.h"
+
+#include <config.h>
 #include <math.h>
 
 #if defined(SIDM_OVERLAP_CUBIC_SPLINE)
@@ -116,7 +116,8 @@ static double sidm_overlap_G(const double b) {
  *
  * (spherical mean of a radial function, from the law of cosines). So
  *
- *   Lambda(r, s) = 2 pi / (r s) int_0^gamma t W(t) [G(r + s t) - G(|r - s t|)] dt.
+ *   Lambda(r, s) = 2 pi / (r s) int_0^gamma t W(t) [G(r + s t) - G(|r - s t|)]
+ * dt.
  *
  * Limits: for r -> 0 the shell mean is W(s t), giving
  * Lambda = 4 pi int_0^gamma t^2 W(t) W(s t) dt; for s -> 0 kernel j is a
