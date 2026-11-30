@@ -194,7 +194,7 @@ void zoom_mesh_accumulate_cell_to_local_patch(
  * @brief Returns the side-length of the cubic mesh used to label the cells of
  * the zero-padded zoom mesh.
  *
- * The routines sorting mesh cells by x coordinate are shared with the periodic
+ * The routines sorting mesh cells by x coordinate are shared with the global
  * mesh and assume a cubic mesh. The cells of the zero-padded zoom mesh are
  * hence labelled by their index in the cubic mesh with the side-length of the
  * longest axis, of which the zero-padded zoom mesh is a sub-volume.
@@ -1183,7 +1183,7 @@ void zoom_mpi_mesh_fetch_potential(const struct zoom_pm_mesh *mesh,
  * using the CIC method.
  *
  * Zoom mesh equivalent of mesh_patch_to_gparts_CIC(). The correction is added
- * to the forces and potential of the periodic mesh.
+ * to the forces and potential of the global mesh.
  *
  * @param gp The #gpart.
  * @param patch The local mesh patch

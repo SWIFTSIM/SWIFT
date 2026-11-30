@@ -61,11 +61,6 @@
 #include <math.h>
 #include <string.h>
 
-/* Local function prototypes. */
-static void zoom_mesh_free_kernel(struct zoom_pm_mesh *mesh);
-static int zoom_mesh_cell_is_inside(const struct zoom_pm_mesh *mesh,
-                                    const struct cell *c);
-
 /**
  * @brief Initialize a zoom mesh structure for the case where it is disabled.
  *
@@ -165,11 +160,8 @@ static void zoom_mesh_set_geometry(struct zoom_pm_mesh *mesh,
   }
   mesh->cell_fac = mesh->N[longest] / mesh->dim[longest];
 
-  /* The smoothing scale must track the zoom mesh's own grid resolution
-   * (mirroring how the background mesh derives r_s from dim/mesh_size in
-   * gravity_props_init), NOT the zoom region's top-level tree cell width.
-   * The tree cdim is set independently for domain-decomposition/load
-   * balancing and can be far coarser than the requested mesh resolution. */
+  /* Set the smoothing scale and cut-offs from the mesh cell size, as the
+   * global mesh does in gravity_props_init. */
   mesh->r_s = props->a_smooth * mesh->dim[longest] / mesh->N[longest];
   mesh->r_s_inv = 1. / mesh->r_s;
   mesh->r_cut_max = mesh->r_s * r_cut_max_ratio;
@@ -191,43 +183,39 @@ static void zoom_mesh_set_geometry(struct zoom_pm_mesh *mesh,
   /* A new geometry means a new r_s, so report any softening excess afresh. */
   mesh->max_softening_reported = 0.;
 
-  /* The zoom mesh only makes sense if it is strictly higher resolution than
-   * the background mesh it is correcting. If it isn't, the mesh-tree
-   * splitting criterion becomes *more* conservative inside the zoom region
-   * (not less), silently exploding the gravity task count instead of
-   * reducing it. */
+  /* The zoom mesh must be higher resolution than the global mesh, otherwise
+   * we'd be making more gravity tasks in the zoom region, not fewer. */
   if (mesh->r_s >= props->r_s) {
     error(
         "The zoom gravity mesh must be higher resolution than the "
-        "background mesh, but its smoothing scale (r_s=%.6e, from "
+        "global mesh, but its smoothing scale (r_s=%.6e, from "
         "Gravity:zoom_mesh_side_length=%d over a domain of %.6e) is not "
-        "smaller than the background mesh's (r_s=%.6e, from "
+        "smaller than the global mesh's (r_s=%.6e, from "
         "Gravity:mesh_side_length). Increase Gravity:zoom_mesh_side_length "
         "or shrink the zoom region.",
         mesh->r_s, mesh->side_length, mesh->dim[longest], props->r_s);
   }
 
-  /* The search ranges used when constructing the gravity tasks are set by the
-   * cut-off of the background mesh, so the zoom mesh cannot truncate the tree
-   * forces further out than the background mesh does. */
+  /* The gravity tasks are only made out to the cut-off of the global mesh, so
+   * the zoom mesh can't truncate the tree further out than that. */
   if (mesh->r_cut_max > props->r_s * props->r_cut_max_ratio) {
     error(
         "The zoom gravity mesh truncates the tree forces at a larger distance "
-        "(%.6e) than the background mesh (%.6e). Decrease "
+        "(%.6e) than the global mesh (%.6e). Decrease "
         "Gravity:zoom_r_cut_max or increase Gravity:zoom_mesh_side_length.",
         mesh->r_cut_max, props->r_s * props->r_cut_max_ratio);
   }
 
-  /* Positions are not wrapped on the zoom mesh, so it has to lie inside the
-   * box and no pair of covered particles can be closer through the periodic
-   * boundary than the cut-off of the background mesh. */
+  /* We don't wrap positions on the zoom mesh, so it has to sit inside the box
+   * and far enough from its own periodic images (the cut-off of the global
+   * mesh). */
   for (int i = 0; i < 3; ++i) {
     if (mesh->loc[i] < 0. || mesh->loc[i] + mesh->dim[i] > s->dim[i] ||
         mesh->dim[i] > s->dim[i] - props->r_s * props->r_cut_max_ratio) {
       error(
           "The zoom gravity mesh ([%.6e, %.6e] along axis %d) must lie inside "
           "the box (size %.6e) and be smaller than the box by at least the "
-          "cut-off of the background mesh (%.6e). Decrease "
+          "cut-off of the global mesh (%.6e). Decrease "
           "Gravity:zoom_mesh_bkg_buffer_cells or shrink the zoom region.",
           mesh->loc[i], mesh->loc[i] + mesh->dim[i], i, s->dim[i],
           props->r_s * props->r_cut_max_ratio);
@@ -275,19 +263,21 @@ void zoom_mesh_init(struct zoom_pm_mesh *mesh, struct swift_params *params,
     error("Gravity:zoom_mesh requested before zoom region initialization.");
   }
 
-  /* Unpack the active mesh parameters and sanity check them. The user-provided
-   * side length refers to the longest axis of the inner zoom mesh, not the
-   * zero-padded FFT domain used by the zero padded Hockney-Eastwood method. */
+  /* How many cells along the longest axis? This is the active mesh, not the
+   * zero-padded one we do the FFT on. */
   const int side_length =
       parser_get_param_int(params, "Gravity:zoom_mesh_side_length");
   if (side_length < 8) {
     error("Gravity:zoom_mesh_side_length must be at least 8.");
   }
 
+  /* Beyond what distance (in units of r_s) does the zoom mesh take over from
+   * the tree? */
   const double r_cut_max_ratio =
       parser_get_param_double(params, "Gravity:zoom_r_cut_max");
   if (r_cut_max_ratio <= 0.) error("Gravity:zoom_r_cut_max must be positive.");
 
+  /* Below what distance (in units of r_s) do we not truncate the tree? */
   const double r_cut_min_ratio =
       parser_get_opt_param_double(params, "Gravity:zoom_r_cut_min", 0.);
   if (r_cut_min_ratio < 0.) error("Gravity:zoom_r_cut_min must be >= 0.");
@@ -295,8 +285,8 @@ void zoom_mesh_init(struct zoom_pm_mesh *mesh, struct swift_params *params,
     error("Gravity:zoom_r_cut_min must be <= Gravity:zoom_r_cut_max.");
   }
 
-  /* The truncated tree force must fit inside the mesh domain, mirroring the
-   * background mesh's own r_cut_max check in gravity_props_init. */
+  /* The tree cut-off has to fit inside the mesh, as checked for the global
+   * mesh in gravity_props_init. */
   if (2. * props->a_smooth * r_cut_max_ratio > side_length) {
     error(
         "Zoom mesh too small given Gravity:zoom_r_cut_max. "
@@ -315,6 +305,7 @@ void zoom_mesh_init(struct zoom_pm_mesh *mesh, struct swift_params *params,
     error("Gravity:zoom_mesh_bkg_buffer_cells must be >= 0.");
   }
 
+  /* We need the top-level cells to place the mesh. */
   if (s->zoom_props->nr_bkg_cells <= 0 ||
       s->zoom_props->bkg_cells_top == NULL) {
     error("Gravity:zoom_mesh requires background top-level cells.");
@@ -350,6 +341,23 @@ void zoom_mesh_init(struct zoom_pm_mesh *mesh, struct swift_params *params,
 }
 
 /**
+ * @brief Frees the cached Fourier transform of the kernel.
+ *
+ * @param mesh The #zoom_pm_mesh structure.
+ */
+static void zoom_mesh_free_kernel(struct zoom_pm_mesh *mesh) {
+
+#ifdef HAVE_FFTW
+
+  if (mesh->kernel_fft) {
+    memuse_log_allocation("fftw_zoom_mesh.kernel_fft", mesh->kernel_fft, 0, 0);
+    fftw_free(mesh->kernel_fft);
+    mesh->kernel_fft = NULL;
+  }
+#endif
+}
+
+/**
  * @brief Clean the zoom mesh structure.
  *
  * @param mesh The #zoom_pm_mesh to clean.
@@ -368,8 +376,8 @@ void zoom_mesh_clean(struct zoom_pm_mesh *mesh) {
 /**
  * @brief Rebuild the zoom mesh after rebuilding the zoom top-level cells.
  *
- * The Fourier kernel depends on the mesh spacing, so invalidate it before
- * updating the mesh position and smoothing scale. The number of cells along
+ * The kernel depends on the mesh cell size so we throw it away and rebuild it
+ * at the next force calculation. The number of cells along
  * the shorter axes can change with the shape of the zoom region, so the
  * potential grid is reallocated if it is currently allocated.
  *
@@ -447,23 +455,6 @@ void zoom_mesh_free(struct zoom_pm_mesh *mesh) {
 }
 
 /**
- * @brief Frees the cached Fourier transform of the kernel.
- *
- * @param mesh The #zoom_pm_mesh structure.
- */
-static void zoom_mesh_free_kernel(struct zoom_pm_mesh *mesh) {
-
-#ifdef HAVE_FFTW
-
-  if (mesh->kernel_fft) {
-    memuse_log_allocation("fftw_zoom_mesh.kernel_fft", mesh->kernel_fft, 0, 0);
-    fftw_free(mesh->kernel_fft);
-    mesh->kernel_fft = NULL;
-  }
-#endif
-}
-
-/**
  * @brief Write a #zoom_pm_mesh struct to the given FILE as a stream of bytes.
  *
  * @param mesh The #zoom_pm_mesh.
@@ -503,7 +494,7 @@ void zoom_mesh_struct_restore(struct zoom_pm_mesh *mesh, FILE *stream) {
 /**
  * @brief Return the Fourier-space correction for CIC assignment and sampling.
  *
- * Same correction as applied to the periodic mesh in
+ * Same correction as applied to the global mesh in
  * mesh_apply_Green_function_mapper().
  *
  * @param kx Fourier mode along x.
@@ -820,7 +811,7 @@ static void zoom_mesh_deposit_bkg_cells_mapper(void *map_data, int num,
  * CIC method.
  *
  * Zoom mesh equivalent of mesh_to_gpart_CIC(). The correction is added to the
- * forces and potential of the periodic mesh.
+ * forces and potential of the global mesh.
  *
  * @param gp The #gpart.
  * @param pot The potential mesh.
@@ -1064,7 +1055,7 @@ struct zoom_kernel_data {
   /*! The Fourier-space kernel. */
   fftw_complex *fkernel;
 
-  /*! Inverse of the smoothing scale of the periodic mesh. */
+  /*! Inverse of the smoothing scale of the global mesh. */
   double global_r_s_inv;
 
   /*! Padding of the last dimension of the real-space array. */
@@ -1082,9 +1073,9 @@ struct zoom_kernel_data {
 /**
  * @brief Mapper function for the construction of the real-space kernel.
  *
- * The kernel is the long-range potential of the zoom mesh split minus the
- * long-range potential already provided by the periodic mesh. Indices in the
- * upper half of the zero-padded domain are negative offsets.
+ * The kernel is the long-range potential with the zoom mesh split minus the
+ * one the global mesh already provides. Indices in the upper half of the
+ * zero-padded mesh are negative offsets.
  *
  * @param map_data The array of the real-space kernel.
  * @param num The number of elements to iterate on (along the x-axis).
@@ -1102,7 +1093,7 @@ static void zoom_mesh_kernel_mapper(void *map_data, const int num,
   const int M[3] = {2 * N[0], 2 * N[1], 2 * N[2]};
   const size_t M_pad = M[2] + data->pad;
 
-  /* Unpack the split scales of the zoom and periodic meshes */
+  /* Unpack the split scales of the zoom and global meshes */
   const double r_s_inv = mesh->r_s_inv;
   const double global_r_s_inv = data->global_r_s_inv;
 
@@ -1137,12 +1128,12 @@ static void zoom_mesh_kernel_mapper(void *map_data, const int num,
         const double zoom_long = (r == 0.) ? -M_2_SQRTPI * 0.5 * r_s_inv
                                            : -erf(0.5 * r * r_s_inv) / r;
 
-        /* Long-range potential already provided by the periodic mesh */
+        /* Long-range potential already provided by the global mesh */
         const double global_long = (r == 0.)
                                        ? -M_2_SQRTPI * 0.5 * global_r_s_inv
                                        : -erf(0.5 * r * global_r_s_inv) / r;
 
-        /* Store the correction to the periodic mesh */
+        /* Store the correction to the global mesh */
         const size_t index =
             ((size_t)(i - slice_offset) * M[1] + j) * M_pad + (size_t)k;
         kernel[index] = zoom_long - global_long;
@@ -1158,7 +1149,7 @@ static void zoom_mesh_kernel_mapper(void *map_data, const int num,
  * @param mesh The #zoom_pm_mesh.
  * @param kernel The M[0]xM[1]x(M[2]+pad) real array of the kernel, where
  * M[i] = 2 N[i].
- * @param global_r_s_inv Inverse of the smoothing scale of the periodic mesh.
+ * @param global_r_s_inv Inverse of the smoothing scale of the global mesh.
  * @param slice_offset The x coordinate of the start of the slice on this MPI
  * rank
  * @param slice_width The width of the local slice on this MPI rank
@@ -1317,11 +1308,15 @@ struct zoom_multiply_mapper_data {
  */
 static void zoom_mesh_multiply_mapper(void *map_data, int num, void *extra) {
 
+  /* Unpack the mapper data */
   fftw_complex *density = (fftw_complex *)map_data;
   const struct zoom_multiply_mapper_data *data =
       (const struct zoom_multiply_mapper_data *)extra;
+
+  /* Where are we in the full array? */
   const size_t offset = density - data->density;
 
+  /* Complex multiplication (a + ib)(c + id) of the density by the kernel */
   for (int i = 0; i < num; ++i) {
     const size_t k = offset + i;
     const double a = density[i][0];
@@ -1336,14 +1331,12 @@ static void zoom_mesh_multiply_mapper(void *map_data, int num, void *extra) {
 /**
  * @brief Compute the zoom mesh correction to the gravity forces.
  *
- * This uses the zero padded Hockney-Eastwood method for isolated boundary
- * conditions: particle mass is deposited on the active zoom mesh of N[i] cells
- * along axis i, both the density and Green's function are embedded in a
- * zero-padded FFT domain of 2 N[i] cells along each axis,
- * and the resulting circular convolution is therefore the isolated linear
- * convolution on the active mesh. The resulting correction is then interpolated
- * back to particles and added to their existing mesh acceleration and
- * potential.
+ * This is the zero-padded method of Hockney & Eastwood for isolated boundary
+ * conditions. The mass is deposited on the active mesh of N[i] cells along
+ * axis i, which sits in a zero-padded mesh of 2 N[i] cells along each axis
+ * along with the kernel, so the periodic convolution done by the FFT is the
+ * isolated one on the active mesh. The result is interpolated back to the
+ * particles and added to what the global mesh gave them.
  *
  * @param mesh The #zoom_pm_mesh.
  * @param s The #space containing the particles.
@@ -1515,7 +1508,7 @@ static void zoom_mesh_compute_potential_global(struct zoom_pm_mesh *mesh,
  * @brief Compute the zoom mesh correction to the gravity forces.
  *
  * This version uses the MPI version of FFTW with the zero-padded mesh
- * distributed in slices over the MPI ranks, as done for the periodic mesh in
+ * distributed in slices over the MPI ranks, as done for the global mesh in
  * compute_potential_distributed().
  *
  * @param mesh The #zoom_pm_mesh.
@@ -1801,20 +1794,25 @@ void zoom_mesh_report_softening_gparts(const struct zoom_pm_mesh *mesh,
 double zoom_mesh_check_softening(struct zoom_pm_mesh *mesh,
                                  const struct space *s) {
 
-  /* Background particles can have mass-dependent softenings larger than the
-   * configured high-resolution values. Check only cells receiving the zoom
-   * correction; uncovered cells keep the global tree-PM split. */
+  /* Find the largest softening of the particles we are about to give a zoom
+   * mesh force to. Background particles can have softenings larger than the
+   * high-resolution ones, so we have to look. */
   double max_softening = 0.;
   int nr_cells_over = 0;
   if (s->cells_top != NULL && s->zoom_props != NULL) {
+
+    /* Loop over the local zoom and background top-level cells */
     const struct zoom_region_properties *z = s->zoom_props;
     const int *lists[2] = {z->local_zoom_cells_top, z->local_bkg_cells_top};
     const int counts[2] = {z->nr_local_zoom_cells, z->nr_local_bkg_cells};
     for (int type = 0; type < 2; ++type) {
       for (int i = 0; i < counts[type]; ++i) {
         const struct cell *c = &s->cells_top[lists[type][i]];
+
+        /* Skip cells that don't use the zoom mesh and empty ones */
         if (!zoom_mesh_cell_is_covered(mesh, c)) continue;
         if (c->grav.count == 0) continue;
+
         const double h = c->grav.multipole->m_pole.max_softening;
         max_softening = max(max_softening, h);
         if (h > mesh->r_s) nr_cells_over++;
@@ -1822,6 +1820,7 @@ double zoom_mesh_check_softening(struct zoom_pm_mesh *mesh,
     }
   }
 #ifdef WITH_MPI
+  /* We want the largest one, and the number of cells, over all the ranks */
   MPI_Allreduce(MPI_IN_PLACE, &max_softening, 1, MPI_DOUBLE, MPI_MAX,
                 MPI_COMM_WORLD);
   MPI_Allreduce(MPI_IN_PLACE, &nr_cells_over, 1, MPI_INT, MPI_SUM,
@@ -1901,16 +1900,16 @@ __attribute__((nonnull)) static int zoom_mesh_cell_is_inside(
 /**
  * @brief Check the zoom mesh geometry against the zoom region it must cover.
  *
- * When the zoom mesh is enabled it, rather than the background mesh, supplies
+ * When the zoom mesh is enabled it, rather than the global mesh, supplies
  * the long-range forces inside the zoom region. It therefore inherits the two
- * requirements the background mesh has to satisfy for the background cells
+ * requirements the global mesh has to satisfy for the background cells
  * (see gravity_props_init):
  *
  *   1. It must resolve the top-level cells it is responsible for, i.e. its
  *      cells must be no wider than the zoom top-level cells.
  *   2. Its active region must actually contain those cells. Only cells fully
  *      inside the active region are covered (zoom_mesh_cell_is_covered); any
- *      zoom cell left outside would fall back on the background mesh, which is
+ *      zoom cell left outside would fall back on the global mesh, which is
  *      not guaranteed to resolve it.
  *
  * Both depend on the zoom region geometry, so this is called from space_regrid
@@ -1975,9 +1974,8 @@ int zoom_mesh_cell_is_covered(const struct zoom_pm_mesh *mesh,
   if (mesh == NULL) return 0;
   if (!mesh->enabled) return 0;
 
-  /* Long-range gravity can interact at the top-cell level. Do not apply a
-   * fine-mesh correction to a covered leaf if its parent top cell still uses
-   * the coarse tree split. */
+  /* Long-range gravity can interact at the top level, so the cell's top-level
+   * cell has to be inside the zoom mesh too. */
   return zoom_mesh_cell_is_inside(mesh, c->top) &&
          zoom_mesh_cell_is_inside(mesh, c);
 }
