@@ -1425,6 +1425,27 @@ static void cooling_set_cosmic_ray_loss(struct xpart *xp, const double loss) {
 }
 
 /**
+ * @brief The energy at the end of this step after a solve that also covered
+ * the time before it.
+ *
+ * The kicks already applied the energy change of that earlier time, so only
+ * this step's share of the solved change is returned.
+ *
+ * @param energy_before The energy passed to the solve.
+ * @param energy_after The energy the solve returned.
+ * @param dt The time-step of this particle.
+ * @param dt_uncooled The time before this step that the solve also covered.
+ */
+static double cooling_energy_of_this_step(const double energy_before,
+                                          const double energy_after,
+                                          const double dt,
+                                          const double dt_uncooled) {
+  if (dt_uncooled <= 0.) return energy_after;
+  return energy_before +
+         (energy_after - energy_before) * dt / (dt + dt_uncooled);
+}
+
+/**
  * @brief The solve of cooling_new_energy_or_keep_previous() with the reduced
  * cosmic-ray network.
  *
@@ -1545,6 +1566,8 @@ static void cooling_finish_hii_after_solve(
  * @param xp Pointer to the particle extra data
  * @param dt The time-step of this particle.
  * @param dt_therm The time-step operator used for thermal quantities.
+ * @param dt_uncooled The time before this step that cooling has not yet
+ *        integrated, 0 otherwise.
  * @param time The current simulation time.
  * @param kept_previous_state (return) 1 if the particle kept its previous
  * state (every solve failed, or the solve was skipped), 0 otherwise.
@@ -1557,8 +1580,8 @@ static geajay_float cooling_new_energy_or_keep_previous(
     const struct cosmology *cosmo, const struct hydro_props *hydro_props,
     const struct pressure_floor_props *pressure_floor,
     const struct cooling_function_data *cooling, struct part *p,
-    struct xpart *xp, double dt, double dt_therm, double time,
-    int *kept_previous_state) {
+    struct xpart *xp, double dt, double dt_therm, double dt_uncooled,
+    double time, int *kept_previous_state) {
 
   *kept_previous_state = 0;
 
@@ -1641,12 +1664,17 @@ static geajay_float cooling_new_energy_or_keep_previous(
   /* The particle keeps its previous state on a final failure */
   inputs.store_on_failure = 0;
 
+  /* The species also catch up on the time before this step */
+  const double dt_solve = dt + dt_uncooled;
+
   geajay_particle_status status = {.size = sizeof(status)};
 
   if (cooling->cosmic_ray_context != NULL) {
-    const double u_cr =
-        cooling_new_energy_cosmic_rays(cooling, p, cosmo, xp, &inputs, dt,
-                                       energy, &status, kept_previous_state);
+    const double u_cr = cooling_energy_of_this_step(
+        energy,
+        cooling_new_energy_cosmic_rays(cooling, p, cosmo, xp, &inputs, dt_solve,
+                                       energy, &status, kept_previous_state),
+        dt, dt_uncooled);
     cooling_finish_hii_after_solve(phys_const, us, cosmo, hydro_props, cooling,
                                    p, xp, time, !*kept_previous_state, u_cr);
     return u_cr;
@@ -1655,8 +1683,9 @@ static geajay_float cooling_new_energy_or_keep_previous(
   geajay_particle_output output = {.size = sizeof(output)};
 
   const int solved =
-      geajay_particle_solve(cooling->context, &cooling->layout, xp, &inputs, dt,
-                            /*n_substeps=*/1, &output, &status) != GEAJAY_FAIL;
+      geajay_particle_solve(cooling->context, &cooling->layout, xp, &inputs,
+                            dt_solve, /*n_substeps=*/1, &output,
+                            &status) != GEAJAY_FAIL;
 
   if (status.reason == GEAJAY_PARTICLE_BAD_ARGUMENT) {
     cooling_print_fractions(xp);
@@ -1683,11 +1712,12 @@ static geajay_float cooling_new_energy_or_keep_previous(
   if (status.retries > 0) atomic_inc(&cooling_geajay_recovered_solves);
   cooling_count_solve_flags(p, &status);
 
+  const double u_step = cooling_energy_of_this_step(
+      energy, output.internal_energy, dt, dt_uncooled);
   cooling_finish_hii_after_solve(phys_const, us, cosmo, hydro_props, cooling, p,
-                                 xp, time, /*solved=*/1,
-                                 output.internal_energy);
+                                 xp, time, /*solved=*/1, u_step);
 
-  return output.internal_energy;
+  return u_step;
 }
 
 /**
@@ -1720,7 +1750,7 @@ geajay_float cooling_new_energy(
   int kept_previous_state;
   return cooling_new_energy_or_keep_previous(
       phys_const, us, cosmo, hydro_props, pressure_floor, cooling, p, xp, dt,
-      dt_therm, time, &kept_previous_state);
+      dt_therm, /*dt_uncooled=*/0., time, &kept_previous_state);
 }
 
 /**
@@ -1844,6 +1874,8 @@ void cooling_energy_rates(const struct phys_const *phys_const,
  * @param xp Pointer to the particle' extended data.
  * @param dt The time-step of this particle.
  * @param dt_therm The time-step operator used for thermal quantities.
+ * @param dt_uncooled The time before this step that cooling has not yet
+ *        integrated (a step cut by the synchronisation), 0 otherwise.
  * @param time The current time (since the Big Bang or start of the run) in
  * internal units.
  */
@@ -1855,7 +1887,8 @@ void cooling_cool_part(const struct phys_const *phys_const,
                        const struct pressure_floor_props *pressure_floor,
                        const struct cooling_function_data *cooling,
                        struct part *p, struct xpart *xp, const double dt,
-                       const double dt_therm, const double time) {
+                       const double dt_therm, const double dt_uncooled,
+                       const double time) {
 
   /* Nothing to do here? The first step has dt = 0: write the caches a
      foreign copy reads, so that gas not yet cooled is not left at the
@@ -1911,7 +1944,7 @@ void cooling_cool_part(const struct phys_const *phys_const,
     int kept_previous_state;
     u_new = cooling_new_energy_or_keep_previous(
         phys_const, us, cosmo, hydro_props, pressure_floor, cooling, p, xp, dt,
-        dt_therm, time, &kept_previous_state);
+        dt_therm, dt_uncooled, time, &kept_previous_state);
 
     /* No cooling this step: exactly the adiabatic energy */
     if (kept_previous_state) {

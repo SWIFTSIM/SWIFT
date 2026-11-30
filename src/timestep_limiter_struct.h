@@ -31,7 +31,8 @@
 #include "timeline.h"
 
 /**
- * @brief #part-carried quantities for the time-step limiter
+ * @brief #part-carried quantities for the time-step limiter and for the
+ * steps it cuts short
  */
 struct timestep_limiter_data {
 

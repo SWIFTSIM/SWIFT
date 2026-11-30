@@ -241,6 +241,9 @@ __attribute__((always_inline)) INLINE static double treecool_bisection_iter(
  * @param xp Pointer to the particle's extended data.
  * @param dt The time-step of this particle.
  * @param dt_therm The time-step operator used for thermal quantities.
+ * @param dt_uncooled The time before this step that cooling has not yet
+ *        integrated, 0 otherwise. Unused: this model has no species to
+ *        catch up, and the kicks already applied the energy of that time.
  * @param time Time since Big Bang (or start of the simulation) in internal
  * units.
  */
@@ -250,7 +253,8 @@ __attribute__((always_inline)) INLINE static void cooling_cool_part(
     const struct entropy_floor_properties *floor_props,
     const struct pressure_floor_props *pressure_floor,
     const struct cooling_function_data *cooling, struct part *p,
-    struct xpart *xp, const float dt, const float dt_therm, const double time) {
+    struct xpart *xp, const float dt, const float dt_therm,
+    const double dt_uncooled, const double time) {
 
   /* Nothing to do over a zero time-step */
   if (dt == 0.) return;
