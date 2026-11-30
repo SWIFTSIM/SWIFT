@@ -487,8 +487,8 @@ where $u_{\rm in}$ and $u_{\rm solve}$ are the specific internal energies
 is the energy that the cooling step uses. The reason is that the kicks have
 already applied an energy change over the skipped time.
 
-Gas under a rate-coupled HII tag has $\Delta t_{\rm skip}=0$. For gas that an
-HII region has just claimed, the ionising light starts at the cut. The scaling
+Gas under a rate-coupled HII tag is the exception: its solve covers $\Delta t$
+only, even after a cut. For gas that an HII region has just claimed, the ionising light starts at the cut. The scaling
 of Eq.~\eqref{eq:cooling-catch-up} would then keep only a part of its heating,
 and the gas would be too cold. For gas that keeps its tag, the scheme takes the
 species to stay at equilibrium over the skipped time. A particle held by the
@@ -500,7 +500,8 @@ skipped time.
 
 \paragraph{Implementation.} The function
 \code{cooling\_get\_catch\_up\_time\_subgrid}
-(\code{src/cooling/cooling\_catch\_up.h}) returns $\Delta t_{\rm skip}$. It
+(\code{src/cooling/cooling\_catch\_up.h}) returns the time to add to
+$\Delta t$. It
 uses \code{timestep\_limiter\_get\_skipped\_time}
 (\code{src/timestep\_limiter.h}). The time-step task stores the end of the last
 completed step in \code{limiter\_data.ti\_step\_end}. The new-energy
