@@ -1679,10 +1679,15 @@ static geajay_float cooling_new_energy_or_keep_previous(
   /* The particle keeps its previous state on a final failure */
   inputs.store_on_failure = 0;
 
-  /* The species also catch up on the stretch of a cut step */
-  const double dt_skipped = timestep_limiter_get_skipped_time(
-      p, cooling->ti_current, cooling->time_base, cosmo,
-      cooling->with_cosmology);
+  /* The species also catch up on the stretch of a cut step. Gas under a
+     rate-coupled HII tag does not: the claim that cut its step starts the
+     photoionization then, not at the start of the stretch. */
+  const double dt_skipped =
+      cooling_is_part_rate_coupled_subgrid(cooling, p, xp)
+          ? 0.
+          : timestep_limiter_get_skipped_time(p, cooling->ti_current,
+                                              cooling->time_base, cosmo,
+                                              cooling->with_cosmology);
   const double dt_solve = dt + dt_skipped;
 
   geajay_particle_status status = {.size = sizeof(status)};

@@ -233,6 +233,26 @@ INLINE static int cooling_debug_fix_neutral_temperature_subgrid(
 }
 
 /**
+ * @brief Tell whether a particle holds a GEAR rate-coupled HII tag
+ * (GEARFeedback:HII_couple_ionization_rate).
+ *
+ * @param cooling The #cooling_function_data used in the run.
+ * @param p Pointer to the particle data.
+ * @param xp Pointer to the extended particle data.
+ * @return 1 if the cooling solve receives this particle's own HII rates.
+ */
+INLINE static int cooling_is_part_rate_coupled_subgrid(
+    const struct cooling_function_data *cooling, const struct part *p,
+    const struct xpart *xp) {
+#if COOLING_NETWORK > 0
+  return cooling->HII_couple_ionization_rate &&
+         radiation_is_part_tagged_as_ionized(p, xp);
+#else
+  return 0;
+#endif
+}
+
+/**
  * @brief Compute Grackle's RT_heating_rate/RT_HI_ionization_rate for a
  * particle tagged by GEAR's rate-coupled HII feedback
  * (GEARFeedback:HII_couple_ionization_rate).
@@ -253,10 +273,7 @@ INLINE static int cooling_get_rate_coupled_RT_fields_subgrid(
     const struct xpart *xp, double time_units, double *heating_rate_cgs,
     double *HI_ionization_rate) {
 #if COOLING_NETWORK > 0
-  if (!cooling->HII_couple_ionization_rate ||
-      !radiation_is_part_tagged_as_ionized(p, xp)) {
-    return 0;
-  }
+  if (!cooling_is_part_rate_coupled_subgrid(cooling, p, xp)) return 0;
 
   const double Gamma_HI =
       radiation_get_part_photoionization_rate_coefficient(p, xp);
@@ -353,8 +370,7 @@ INLINE static void cooling_expire_rate_coupled_tag_subgrid(
     const struct cooling_function_data *cooling, struct part *p,
     struct xpart *xp, double time) {
 #if COOLING_NETWORK > 0
-  if (cooling->HII_couple_ionization_rate &&
-      radiation_is_part_tagged_as_ionized(p, xp) &&
+  if (cooling_is_part_rate_coupled_subgrid(cooling, p, xp) &&
       time >= radiation_get_part_ionized_end_time(p, xp)) {
     radiation_reset_part_ionized_tag(p, xp);
   }
@@ -539,6 +555,21 @@ INLINE static int cooling_update_part_subgrid(
     const struct cosmology *cosmo, const struct hydro_props *hydro_props,
     const struct cooling_function_data *cooling, struct part *p,
     struct xpart *xp, double time, float *u_out) {
+  return 0;
+}
+
+/**
+ * @brief Tell whether a particle holds a GEAR rate-coupled HII tag. No-op
+ * here: this subgrid model never tags particles as rate-coupled.
+ *
+ * @param cooling The #cooling_function_data used in the run.
+ * @param p Pointer to the particle data.
+ * @param xp Pointer to the extended particle data.
+ * @return Always 0.
+ */
+INLINE static int cooling_is_part_rate_coupled_subgrid(
+    const struct cooling_function_data *cooling, const struct part *p,
+    const struct xpart *xp) {
   return 0;
 }
 
