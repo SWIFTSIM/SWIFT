@@ -23,7 +23,9 @@
 #include <config.h>
 
 /* Forward declarations */
+struct space;
 struct cell;
+struct threadpool;
 struct zoom_pm_mesh;
 struct pm_mesh_patch;
 struct neutrino_model;
@@ -31,5 +33,14 @@ struct neutrino_model;
 void zoom_mesh_accumulate_cell_to_local_patch(
     const struct zoom_pm_mesh *mesh, const struct cell *cell,
     struct pm_mesh_patch *patch, const struct neutrino_model *nu_model);
+
+void zoom_mpi_mesh_accumulate_gparts_to_local_patches(
+    struct threadpool *tp, const struct zoom_pm_mesh *mesh,
+    const struct space *s, struct pm_mesh_patch *local_patches);
+
+void zoom_mpi_mesh_local_patches_to_slices(
+    const struct zoom_pm_mesh *mesh, const int local_n0,
+    struct pm_mesh_patch *local_patches, const int nr_patches,
+    double *rho_slice, struct threadpool *tp, const int verbose);
 
 #endif /* SWIFT_ZOOM_MESH_GRAVITY_MPI_H */
