@@ -273,7 +273,9 @@ fraction of the mean inter-particle separation to use. The code will then
 derive the softening length of each particle assuming the mean density of
 the Universe. That is :math:`\epsilon_{\rm background} =
 f\sqrt[3]{\frac{m}{\Omega_m\rho_{\rm crit}}}`, where :math:`f` is the
-user-defined value (typically of order 0.05).
+user-defined value (typically of order 0.05). With decaying dark matter,
+:math:`\Omega_m` here includes the decaying component at the start of the
+simulation.
 
 The accuracy of the gravity calculation is governed by the following four parameters:
 

@@ -201,6 +201,11 @@ individual particle type (e.g. ``/PartType0/``) that have the following *dataset
   Note, however, that if the parameters to remap the IDs upon startup is switched
   on (see :ref:`Parameters_ICs`), the IDs can be omitted entirely from the ICs.
 + ``Masses``, an array of length N that gives the masses of the particles.
+  In cosmological runs, SWIFT verifies on start-up that the total mass of the
+  dark matter and gas particles matches the cosmology; with decaying dark
+  matter (see :ref:`decaying_dark_matter`), the dark matter masses must add up
+  to :math:`\Omega_{\rm cdm} + \Omega_{\rm dcdm}(a_{\rm begin})`, i.e. the
+  total dark matter density at the starting redshift.
 
 For ``PartType0`` (i.e. particles that interact through hydro-dynamics), you will
 need the following auxiliary items:

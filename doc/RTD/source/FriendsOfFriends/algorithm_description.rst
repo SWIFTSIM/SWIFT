@@ -60,11 +60,14 @@ haloes. A minimal group length of :math:`32` is often adopted in order to get a
 robust catalogue of haloes and compute a good halo mass function.  Usually only
 dark matter particles are considered for the number :math:`N`. In practice, the
 mean inter-particle separation is evaluated based on the cosmology adopted in
-the simulation.  We use: :math:`d=\sqrt[3]{\frac{m_{\rm DM}}{\Omega_{\rm cdm}
-\rho_{\rm crit}}}` for simulations with baryonic particles and
-:math:`d=\sqrt[3]{\frac{m_{\rm DM}}{(\Omega_{\rm cdm} + \Omega_{\rm b})
-\rho_{\rm crit}}}` for DMO simulations. In both cases, :math:`m_{\rm DM}` is the
-mean mass of the DM particles. Using this definition (rather than basing in on
+the simulation.  We use: :math:`d=\sqrt[3]{\frac{m_{\rm DM}}{(\Omega_{\rm cdm}
++ \Omega_{\rm dcdm}(a)) \rho_{\rm crit}}}` for simulations with baryonic
+particles and :math:`d=\sqrt[3]{\frac{m_{\rm DM}}{(\Omega_{\rm cdm} +
+\Omega_{\rm dcdm}(a) + \Omega_{\rm b}) \rho_{\rm crit}}}` for DMO
+simulations. In both cases, :math:`m_{\rm DM}` is the mean mass of the DM
+particles and :math:`\Omega_{\rm dcdm}(a)` is the density of decaying dark
+matter at the redshift of the FOF call (see :ref:`decaying_dark_matter`), which
+is zero in standard runs. Using this definition (rather than basing in on
 :math:`N`) makes the code robust to zoom-in scenarios where the entire volume is
 not filled with particles.
 

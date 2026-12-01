@@ -132,6 +132,14 @@ All quantities are expressed in the internal system of units (note that this may
 differ from the units used in the particle arrays). Values like the look-back
 time are given for the redshift (or scale-factor) of this snapshot.
 
+The attribute ``Omega_m`` is :math:`\Omega_{\rm cdm} + \Omega_{\rm b} +
+\Omega_{\rm dcdm}(a)` and is only constant in time when no decaying dark
+matter is used. The decaying dark matter model (see
+:ref:`decaying_dark_matter`) adds the constant attributes ``Omega_dcdmdr_0``,
+``Gamma_dcdm [km/s/Mpc]``, ``Gamma_dcdm [internal units]`` and
+``Omega_dcdm_ini``, and the attributes ``Omega_dcdm`` and ``Omega_dr``
+evaluated at the scale-factor of the snapshot.
+
 Policy
 ~~~~~~
 
