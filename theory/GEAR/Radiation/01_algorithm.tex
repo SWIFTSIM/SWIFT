@@ -462,6 +462,58 @@ $\Gamma_{\rm HI}$ is
 Grackle by \code{cooling\_get\_rate\_coupled\_RT\_fields\_subgrid}
 (\code{src/cooling/radiation\_rates\_to\_chemistry.h:251-276}).
 
+\subsubsection{Cooling After a Cut Step}
+\label{sec:cooling-catch-up}
+
+The cooling solve of a gas particle covers a time $\Delta t$, the length of the
+step given by the particle's time bin. This assumes that the particle completed
+its previous step where the step of length $\Delta t$ starts. The time-step
+limiter and the time-step synchronization, which wakes a particle that a star
+has acted on, can cut a long step short. The kicks of the cut step are redone,
+but the chemistry is not. A time $\Delta t_{\rm skip}$, from the end of the last
+completed step to the start of the present one, is then covered by no solve.
+Without a cut, $\Delta t_{\rm skip}=0$.
+
+A chemistry solver (Grackle or geajay) therefore integrates over
+$\Delta t+\Delta t_{\rm skip}$. The species keep the result of the whole solve.
+The energy keeps only the share of this step,
+\begin{equation}
+  u_{\rm new} = u_{\rm in} + \left(u_{\rm solve}-u_{\rm in}\right)
+  \frac{\Delta t}{\Delta t+\Delta t_{\rm skip}},
+  \label{eq:cooling-catch-up}
+\end{equation}
+where $u_{\rm in}$ and $u_{\rm solve}$ are the specific internal energies
+(energy per unit mass) given to and returned by the solver, and $u_{\rm new}$
+is the energy that the cooling step uses. The reason is that the kicks have
+already applied an energy change over the skipped time.
+
+Gas under a rate-coupled HII tag is the exception: its solve covers $\Delta t$
+only, even after a cut. For gas that an HII region has just claimed, the
+ionizing light starts at the cut. The scaling of
+Eq.~\eqref{eq:cooling-catch-up} would then keep only a part of its heating, and
+the gas would be too cold. For gas that keeps its tag, the scheme takes the
+species to stay at equilibrium over the skipped time. A particle held by the
+flag-and-floor tag runs no solve, so the rule does not act on it.
+
+The rule has two limits. First, the solve uses the present gas state and
+radiation field for the whole of $\Delta t+\Delta t_{\rm skip}$, not their
+values during the skipped time. A field that arrives at the cut therefore also
+acts on the species over the skipped time. For example, it can destroy H$_2$
+before the light was there. Second, Eq.~\eqref{eq:cooling-catch-up} shares the
+energy change in proportion to time. This assumes that the energy changes evenly
+over the whole solve. A fast change that ends early in the solve keeps only the
+fraction $\Delta t/(\Delta t+\Delta t_{\rm skip})$ of its size.
+
+\paragraph{Implementation.} The function
+\code{cooling\_get\_catch\_up\_time\_subgrid}
+(\code{src/cooling/cooling\_catch\_up.h}) returns the time to add to
+$\Delta t$. It
+uses \code{timestep\_limiter\_get\_skipped\_time}
+(\code{src/timestep\_limiter.h}). The time-step task stores the end of the last
+completed step in \code{limiter\_data.ti\_step\_end}. The new-energy
+computation of both \code{src/cooling/grackle/cooling.c} and
+\code{src/cooling/geajay/cooling.c} calls the function.
+
 \subsection{Per-cone photon budget (angular splitting)}
 \label{sec:angular-splitting}
 
