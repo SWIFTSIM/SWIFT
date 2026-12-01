@@ -1201,9 +1201,11 @@ INLINE static void cooling_refuse_inert_keys(
  *
  * @param cooling The cooling properties.
  * @param name One of #COOLING_H2_LENGTHS.
+ * @param line_absorption Did the value start with the line absorption prefix?
  */
 INLINE static void cooling_set_h2_shielding_length(
-    struct cooling_function_data *cooling, const char *name) {
+    struct cooling_function_data *cooling, const char *name,
+    const int line_absorption) {
   cooling->h2_shielding_length_method = cooling_h2_shielding_length_given;
   cooling->h2_shielding_path_in_kernel_radii = 1.0f;
   cooling->h2_shielding_sobolev = 0;
@@ -1223,7 +1225,8 @@ INLINE static void cooling_set_h2_shielding_length(
     error(RADIATION_SELECTION_H2_SHIELDING_KEY
           " must be a length, " COOLING_H2_LENGTHS
           ", or " RADIATION_SELECTION_LINE_ABSORPTION_PREFIX
-          "<one of these>; got the length '%s'.",
+          "<one of these>; got '%s%s'.",
+          line_absorption ? RADIATION_SELECTION_LINE_ABSORPTION_PREFIX : "",
           name);
   }
 }
@@ -1280,7 +1283,7 @@ __attribute__((always_inline)) INLINE static void cooling_read_parameters(
   char H2_length[PARSER_MAX_LINE_SIZE];
   const int H2_line_absorption =
       radiation_selection_read_H2_shielding(parameter_file, H2_length);
-  cooling_set_h2_shielding_length(cooling, H2_length);
+  cooling_set_h2_shielding_length(cooling, H2_length, H2_line_absorption);
 
   /* With the H2 line absorption the packet carries the H2 column, so the
      library must leave the transported LW rate out of its H2 shielding. */

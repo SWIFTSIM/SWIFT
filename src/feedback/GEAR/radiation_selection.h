@@ -106,7 +106,8 @@ __attribute__((always_inline)) INLINE static int radiation_selection_get_switch(
  * Read here so that the feedback, which needs the line absorption and the
  * Sobolev length, and the cooling agree. An absent key reads as "none" and is
  * not saved as a default, so that the cooling can still require it. Another
- * cooling has no line absorption and does not read the key.
+ * cooling does not use the key, but stops the run if its value asks for line
+ * absorption.
  *
  * @param params The parsed parameters.
  * @param length (return) The shielding length, of the background alone with
@@ -128,6 +129,20 @@ radiation_selection_read_H2_shielding(struct swift_params *params,
   strcpy(length, lines ? value + prefix : value);
   return lines;
 #else
+  /* Read in place: parser_get_*() would list this ignored key as used */
+  for (int i = 0; i < params->paramCount; i++) {
+    if (strcmp(params->data[i].name, RADIATION_SELECTION_H2_SHIELDING_KEY) ==
+            0 &&
+        strncmp(params->data[i].value,
+                RADIATION_SELECTION_LINE_ABSORPTION_PREFIX,
+                strlen(RADIATION_SELECTION_LINE_ABSORPTION_PREFIX)) == 0)
+      error(RADIATION_SELECTION_H2_SHIELDING_KEY
+            " is '%s', but this build has no geajay cooling. H2 line "
+            "absorption needs ./configure --with-cooling=geajay_N. With "
+            "another cooling, remove the key or give it a plain length or "
+            "none.",
+            params->data[i].value);
+  }
   return 0;
 #endif
 }

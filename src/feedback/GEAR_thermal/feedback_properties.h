@@ -959,11 +959,6 @@ __attribute__((always_inline)) INLINE static void feedback_props_init(
       error(RADIATION_SELECTION_H2_SHIELDING_KEY
             ": line absorption acts on the transported light, which needs "
             "GEARFeedback:ISRF_propagation: 1.");
-#ifndef GEAR_COOLING
-    if (fp->ISRF_H2_line_absorption)
-      error(RADIATION_SELECTION_H2_SHIELDING_KEY
-            ": line absorption needs the geajay cooling with an H2 network.");
-#endif
 #ifdef GEAR_CHEMISTRY_ELEMENT_COUNT
     const int n_elements = GEAR_CHEMISTRY_ELEMENT_COUNT;
 #else
