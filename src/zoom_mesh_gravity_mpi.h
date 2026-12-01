@@ -43,4 +43,14 @@ void zoom_mpi_mesh_local_patches_to_slices(
     struct pm_mesh_patch *local_patches, const int nr_patches,
     double *rho_slice, struct threadpool *tp, const int verbose);
 
+void zoom_mpi_mesh_fetch_potential(const struct zoom_pm_mesh *mesh,
+                                   const struct space *s, int local_0_start,
+                                   int local_n0, double *potential_slice,
+                                   struct pm_mesh_patch *local_patches,
+                                   struct threadpool *tp, const int verbose);
+
+void zoom_mpi_mesh_update_gparts(struct pm_mesh_patch *local_patches,
+                                 const struct zoom_pm_mesh *mesh,
+                                 const struct space *s, struct threadpool *tp);
+
 #endif /* SWIFT_ZOOM_MESH_GRAVITY_MPI_H */
