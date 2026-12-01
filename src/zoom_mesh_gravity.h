@@ -157,10 +157,9 @@ __attribute__((always_inline)) INLINE static int zoom_mesh_cell_is_covered(
   /* Disabled or absent meshes cannot cover any cell. */
   if (mesh == NULL || !mesh->enabled) return 0;
 
-  /* Long-range gravity can interact at the top level, so the cell's top-level
-   * cell has to be inside the zoom mesh too. */
-  return zoom_mesh_cell_is_inside(mesh, c->top) &&
-         zoom_mesh_cell_is_inside(mesh, c);
+  /* Long-range gravity can interact at the top level, so it is the cell's
+   * top-level cell (which contains the cell) that has to be inside the mesh. */
+  return zoom_mesh_cell_is_inside(mesh, c->top);
 }
 
 /**
