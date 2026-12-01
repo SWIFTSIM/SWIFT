@@ -1993,8 +1993,12 @@ void cosmology_write_model(hid_t h_grp, const struct cosmology *c) {
   io_write_attribute_d(h_grp, "H0 [internal units]", c->H0);
   io_write_attribute_d(h_grp, "H [internal units]", c->H);
   io_write_attribute_d(h_grp, "Hubble time [internal units]", c->Hubble_time);
+  /* Present-day matter density parameter, including the remaining decaying
+   * dark matter at z=0 */
+  const double Omega_dcdm_0 = cosmology_get_dcdm_density(c, 1.);
+  const double Omega_dr_0 = cosmology_get_dr_density(c, 1.);
   io_write_attribute_d(h_grp, "Omega_m",
-                       c->Omega_cdm + c->Omega_b + c->Omega_dcdm);
+                       c->Omega_cdm + c->Omega_b + Omega_dcdm_0);
   io_write_attribute_d(h_grp, "Omega_r", c->Omega_r);
   io_write_attribute_d(h_grp, "Omega_b", c->Omega_b);
   io_write_attribute_d(h_grp, "Omega_k", c->Omega_k);
@@ -2005,6 +2009,8 @@ void cosmology_write_model(hid_t h_grp, const struct cosmology *c) {
   io_write_attribute_d(h_grp, "Omega_cdm", c->Omega_cdm);
   io_write_attribute_d(h_grp, "Omega_dcdm", c->Omega_dcdm);
   io_write_attribute_d(h_grp, "Omega_dr", c->Omega_dr);
+  io_write_attribute_d(h_grp, "Omega_dcdm_0", Omega_dcdm_0);
+  io_write_attribute_d(h_grp, "Omega_dr_0", Omega_dr_0);
   io_write_attribute_d(h_grp, "Omega_g", c->Omega_g);
   io_write_attribute_d(h_grp, "T_nu_0 [internal units]", c->T_nu_0);
   io_write_attribute_d(h_grp, "T_nu_0 [eV]", c->T_nu_0_eV);

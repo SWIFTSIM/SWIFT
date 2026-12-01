@@ -51,9 +51,9 @@ with
 
 Note that ``Omega_cdm`` is the density parameter of the *stable* cold dark
 matter only. The total matter density entering the expansion rate, the
-start-up check against the initial conditions, the FOF linking length and the
-snapshot meta-data is :math:`\Omega_{\rm cdm} + \Omega_{\rm b} + \Omega_{\rm
-dcdm}(a)`, which decreases with time.
+start-up check against the initial conditions and the FOF linking length is
+:math:`\Omega_{\rm cdm} + \Omega_{\rm b} + \Omega_{\rm dcdm}(a)`, which
+decreases with time.
 
 The two densities are integrated once at start-up from :math:`a = 10^{-5}`
 (where the dark radiation density is still zero) to the present day and
@@ -124,9 +124,14 @@ Output
 ------
 
 The ``/Cosmology`` group of snapshots contains the additional attributes
-``Omega_dcdmdr_0``, ``Gamma_dcdm [km/s/Mpc]``, ``Gamma_dcdm [internal units]``
-and ``Omega_dcdm_ini``, which are constants, and ``Omega_dcdm`` and
-``Omega_dr``, which are the effective density parameters at the scale-factor
-of the snapshot. The attribute ``Omega_m`` is :math:`\Omega_{\rm cdm} +
-\Omega_{\rm b} + \Omega_{\rm dcdm}(a)` and therefore also depends on redshift
-in this model.
+``Omega_dcdmdr_0``, ``Omega_dcdm_0``, ``Omega_dr_0``, ``Gamma_dcdm [km/s/Mpc]``,
+``Gamma_dcdm [internal units]`` and ``Omega_dcdm_ini``, which are constants,
+and ``Omega_dcdm`` and ``Omega_dr``, which are the effective density
+parameters at the scale-factor of the snapshot. As for all the other density
+parameters, the attribute ``Omega_m`` is the present-day value, :math:`\Omega_{\rm
+cdm} + \Omega_{\rm b} + \Omega_{\rm dcdm}(a=1)`, so that tools reading it as
+a constant keep working. Note, however, that a standard :math:`\Lambda{\rm CDM}`
+or :math:`w_0 w_a` cosmology object constructed from these numbers (e.g. by
+``astropy``) cannot reproduce the expansion history of a decaying dark matter
+model; the attributes ``Omega_dcdm_ini`` and ``Gamma_dcdm`` are provided so that
+analysis tools can integrate the background equations themselves.

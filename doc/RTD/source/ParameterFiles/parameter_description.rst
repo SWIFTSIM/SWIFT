@@ -210,10 +210,9 @@ the optional parameters:
 ``Omega_dcdmdr_0`` defaults to :math:`0` (no decaying component). When it is
 non-zero, ``Gamma_dcdm`` is required. In this model, ``Omega_cdm`` is the
 density parameter of the *stable* cold dark matter only, and the matter
-density entering the expansion rate, the start-up check against the initial
-conditions and the snapshot meta-data is
-:math:`\Omega_{\rm{cdm}} + \Omega_b + \Omega_{\rm{dcdm}}(a)`, which
-decreases with time. The initial density of the decaying component is
+density entering the expansion rate and the start-up check against the initial
+conditions is :math:`\Omega_{\rm{cdm}} + \Omega_b + \Omega_{\rm{dcdm}}(a)`,
+which decreases with time. The initial density of the decaying component is
 obtained by integrating the background equations such that the present-day
 value matches ``Omega_dcdmdr_0``. The dark matter particle masses in the
 initial conditions must correspond to the total (stable plus decaying) dark
