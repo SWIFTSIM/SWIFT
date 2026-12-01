@@ -53,7 +53,6 @@
 #include "parser.h"
 #include "part.h"
 #include "physical_constants.h"
-#include "timestep_limiter.h"
 #include "units.h"
 
 /* TODO: Move these to cooling.h */
