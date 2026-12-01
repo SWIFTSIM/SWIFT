@@ -22,10 +22,13 @@
 /**
  * @file src/cooling/cooling_catch_up.h
  * @brief Time of a cut step that a chemistry-solving cooling module covers.
- *
- * Include after the module's own cooling.h.
  */
 
+/* Config parameters. */
+#include <config.h>
+
+/* Local headers. */
+#include "../cooling.h"
 #include "timestep_limiter.h"
 
 /**
