@@ -73,8 +73,7 @@ enum fuse_fallback_reasons {
   fuse_fallback_inversion = (1 << 0),
   fuse_fallback_h_max = (1 << 1),
   fuse_fallback_regularised = (1 << 2),
-  fuse_fallback_base_sph_mask =
-      fuse_fallback_inversion | fuse_fallback_h_max,
+  fuse_fallback_base_sph_mask = fuse_fallback_inversion | fuse_fallback_h_max,
 };
 
 /**

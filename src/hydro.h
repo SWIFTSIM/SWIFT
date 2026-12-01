@@ -84,8 +84,9 @@
 #if defined(TRADITIONAL_SPH_ACCELERATION_TERM)
 #define SPH_IMPLEMENTATION "Fuse-SPH-MI1 (based on MAGMA2, Rosswog 2020)"
 #elif defined(FUSE_MI3_FORMULATION)
-#define SPH_IMPLEMENTATION \
-  "Fuse-SPH-MI3 (based on MAGMA2, Rosswog 2020; own gradient function per pressure)"
+#define SPH_IMPLEMENTATION                                                  \
+  "Fuse-SPH-MI3 (based on MAGMA2, Rosswog 2020; own gradient function per " \
+  "pressure)"
 #else
 #define SPH_IMPLEMENTATION "Fuse-SPH-MI2 (based on MAGMA2, Rosswog 2020)"
 #endif
