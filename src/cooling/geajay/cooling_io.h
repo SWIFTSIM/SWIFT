@@ -1145,10 +1145,10 @@ INLINE static void cooling_refuse_inert_keys(
   const char *no_h2 =
       "the species network GeajayCooling:primordial_chemistry_network has no "
       "H2";
-  cooling_refuse_unread_setting("GeajayCooling:lw_background_j21",
-                                cooling->primordial_chemistry < 2 &&
-                                    cooling->lw_background_j21 != -1.,
-                                no_h2);
+  cooling_refuse_unread_setting(
+      "GeajayCooling:lw_background_j21",
+      cooling->primordial_chemistry < 2 && cooling->lw_background_j21 != -1.,
+      no_h2);
 
   /* The dust column of per_band attenuation uses the H2 shielding path */
   cooling_refuse_unread_setting(
@@ -1173,14 +1173,12 @@ INLINE static void cooling_refuse_inert_keys(
 
   /* The default solver of geajay is the cheap one */
   const int accurate = cooling->solver == GEAJAY_SOLVER_ACCURATE;
-  cooling_refuse_unread_setting(
-      "GeajayCooling:energy_change_limit",
-      accurate && cooling->energy_change_limit != 0.,
-      "GeajayCooling:solver is accurate");
-  cooling_refuse_unread_setting(
-      "GeajayCooling:cheap_energy_update",
-      accurate && cooling->cheap_energy_update != -1,
-      "GeajayCooling:solver is accurate");
+  cooling_refuse_unread_setting("GeajayCooling:energy_change_limit",
+                                accurate && cooling->energy_change_limit != 0.,
+                                "GeajayCooling:solver is accurate");
+  cooling_refuse_unread_setting("GeajayCooling:cheap_energy_update",
+                                accurate && cooling->cheap_energy_update != -1,
+                                "GeajayCooling:solver is accurate");
   cooling_refuse_unread_setting(
       "GeajayCooling:accurate_relative_tolerance",
       !accurate && cooling->accurate_relative_tolerance != -1.,
