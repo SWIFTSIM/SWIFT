@@ -1041,9 +1041,16 @@ struct zoom_kernel_data {
   /*! Inverse of the smoothing scale of the global mesh. */
   double global_r_s_inv;
 
+  /*! Padding of the last dimension of the real-space array. */
+  int pad;
+
   /*! The coordinate of the start of the slice on this MPI rank, along the
    * first axis of the array. */
   int slice_offset;
+
+  /*! The mesh axis stored along the first axis of the Fourier-space array.
+   * This is 1 when FFTW-MPI transposes the first two axes of its output. */
+  int first_axis;
 };
 
 /**
@@ -1067,6 +1074,7 @@ static void zoom_mesh_kernel_mapper(void *map_data, const int num,
   const struct zoom_pm_mesh *mesh = data->mesh;
   const int *N = mesh->N;
   const int M[3] = {2 * N[0], 2 * N[1], 2 * N[2]};
+  const size_t M_pad = M[2] + data->pad;
 
   /* Unpack the split scales of the zoom and global meshes */
   const double r_s_inv = mesh->r_s_inv;
@@ -1077,7 +1085,7 @@ static void zoom_mesh_kernel_mapper(void *map_data, const int num,
 
   /* Range of x coordinates in the full mesh handled by this call */
   const int i_start =
-      (int)(((double *)map_data - kernel) / ((size_t)M[1] * M[2])) +
+      (int)(((double *)map_data - kernel) / ((size_t)M[1] * M_pad)) +
       slice_offset;
   const int i_end = i_start + num;
 
@@ -1110,7 +1118,7 @@ static void zoom_mesh_kernel_mapper(void *map_data, const int num,
 
         /* Store the correction to the global mesh */
         const size_t index =
-            ((size_t)(i - slice_offset) * M[1] + j) * M[2] + (size_t)k;
+            ((size_t)(i - slice_offset) * M[1] + j) * M_pad + (size_t)k;
         kernel[index] = zoom_long - global_long;
       }
     }
@@ -1122,26 +1130,30 @@ static void zoom_mesh_kernel_mapper(void *map_data, const int num,
  *
  * @param tp The threadpool.
  * @param mesh The #zoom_pm_mesh.
- * @param kernel The M[0]xM[1]xM[2] real array of the kernel, where
+ * @param kernel The M[0]xM[1]x(M[2]+pad) real array of the kernel, where
  * M[i] = 2 N[i].
  * @param global_r_s_inv Inverse of the smoothing scale of the global mesh.
  * @param slice_offset The x coordinate of the start of the slice on this MPI
  * rank
  * @param slice_width The width of the local slice on this MPI rank
+ * @param pad Padding of the last dimension of the array.
  */
 static void zoom_mesh_kernel(struct threadpool *tp,
                              const struct zoom_pm_mesh *mesh, double *kernel,
                              const double global_r_s_inv,
-                             const int slice_offset, const int slice_width) {
+                             const int slice_offset, const int slice_width,
+                             const int pad) {
 
-  const size_t slab_size = (size_t)(2 * mesh->N[1]) * (2 * mesh->N[2]);
+  const size_t slab_size = (size_t)(2 * mesh->N[1]) * (2 * mesh->N[2] + pad);
 
   struct zoom_kernel_data data;
   data.mesh = mesh;
   data.kernel = kernel;
   data.fkernel = NULL;
   data.global_r_s_inv = global_r_s_inv;
+  data.pad = pad;
   data.slice_offset = slice_offset;
+  data.first_axis = 0;
 
   /* Parallelize the kernel construction using the threadpool
      to split the x-axis loop over the threads. */
@@ -1153,7 +1165,8 @@ static void zoom_mesh_kernel(struct threadpool *tp,
  * @brief Mapper function for the CIC deconvolution of the kernel.
  *
  * @param map_data The array of the kernel Fourier transform.
- * @param num The number of elements to iterate on (along the x-axis).
+ * @param num The number of elements to iterate on (along the first axis of
+ * the array).
  * @param extra The properties of the kernel.
  */
 static void zoom_mesh_deconvolve_kernel_mapper(void *map_data, const int num,
@@ -1166,39 +1179,45 @@ static void zoom_mesh_deconvolve_kernel_mapper(void *map_data, const int num,
   const int *N = data->mesh->N;
   const int M[3] = {2 * N[0], 2 * N[1], 2 * N[2]};
 
+  /* The mesh axes stored along the first two axes of the array */
+  const int first = data->first_axis;
+  const int second = 1 - first;
+  const size_t M_second = M[second];
   const size_t M_last = M[2] / 2 + 1;
 
   /* Find what slice of the full mesh is stored on this MPI rank */
   const int slice_offset = data->slice_offset;
 
-  /* Range of x coordinates in the full mesh handled by this call */
+  /* Range of coordinates along the first axis handled by this call */
   const int i_start =
-      (int)(((fftw_complex *)map_data - fkernel) / ((size_t)M[1] * M_last)) +
+      (int)(((fftw_complex *)map_data - fkernel) / (M_second * M_last)) +
       slice_offset;
   const int i_end = i_start + num;
 
-  /* Loop over the x range corresponding to this thread */
+  /* Loop over the range corresponding to this thread */
   for (int i = i_start; i < i_end; ++i) {
 
-    /* kx component of vector in Fourier space */
-    const int kx = (i > N[0] ? i - M[0] : i);
+    /* Component of vector in Fourier space along the first array axis */
+    int kvec[3];
+    kvec[first] = (i > N[first] ? i - M[first] : i);
 
-    for (int j = 0; j < M[1]; ++j) {
+    for (int j = 0; j < M[second]; ++j) {
 
-      /* ky component of vector in Fourier space */
-      const int ky = (j > N[1] ? j - M[1] : j);
+      /* Component of vector in Fourier space along the second array axis */
+      kvec[second] = (j > N[second] ? j - M[second] : j);
 
       for (int k = 0; k < N[2] + 1; ++k) {
 
         /* kz component of vector in Fourier space */
-        const int kz = (k > N[2] ? k - M[2] : k);
+        kvec[2] = (k > N[2] ? k - M[2] : k);
 
         /* Deconvolution of CIC */
-        const double CIC_cor4 = zoom_mesh_CIC_deconvolution(kx, ky, kz, M);
+        const double CIC_cor4 =
+            zoom_mesh_CIC_deconvolution(kvec[0], kvec[1], kvec[2], M);
 
         /* Apply to the mesh */
         const size_t index =
-            ((size_t)(i - slice_offset) * M[1] + j) * M_last + k;
+            ((size_t)(i - slice_offset) * M_second + j) * M_last + k;
         fkernel[index][0] *= CIC_cor4;
         fkernel[index][1] *= CIC_cor4;
       }
@@ -1212,29 +1231,35 @@ static void zoom_mesh_deconvolve_kernel_mapper(void *map_data, const int num,
  *
  * @param tp The threadpool.
  * @param mesh The #zoom_pm_mesh.
- * @param fkernel The M[0]xM[1]x(M[2]/2+1) complex array of the Fourier
- * transform of the kernel, where M[i] = 2 N[i].
- * @param slice_offset The x coordinate of the start of the slice on this MPI
- * rank
+ * @param fkernel The complex array of the Fourier transform of the kernel. It
+ * is M[0]xM[1]x(M[2]/2+1) with M[i] = 2 N[i], or M[1]xM[0]x(M[2]/2+1) if
+ * first_axis is 1.
+ * @param slice_offset The coordinate of the start of the slice on this MPI
+ * rank, along the first axis of the array
  * @param slice_width The width of the local slice on this MPI rank
+ * @param first_axis The mesh axis stored along the first axis of the array.
  */
 static void zoom_mesh_deconvolve_kernel(struct threadpool *tp,
                                         const struct zoom_pm_mesh *mesh,
                                         fftw_complex *fkernel,
                                         const int slice_offset,
-                                        const int slice_width) {
+                                        const int slice_width,
+                                        const int first_axis) {
 
-  const size_t slab_size = (size_t)(2 * mesh->N[1]) * (mesh->N[2] + 1);
+  const size_t slab_size =
+      (size_t)(2 * mesh->N[1 - first_axis]) * (mesh->N[2] + 1);
 
   struct zoom_kernel_data data;
   data.mesh = mesh;
   data.kernel = NULL;
   data.fkernel = fkernel;
   data.global_r_s_inv = 0.;
+  data.pad = 0;
   data.slice_offset = slice_offset;
+  data.first_axis = first_axis;
 
   /* Parallelize the deconvolution using the threadpool
-     to split the x-axis loop over the threads.
+     to split the loop over the first axis of the array over the threads.
      Each thread deals with a range [i_min, i_max[ of slabs. */
   threadpool_map(tp, zoom_mesh_deconvolve_kernel_mapper, fkernel, slice_width,
                  slab_size * sizeof(fftw_complex), threadpool_auto_chunk_size,
@@ -1383,13 +1408,13 @@ static void zoom_mesh_compute_potential_global(struct zoom_pm_mesh *mesh,
                           complex_size * sizeof(fftw_complex));
 
     zoom_mesh_kernel(tp, mesh, kernel, s->e->mesh->r_s_inv, /*slice_offset=*/0,
-                     /*slice_width=*/M[0]);
+                     /*slice_width=*/M[0], /*pad=*/0);
     fftw_plan kernel_forward = fftw_plan_dft_r2c_3d(
         M[0], M[1], M[2], kernel, fkernel, FFTW_ESTIMATE | FFTW_DESTROY_INPUT);
     fftw_execute(kernel_forward);
     fftw_destroy_plan(kernel_forward);
     zoom_mesh_deconvolve_kernel(tp, mesh, fkernel, /*slice_offset=*/0,
-                                /*slice_width=*/M[0]);
+                                /*slice_width=*/M[0], /*first_axis=*/0);
     memuse_log_allocation("fftw_zoom_mesh.kernel", kernel, 0, 0);
     fftw_free(kernel);
     mesh->kernel_fft = fkernel;
