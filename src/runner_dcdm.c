@@ -32,6 +32,18 @@
 /**
  * @brief Weight the active dcdm particles in a cell.
  *
+ * All dark matter particles (regular and background) are treated as the same
+ * mixture of stable and decaying dark matter, and their masses are rescaled by
+ * the ratio of the current dark matter density to the one at the start of the
+ * simulation.
+ *
+ * Only the particles that are active (i.e. starting a time-step) are updated,
+ * in the same way as the neutrino weighting. Particles on longer time-steps
+ * keep the mass set at the start of their current step until their next kick,
+ * so their mass lags behind the background by at most a fraction
+ * Gamma_dcdm * dt * Omega_dcdm / Omega_dm. The cell multipoles are only
+ * refreshed at the next rebuild.
+ *
  * @param r The runner thread.
  * @param c The cell.
  * @param timer Are we timing this ?
@@ -89,8 +101,11 @@ void runner_do_dcdm_weighting(struct runner *r, struct cell *c, int timer) {
       /* Get a handle on the part. */
       struct gpart *restrict gp = &gparts[k];
 
-      /* Only act on dcdm particles that needed to be kicked */
-      if (!(gp->type == swift_type_dark_matter && gpart_is_starting(gp, e)))
+      /* Only act on dark matter particles (regular or background) that needed
+       * to be kicked */
+      if (!((gp->type == swift_type_dark_matter ||
+             gp->type == swift_type_dark_matter_background) &&
+            gpart_is_starting(gp, e)))
         continue;
 
       /* Set the statistically weighted mass */
