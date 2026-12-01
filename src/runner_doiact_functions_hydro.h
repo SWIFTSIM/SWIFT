@@ -2693,7 +2693,8 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
 #if (FUNCTION_TASK_LOOP == TASK_LOOP_FORCE) && defined(WITH_MPI) && \
     defined(MPI_SYMMETRIC_FORCE_INTERACTION)
     /* ISRF: same for a foreign active pj and every local pi with
-     * r < h_j. */
+     * r < h_j. This runs before the h_j window skip below, as it also books
+     * pairs whose key is h_i. */
     if (!local_j && local_i && PART_IS_ACTIVE(pj, e) && (hj < h_hi)) {
       for (int pid = count_i - 1; pid >= 0 && sort_i[pid].d - rshift > dj;
            pid--) {
