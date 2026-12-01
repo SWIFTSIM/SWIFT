@@ -47,9 +47,6 @@ struct zoom_pm_mesh {
   /*! The number of threads used by the FFTW library */
   int nr_threads;
 
-  /*! Use FFTW-MPI slab decomposition, matching the global mesh option */
-  int distributed_mesh;
-
   /*! Use private cell patches instead of per-particle atomic writes */
   int use_local_patches;
 
