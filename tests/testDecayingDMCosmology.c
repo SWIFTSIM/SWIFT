@@ -17,11 +17,10 @@
  *
  ******************************************************************************/
 
-#include <config.h>
-
-#include <math.h>
-
 #include "swift.h"
+
+#include <config.h>
+#include <math.h>
 
 /* Number of scale-factors at which the background is checked */
 #define N_CHECK 200
@@ -172,8 +171,7 @@ void check_dcdm_cosmology(const double Omega_cdm, const double Omega_dcdmdr_0,
       error("Omega_dcdm increases between a=%e and a=%e", a_begin, a);
     if (Omega_dr < Omega_dr_prev)
       error("Omega_dr decreases between a=%e and a=%e", a_begin, a);
-    if (Omega_dcdm < 0. || Omega_dr < 0.)
-      error("Negative density at a=%e", a);
+    if (Omega_dcdm < 0. || Omega_dr < 0.) error("Negative density at a=%e", a);
     Omega_dcdm_prev = Omega_dcdm;
     Omega_dr_prev = Omega_dr;
   }

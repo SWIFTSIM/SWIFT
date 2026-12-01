@@ -591,8 +591,7 @@ double neutrino_density_integrate(gsl_integration_workspace *space, double y) {
  * @param params The #cosmology.
  * @return GSL_SUCCESS.
  */
-static int dcdm_func(double log_a, const double y[], double f[],
-                     void *params) {
+static int dcdm_func(double log_a, const double y[], double f[], void *params) {
   const struct cosmology *c = (const struct cosmology *)params;
   const double a = exp(log_a);
   const double Omega_nu = cosmology_get_neutrino_density(c, a);
