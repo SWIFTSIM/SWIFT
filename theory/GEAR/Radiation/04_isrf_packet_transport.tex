@@ -2010,8 +2010,9 @@ particle. It is not the fraction of the LW energy that crosses the lines.
 The rate $k_{\rm diss}$ of Eq.~\eqref{eq:isrf-kdiss} reads, in place of $\tilde u_{\rm LW}$, a specific
 dissociating energy $d_i$ of the particle. It is the LW energy weighted by the
 fraction of the dissociation rate that the lines let through (Eq.~\eqref{eq:h2-own}).
-The parameter \code{GEARFeedback:ISRF\_cooling\_dissociating\_input} and
-\code{GEARFeedback:ISRF\_cooling\_reads\_own\_field} choose how $d_i$ is formed.
+The parameter \code{GEARFeedback:ISRF\_cooling\_field} chooses how $d_i$ is formed.
+Its default is \code{own\_transmission} with H$_2$ line absorption, and
+\code{kernel\_mean} without it.
 Let $w_{ij}=m_jW(|\boldsymbol{x}_i-\boldsymbol{x}_j|/h_i)$ be the kernel weights of
 Eq.~\eqref{eq:packet-kernelmean}, with $W$ the Wendland C2 kernel of support radius
 $\gamma h_i$ ($\gamma=1.936$) and the sum over the neighbours and over $i$ itself.
@@ -2021,14 +2022,14 @@ own light of particle $j$, and
 $\bar u_i=\sum_jw_{ij}u_j/\sum_jw_{ij}$ the kernel mean of the LW energy.
 The five forms are as follows.
 \begin{enumerate}
-\item \emph{Kernel mean} (\code{kernel\_mean}, the default):
+\item \emph{Kernel mean} (\code{kernel\_mean}):
   \begin{equation}
     d_i=\frac{\sum_jw_{ij}\,d_j^{\rm own}}{\sum_jw_{ij}}
     =\bar u_i\,\frac{\sum_jw_{ij}\,u_j\,t_j}{\sum_jw_{ij}\,u_j}.
     \label{eq:h2-input-kernel-mean}
   \end{equation}
   It is the mean of the transmission $t_j$ with the weights $w_{ij}u_j$, times the mean energy.
-\item \emph{Own value} (\code{ISRF\_cooling\_reads\_own\_field} 1):
+\item \emph{Own value} (\code{own\_field}):
   $d_i=d_i^{\rm own}=u_it_i$. The moments of the heating (PE, LW and the LW photon
   number) then read the own values too, in particular $u_i$ in place of $\bar u_i$,
   and the cap below uses $u_i$.
@@ -2078,8 +2079,9 @@ The five forms are as follows.
   with $x_{{\rm H}_2,i}$ the number of H$_2$ molecules per hydrogen nucleus, $X_{\rm H}$
   the hydrogen mass fraction, $\rho_i$ the gas density and $b_{5,i}$ the line width of the
   particle. The energy that $t_i$ multiplies is the kernel mean $\bar u_i$. The column
-  that the packets carry is not used. With \code{GeajayCooling:h2\_shielding\_path}
-  \code{sobolev} the length is the Sobolev length of the gas, between the particle spacing
+  that the packets carry is not used. With the \code{sobolev} length of
+  \code{GeajayCooling:h2\_self\_shielding} the length is the Sobolev length of the gas,
+  between the particle spacing
   $\Delta_i=h_i/\eta$ and the kernel radius,
   \begin{equation}
     L_i=\max\!\left[\Delta_i,\,\min\!\left(\frac{\rho_i}{|\nabla\rho_i|},\,\gamma h_i\right)\right],\quad
@@ -2095,9 +2097,8 @@ The five forms are as follows.
   ratio shorter than $\rho/|\nabla\rho|$ when the density changes over less than a kernel radius.
   The factor $1/2$ of Richings and Schaye (2016) is not applied.
 \end{enumerate}
-The two transmission forms need \code{GEARFeedback:ISRF\_H2\_line\_absorption} 1, because
-without it there is no $t_j$, and \code{GEARFeedback:ISRF\_cooling\_reads\_own\_field} 0; the code
-refuses the other combinations.
+The two transmission forms need H$_2$ line absorption, because without it there is no
+$t_j$; the code refuses them otherwise.
 For all forms the dissociating energy is capped at the LW energy that the
 cooling reads, $d_i\le f_{\rm max}\bar u_i$ ($f_{\rm max}\,u_i$ with the own value), and
 the rate is $k_{\rm diss}=(\sigma_{\rm H_2}/\bar E_{\rm LW})\,c\,\rho_i\,d_i$
@@ -2575,19 +2576,21 @@ same without them.
 The absorbed light does not heat the gas. The gas sees only the light that
 crosses it, through $G_0$ and $k_{\rm diss}$ (Section~\ref{sec:packet-field}),
 and Grackle applies no second dust attenuation to $G_0$. The H$_2$ line
-absorption switch (named in Section~\ref{sec:isrf-code}) needs the packet
+absorption (its key is named in Section~\ref{sec:isrf-code}) needs the packet
 transport, an H$_2$ network and geajay. With it on, the LW light of each share carries the H$_2$ column it
 has crossed and the transmission of the H$_2$ lines at that column
 (Section~\ref{sec:packet-h2}; its limits are in
 Section~\ref{sec:packet-h2-limits}). The dissociation rate $k_{\rm diss}$ follows
 the LW energy weighted by this transmission, and the cooling library leaves the
-transported LW rate out of its own H$_2$ shielding. With the switch off, the
+transported LW rate out of its own H$_2$ shielding. Without line absorption, the
 transport has no H$_2$ line absorption. When the H$_2$ self-shielding option of Grackle is on
 (Section~\ref{sec:isrf-problem}), Grackle multiplies $k_{\rm diss}$ by a
 factor \citep{WolcottGreenHaiman2019} from a local H$_2$ column: $n_{\rm H_2}$
 times a multiple of the kernel support radius, or times the Jeans length. In
-geajay the corresponding key is \code{GeajayCooling:h2\_shielding\_length\_method},
-off (\code{none}) by default.
+geajay one key, \code{GeajayCooling:h2\_self\_shielding}, holds this choice. It names
+a length, which then shields the background and the starlight with one factor, or the
+line absorption together with a length that shields the background alone. It is
+required when the network tracks H$_2$.
 
 % ---------------------------------------------------------------------------
 \subsection{Numerics: speed, conservation, rounding, accuracy and limits}
@@ -3577,9 +3580,9 @@ switches \code{dust\_chemistry},
 \code{photoelectric\_heating} and \code{use\_isrf\_field} are switched on at
 \code{src/cooling/grackle/cooling.c:1847-1852}. The H$_2$ self-shielding option of
 Sec.~\ref{sec:packet-absorb-summary} is \code{GrackleCooling:H2\_self\_shielding}
-(\code{src/cooling/grackle/cooling\_io.h:400-413}). Its values, not to be
-confused with the build modes, are 0 (off, the default), 2 (the kernel-support
-length) and 3 (the Jeans length). The length for the value 2 is set at
+(\code{src/cooling/grackle/cooling\_io.h:396-422}). Its values are \code{none} (the
+default where it is not required), \code{kernel\_radius}, \code{kernel\_diameter} and
+\code{Jeans}. The length for the two kernel values is set at
 \code{src/cooling/grackle/cooling.c:931-943}. The option is read in every
 build mode, but it acts on $k_{\rm diss}$, which is zero below
 \code{grackle\_2}, so it has an effect only in \code{grackle\_2} and
@@ -3613,9 +3616,10 @@ deposit with $e^{-\kappa_b\ell}$ is in \code{radiation\_iact.h}
 \code{radiation\_get\_part\_ISRF\_extinction\_factors}
 (\code{src/feedback/GEAR/radiation\_isrf\_extinction.h:68-111}, :206-222). The switch
 \code{GEARFeedback:ISRF\_propagation} (0 off, 1 the transport) is parsed at
-\code{src/feedback/GEAR\_thermal/feedback\_properties.h:881-882}, and the
-choice of the length $\ell$, \code{GEARFeedback:ISRF\_extinction\_path}, at
-:820-822.
+\code{src/feedback/GEAR\_thermal/feedback\_properties.h:882-883}, and the
+choice of the length $\ell$, \code{GEARFeedback:ISRF\_dust\_extinction\_path}, at
+:819-822. The length $\ell$ and its keys act only without transport: with it, the dust
+absorbs along the path of each hop.
 
 \paragraph{Dust absorption rate (Sec.~\ref{sec:isrf-rte-static}).}
 Eq.~\eqref{eq:isrf-kappa} is \code{radiation\_get\_part\_linear\_absorption\_rate}
@@ -3640,8 +3644,8 @@ vanishes. They are stored as \code{band\_edge\_weight\_pe},
 count is \code{RADIATION\_PACKET\_SLOTS}, set by
 \code{--with-isrf-packet-slots=<N>} (\code{configure.ac:3113-3121}, default 12;
 \code{N} other than 8, 12, 16, 24 or 48 is an error; the default and the check are
-repeated at \code{src/feedback/GEAR\_thermal/feedback\_struct.h:229-231} and
-:266-270). The
+repeated at \code{src/feedback/GEAR\_thermal/feedback\_struct.h:232-234} and
+:269-273). The
 slot struct is \code{feedback\_isrf\_packet\_slot\_data}
 (\code{feedback\_struct.h:443-539}); the packet is
 \code{feedback\_isrf\_packet\_data} (\code{feedback\_struct.h:541-597}).
@@ -3652,7 +3656,7 @@ Eq.~\eqref{eq:packet-photonfrac} is
 (\code{src/feedback/GEAR/radiation.h:552-573}, the ratio at :573). The
 transport stops at start-up if a yields table lacks \code{MeanPhotonEnergyPE}
 or \code{Integrated\_MeanPhotonEnergyPE}
-(\code{src/feedback/GEAR\_thermal/feedback\_properties.h:1102-1108}).
+(\code{src/feedback/GEAR\_thermal/feedback\_properties.h:1090-1096}).
 Eq.~\eqref{eq:packet-slot8} is \code{radiation\_packet\_octant}
 (\code{src/feedback/GEAR/radiation\_packet.c:1302-1313}), and
 Eqs.~\eqref{eq:packet-slot8}--\eqref{eq:packet-slot48} are
@@ -3735,8 +3739,8 @@ set to zero at the end of the force loop (\code{radiation\_packet\_end\_force},
 \code{radiation\_packet.c:4345-4377}). The escape of a slot with $S_{i,k}=0$ is
 at \code{radiation\_packet.c:4308-4315}. The parameter $p$ is
 \code{radiation\_packet\_constants.cone\_power} (read at \code{radiation\_packet.h:521}, in
-\code{radiation\_packet\_slot\_weight}, which the gradient and the force loop share), and \code{GEARFeedback:ISRF\_packet\_cone\_power} is parsed at \code{src/feedback/GEAR\_thermal/feedback\_properties.h:1027-1029}
-and checked at :1090-1092.
+\code{radiation\_packet\_slot\_weight}, which the gradient and the force loop share), and \code{GEARFeedback:ISRF\_packet\_cone\_power} is parsed at \code{src/feedback/GEAR\_thermal/feedback\_properties.h:1015-1017}
+and checked at :1078-1080.
 
 \paragraph{The reach (Sec.~\ref{sec:isrf-reach}).} The membership test is
 \code{radiation\_packet\_in\_reach} (\code{radiation\_packet.c:1192-1206}) and the
@@ -3849,16 +3853,17 @@ The reset that keeps $f_\star$ is
 \code{radiation\_h2\_shielding\_shift\_keep\_factor}.
 
 \paragraph{H$_2$ line absorption (Secs.~\ref{sec:packet-h2}, \ref{sec:packet-h2-limits}).}
-The switch is \code{GEARFeedback:ISRF\_H2\_line\_absorption}. Its start-up
-checks are at \code{src/feedback/GEAR\_thermal/feedback\_properties.h:921-926} and :969-978.
+It is selected by a \code{line\_absorption\_background\_} value of
+\code{GeajayCooling:h2\_self\_shielding}. Its start-up
+checks are at \code{src/feedback/GEAR\_thermal/feedback\_properties.h:910-913} and :958-967.
 It needs \code{GEARFeedback:ISRF\_propagation}, the ISRF and a cooling network
 that tracks H$_2$ (level 2 or above), checked by
 \code{radiation\_selection\_refuse\_H2\_line\_absorption}
-(\code{src/feedback/GEAR/radiation\_selection.h:133-154}). The cooling library
+(\code{src/feedback/GEAR/radiation\_selection.h:163-183}). The cooling library
 that supplies $X_{{\rm H}_2}$, $T$ and $\mu$ is then geajay. A Grackle build
-compiles the line absorption but refuses the switch at start-up
-(\code{src/cooling/grackle/cooling\_io.h:289-292}), because Grackle shields the
-transported LW rate with its own factor. The switch also stops a build whose
+compiles the line absorption but has no value that selects it
+(\code{src/cooling/grackle/cooling\_io.h:396-422}), because Grackle shields the
+transported LW rate with its own factor. Line absorption also stops a build whose
 \code{struct part} is 4096 bytes (\code{feedback\_properties.h:984-991}). A particle padded to a stride of exactly 4096
 bytes costs more CPU time than one without that padding. The cost with H$_2$ line
 absorption on is not measured.
@@ -3959,7 +3964,7 @@ $\mathcal S_r<1$, the dissociating energy $e_s\mathcal T_s$ of each such share
 is below that value too. The move of Eq.~\eqref{eq:h2-refit} is
 \code{radiation\_packet\_line\_refit} (\code{radiation\_packet.c:3674-3693}). The snapshot stores
 $\Sigma^{\rm own}$ of Eq.~\eqref{eq:h2-own} as \code{LWLineH2ColumnDensities}
-(\code{src/feedback/GEAR\_thermal/feedback\_io.h:546-551}), with the unit
+(\code{src/feedback/GEAR\_thermal/feedback\_io.h:545-550}), with the unit
 attribute of an inverse area, which gives cm$^{-2}$ in cgs units.
 
 The own fields of Eq.~\eqref{eq:h2-own} are formed at the end of the gradient
@@ -3994,13 +3999,13 @@ is \code{GEARFeedback:ISRF\_packet\_light\_speed}: \code{cap} is the capped
 mode (the default with the transport), \code{fixed} the step-bounding mode and
 \code{unlimited} the no-delay mode, which warns at start-up. The fraction $f$
 is \code{GEARFeedback:ISRF\_packet\_light\_speed\_fraction\_of\_c}. Both are
-parsed at \code{src/feedback/GEAR\_thermal/feedback\_properties.h:554-613}.
+parsed at \code{src/feedback/GEAR\_thermal/feedback\_properties.h:553-612}.
 The margin $f_{\Delta t}$ is
 \code{GEARFeedback:ISRF\_packet\_light\_speed\_time\_step\_margin}
-(:986-995); the code accepts values in $(0,\sqrt{2/0.70}]$, about $(0,1.69]$,
+(:974-983); the code accepts values in $(0,\sqrt{2/0.70}]$, about $(0,1.69]$,
 a range check that the packet transport does not derive. The minimum hop speed
 $v_{\min}$ is \code{GEARFeedback:ISRF\_packet\_minimum\_hop\_speed\_km\_s},
-parsed at \code{src/feedback/GEAR\_thermal/feedback\_properties.h:1011-1025}.
+parsed at \code{src/feedback/GEAR\_thermal/feedback\_properties.h:999-1013}.
 \code{radiation\_isrf\_part\_timestep}
 (\code{src/feedback/GEAR/radiation\_isrf.c:320-322}) applies the bound
 $a\,h/v_{\min}$. The cap 100 on
@@ -4065,9 +4070,9 @@ The write into the band values is \code{radiation\_packet\_couple\_field}
 The kernel mean of the dissociating energy is capped at $f_{\rm max}$ times the
 kernel mean of the LW energy (\code{radiation\_packet.c:4452-4460}; $f_{\rm max}=1$
 without the population factor), so that a float LW sum flushed to 0 never lies
-below the double dissociating sum. With \code{GEARFeedback:ISRF\_cooling\_reads\_own\_field} 1
-the own fields replace the kernel means in all of these values, and the cap uses the own LW energy.
-\code{GEARFeedback:ISRF\_cooling\_dissociating\_input} replaces only the dissociating value, before the cap, with
+below the double dissociating sum. With \code{GEARFeedback:ISRF\_cooling\_field}
+\code{own\_field} the own fields replace the kernel means in all of these values, and the cap uses the own LW energy.
+The two transmission values replace only the dissociating value, before the cap, with
 Eq.~\eqref{eq:h2-input-own-transmission} or Eq.~\eqref{eq:h2-input-transmission}. The function is
 \code{radiation\_packet\_dissociating\_from\_transmission} (\code{radiation\_packet.c:4397-4415}),
 called at :4458. For the log-mean form,

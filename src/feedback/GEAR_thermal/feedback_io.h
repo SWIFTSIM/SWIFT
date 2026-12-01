@@ -532,16 +532,15 @@ __attribute__((always_inline)) INLINE static int feedback_write_particles(
         "Lyman-Werner-band specific energy of the light that crosses the "
         "particle itself, before the kernel mean that gives "
         "LWSpecificEnergies (equal to it with "
-        "GEARFeedback:ISRF_cooling_reads_own_field 1). Physical.");
+        "GEARFeedback:ISRF_cooling_field: own_field). Physical.");
 
     list[num++] = io_make_output_field_convert_part(
         "LWOwnDissociatingSpecificEnergies", FLOAT, 1,
         UNIT_CONV_ENERGY_PER_UNIT_MASS, 0.f, parts, xparts,
         convert_part_u_LW_dissociating_own,
         "LWOwnSpecificEnergies weighted by the H2 line transmission, "
-        "the input of LWDissociatingSpecificEnergies: its kernel mean by "
-        "default, or replaced by GEARFeedback:ISRF_cooling_dissociating_input. "
-        "Physical.");
+        "from which GEARFeedback:ISRF_cooling_field forms "
+        "LWDissociatingSpecificEnergies. Physical.");
 
     list[num++] = io_make_output_field_convert_part(
         "LWLineH2ColumnDensities", DOUBLE, 1, UNIT_CONV_INV_AREA, 0.f, parts,
@@ -560,7 +559,7 @@ __attribute__((always_inline)) INLINE static int feedback_write_particles(
         "particle spacing and the kernel support radius, from the last "
         "gradient loop of the particle. "
         "Times the scale factor, the H2 self-shielding length of "
-        "GeajayCooling:h2_shielding_path: sobolev.");
+        "GeajayCooling:h2_self_shielding with the sobolev length.");
 
 #ifdef SWIFT_DEBUG_CHECKS_ISRF
   list[num++] = io_make_output_field_convert_part(

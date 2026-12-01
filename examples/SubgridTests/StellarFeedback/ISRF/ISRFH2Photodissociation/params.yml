@@ -74,10 +74,9 @@ GrackleCooling:
   agora_cmb_temperature_floor: 0                # AGORA redshift-dependent CMB floor T_CMB,0 (1+z) applied by SWIFT (Default: 0)
   HydrogenFractionByMass: 0.76                  # Hydrogen mass fraction (Default: 0.76)
 
-  # H2 and self-shielding. The ISRF needs H2_self_shielding 2 or 3 with primordial_chemistry >= 2,
+  # H2 and self-shielding. The ISRF with primordial_chemistry >= 2 needs a length, not none:
   # otherwise the Lyman-Werner field reaches Grackle unshielded.
-  H2_self_shielding: 3                          # Local Jeans length, run.sh override (Default: 0)
-  H2_self_shielding_path: kernel_radius         # Mode 2 only: column path kernel_radius or kernel_diameter (Default: kernel_radius)
+  H2_self_shielding: Jeans                      # H2 self-shielding: none, kernel_radius, kernel_diameter or Jeans
   H2_three_body_rate: 0                         # H2 three-body formation rate model, 0 to 5 (Grackle documentation) (Default: 0)
   H2_cie_cooling: 0                             # H2 collision-induced emission cooling (Ripamonti & Abel 2004) (Default: 0)
   self_shielding_method: 0                      # Off: continuum shielding not tested (Default: 0)
@@ -132,7 +131,6 @@ GEARFeedback:
   # ISRF
   with_interstellar_radiation_field: 1                             # ISRF feedback master switch
   ISRF_LW_population_dissociation: 0                               # 0: the Draine-field rate per unit LW energy, which the check predicts
-  ISRF_extinction_path: pair_separation                     # Receiver-side LW/PE dust extinction column path: the star-to-particle separation of each injected pair (default)
   ISRF_propagation: 1                                       # 1: transport the ISRF from the stars (needs --with-chealpix), 0: dose added at once
 
 Stars:

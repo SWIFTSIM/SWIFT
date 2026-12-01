@@ -68,7 +68,7 @@ GeajayCooling:
   redshift: -1                                 # Time based redshift
   with_metal_cooling: 1                        # Required by the dust chemistry of the ISRF
   thermal_time_myr: 0                          # No adiabatic-cooling time after a feedback event
-  h2_shielding_length_method: none             # The library does not shield the background: no background here
+  h2_self_shielding: line_absorption_background_none # H2 lines shield the starlight; the background length is none
   initial_h2i_to_h_ratio: 3e-4           # Initial nH2 / nH, sets the H2 column
   initial_hii_to_h_ratio: 1e-8                 # Residual ionization keeps H2 formation through H- negligible
 
@@ -86,7 +86,6 @@ GEARFeedback:
   HII_couple_ionization_rate: 0                             # No ionization rate to the cooling
   with_interstellar_radiation_field: 1                      # ISRF feedback master switch
   ISRF_propagation: 1                                       # Transport the ISRF from the stars
-  ISRF_H2_line_absorption: 1                         # 1: the H2 lines absorb the LW band along the packet path
   ISRF_LW_population_dissociation: 0                 # 0: the Draine-field rate per unit LW energy, so the check tests the lines alone
   ISRF_packet_light_speed: cap                              # Limited speed: the light that has not arrived waits in the reception slots
   ISRF_packet_light_speed_fraction_of_c: 0.99                # Limit speed as a fraction of c

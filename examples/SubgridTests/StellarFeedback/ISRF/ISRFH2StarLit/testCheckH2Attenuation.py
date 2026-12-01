@@ -28,13 +28,15 @@ import checkH2Attenuation as gate  # noqa: E402
 import h2_fixture_common as gate_common  # noqa: E402
 
 ROOT = os.path.dirname(HERE)
-GOOD_PARAMS = """GEARFeedback:
-  ISRF_H2_line_absorption: 1
+GOOD_PARAMS = """GeajayCooling:
+  h2_self_shielding: line_absorption_background_none
+GEARFeedback:
   with_photoionization: 0
   HII_couple_ionization_rate: 0
   with_stellar_wind_feedback: 0
   supernovae_efficiency: 0
   ISRF_packet_light_speed: unlimited
+  ISRF_cooling_field: kernel_mean
 """
 START_UP_LOG = ""
 TIMESTEPS = ""
@@ -939,6 +941,16 @@ def starlit_cases(work):
         ),
         "non-finite",
     )
+    own_transmission_cases(
+        d,
+        snap_with,
+        args,
+        own_ratio,
+        steep,
+        np.where(r < r_full3, steep, 0.0),
+        r,
+        (f_max, pop_log),
+    )
     ts_short = write_timesteps(d, len(pos) - 1, name="timesteps_short.txt")
     record(
         "V1 not every particle updated in the last step",
@@ -1676,6 +1688,174 @@ def velocity_cases(work):
         "fixture_slow.json",
         "V8 one width: reset seen (control broken)",
     )
+
+
+def own_transmission_cases(d, snap_with, args, own_ratio, lw, dark_lw, r, cap):
+    """Add rows for GEARFeedback:ISRF_cooling_field own_transmission.
+
+    The synthetic dissociating energy follows radiation_packet_couple_field: E_mean times
+    the own ratio of the particle, the kernel mean for a particle with no own LW light.
+    The rows expect tier 2 to fail where the data follow the code: it compares T with a
+    kernel mean, which this input does not form.
+    """
+
+    def params_with(name, value):
+        line = "" if value is None else f"  ISRF_cooling_field: {value}\n"
+        text = GOOD_PARAMS.replace("  ISRF_cooling_field: kernel_mean\n", line)
+        return _write(d, name, text, text=True)
+
+    own_params = params_with("own.yml", "own_transmission")
+
+    def identity(own, plant=None):
+        def fn(mean, own_e, matrix):
+            e, d_kernel, t_kernel = mean
+            lit = own_e > 0.0
+            ratio = (own_e * own_ratio) / np.where(lit, own_e, 1.0)
+            dd = np.where(lit, np.minimum(e * ratio, e), d_kernel)
+            t = np.where(e > 0.0, dd / np.where(e > 0.0, e, 1.0), 1.0)
+            out = (e, dd, np.where(lit, t, t_kernel))
+            return plant(*out, lit) if plant else out
+
+        return fn
+
+    def row(
+        name, plant, want1, want3, light=lw, params=own_params, mean_fn=None, want2=None
+    ):
+        snap = snap_with(
+            f"{name.split()[0]}.hdf5",
+            own_ratio,
+            lw=light,
+            mean_fn=mean_fn or identity(light, plant),
+            **({"time": 3.0} if light is dark_lw else {}),
+        )
+        tier_row(name, args(snap, p=params), want1, want2, want3)
+
+    row(
+        "O1 own_transmission, the identity of the code",
+        None,
+        "PASS",
+        "PASS",
+        want2="FAIL",
+    )
+    row(
+        "O2 kernel means read as own_transmission",
+        None,
+        "FAIL",
+        "FAIL",
+        mean_fn=lambda m, o, w: m,
+    )
+    row(
+        "O3 own_transmission values read as kernel_mean",
+        None,
+        "FAIL",
+        "FAIL",
+        params=params_with("km.yml", "kernel_mean"),
+    )
+    row(
+        "O4 transmission x(1 + 1e-12) in D and T",
+        lambda e, dd, t, lit: (e, dd * (1.0 + 1e-12), t * (1.0 + 1e-12)),
+        "FAIL",
+        "FAIL",
+    )
+    row(
+        "O5 the transmission of another particle",
+        lambda e, dd, t, lit: (
+            e,
+            np.where(lit, e * np.roll(own_ratio, 1), dd),
+            np.where(lit, np.roll(own_ratio, 1), t),
+        ),
+        "FAIL",
+        "FAIL",
+    )
+    row(
+        "O6 D alone x(1 + 1e-12), T intact",
+        lambda e, dd, t, lit: (e, dd * (1.0 + 1e-12), t),
+        "PASS",
+        "FAIL",
+    )
+    row(
+        "O7 E_mean and D x1.005, identity intact",
+        lambda e, dd, t, lit: (1.005 * e, 1.005 * dd, t),
+        "PASS",
+        "FAIL",
+    )
+    row(
+        "O8 own_transmission with unlit particles",
+        None,
+        "PASS",
+        "PASS",
+        dark_lw,
+        want2="FAIL",
+    )
+
+    def dark_plant(e, dd, t, lit):
+        hit = ~lit & (e > 0.0)
+        ROWS.append(
+            ("(planted particles)", 0, 0 if hit.any() else 1, f"{int(hit.sum())} dark")
+        )
+        return e, np.where(hit, 0.5 * dd, dd), np.where(hit, 0.5 * t, t)
+
+    row("O9 particles with no own light: D x0.5", dark_plant, "FAIL", "FAIL", dark_lw)
+    one = int(np.argsort(r)[len(r) // 20])
+    for name, column in (("O10 NaN in D", 1), ("O11 NaN in T", 2)):
+
+        def nan_plant(*out, column=column):
+            values = list(out[:3])
+            values[column] = np.where(np.arange(len(r)) == one, np.nan, values[column])
+            return tuple(values)
+
+        record(
+            name,
+            3,
+            args(
+                snap_with(
+                    f"o_nan{column}.hdf5",
+                    own_ratio,
+                    lw=lw,
+                    mean_fn=identity(lw, nan_plant),
+                ),
+                p=own_params,
+            ),
+            "non-finite",
+        )
+    f_max, pop_log = cap
+    capped = np.full_like(own_ratio, 1.6)
+    pop_extra = ("--startup-log", pop_log, "--population-factor", str(f_max))
+
+    def capped_at(limit):
+        def fn(mean, own_e, matrix):
+            e = mean[0]
+            t = np.where(e > 0.0, limit, 1.0)
+            return e, limit * e, t
+
+        return fn
+
+    for name, limit, want in (
+        ("O15 own ratios above F_MAX, capped at F_MAX", f_max, "PASS"),
+        ("O16 own ratios above F_MAX, capped at 1", 1.0, "FAIL"),
+    ):
+        snap = snap_with(
+            f"{name.split()[0]}.hdf5", capped, lw=lw, mean_fn=capped_at(limit)
+        )
+        tier_row(
+            name,
+            args(snap, p=own_params, extra=pop_extra),
+            want,
+            "FAIL",
+            want,
+        )
+    good = snap_with("o_good.hdf5", own_ratio, lw=lw, mean_fn=identity(lw))
+    for name, value in (
+        ("O12 unknown input value (void)", "own_transmision"),
+        ("O13 input own_field, which the gate does not test (void)", "own_field"),
+        ("O14 input absent from the parameters (void)", None),
+    ):
+        record(
+            name,
+            4,
+            args(good, p=params_with(f"o_{value}.yml", value)),
+            "ISRF_cooling_field",
+        )
 
 
 def dropped_neighbour_case():

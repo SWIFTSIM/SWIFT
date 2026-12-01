@@ -47,10 +47,25 @@ See :ref:`gear_radiation` for the per-band Grackle mode gating shared by every r
 - The run-time key ``GeajayCooling:primordial_chemistry_network`` (``tabulated``, ``H_He``, ``H_He_H2`` or ``H_He_H2_D``, or 0 to 3) selects the species that the solver follows. It cannot exceed the mode chosen at configure time. :math:`\mathrm{H}_2` photodissociation acts only with ``H_He_H2`` or above.
 - ``GEARFeedback:with_interstellar_radiation_field`` sets ``GeajayCooling:dust_model`` to ``basic``, whatever the parameter file says.
 - ``GeajayCooling:isrf_from_field`` is not needed with the ISRF on: the cooling always reads the field of the particle. With ``background_mode`` other than ``per_band``, a nonzero value stops the run at start-up.
-- **H2 self-shielding.** Set ``GeajayCooling:h2_shielding_length_method`` to ``Jeans`` (local Jeans length) or ``given_length`` (column set by ``GeajayCooling:h2_shielding_path``) in every ISRF run that tracks :math:`\mathrm{H}_2`. The default ``none`` applies no :math:`\mathrm{H}_2` self-shielding to the local Lyman-Werner rate, and the gas can not keep its :math:`\mathrm{H}_2` in an illuminated cloud. If you leave ``none`` with the ISRF on and ``H_He_H2`` or above, SWIFT prints a warning at start-up and the run goes on. The shipped examples set the key explicitly. With ``GEARFeedback:ISRF_H2_line_absorption`` on, this length shields only the background rate: the H2 column of the packet shields the transported rate, so a kernel-radius length (``given_length`` with ``kernel_radius``) does not act on it.
+- **H2 self-shielding.** ``GeajayCooling:h2_self_shielding`` is required when the network tracks :math:`\mathrm{H}_2`, with or without the ISRF. It has no default. See :ref:`gear_isrf_h2_shielding`.
 - **HII photoionization needs a species network.** With ``GEARFeedback:with_photoionization`` on and ``GeajayCooling:primordial_chemistry_network`` set to ``tabulated`` (0) in a build of mode 1 or higher, SWIFT stops at start-up. The tabulated solve does not write the species back, so the neutral hydrogen of gas that leaves an HII region would stay at zero. Use ``H_He`` or above, or build ``geajay_0`` to run with the tabulated network.
 
-**The yields table must carry the ISRF datasets.** This module additionally needs the ``L_PE``, ``L_LW``, ``Integrated_L_PE`` and ``Integrated_L_LW`` datasets in the table's ``Data/Radiation`` group, on top of the datasets every radiation channel needs. See :ref:`gear_radiation_tables` for the full requirement and how to get and check a table.
+.. _gear_isrf_h2_shielding:
+
+**H2 self-shielding with geajay.** ``GeajayCooling:h2_self_shielding`` takes one of these values:
+
+- A length: ``kernel_radius`` (:math:`\gamma_K h`), ``kernel_diameter``, ``sobolev`` (:math:`\rho / |\nabla \rho|`, between :math:`h` / ``resolution_eta`` and :math:`\gamma_K h`), ``Jeans`` (local Jeans length) or ``hybrid_chimes``. One shielding factor acts on the background rate and on the light of the stars together.
+- ``none``: no :math:`\mathrm{H}_2` self-shielding. An illuminated cloud cannot keep its :math:`\mathrm{H}_2`. With the ISRF on, SWIFT prints a warning at start-up.
+- ``line_absorption_background_<length or none>``: the :math:`\mathrm{H}_2` column that the light packets carry shields the light of the stars. The named length shields the background, because the packets carry no column for light from outside the box. It needs ``ISRF_propagation: 1`` and an :math:`\mathrm{H}_2` network. It does not work with Grackle.
+
+``GEARFeedback:ISRF_cooling_field`` selects the field that the cooling reads:
+
+- ``kernel_mean``: the heating and the :math:`\mathrm{H}_2` rate use the mean field of the neighbours.
+- ``own_field``: the particle's own light replaces the mean. This changes the :math:`\mathrm{H}_2` rate, the photoelectric heating and the Lyman-Werner photon output. It needs ``ISRF_propagation: 1``.
+- ``own_transmission``: the heating uses the kernel mean. The :math:`\mathrm{H}_2` rate uses the kernel-mean Lyman-Werner energy times the particle's own :math:`\mathrm{H}_2` line transmission. It needs line absorption.
+- ``log_mean_transmission``: as ``own_transmission``, with the log mean of the transmission of the lit neighbours. It needs line absorption and ``ISRF_packet_read_mean_time_Myr: 0``.
+
+The default is ``own_transmission`` with line absorption, else ``kernel_mean``. With line absorption we recommend ``own_transmission``.
 
 Switching the module on
 -----------------------
@@ -198,13 +213,10 @@ Grackle coupling
 
 Three ``GrackleCooling`` parameters control how the field is turned into heating and dissociation rates. Their defaults are chosen for a run without the ISRF, so a new ISRF run should look at all three.
 
-``GrackleCooling:H2_self_shielding`` (default ``0``)
-  How :math:`\mathrm{H}_2` shields itself from the Lyman-Werner field. ``0`` means no shielding, ``2`` sets the shielding column from the kernel support radius (see ``H2_self_shielding_path``), and ``3`` uses Grackle's own local Jeans length. Mode ``1`` is rejected: its length is read from neighbouring Cartesian grid cells, and SWIFT calls Grackle one particle at a time.
+``GrackleCooling:H2_self_shielding``
+  How :math:`\mathrm{H}_2` shields itself from the Lyman-Werner field. ``none`` means no shielding, ``kernel_radius`` sets the shielding column path to one kernel support radius, ``kernel_diameter`` to twice that, and ``Jeans`` uses Grackle's own local Jeans length. One factor acts on the background rate and on the light of the stars together. Any other value, also a number, stops SWIFT at start-up.
 
-  **The default of 0 is the wrong choice for an ISRF run that tracks** :math:`\mathbf{H}_2`. Unshielded, the local Lyman-Werner rate dissociates molecular gas that a real cloud would keep. Set ``3`` unless you have a reason to prefer ``2``; the shipped ``ISRFH2Photodissociation`` example sets ``3``. SWIFT emits a start-up warning if the module is on, :math:`\mathrm{H}_2` is tracked and this is still ``0``.
-
-``GrackleCooling:H2_self_shielding_path`` (default ``kernel_radius``)
-  Used by mode ``2`` only. ``kernel_radius`` sets the shielding column path to one kernel support radius, ``kernel_diameter`` to twice the kernel support radius. Any other value stops SWIFT at start-up.
+  The key is **required** when the module is on and ``primordial_chemistry`` is 2 or above. Elsewhere its default is ``none``. Choose ``Jeans`` unless you have a reason to prefer a kernel length; the shipped ``ISRFH2Photodissociation`` example sets ``Jeans``. With ``none``, the local Lyman-Werner rate dissociates molecular gas that a real cloud would keep, and SWIFT prints a warning at start-up.
 
 ``GrackleCooling:photoelectric_heating_efficiency`` (default ``constant``)
   Which photoelectric efficiency Grackle applies to the Habing field (the PE+Lyman-Werner sum described above): ``constant`` (a fixed efficiency of 0.05 with prefactor :math:`10^{-24}`, Wolfire et al. 1995 Eq. 1) or ``wolfire1995`` (the electron-density-dependent efficiency of the same paper, Eq. 2). None of the shipped ISRF examples override this: they run at the default, ``constant``.
@@ -217,18 +229,20 @@ Two further parameters are worth checking:
 Receiver-side extinction
 ------------------------
 
-``GEARFeedback:ISRF_extinction_path`` (default ``pair_separation``) selects the mechanism that sets the path length :math:`l` of the dust column each gas particle shields itself with. The column is :math:`\Sigma = \rho_j l`, with the receiver's own density.
+The keys of this section act only with ``ISRF_propagation: 0``. With the transport on, the dust absorbs the light along the path of each hop, and ``ISRF_dust_extinction_path`` and its two sub-keys have no effect.
+
+``GEARFeedback:ISRF_dust_extinction_path`` (default ``pair_separation``) selects the mechanism that sets the path length :math:`l` of the dust column each gas particle shields itself with. The column is :math:`\Sigma = \rho_j l`, with the receiver's own density.
 
 ``constant_kernel_path``
-  :math:`l = R\,\gamma_K h_j`, with :math:`R` set by ``ISRF_extinction_path_in_kernel_radii`` (default ``1.0``). :math:`R = 1` is one kernel support radius, the largest path the geometry admits, since the illuminating star sits inside the receiver's own kernel.
+  :math:`l = R\,\gamma_K h_j`, with :math:`R` set by ``ISRF_dust_extinction_path_in_kernel_radii`` (default ``1.0``). :math:`R = 1` is one kernel support radius, the largest path the geometry admits, since the illuminating star sits inside the receiver's own kernel.
 
 ``pair_separation``
   :math:`l = r`, the star-to-particle separation of the pair being injected. It is the only mechanism that varies the attenuation across the kernel instead of applying one flat factor, and it is the default. Its kernel-weighted mean is :math:`5/12\,\gamma_K h` in the uniform optically thin limit, the value :math:`R = 5/12` of ``constant_kernel_path`` reproduces there.
 
 ``temperature_capped_jeans``
-  :math:`l = \min(\lambda_J(\min(T, T_\mathrm{cap})), \gamma_K h_j)`, with :math:`T_\mathrm{cap}` set by ``ISRF_extinction_jeans_temperature_cap_K`` (default ``40`` K). Safranek-Shrader et al. (2017), MNRAS 465, 885, Section 3.4, rank the temperature-capped Jeans length best of five local column estimators. The cap at one support radius is not optional: uncapped, the Jeans length is orders of magnitude too opaque in diffuse gas, since the extinction acts only inside the illuminating star's own kernel.
+  :math:`l = \min(\lambda_J(\min(T, T_\mathrm{cap})), \gamma_K h_j)`, with :math:`T_\mathrm{cap}` set by ``ISRF_dust_extinction_jeans_temperature_cap_K`` (default ``40`` K). Safranek-Shrader et al. (2017), MNRAS 465, 885, Section 3.4, rank the temperature-capped Jeans length best of five local column estimators. The cap at one support radius is not optional: uncapped, the Jeans length is orders of magnitude too opaque in diffuse gas, since the extinction acts only inside the illuminating star's own kernel.
 
-An unrecognised value is a fatal error, not a fallback. This parameter is independent of ``GrackleCooling:H2_self_shielding_path``, since the two shield different processes.
+An unrecognised value is a fatal error, not a fallback. This parameter is independent of the :math:`\mathrm{H}_2` self-shielding length, since the two shield different processes.
 
 Complete parameter list
 -----------------------
@@ -240,9 +254,10 @@ The ISRF section of the ``GEARFeedback`` block, with every parameter at its defa
    GEARFeedback:
      with_interstellar_radiation_field: 0                    # Master switch of the ISRF module
      ISRF_propagation: 0                                     # Transport the light with the packet hop
-     ISRF_extinction_path: pair_separation                   # Receiver-side dust column path mechanism
-     ISRF_extinction_path_in_kernel_radii: 1.0               # Path R in kernel support radii, constant_kernel_path only
-     ISRF_extinction_jeans_temperature_cap_K: 40             # Jeans-length temperature cap, temperature_capped_jeans only
+     ISRF_cooling_field: kernel_mean                         # Field the cooling reads; the default is own_transmission with line absorption
+     ISRF_dust_extinction_path: pair_separation              # Receiver-side dust column path mechanism
+     ISRF_dust_extinction_path_in_kernel_radii: 1.0          # Path R in kernel support radii, constant_kernel_path only
+     ISRF_dust_extinction_jeans_temperature_cap_K: 40        # Jeans-length temperature cap, temperature_capped_jeans only
      ISRF_packet_light_speed_time_step_margin: 0.5           # Margin of the time step bound, ISRF_packet_light_speed fixed only
      ISRF_packet_light_speed: cap                            # Speed limit of the light: cap, fixed or unlimited
      ISRF_packet_light_speed_fraction_of_c: 0.99             # Limit speed as a fraction of c
@@ -257,8 +272,7 @@ and the recommended ``GrackleCooling`` entries for an ISRF run tracking :math:`\
 .. code:: YAML
 
    GrackleCooling:
-     H2_self_shielding: 3                         # Use 3 (local Jeans length) or 2 in an ISRF run tracking H2
-     H2_self_shielding_path: kernel_radius        # Mode 2 only: kernel_radius or kernel_diameter
+     H2_self_shielding: Jeans                     # Required in an ISRF run tracking H2
      photoelectric_heating_efficiency: constant   # constant or wolfire1995
      local_dust_to_gas_ratio: -1                  # -1 uses Grackle's own default
      RT_H2_dissociation_rate_cgs: 0               # Keep at 0 in an ISRF run

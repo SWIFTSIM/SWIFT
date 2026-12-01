@@ -42,8 +42,7 @@ star_mass=${star_mass:=$star_mass_default} #Star mass (Msun)
 star_type=${star_type:="single_star"}
 level=${level:=5} #Resolution level: N = (2**level)**3 gas particles
 nH2_ratio=${nH2_ratio:=$nH2_ratio_default} #GrackleCooling:initial_nH2I_to_nH_ratio override
-h2_self_shielding=${h2_self_shielding:=3} #GrackleCooling:H2_self_shielding override (0=off, 2=kernel support radius, 3=local Jeans length)
-h2_self_shielding_path=${h2_self_shielding_path:="kernel_radius"} #GrackleCooling:H2_self_shielding_path override, mode 2 only (kernel_radius or kernel_diameter)
+h2_self_shielding=${h2_self_shielding:="Jeans"} #GrackleCooling:H2_self_shielding override (none, kernel_radius, kernel_diameter or Jeans)
 time_end=${time_end:=$time_end_default} #TimeIntegration:time_end override (internal units)
 dt_max=${dt_max:=1.6e-10} #TimeIntegration:dt_max override (internal units)
 delta_time=${delta_time:=$delta_time_default} #Snapshots:delta_time override (internal units)
@@ -102,13 +101,13 @@ fi
 printf "Running the %s configuration...\n" "$config"
 
 if [ "$library" = "geajay" ]; then
-    # geajay shields with the Jeans length of params_geajay.yml: it has no mode 0 or 2
-    [ "$h2_self_shielding" = 3 ] || { echo "library=geajay needs h2_self_shielding=3."; exit 1; }
+    # geajay shields with the Jeans length of params_geajay.yml: this script does not override it
+    [ "$h2_self_shielding" = Jeans ] || { echo "library=geajay needs h2_self_shielding=Jeans."; exit 1; }
     params_file=params_geajay.yml
     cooling_args="-P GeajayCooling:initial_h2i_to_h_ratio:$nH2_ratio"
 else
     params_file=params.yml
-    cooling_args="-P GrackleCooling:initial_nH2I_to_nH_ratio:$nH2_ratio -P GrackleCooling:H2_self_shielding:$h2_self_shielding -P GrackleCooling:H2_self_shielding_path:$h2_self_shielding_path"
+    cooling_args="-P GrackleCooling:initial_nH2I_to_nH_ratio:$nH2_ratio -P GrackleCooling:H2_self_shielding:$h2_self_shielding"
 fi
 
 ../../../../../swift --hydro --stars --external-gravity --feedback --cooling \

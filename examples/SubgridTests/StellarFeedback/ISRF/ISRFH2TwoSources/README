@@ -1,7 +1,8 @@
 # Intro
 Two 29.7 Msun stars in a periodic box of molecular gas, with the ISRF transport on
 (`ISRF_propagation: 1`) and the H2 line absorption of the transport on
-(`ISRF_H2_line_absorption: 1`). A dense slab (density contrast 300 at a uniform H2 ratio)
+(`GeajayCooling:h2_self_shielding: line_absorption_background_none`). A dense slab (density
+contrast 300 at a uniform H2 ratio)
 shadows star A. Star B sits in clear gas on the other side of the slab. A reception slot
 spans about 90 degrees, and two lights share a slot only where their directions fall in
 the same slot. Where the two lights fall in different slots (the check verifies this and

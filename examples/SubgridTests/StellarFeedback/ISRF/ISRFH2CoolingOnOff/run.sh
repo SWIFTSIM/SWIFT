@@ -7,7 +7,8 @@ scripts_location="../../../../GEAR_ICs_and_SCRIPTS"
 set -eo pipefail
 
 leg=${leg:="on"}   # on: line absorption on, off: line absorption off, repeat: a second run of the on leg (noise floor)
-switch=${switch:=$([ "$leg" = "off" ] && echo 0 || echo 1)}
+# H2 self-shielding: the off leg shields the star light at the Jeans length
+h2_shielding=${h2_shielding:=$([ "$leg" = "off" ] && echo Jeans || echo line_absorption_background_Jeans)}
 n_threads=${n_threads:=8}   # Number of threads
 level=${level:=5}   # Resolution level: N = (2**level)**3 gas particles
 gas_density=${gas_density:=39.5}   # Gas density in atom/cm^3 (n_H = 0.76 times this)
@@ -42,7 +43,7 @@ rm -rf snap restart
 mkdir snap
 ../../../../../swift --hydro --stars --external-gravity --feedback --cooling \
     --sync --limiter --verbose=0 --threads=$n_threads \
-    -P GeajayCooling:solver:$solver -P GEARFeedback:ISRF_H2_line_absorption:$switch params.yml 2>&1 | tee output.log
+    -P GeajayCooling:solver:$solver -P GeajayCooling:h2_self_shielding:$h2_shielding params.yml 2>&1 | tee output.log
 
 mkdir -p "$run_name"
 cp used_parameters.yml output.log timesteps.txt fixture.json "$run_name"/

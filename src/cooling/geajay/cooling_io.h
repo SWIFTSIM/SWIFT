@@ -933,9 +933,10 @@ INLINE static void cooling_read_background_parameters(
       cooling->h2_shielding_length_method !=
           cooling_h2_shielding_length_hybrid_chimes)
     error(
-        "GeajayCooling:dust_background_attenuation: per_band needs "
-        "h2_shielding_length_method: given_length or hybrid_chimes, whose "
-        "length is also the path of the dust column.");
+        "GeajayCooling:dust_background_attenuation: per_band needs the "
+        "(background) length of " RADIATION_SELECTION_H2_SHIELDING_KEY
+        " to be kernel_radius, kernel_diameter, sobolev or hybrid_chimes: it "
+        "is also the path of the dust column.");
 
   /* Kim et al. 2023, Table 3 (WD01 R_V = 3.1, per H nucleon, mu_H = 1.4):
      LW (11.2-13.6 eV) 1.5e-21 cm^2, PE (6-11.2 eV) 8.6e-22 cm^2. They are
@@ -1151,7 +1152,7 @@ INLINE static void cooling_refuse_inert_keys(
 
   /* The dust column of per_band attenuation uses the H2 shielding path */
   cooling_refuse_unread_setting(
-      "GeajayCooling:h2_shielding_length_method",
+      RADIATION_SELECTION_H2_SHIELDING_KEY,
       cooling->primordial_chemistry < 2 &&
           cooling->dust_background_attenuation !=
               GEAJAY_DUST_BACKGROUND_ATTENUATION_PER_BAND &&
@@ -1188,6 +1189,46 @@ INLINE static void cooling_refuse_inert_keys(
       "GeajayCooling:accurate_absolute_tolerance",
       !accurate && cooling->accurate_absolute_tolerance != -1.,
       "GeajayCooling:solver is not accurate");
+}
+
+/*! The lengths of GeajayCooling:h2_self_shielding */
+#define COOLING_H2_LENGTHS \
+  "none, kernel_radius, kernel_diameter, sobolev, Jeans, hybrid_chimes"
+
+/**
+ * @brief Set the H2 shielding length from its name in
+ * GeajayCooling:h2_self_shielding.
+ *
+ * @param cooling The cooling properties.
+ * @param name One of #COOLING_H2_LENGTHS.
+ * @param line_absorption Did the value start with the line absorption prefix?
+ */
+INLINE static void cooling_set_h2_shielding_length(
+    struct cooling_function_data *cooling, const char *name,
+    const int line_absorption) {
+  cooling->h2_shielding_length_method = cooling_h2_shielding_length_given;
+  cooling->h2_shielding_path_in_kernel_radii = 1.0f;
+  cooling->h2_shielding_sobolev = 0;
+
+  if (strcmp(name, "kernel_diameter") == 0) {
+    cooling->h2_shielding_path_in_kernel_radii = 2.0f;
+  } else if (strcmp(name, RADIATION_SELECTION_SOBOLEV_LENGTH) == 0) {
+    cooling->h2_shielding_sobolev = 1;
+  } else if (strcmp(name, "none") == 0) {
+    cooling->h2_shielding_length_method = cooling_h2_shielding_length_none;
+  } else if (strcmp(name, "Jeans") == 0) {
+    cooling->h2_shielding_length_method = cooling_h2_shielding_length_Jeans;
+  } else if (strcmp(name, "hybrid_chimes") == 0) {
+    cooling->h2_shielding_length_method =
+        cooling_h2_shielding_length_hybrid_chimes;
+  } else if (strcmp(name, "kernel_radius") != 0) {
+    error(RADIATION_SELECTION_H2_SHIELDING_KEY
+          " must be a length, " COOLING_H2_LENGTHS
+          ", or " RADIATION_SELECTION_LINE_ABSORPTION_PREFIX
+          "<one of these>; got '%s%s'.",
+          line_absorption ? RADIATION_SELECTION_LINE_ABSORPTION_PREFIX : "",
+          name);
+  }
 }
 
 /**
@@ -1232,16 +1273,25 @@ __attribute__((always_inline)) INLINE static void cooling_read_parameters(
   cooling->with_ISRF = radiation_selection_get_switch(
       parameter_file, "GEARFeedback:with_interstellar_radiation_field",
       RADIATION_COMPILED_ISRF);
+  /* How H2 shields itself has no default when the network tracks H2 */
+  if (cooling->primordial_chemistry >= 2 &&
+      !parser_does_param_exist(parameter_file,
+                               RADIATION_SELECTION_H2_SHIELDING_KEY))
+    error(RADIATION_SELECTION_H2_SHIELDING_KEY
+          " is required: this network tracks H2. Values: " COOLING_H2_LENGTHS
+          ", or " RADIATION_SELECTION_LINE_ABSORPTION_PREFIX "<one of these>.");
+  char H2_length[PARSER_MAX_LINE_SIZE];
+  const int H2_line_absorption =
+      radiation_selection_read_H2_shielding(parameter_file, H2_length);
+  cooling_set_h2_shielding_length(cooling, H2_length, H2_line_absorption);
+
   /* With the H2 line absorption the packet carries the H2 column, so the
      library must leave the transported LW rate out of its H2 shielding. */
-  const int H2_line_absorption = radiation_selection_get_switch(
-      parameter_file, "GEARFeedback:ISRF_H2_line_absorption",
-      RADIATION_COMPILED_ISRF);
   cooling->h2_transported_lw_rate_shielding =
       H2_line_absorption ? cooling_transported_lw_shielding_background_only
                          : cooling_transported_lw_shielding_shielded_sum;
   radiation_selection_refuse_H2_line_absorption(
-      parameter_file, cooling->with_ISRF, cooling->primordial_chemistry,
+      H2_line_absorption, cooling->with_ISRF, cooling->primordial_chemistry,
 #ifdef HAVE_GEAJAY_H2_TRANSPORTED_LW_RATE_SHIELDING
       NULL
 #else
@@ -1607,62 +1657,28 @@ __attribute__((always_inline)) INLINE static void cooling_read_parameters(
         parameter_file, "GeajayCooling:uv_shielding_threshold_nucleon_per_cm3",
         "GeajayCooling:uv_self_shielding is not density_threshold");
 
-  const int h2_shielding = cooling_read_choice(
-      parameter_file, "GeajayCooling:h2_shielding_length_method",
-      "h2_shielding_length_method", 0, "hybrid_chimes",
-      cooling_h2_shielding_length_hybrid_chimes);
-
-  /* Mode 1 differences the density against the six neighbouring grid
-     cells, which do not exist when geajay is called on one particle. */
-  if (h2_shielding == cooling_h2_shielding_length_Sobolev)
-    error(
-        "GeajayCooling:h2_shielding_length_method = 1 (Sobolev) is not "
-        "supported: its "
-        "Sobolev-like length reads neighbouring grid cells, and SWIFT calls "
-        "geajay one particle at a time. Use 2 or given_length (kernel "
-        "support radius), or 3 or Jeans (local Jeans length).");
-  switch (h2_shielding) {
-    case cooling_h2_shielding_length_none:
-    case cooling_h2_shielding_length_given:
-    case cooling_h2_shielding_length_Jeans:
-    case cooling_h2_shielding_length_hybrid_chimes:
-      break;
-    default:
-      error(
-          "GeajayCooling:h2_shielding_length_method must be 0, 2, 3 or 4, got "
-          "%d.",
-          h2_shielding);
-  }
-  cooling->h2_shielding_length_method =
-      (enum cooling_h2_shielding_length)h2_shielding;
-
-  if (cooling->with_ISRF &&
-      radiation_selection_get_switch(parameter_file,
-                                     "GEARFeedback:ISRF_H2_line_absorption",
-                                     RADIATION_COMPILED_ISRF) &&
-      cooling->h2_shielding_length_method == cooling_h2_shielding_length_none)
-    warning(
-        "GEARFeedback:ISRF_H2_line_absorption is on and "
-        "GeajayCooling:h2_shielding_length_method is none: the library does "
-        "not shield the background rate with H2 self-shielding, so the run "
-        "has no library H2 shielding of the background.");
-
-  /* Without a column length, the local LW dissociation rate reaches the
-     solver unshielded and H2 cannot survive in an illuminated cloud. */
-  if (cooling->with_ISRF && cooling->primordial_chemistry >= 2 &&
-      cooling->h2_shielding_length_method == cooling_h2_shielding_length_none)
+  if (H2_line_absorption &&
+      cooling->h2_shielding_length_method == cooling_h2_shielding_length_none) {
+    warning(RADIATION_SELECTION_H2_SHIELDING_KEY
+            " is line_absorption_background_none: the library does not "
+            "shield the background rate with H2 self-shielding, so the run "
+            "has no library H2 shielding of the background.");
+  } else if (cooling->with_ISRF && cooling->primordial_chemistry >= 2 &&
+             cooling->h2_shielding_length_method ==
+                 cooling_h2_shielding_length_none) {
+    /* Without a column length, the local LW dissociation rate reaches the
+       solver unshielded and H2 cannot survive in an illuminated cloud. */
     warning(
         "GEARFeedback:with_interstellar_radiation_field is on with "
         "GeajayCooling:primordial_chemistry_network at H_He_H2 or above (H2 "
-        "tracked) and "
-        "GeajayCooling:h2_shielding_length_method is none: the local LW "
-        "dissociation rate reaches geajay with no H2 self-shielding applied. "
-        "Set h2_shielding_length_method to given_length (2, column set by "
-        "h2_shielding_path), Jeans (3, local Jeans length) or hybrid_chimes "
-        "(4) unless this is deliberate.");
+        "tracked) and " RADIATION_SELECTION_H2_SHIELDING_KEY
+        " is none: the local LW dissociation rate reaches geajay with no H2 "
+        "self-shielding applied. Choose a length or line absorption unless "
+        "this is deliberate.");
+  }
 
-  const char *hybrid_chimes_reason =
-      "GeajayCooling:h2_shielding_length_method is not hybrid_chimes";
+  const char *hybrid_chimes_reason = RADIATION_SELECTION_H2_SHIELDING_KEY
+      " does not name the hybrid_chimes length";
   if (cooling->h2_shielding_length_method ==
       cooling_h2_shielding_length_hybrid_chimes) {
     cooling->hybrid_chimes_factor = parser_get_opt_param_double(
@@ -1721,36 +1737,14 @@ __attribute__((always_inline)) INLINE static void cooling_read_parameters(
         GEAJAY_HYBRID_CHIMES_TRANSITION_REDSHIFT, hybrid_chimes_reason);
   }
 
-  char H2_path[PARSER_MAX_LINE_SIZE] = "kernel_radius";
-  if (cooling->h2_shielding_length_method == cooling_h2_shielding_length_given)
-    parser_get_opt_param_string(parameter_file,
-                                "GeajayCooling:h2_shielding_path", H2_path,
-                                "kernel_radius");
-  else
-    cooling_refuse_unread_string(
-        parameter_file, "GeajayCooling:h2_shielding_path", "kernel_radius",
-        "GeajayCooling:h2_shielding_length_method is not given_length");
-  cooling->h2_shielding_sobolev = 0;
-  if (strcmp(H2_path, "kernel_radius") == 0)
-    cooling->h2_shielding_path_in_kernel_radii = 1.0f;
-  else if (strcmp(H2_path, "kernel_diameter") == 0)
-    cooling->h2_shielding_path_in_kernel_radii = 2.0f;
-  else if (strcmp(H2_path, RADIATION_SELECTION_SOBOLEV_PATH) == 0) {
-    cooling->h2_shielding_path_in_kernel_radii = 1.0f;
-    cooling->h2_shielding_sobolev = 1;
-  } else
-    error(
-        "GeajayCooling:h2_shielding_path must be kernel_radius, "
-        "kernel_diameter or " RADIATION_SELECTION_SOBOLEV_PATH ", got '%s'.",
-        H2_path);
-
   /* The GEAR feedback sums the density gradient in the gradient loop of its
      ISRF part; without it every length would silently be the cap. */
 #ifndef GEAR_SUBGRID_RADIATION_ISRF
   if (cooling->h2_shielding_sobolev)
     error(
-        "GeajayCooling:h2_shielding_path: " RADIATION_SELECTION_SOBOLEV_PATH
-        " needs the density gradient of the GEAR feedback: build with "
+        RADIATION_SELECTION_H2_SHIELDING_KEY
+        ": the sobolev length needs the density gradient of the GEAR "
+        "feedback: build with "
         "--with-feedback=GEAR, the ISRF part of --with-subgrid-radiation and a "
         "hydro scheme with a gradient loop.");
 #endif

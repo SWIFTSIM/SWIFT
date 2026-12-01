@@ -21,15 +21,16 @@ n_steps=${n_steps:=6}   # Steps of the main and switch_off legs; swift -n N runs
 extra_swift_args="-n $((n_steps - 1))"
 stale_key_arg=""
 mode_flag="--cooling"   # the limited-speed legs run --temperature: the species stay at their start values
+h2_shielding=line_absorption_background_none
 
 case "$leg" in
-    main) switch=1 ;;
-    switch_off) switch=0 ;;   # the line fields are not written: the check must refuse the run
-    stale_key) switch=1 ; stale_key_arg="-P GeajayCooling:h2_transported_lw_rate_shielding:shielded_sum" ; extra_swift_args="-n 1" ;;   # the removed key must be ignored
-    restart) switch=1 ; params=params_restart.yml ; extra_swift_args="-n 16" ;;   # limited light speed, stops after step 17
-    cap_fine) switch=1 ; params=params_limited.yml ; mode_flag="--temperature" ; extra_swift_args="-n 71" ;;   # cap light speed, the star steps every gas step
-    cap_coarse) switch=1 ; params=params_limited.yml ; mode_flag="--temperature" ; extra_swift_args="-n 71 -P Stars:max_timestep_young_Myr:1.84e-6" ;;   # the star steps every 8 gas steps
-    cap_half) switch=1 ; params=params_limited.yml ; mode_flag="--temperature" ; extra_swift_args="-n 109 -P GEARFeedback:ISRF_packet_light_speed_fraction_of_c:0.5" ;;   # half the light speed, the same steady state
+    main) ;;
+    switch_off) h2_shielding=none ;;   # the line fields are not written: the check must refuse the run
+    stale_key) stale_key_arg="-P GeajayCooling:h2_transported_lw_rate_shielding:shielded_sum" ; extra_swift_args="-n 1" ;;   # the removed key must be ignored
+    restart) params=params_restart.yml ; extra_swift_args="-n 16" ;;   # limited light speed, stops after step 17
+    cap_fine) params=params_limited.yml ; mode_flag="--temperature" ; extra_swift_args="-n 71" ;;   # cap light speed, the star steps every gas step
+    cap_coarse) params=params_limited.yml ; mode_flag="--temperature" ; extra_swift_args="-n 71 -P Stars:max_timestep_young_Myr:1.84e-6" ;;   # the star steps every 8 gas steps
+    cap_half) params=params_limited.yml ; mode_flag="--temperature" ; extra_swift_args="-n 109 -P GEARFeedback:ISRF_packet_light_speed_fraction_of_c:0.5" ;;   # half the light speed, the same steady state
     *) echo "Unknown leg '$leg'." ; exit 1 ;;
 esac
 
@@ -52,11 +53,11 @@ mkdir snap
 swift_exe=../../../../../swift
 [ "$ranks" -gt 1 ] && launcher="mpirun -np $ranks" && swift_exe=../../../../../swift_mpi || launcher=""
 
-# Parameter overrides: the switch of the leg, and for stale_key the removed library key.
+# Parameter overrides: the H2 self-shielding of the leg, and for stale_key the removed library key.
 set +e
 $launcher $swift_exe --hydro --stars --external-gravity --feedback $mode_flag \
     --sync --limiter --verbose=0 --threads=$n_threads \
-    -P GEARFeedback:ISRF_H2_line_absorption:$switch \
+    -P GeajayCooling:h2_self_shielding:$h2_shielding \
     $stale_key_arg \
     $extra_swift_args $params 2>&1 | tee output.log
 swift_status=${PIPESTATUS[0]}

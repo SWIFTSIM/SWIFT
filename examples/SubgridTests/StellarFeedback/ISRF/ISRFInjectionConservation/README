@@ -68,7 +68,7 @@ At nonzero metallicity `run.sh` passes `--dusty`, which checks two
 extinction identities instead: the per-particle band ratio and a
 bracket on the weighted mean of `exp(-tau)`. `--dust-tol` overrides
 the band-ratio bar, and a negative value reports the residual with no pass or fail.
-`--dusty` reads `GEARFeedback:ISRF_extinction_path` from `used_parameters.yml`
+`--dusty` reads `GEARFeedback:ISRF_dust_extinction_path` from `used_parameters.yml`
 and rebuilds that mechanism's column. `--kernel-gamma` (default Wendland C2 in
 3D) and `--extinction-path <R>` apply to `constant_kernel_path`.
 `temperature_capped_jeans` is refused. Without `--dusty` a nonzero metallicity

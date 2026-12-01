@@ -286,10 +286,6 @@ __attribute__((always_inline)) INLINE static void cooling_read_parameters(
   cooling->with_ISRF = radiation_selection_get_switch(
       parameter_file, "GEARFeedback:with_interstellar_radiation_field",
       RADIATION_COMPILED_ISRF);
-  radiation_selection_refuse_H2_line_absorption(
-      parameter_file, cooling->with_ISRF, cooling->primordial_chemistry,
-      "Grackle shields the transported LW rate with its own factor "
-      "and SWIFT does not patch it. Use the geajay cooling.");
 
   /* Grackle forms H2 on dust at primordial_chemistry > 1 whenever
      dust_chemistry is 1, whatever H2_on_dust says, so an explicit 0 has no
@@ -397,38 +393,37 @@ __attribute__((always_inline)) INLINE static void cooling_read_parameters(
         parameter_file, "GrackleCooling:self_shielding_threshold_atom_per_cm3");
   }
 
-  cooling->H2_self_shielding = parser_get_opt_param_int(
-      parameter_file, "GrackleCooling:H2_self_shielding", 0);
+  /* No default where the local LW dissociation rate reaches Grackle, i.e.
+     with the ISRF and H2 tracked */
+  const char *H2_key = "GrackleCooling:H2_self_shielding";
+  if (cooling->with_ISRF && cooling->primordial_chemistry >= 2 &&
+      !parser_does_param_exist(parameter_file, H2_key))
+    error(
+        "%s is required: the ISRF is on and the network tracks H2. Values: "
+        "none, kernel_radius, kernel_diameter or Jeans.",
+        H2_key);
+  char H2_shielding[PARSER_MAX_LINE_SIZE];
+  parser_get_opt_param_string(parameter_file, H2_key, H2_shielding, "none");
 
-  /* Mode 1 differences the density against the six neighbouring grid
+  /* Grackle's mode 1 differences the density against the six neighbouring grid
      cells, which do not exist when Grackle is called on one particle. */
-  if (cooling->H2_self_shielding == 1)
-    error(
-        "GrackleCooling:H2_self_shielding = 1 is not supported: its "
-        "Sobolev-like length reads neighbouring grid cells, and SWIFT calls "
-        "Grackle one particle at a time. Use 2 (kernel support radius) or 3 "
-        "(local Jeans length).");
-  if (cooling->H2_self_shielding < 0 || cooling->H2_self_shielding > 3)
-    error("GrackleCooling:H2_self_shielding must be 0, 2 or 3, got %d.",
-          cooling->H2_self_shielding);
-
-  char H2_path[PARSER_MAX_LINE_SIZE];
-  parser_get_opt_param_string(parameter_file,
-                              "GrackleCooling:H2_self_shielding_path", H2_path,
-                              "kernel_radius");
-  if (strcmp(H2_path, "kernel_radius") == 0)
-    cooling->H2_self_shielding_path_in_kernel_radii = 1.0f;
-  else if (strcmp(H2_path, "kernel_diameter") == 0)
+  cooling->H2_self_shielding = 2;
+  cooling->H2_self_shielding_path_in_kernel_radii = 1.0f;
+  if (strcmp(H2_shielding, "none") == 0)
+    cooling->H2_self_shielding = 0;
+  else if (strcmp(H2_shielding, "Jeans") == 0)
+    cooling->H2_self_shielding = 3;
+  else if (strcmp(H2_shielding, "kernel_diameter") == 0)
     cooling->H2_self_shielding_path_in_kernel_radii = 2.0f;
-  else
+  else if (strcmp(H2_shielding, "kernel_radius") != 0)
     error(
-        "GrackleCooling:H2_self_shielding_path must be kernel_radius or "
-        "kernel_diameter, got '%s'.",
-        H2_path);
+        "%s must be none, kernel_radius, kernel_diameter or Jeans, got '%s'. "
+        "H2 line absorption needs the geajay cooling.",
+        H2_key, H2_shielding);
 
   /* With the ISRF on and H2 tracked, the local LW dissociation rate
      (cooling_get_LW_dissociation_rate_subgrid) reaches Grackle unshielded
-     unless H2_self_shielding selects a column-length mode: at
+     unless H2_self_shielding names a length: at
      N_H2 = 1e20 cm^-2 the Wolcott-Green & Haiman (2019) shielding factor
      is of order 1e-5, so H2 cannot survive in an illuminated molecular
      cloud without it. */
@@ -437,11 +432,10 @@ __attribute__((always_inline)) INLINE static void cooling_read_parameters(
     warning(
         "GEARFeedback:with_interstellar_radiation_field is on with "
         "GrackleCooling:primordial_chemistry >= 2 (H2 tracked) and "
-        "GrackleCooling:H2_self_shielding is 0 (unshielded): the local LW "
+        "GrackleCooling:H2_self_shielding is none: the local LW "
         "dissociation rate this feature injects reaches Grackle with no "
-        "H2 self-shielding applied. Set H2_self_shielding to 2 (column set "
-        "by H2_self_shielding_path, one kernel support radius by default) or 3 "
-        "(local Jeans length) unless this is deliberate.");
+        "H2 self-shielding applied. Choose kernel_radius, kernel_diameter or "
+        "Jeans unless this is deliberate.");
   }
 
   /* Grackle sub-cycle iteration limit */
