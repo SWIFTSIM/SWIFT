@@ -129,6 +129,7 @@ void partition_check_weights(struct task *tasks, int nr_tasks,
         t->type == task_type_sink_density_ghost ||
         t->type == task_type_sink_ghost2 ||
         t->type == task_type_neutrino_weight ||
+        t->type == task_type_dcdm_weight ||
         t->type == task_type_sink_formation || t->type == task_type_rt_ghost1 ||
         t->type == task_type_rt_ghost2 || t->type == task_type_rt_tchem) {
 
