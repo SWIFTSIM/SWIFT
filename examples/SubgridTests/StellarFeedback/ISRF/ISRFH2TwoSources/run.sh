@@ -29,17 +29,17 @@ params=params.yml
 extra_ic_args="${contrast:+--contrast $contrast}"
 extra_swift_args="-n $((n_steps - 1))"
 stale_key_arg=""
+h2_shielding=line_absorption_background_none
 
 case "$leg" in
-    main) switch=1 ;;
+    main) ;;
     merge)
-        switch=1
         extra_ic_args="--contrast 1 --in_line_pc $in_line_pc --star_mass $star_mass --star_mass_b $star_mass_b"
         first_snapshot_time=$(awk -v d="$dt_max" 'BEGIN { printf "%.9g", d * 1.00001 }')   # just after a step end, so a snapshot holds whole steps
         extra_swift_args="$extra_swift_args -P TimeIntegration:dt_max:$dt_max -P Statistics:delta_time:$dt_max -P Snapshots:delta_time:$dt_max -P Snapshots:time_first:$first_snapshot_time"
         ;;
-    switch_off) switch=0 ;;   # the line fields are not written: the check must refuse the run
-    stale_key) switch=1 ; stale_key_arg="-P GeajayCooling:h2_transported_lw_rate_shielding:shielded_sum" ; extra_swift_args="-n 1" ;;   # the removed key must be ignored
+    switch_off) h2_shielding=none ;;   # the line fields are not written: the check must refuse the run
+    stale_key) stale_key_arg="-P GeajayCooling:h2_transported_lw_rate_shielding:shielded_sum" ; extra_swift_args="-n 1" ;;   # the removed key must be ignored
     *) echo "Unknown leg '$leg'." ; exit 1 ;;
 esac
 
@@ -58,7 +58,7 @@ swift_exe=../../../../../swift
 [ "$ranks" -gt 1 ] && launcher="mpirun -np $ranks" && swift_exe=../../../../../swift_mpi || launcher=""
 
 # Run swift on the star set $1 ("a", "b" or "ab") and keep the run in the directory $2.
-# Parameter overrides: the switch of the leg, and for stale_key the removed library key.
+# Parameter overrides: the H2 self-shielding of the leg, and for stale_key the removed library key.
 run_stars() {
     rm -f "$ic_file"
     python3 makeIC.py --level $level --rho $gas_density --mass $gas_mass --h2_ratio $h2_ratio --stars $1 $extra_ic_args -o "$ic_file"
@@ -67,7 +67,7 @@ run_stars() {
     set +e
     $launcher $swift_exe --hydro --stars --external-gravity --feedback --cooling \
         --sync --limiter --verbose=0 --threads=$n_threads \
-        -P GEARFeedback:ISRF_H2_line_absorption:$switch \
+        -P GeajayCooling:h2_self_shielding:$h2_shielding \
         -P GeajayCooling:initial_h2i_to_h_ratio:$h2_ratio \
         $stale_key_arg \
         $extra_swift_args $params 2>&1 | tee output.log

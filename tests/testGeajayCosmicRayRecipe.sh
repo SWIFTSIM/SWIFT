@@ -45,6 +45,7 @@ GeajayCooling:
   redshift: 0
   with_metal_cooling: 1
   thermal_time_myr: 5
+  h2_self_shielding: none
   cosmic_rays: reduced
   cosmic_ray_input: energy_density
   cosmic_ray_rate_per_energy_density: 1e-16

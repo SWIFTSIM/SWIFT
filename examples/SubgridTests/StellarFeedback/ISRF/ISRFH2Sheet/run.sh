@@ -17,8 +17,8 @@ ic_file=ICs_isrf_h2_sheet.hdf5
 params=params.yml
 
 case "$leg" in
-    main) own=0 ;;
-    own) own=1 ;;
+    main) field_arg="" ;;
+    own) field_arg="-P GEARFeedback:ISRF_cooling_field:own_field" ;;
     *) echo "Unknown leg '$leg'." ; exit 1 ;;
 esac
 
@@ -43,8 +43,7 @@ swift_exe=${swift_exe:=../../../../../swift}
 set +e
 $swift_exe --hydro --stars --external-gravity --feedback --cooling \
     --sync --limiter --verbose=0 --threads=$n_threads \
-    -P GEARFeedback:ISRF_cooling_reads_own_field:$own \
-    $params 2>&1 | tee output.log
+    $field_arg $params 2>&1 | tee output.log
 swift_status=${PIPESTATUS[0]}
 set -e
 [ $swift_status -eq 0 ] || { echo "swift stopped with status $swift_status"; exit $swift_status; }

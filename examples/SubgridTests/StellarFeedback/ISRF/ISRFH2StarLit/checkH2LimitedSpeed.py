@@ -133,7 +133,7 @@ def last_snapshot_index(run: str) -> int:
 def premise_parameters(params: Dict[str, str], rep: Report, log_path: str) -> None:
     """Void the run unless the parameters are those of a limited-speed, frozen-species leg."""
     wanted = [
-        ("GEARFeedback:ISRF_H2_line_absorption", "1", None),
+
         ("GEARFeedback:with_photoionization", "0", "0"),
         ("GEARFeedback:HII_couple_ionization_rate", "0", "0"),
         ("GEARFeedback:with_stellar_wind_feedback", "0", None),
@@ -142,6 +142,8 @@ def premise_parameters(params: Dict[str, str], rep: Report, log_path: str) -> No
         ("InitialConditions:periodic", "0", None),
     ]
     bad = [k for k, v, d in wanted if not base.param_equals(params, k, v, d)]
+    if not base.has_line_absorption(params):
+        bad.append("GeajayCooling:h2_self_shielding")
     if bad:
         raise GateExit(
             EXIT_VOID, f"void run, premise parameters not as required: {bad}"

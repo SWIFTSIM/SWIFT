@@ -97,6 +97,12 @@ RETIRED_KEYS: Dict[str, str] = {
     "GEARFeedback:ISRF_dissipation_floor_h_over_lambda": "nothing (the M1 transport of the ISRF was removed, the key is ignored)",
     "GEARFeedback:ISRF_dissipation_floor_relaxation_residual": "nothing (the M1 transport of the ISRF was removed, the key is ignored)",
     "GEARFeedback:ISRF_flux_dissipation": "nothing (the M1 transport of the ISRF was removed, the key is ignored)",
+    "GEARFeedback:ISRF_H2_line_absorption": "GeajayCooling:h2_self_shielding: line_absorption_background_<length or none>",
+    "GEARFeedback:ISRF_cooling_reads_own_field": "GEARFeedback:ISRF_cooling_field: own_field (0 needs no key)",
+    "GEARFeedback:ISRF_cooling_dissociating_input": "GEARFeedback:ISRF_cooling_field",
+    "GeajayCooling:h2_shielding_length_method": "GeajayCooling:h2_self_shielding",
+    "GeajayCooling:h2_shielding_path": "GeajayCooling:h2_self_shielding: kernel_radius, kernel_diameter or sobolev",
+    "GrackleCooling:H2_self_shielding_path": "GrackleCooling:H2_self_shielding: kernel_radius or kernel_diameter",
 }
 
 

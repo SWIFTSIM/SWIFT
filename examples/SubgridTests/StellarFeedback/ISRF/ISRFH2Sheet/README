@@ -1,7 +1,8 @@
 # Intro
 A sheet of stars inside uniform low-metallicity gas, with the ISRF transport on
 (`ISRF_propagation: 1`) and the H2 line absorption of the transport on
-(`ISRF_H2_line_absorption: 1`). Sixteen 4.9 Msun stars sit on a square grid,
+(`GeajayCooling:h2_self_shielding: line_absorption_background_Jeans`). Sixteen 4.9 Msun stars
+sit on a square grid,
 0.844 pc apart, in the mid-plane of a periodic box of 3.38 x 3.38 x 6.76 pc.
 The gas has n_H = 1000 cm^-3, T = 100 K and Z = 0.25 Zsun, and starts atomic.
 

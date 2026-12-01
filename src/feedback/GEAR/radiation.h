@@ -483,7 +483,7 @@ double radiation_get_part_LW_dissociation_rate_with_lines_internal(
  * particle?
  *
  * @param p The #part.
- * @return Non-zero if GEARFeedback:ISRF_H2_line_absorption is on.
+ * @return Non-zero if GeajayCooling:h2_self_shielding selects line absorption.
  */
 __attribute__((always_inline)) INLINE static int
 radiation_get_part_H2_line_absorption(const struct part *p) {

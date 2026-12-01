@@ -40,7 +40,8 @@ Validity and status
 * Network 4 (``H_He_H2_D_ions``) is not for production. Its electron fraction above 1e10 cm\ :sup:`-3`
   is not validated: against Cloudy it is 41 to 63 times too high at n\ :sub:`H` = 1.78e10 to
   2.6e11 cm\ :sup:`-3`. Network 3 is the default for a zoom run.
-* The H\ :sub:`2` self-shielding is off by default (``h2_shielding_length_method`` ``none``).
+* The H\ :sub:`2` self-shielding has no default: ``h2_self_shielding`` is required when the network
+  tracks H\ :sub:`2`.
 * With the cheap solver and the shielding on, each sub-step follows the shielded H\ :sub:`2`
   dissociation rate to its end state. The test of this fix covers s, the log slope of the
   shielding factor, from 0.2 to 0.5 (the highest cell tested reaches 0.491); its bar is missed from
@@ -183,12 +184,24 @@ Self-shielding
    * - ``uv_shielding_threshold_nucleon_per_cm3``
      - Required only with ``uv_self_shielding`` ``density_threshold``. Nucleon density rho / m\ :sub:`p`
        [cm\ :sup:`-3`] above which the UV background is switched off.
-   * - ``h2_shielding_length_method``
-     - (optional) H\ :sub:`2` self-shielding length: ``none``, ``given_length`` (the full path below,
-       N\ :sub:`H2` = n\ :sub:`H2` * path), ``Jeans`` (local Jeans length) or ``hybrid_chimes``
-       (length of each particle from its density and temperature, see below), or 0, 2, 3, 4
-       (default: ``none``). Sobolev (1) is not supported. The shielding is off by default (key unset
-       reads 0). With it on and the cheap solver, a correction of the lagged shielding acts: each
+   * - ``h2_self_shielding``
+     - Required when the network tracks H\ :sub:`2`; no default. How H\ :sub:`2` shields itself from the
+       Lyman-Werner light. A length shields the background and the starlight with one factor:
+       ``kernel_radius`` (kernel_gamma * h), ``kernel_diameter``, ``sobolev``, ``Jeans`` (local Jeans
+       length) or ``hybrid_chimes`` (length of each particle from its density and temperature, see
+       below). The column is N\ :sub:`H2` = n\ :sub:`H2` * length. ``none``: no shielding.
+       ``line_absorption_background_<length or none>``: the H\ :sub:`2` column of the light packets
+       shields the starlight and the named length shields the background (needs the GEAR ISRF with
+       ``ISRF_propagation`` 1, see :ref:`gear_isrf_h2_shielding`). Numbers are refused.
+       ``sobolev`` is the Sobolev length rho / \|grad rho\| of the gas, at least the particle spacing
+       h / ``resolution_eta`` (1 / (``resolution_eta`` * kernel_gamma) of the kernel radius, 0.42 for
+       the default 1.2348 with Wendland C2), the scale below which the SPH gradient is not resolved,
+       and at most kernel_gamma * h. No Richings and Schaye (2016) factor 1/2 is applied. ``sobolev``
+       needs ``--with-feedback=GEAR`` with the isrf part of the subgrid radiation, whose gradient loop
+       estimates the density gradient; the run must have the feedback on.
+       With ``per_band`` dust attenuation the (background) length is also the path of the dust column of
+       the backgrounds; ``Jeans`` and ``none`` are refused there.
+       With the cheap solver and the shielding on, a correction of the lagged shielding acts: each
        sub-step follows the shielded H\ :sub:`2` dissociation rate to its end state. The test of this
        fix covers s from 0.2 to 0.5; its bar is missed from s = 0.57; the range between has no test
        (s is the log slope of the shielding factor).
@@ -207,15 +220,6 @@ Self-shielding
    * - ``h2_hybrid_chimes_transition_redshift``
      - (optional) Read only with ``hybrid_chimes``. Redshift at which the cap changes from the low to
        the high value, above 0.4 (default: 7).
-   * - ``h2_shielding_path``
-     - (optional) Path for ``given_length``, also the path of the dust column of the backgrounds:
-       ``kernel_radius`` (kernel_gamma * h), ``kernel_diameter``, or ``sobolev``: the Sobolev length
-       rho / \|grad rho\| of the gas, at least the particle spacing h / ``resolution_eta`` (1 / (``resolution_eta`` * kernel_gamma)
-       of the kernel radius, 0.42 for the default 1.2348 with Wendland C2), the scale below which the SPH gradient is not resolved, and at most kernel_gamma * h (default: ``kernel_radius``).
-       With ``per_band`` dust attenuation the dust column of the backgrounds follows the chosen path, so
-       ``sobolev`` shortens it too. No Richings and Schaye (2016) factor 1/2 is applied.
-       ``sobolev`` needs ``--with-feedback=GEAR`` with the isrf part of the subgrid radiation, whose
-       gradient loop estimates the density gradient; the run must have the feedback on.
 
 The ``hybrid_chimes`` length
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -321,8 +325,8 @@ settings: the cooling does not tie one to the other, so choose consistent values
        (default: ``uv_rates_file``).
    * - ``dust_background_attenuation``
      - (optional) Read only with ``background_mode`` ``per_band``. Dust attenuation of the backgrounds:
-       ``none`` or ``per_band``; ``per_band`` needs ``h2_shielding_length_method`` ``given_length`` or
-       ``hybrid_chimes`` (default: ``none``).
+       ``none`` or ``per_band``; ``per_band`` needs an ``h2_self_shielding`` length ``kernel_radius``,
+       ``kernel_diameter``, ``sobolev`` or ``hybrid_chimes`` (default: ``none``).
    * - ``dust_cross_section_lw_cm2``
      - (optional) Read only with ``dust_background_attenuation`` ``per_band``. Dust cross-section of the
        LW band (11.2-13.6 eV) [cm\ :sup:`2`] (default: 1.5e-21).

@@ -405,17 +405,23 @@ def param_equals(params: dict, key: str, expected: str, default: Optional[str]) 
         return val == expected
 
 
+def has_line_absorption(params: dict) -> bool:
+    """Return whether the run selected the H2 line absorption."""
+    value = params.get("GeajayCooling:h2_self_shielding", "")
+    return value.startswith("line_absorption_background_")
+
+
 def check_premise_parameters(
     params: dict, rep: Report, startup_log: Optional[str]
 ) -> None:
-    """Fail the run as void if the switch-on fixture parameters are not set.
+    """Fail the run as void if the line-absorption fixture parameters are not set.
 
     SWIFT does not write the transported LW shielding option to used_parameters.yml: it
-    sets it from ISRF_H2_line_absorption, passes it to the library, and prints the line
-    h2_transported_lw_rate_shielding in its start-up log, which this check reads.
+    sets it from GeajayCooling:h2_self_shielding, passes it to the library, and prints
+    the line h2_transported_lw_rate_shielding in its start-up log, which this check
+    reads.
     """
     wanted = [
-        ("GEARFeedback:ISRF_H2_line_absorption", "1", None),
         ("GEARFeedback:with_photoionization", "0", "0"),
         ("GEARFeedback:HII_couple_ionization_rate", "0", "0"),
         ("GEARFeedback:with_stellar_wind_feedback", "0", None),
@@ -423,6 +429,8 @@ def check_premise_parameters(
         ("GEARFeedback:ISRF_packet_light_speed", "unlimited", None),
     ]
     bad = [k for k, v, d in wanted if not param_equals(params, k, v, d)]
+    if not has_line_absorption(params):
+        bad.append("GeajayCooling:h2_self_shielding")
     if bad:
         raise GateExit(
             EXIT_VOID, f"void run, premise parameters not as required: {bad}"
@@ -2617,7 +2625,7 @@ def gate_parity(args: argparse.Namespace) -> int:
 def gate_stale_key(args: argparse.Namespace) -> int:
     """Check that a given GeajayCooling:h2_transported_lw_rate_shielding has no effect.
 
-    The run gave the removed key a value that contradicts ISRF_H2_line_absorption: 1.
+    The run gave the removed key a value that contradicts the line absorption.
     It must start, and the SWIFT start-up line must report background_only, which only the switch sets.
     """
     rep = Report()

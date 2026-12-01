@@ -188,8 +188,7 @@ Here is the complete section in the parameter file:
     RT_HeII_ionization_rate_cgs: 0               # HeII ionization rate in cgs [1/s]
     RT_H2_dissociation_rate_cgs: 0               # H2 dissociation rate in cgs [1/s]
 
-    H2_self_shielding: 0                         # H2 self-shielding from the Lyman-Werner field: 0 none, 2 kernel-based, 3 local Jeans length. The default is wrong for an ISRF run tracking H2, see below
-    H2_self_shielding_path: kernel_radius        # Mode 2 only: kernel_radius or kernel_diameter
+    H2_self_shielding: none                      # none, kernel_radius, kernel_diameter or Jeans. Required in an ISRF run tracking H2, see below
     photoelectric_heating_efficiency: constant   # constant or wolfire1995, see below
 
     volumetric_heating_rates_cgs: 0              # Volumetric heating rate in cgs  [erg/s/cm3]
@@ -213,7 +212,7 @@ Here is the complete section in the parameter file:
     initial_nHDI_to_nH_ratio:    -1              # initial nHDI   to nH ratio (number density ratio). Value is ignored if set to -1.
 
 .. note::
-   ``H2_self_shielding``, ``H2_self_shielding_path`` and ``photoelectric_heating_efficiency`` above matter for the GEAR interstellar radiation field (ISRF) module: copying the block as-is leaves H2 unshielded from the Lyman-Werner field. See :ref:`gear_isrf` for what each value means and which one to pick.
+   ``H2_self_shielding`` and ``photoelectric_heating_efficiency`` above matter for the GEAR interstellar radiation field (ISRF) module: copying the block as-is leaves H2 unshielded from the Lyman-Werner field. See :ref:`gear_isrf` for what each value means and which one to pick.
 
 .. note::
    A simple example running SWIFT with Grackle can be found in ``examples/Cooling/CoolingBox``. A more advanced example combining heating and cooling (with heating and ionization sources) is given in ``examples/Cooling/CoolingHeatingBox``. ``examples/Cooling/CoolingWithPrimordialElements/`` runs a uniform cosmological box with imposed abundances and let them evolve down to redshift 0.

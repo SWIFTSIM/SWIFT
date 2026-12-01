@@ -82,24 +82,23 @@ mass density, so ``H2I / m_H`` is ``2 n_H2``, not ``n_H2``. SWIFT stores the
 same quantity as the mass fraction ``H2I`` in the snapshots, so
 ``n_H2 = H2I * rho / (2 m_H)``.
 
-Mode 3 uses the local Jeans length,
+``Jeans`` uses the local Jeans length,
 
     l_shield = sqrt(gamma * pi * k_B * T / (G * mu * m_H * rho)) ,        (5)
 
-and mode 2 uses the length SWIFT supplies per particle, the kernel support
-radius
+and ``kernel_radius`` uses the length SWIFT supplies per particle, the kernel
+support radius
 
     l_shield = gamma_K * h ,                                             (5b)
 
 with ``h`` the snapshot's ``SmoothingLengths`` and ``gamma_K`` the kernel's
 support-to-smoothing ratio (``--kernel-gamma``, 1.936492 for the Wendland C2
-kernel in 3D). With Eq. (4), mode 2 is the H2 column through a path of
-``gamma_K h``, the default ``GrackleCooling:H2_self_shielding_path:
-kernel_radius``. With ``kernel_diameter`` (``--h2-self-shielding-path``)
-SWIFT supplies twice that length, a path of ``2 gamma_K h``. SWIFT rejects
-mode 1 (Sobolev-like) at start-up: it reads six neighbouring grid points
-that do not exist when Grackle is called on one particle. Mode 0 disables
-shielding altogether, ``f_shield = 1``, and is the unshielded reference.
+kernel in 3D). With Eq. (4), ``kernel_radius`` is the H2 column through a
+path of ``gamma_K h``. With ``kernel_diameter`` SWIFT supplies twice that
+length, a path of ``2 gamma_K h``. Grackle's Sobolev-like mode 1 is not
+selectable: it reads six neighbouring grid points that do not exist when
+Grackle is called on one particle. ``none`` disables shielding altogether,
+``f_shield = 1``, and is the unshielded reference.
 
 The mean molecular weight follows Grackle's own definition
 (``cool1d_multi_g.F``),
@@ -217,8 +216,8 @@ error depends on where the snapshots fall.
 
 Mode-choice diagnostic (reported, never gated)
 ----------------------------------------------
-The quantity that decides which ``H2_self_shielding`` mode to use is not a
-pass bar but the ratio of the mode's own column, Eq. (4), to the H2 column
+The quantity that decides which ``H2_self_shielding`` length to use is not a
+pass bar but the ratio of the length's own column, Eq. (4), to the H2 column
 actually present between the particle and the star,
 
     N_H2,geom(r) = integral_0^r n_H2 dl ,                               (10)
@@ -228,7 +227,7 @@ is ``2 l_shield / r``: the factor 2 is the convention of Eq. (4), the rest is
 how far the local length is from the true path. Printed per radial shell,
 alongside the shielding length itself, for a shielding mode only; it is
 meaningful while the H2 profile is still close to uniform, as in the
-self-shielded configuration, and is not printed for mode 0.
+self-shielded configuration, and is not printed for ``none``.
 """
 
 import argparse
@@ -518,8 +517,9 @@ if H2_SHIELDING_LIBRARY not in ("grackle", "geajay"):
     )
 COLUMN_PER_N_H2_LENGTH: float = 2.0 if H2_SHIELDING_LIBRARY == "grackle" else 1.0
 DOPPLER_MASS_CGS: float = M_H_CGS * (1.0 if H2_SHIELDING_LIBRARY == "grackle" else 2.0)
-# SWIFT hands Grackle half the mode-2 path and geajay the whole path
+# SWIFT hands Grackle half the kernel path and geajay the whole path
 MODE2_LENGTH_PER_PATH: float = 0.5 if H2_SHIELDING_LIBRARY == "grackle" else 1.0
+KERNEL_PATH_IN_RADII: Dict[str, float] = {"kernel_radius": 1.0, "kernel_diameter": 2.0}
 
 
 def parse_options() -> argparse.Namespace:
@@ -547,24 +547,16 @@ def parse_options() -> argparse.Namespace:
     )
     parser.add_argument(
         "--h2-self-shielding",
-        type=int,
-        default=3,
-        help="GrackleCooling:H2_self_shielding the run used: 0, 2 or 3 "
-        "(default: %(default)s)",
+        choices=["none", "kernel_radius", "kernel_diameter", "Jeans"],
+        default="Jeans",
+        help="GrackleCooling:H2_self_shielding the run used (default: %(default)s)",
     )
     parser.add_argument(
         "--kernel-gamma",
         type=float,
         default=KERNEL_GAMMA_WENDLAND_C2,
-        help="Kernel support-to-smoothing ratio, mode 2 only "
+        help="Kernel support-to-smoothing ratio, kernel lengths only "
         "(default: %(default)s, Wendland C2 in 3D)",
-    )
-    parser.add_argument(
-        "--h2-self-shielding-path",
-        choices=["kernel_radius", "kernel_diameter"],
-        default="kernel_radius",
-        help="GrackleCooling:H2_self_shielding_path the run used, mode 2 only "
-        "(default: %(default)s)",
     )
     parser.add_argument(
         "--thin-tol",
@@ -845,9 +837,8 @@ def shielding_factor(
 
 def build_history(
     filenames: List[str],
-    self_shielding_mode: int,
+    self_shielding: str,
     kernel_gamma: float,
-    path_in_kernel_radii: float,
 ) -> Dict[str, np.ndarray]:
     """Assemble the per-particle time series this check compares.
 
@@ -858,13 +849,10 @@ def build_history(
     ----------
     filenames : list of str
         Snapshot paths in time order.
-    self_shielding_mode : int
+    self_shielding : str
         ``GrackleCooling:H2_self_shielding`` the run used.
     kernel_gamma : float
-        Kernel support-to-smoothing ratio, for the mode-2 length.
-    path_in_kernel_radii : float
-        Mode-2 H2 column path in kernel support radii: 1 for
-        ``kernel_radius``, 2 for ``kernel_diameter``.
+        Kernel support-to-smoothing ratio, for the kernel lengths.
 
     Returns
     -------
@@ -905,23 +893,18 @@ def build_history(
         temperature = take("temperature")
         mu = take("mu")
         n_H2 = take("n_H2")
-        if self_shielding_mode == 2:
+        if self_shielding in KERNEL_PATH_IN_RADII:
             length = (
                 MODE2_LENGTH_PER_PATH
-                * path_in_kernel_radii
+                * KERNEL_PATH_IN_RADII[self_shielding]
                 * kernel_gamma
                 * take("smoothing_length")
             )
-        elif self_shielding_mode in (0, 3):
-            length = jeans_shielding_length(temperature, density, mu)
         else:
-            raise RuntimeError(
-                f"H2_self_shielding={self_shielding_mode} is not a mode SWIFT "
-                "runs. Use 0, 2 or 3."
-            )
+            length = jeans_shielding_length(temperature, density, mu)
         column = COLUMN_PER_N_H2_LENGTH * n_H2 * length
         number_density = density / (mu * M_H_CGS)
-        if self_shielding_mode == 0:
+        if self_shielding == "none":
             factor = np.ones_like(column)
         else:
             factor = shielding_factor(column, temperature, number_density)
@@ -1247,14 +1230,10 @@ def main() -> int:
         print(f"Need at least 4 snapshots, found {len(filenames)}")
         return 1
 
-    path_in_kernel_radii = (
-        2.0 if options.h2_self_shielding_path == "kernel_diameter" else 1.0
-    )
     history = build_history(
         filenames,
         options.h2_self_shielding,
         options.kernel_gamma,
-        path_in_kernel_radii,
     )
     if options.plant_nan:
         history["x_H2"][history["x_H2"].shape[0] // 2, 0] = np.nan
@@ -1339,7 +1318,7 @@ def main() -> int:
         history,
         len(filenames) - 1,
         options.n_shells,
-        options.h2_self_shielding != 0,
+        options.h2_self_shielding != "none",
     )
     print()
 

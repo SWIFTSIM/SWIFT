@@ -28,8 +28,9 @@ import checkH2Attenuation as gate  # noqa: E402
 import h2_fixture_common as gate_common  # noqa: E402
 
 ROOT = os.path.dirname(HERE)
-GOOD_PARAMS = """GEARFeedback:
-  ISRF_H2_line_absorption: 1
+GOOD_PARAMS = """GeajayCooling:
+  h2_self_shielding: line_absorption_background_none
+GEARFeedback:
   with_photoionization: 0
   HII_couple_ionization_rate: 0
   with_stellar_wind_feedback: 0

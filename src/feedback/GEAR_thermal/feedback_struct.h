@@ -118,7 +118,7 @@ struct feedback_isrf_operator_data {
 
 /*! What the cooling reads as the LW energy that dissociates H2, for the
     kernel-mean field (#radiation_packet_constants.cooling_reads_own_field 0).
-    Set by GEARFeedback:ISRF_cooling_dissociating_input. */
+    Set by GEARFeedback:ISRF_cooling_field. */
 enum radiation_dissociating_input {
 
   /*! Kernel mean of the dissociating energy of the neighbours. */
@@ -134,7 +134,10 @@ enum radiation_dissociating_input {
   radiation_dissociating_input_log_mean_transmission
 };
 
-/*! Values of GEARFeedback:ISRF_cooling_dissociating_input. */
+/*! Values of GEARFeedback:ISRF_cooling_field: the first sets
+    #radiation_packet_constants.cooling_reads_own_field, the others are those
+    of #radiation_dissociating_input. */
+#define radiation_cooling_field_name_own_field "own_field"
 #define radiation_dissociating_input_name_kernel_mean "kernel_mean"
 #define radiation_dissociating_input_name_own_transmission "own_transmission"
 #define radiation_dissociating_input_name_log_mean_transmission \
@@ -200,17 +203,17 @@ struct radiation_packet_constants {
   float LW_dissociating_factor_max;
 
   /*! Does the cooling read the particle's own field, not its kernel mean?
-      Set by GEARFeedback:ISRF_cooling_reads_own_field. */
+      Set by GEARFeedback:ISRF_cooling_field: own_field. */
   int cooling_reads_own_field;
 
   /*! The H2-dissociating energy that the cooling reads, as an
-      #radiation_dissociating_input. Set by
-      GEARFeedback:ISRF_cooling_dissociating_input. */
+      #radiation_dissociating_input. Set by GEARFeedback:ISRF_cooling_field.
+   */
   int cooling_dissociating_input;
 
   /*! Does the gradient loop sum the density gradient of the gas, for the
-      Sobolev length rho / |grad rho| of the H2 self-shielding? Set by
-      GeajayCooling:h2_shielding_path: sobolev. */
+      Sobolev length rho / |grad rho| of the H2 self-shielding? Set by the
+      sobolev length of GeajayCooling:h2_self_shielding. */
   int density_gradient;
 
   /*! Floor of the Sobolev length in units of h: the particle spacing h / eta,
@@ -734,9 +737,8 @@ struct feedback_part_data {
 
   /*! LW specific energy weighted by the H2 line transmission, the fraction of
       the dissociation rate that the lines let through. The kernel mean of the
-      packet field, the own value with
-      GEARFeedback:ISRF_cooling_reads_own_field 1, or the input of
-      GEARFeedback:ISRF_cooling_dissociating_input. Written with #isrf_moment,
+      packet field, or the value that GEARFeedback:ISRF_cooling_field selects.
+      Written with #isrf_moment,
       read for the H2 dissociation rate with H2 line absorption on. */
   double LW_dissociating_u;
 

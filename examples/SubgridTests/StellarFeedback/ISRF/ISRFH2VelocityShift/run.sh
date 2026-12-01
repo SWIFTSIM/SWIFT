@@ -20,11 +20,12 @@ extra_ic_args="${widths:+--widths $widths}"
 n_steps=${n_steps:=16}   # Steps of the run, keep at 16 or below; swift -n N runs N+1 steps and writes no final snapshot
 extra_swift_args="-n $((n_steps - 1))"
 stale_key_arg=""
+h2_shielding=line_absorption_background_none
 
 case "$leg" in
-    main) switch=1 ;;
-    switch_off) switch=0 ;;   # the line fields are not written: the check must refuse the run
-    stale_key) switch=1 ; stale_key_arg="-P GeajayCooling:h2_transported_lw_rate_shielding:shielded_sum" ; extra_swift_args="-n 1" ;;   # the removed key must be ignored
+    main) ;;
+    switch_off) h2_shielding=none ;;   # the line fields are not written: the check must refuse the run
+    stale_key) stale_key_arg="-P GeajayCooling:h2_transported_lw_rate_shielding:shielded_sum" ; extra_swift_args="-n 1" ;;   # the removed key must be ignored
     *) echo "Unknown leg '$leg'." ; exit 1 ;;
 esac
 
@@ -48,11 +49,11 @@ mkdir snap
 swift_exe=../../../../../swift
 [ "$ranks" -gt 1 ] && launcher="mpirun -np $ranks" && swift_exe=../../../../../swift_mpi || launcher=""
 
-# Parameter overrides: the switch of the leg, and for stale_key the removed library key.
+# Parameter overrides: the H2 self-shielding of the leg, and for stale_key the removed library key.
 set +e
 $launcher $swift_exe --hydro --stars --external-gravity --feedback --cooling \
     --sync --limiter --verbose=0 --threads=$n_threads \
-    -P GEARFeedback:ISRF_H2_line_absorption:$switch \
+    -P GeajayCooling:h2_self_shielding:$h2_shielding \
     $stale_key_arg \
     $extra_swift_args $params 2>&1 | tee output.log
 swift_status=${PIPESTATUS[0]}
