@@ -382,8 +382,7 @@ void hydro_exact_density_check(struct space *s, const struct engine *e,
         wrong_gradient++;
       }
 #endif
-      if (check_force && !found_inhibited &&
-          pi->N_force != pi->N_force_exact &&
+      if (check_force && !found_inhibited && pi->N_force != pi->N_force_exact &&
           (fabsf(pi->n_force / pi->n_force_exact - 1.f) > 2e-6f ||
            fabsf(pi->n_force_exact / pi->n_force - 1.f) > 2e-6f)) {
         message("N_FORCE: id=%lld swift=%e exact=%e", id, pi->n_force,

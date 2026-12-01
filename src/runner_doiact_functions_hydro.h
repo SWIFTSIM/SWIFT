@@ -281,7 +281,10 @@ void DOPAIR2_NAIVE(struct runner *r, const struct cell *restrict ci,
         error("Particle pj not drifted to current time");
 #endif
 
-      /* A pair is handled once, at the level of the one with the larger h. */
+      /* A pair is handled once, at the level of the particle with the larger
+       * h (the shallower one). This also covers the deeper particle sitting
+       * in a sub-cell that does not touch the shallower one's at the next
+       * level, which the recursion never visits. */
       const int pair_in_window = (h_pair >= h_lo) && (h_pair < h_hi);
 
       const int doi =
@@ -591,7 +594,8 @@ void DOSELF2_NAIVE(struct runner *r, const struct cell *c, const float h_lo,
       float dx[3] = {pix[0] - pjx[0], pix[1] - pjx[1], pix[2] - pjx[2]};
       const float r2 = dx[0] * dx[0] + dx[1] * dx[1] + dx[2] * dx[2];
 
-      /* A pair is handled once, at the level of the one with the larger h. */
+      /* A pair is handled once, at the level of the particle with the larger
+       * h. */
       const int pair_in_window = (h_pair >= h_lo) && (h_pair < h_hi);
 
       const int doi =
@@ -1864,8 +1868,7 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
            (note that we will do the other condition in the reverse loop) */
         if (r2 < hig2) {
 
-          /* A pair is handled once, at the level of the one with the larger h.
-           */
+          /* A pair is handled once, at the level of the larger h. */
           const int pair_in_window = (h_pair >= h_lo) && (h_pair < h_hi);
 
           if (!pair_in_window) continue;
@@ -2596,7 +2599,7 @@ void DOSELF2(struct runner *r, const struct cell *c, const float h_lo,
   for (int k = 0; k < count; k++) {
     const struct part *p = &parts[k];
     /* Note: smaller particles are kept as they may be updated here with a
-     * partner from this level */
+     * partner from this level. So we don't check (h >= h_lo). */
     if (PART_IS_ACTIVE(p, e) && (p->h < h_hi)) {
       indt[countdt] = k;
       countdt += 1;
@@ -2660,8 +2663,7 @@ void DOSELF2(struct runner *r, const struct cell *c, const float h_lo,
         const float r2 = dx[0] * dx[0] + dx[1] * dx[1] + dx[2] * dx[2];
 
         /* Hit or miss?
-         * The pair is handled once, at the level of the one with the larger h.
-         */
+         * The pair is handled once, at the level of the larger h. */
         if ((r2 < hig2 || r2 < hjg2) && h_pair >= h_lo) {
 
 #ifdef SWIFT_DEBUG_CHECKS
@@ -2731,8 +2733,8 @@ void DOSELF2(struct runner *r, const struct cell *c, const float h_lo,
 
         /* Decide which of the two particles to update */
 
-        /* A pair is handled once, at the level of its larger particle.
-         * Both particles are updated there if active. */
+        /* A pair is handled once, at the level of the larger h. Both
+         * particles are updated there if active. */
         const int pair_in_window = (h_pair >= h_lo) && (h_pair < h_hi);
 
         /* We know pi is active
