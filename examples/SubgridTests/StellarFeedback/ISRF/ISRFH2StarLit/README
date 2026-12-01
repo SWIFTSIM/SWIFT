@@ -108,7 +108,7 @@ With `own_transmission`, a particle with no own LW light keeps the `kernel_mean`
 For the other particles the two statements are exact up to the rounding of doubles. Tier 2 is
 the same for both values: it compares `T` with the kernel mean of the shielding function. With
 `own_transmission`, `T` is not a kernel mean, so tier 2 does not describe this input, and the
-check reports it as failed. The check refuses a run with any other value of the key
+check reports it as not applicable (an `INFO` line, no effect on the exit status). The check refuses a run with any other value of the key
 (`own_field`, `log_mean_transmission`).
 `testCheckH2Attenuation.py <scratch directory>` runs the check on synthetic snapshots with
 planted errors.
