@@ -42,11 +42,11 @@
 #define default_event_dt_floor_Myr 1e-4
 /* One kernel support radius: the largest path with the star inside the
  * receiver's kernel. */
-#define default_ISRF_extinction_path_in_kernel_radii 1.0
+#define default_ISRF_dust_extinction_path_in_kernel_radii 1.0
 
 /* Temperature cap in K of the temperature_capped_jeans extinction path:
  * Safranek-Shrader et al. (2017), MNRAS 465, 885, Section 3.4. */
-#define default_ISRF_extinction_jeans_temperature_cap_K 40.0
+#define default_ISRF_dust_extinction_jeans_temperature_cap_K 40.0
 
 /**
  * @brief The subgrid radiation feedback processes.
@@ -119,17 +119,17 @@ enum isrf_packet_light_speed {
 
 /**
  * @brief Dust extinction path of the LW/PE bands
- * (GEARFeedback:ISRF_extinction_path).
+ * (GEARFeedback:ISRF_dust_extinction_path).
  */
-enum isrf_extinction_path_mechanism {
+enum isrf_dust_extinction_path_mechanism {
   /*! `l = R * kernel_gamma * h_j`, with `R` =
-   * #feedback_props.ISRF_extinction_path_in_kernel_radii. */
-  isrf_extinction_path_constant_kernel_path = 0,
+   * #feedback_props.ISRF_dust_extinction_path_in_kernel_radii. */
+  isrf_dust_extinction_path_constant_kernel_path = 0,
   /*! `l = r`, the star-to-particle separation of the pair. */
-  isrf_extinction_path_pair_separation = 1,
+  isrf_dust_extinction_path_pair_separation = 1,
   /*! `l = min(lambda_J(min(T, T_cap)), kernel_gamma * h_j)`, with `T_cap` =
-   * #feedback_props.ISRF_extinction_jeans_temperature_cap_K. */
-  isrf_extinction_path_temperature_capped_jeans = 2,
+   * #feedback_props.ISRF_dust_extinction_jeans_temperature_cap_K. */
+  isrf_dust_extinction_path_temperature_capped_jeans = 2,
 };
 
 /**
@@ -190,15 +190,16 @@ struct feedback_props {
   double band_edge_weight_lw;
   double band_edge_photon_weight_lw;
 
-  /*! Active #isrf_extinction_path_mechanism. */
-  char ISRF_extinction_path_mechanism;
+  /*! Active #isrf_dust_extinction_path_mechanism. */
+  char ISRF_dust_extinction_path_mechanism;
 
-  /*! Path R of #isrf_extinction_path_constant_kernel_path, in kernel support
-   * radii. Only parsed for that mechanism. */
-  float ISRF_extinction_path_in_kernel_radii;
+  /*! Path R of #isrf_dust_extinction_path_constant_kernel_path, in kernel
+   * support radii. Only parsed for that mechanism. */
+  float ISRF_dust_extinction_path_in_kernel_radii;
 
-  /*! Temperature cap in K of #isrf_extinction_path_temperature_capped_jeans. */
-  float ISRF_extinction_jeans_temperature_cap_K;
+  /*! Temperature cap in K of
+   * #isrf_dust_extinction_path_temperature_capped_jeans. */
+  float ISRF_dust_extinction_jeans_temperature_cap_K;
 
   /*! Margin `f_dt` of the step bound `f_dt a h_i / v` of the packet transport
    * with the fixed light speed, see feedback_props_init() for its range. */
@@ -810,49 +811,51 @@ __attribute__((always_inline)) INLINE static void feedback_props_init(
   }
 
   /* The magnitude keys are parsed only by the mechanism that reads them. */
-  fp->ISRF_extinction_path_in_kernel_radii = 0.f;
-  fp->ISRF_extinction_jeans_temperature_cap_K = 0.f;
+  fp->ISRF_dust_extinction_path_in_kernel_radii = 0.f;
+  fp->ISRF_dust_extinction_jeans_temperature_cap_K = 0.f;
 
   /* A build without the ISRF keeps the default and reads no ISRF key. */
   char extinction_path[PARSER_MAX_LINE_SIZE] = "pair_separation";
   if (RADIATION_COMPILED_ISRF)
-    parser_get_opt_param_string(params, "GEARFeedback:ISRF_extinction_path",
+    parser_get_opt_param_string(params,
+                                "GEARFeedback:ISRF_dust_extinction_path",
                                 extinction_path, "pair_separation");
 
   if (strcmp(extinction_path, "constant_kernel_path") == 0) {
-    fp->ISRF_extinction_path_mechanism =
-        (char)isrf_extinction_path_constant_kernel_path;
-    fp->ISRF_extinction_path_in_kernel_radii = parser_get_opt_param_float(
-        params, "GEARFeedback:ISRF_extinction_path_in_kernel_radii",
-        default_ISRF_extinction_path_in_kernel_radii);
-    if (fp->ISRF_extinction_path_in_kernel_radii <= 0.f)
+    fp->ISRF_dust_extinction_path_mechanism =
+        (char)isrf_dust_extinction_path_constant_kernel_path;
+    fp->ISRF_dust_extinction_path_in_kernel_radii = parser_get_opt_param_float(
+        params, "GEARFeedback:ISRF_dust_extinction_path_in_kernel_radii",
+        default_ISRF_dust_extinction_path_in_kernel_radii);
+    if (fp->ISRF_dust_extinction_path_in_kernel_radii <= 0.f)
       error(
-          "GEARFeedback:ISRF_extinction_path_in_kernel_radii must be "
+          "GEARFeedback:ISRF_dust_extinction_path_in_kernel_radii must be "
           "positive, got %g.",
-          fp->ISRF_extinction_path_in_kernel_radii);
+          fp->ISRF_dust_extinction_path_in_kernel_radii);
   } else if (strcmp(extinction_path, "pair_separation") == 0) {
-    fp->ISRF_extinction_path_mechanism =
-        (char)isrf_extinction_path_pair_separation;
+    fp->ISRF_dust_extinction_path_mechanism =
+        (char)isrf_dust_extinction_path_pair_separation;
   } else if (strcmp(extinction_path, "temperature_capped_jeans") == 0) {
-    fp->ISRF_extinction_path_mechanism =
-        (char)isrf_extinction_path_temperature_capped_jeans;
-    fp->ISRF_extinction_jeans_temperature_cap_K = parser_get_opt_param_float(
-        params, "GEARFeedback:ISRF_extinction_jeans_temperature_cap_K",
-        default_ISRF_extinction_jeans_temperature_cap_K);
-    if (fp->ISRF_extinction_jeans_temperature_cap_K <= 0.f)
+    fp->ISRF_dust_extinction_path_mechanism =
+        (char)isrf_dust_extinction_path_temperature_capped_jeans;
+    fp->ISRF_dust_extinction_jeans_temperature_cap_K =
+        parser_get_opt_param_float(
+            params, "GEARFeedback:ISRF_dust_extinction_jeans_temperature_cap_K",
+            default_ISRF_dust_extinction_jeans_temperature_cap_K);
+    if (fp->ISRF_dust_extinction_jeans_temperature_cap_K <= 0.f)
       error(
-          "GEARFeedback:ISRF_extinction_jeans_temperature_cap_K must be "
+          "GEARFeedback:ISRF_dust_extinction_jeans_temperature_cap_K must be "
           "positive, got %g.",
-          fp->ISRF_extinction_jeans_temperature_cap_K);
+          fp->ISRF_dust_extinction_jeans_temperature_cap_K);
   } else {
     /* Stop the run on an unknown value rather than fall back to a default. */
     error(
-        "GEARFeedback:ISRF_extinction_path must be one of "
+        "GEARFeedback:ISRF_dust_extinction_path must be one of "
         "constant_kernel_path, pair_separation or temperature_capped_jeans, "
         "got '%s'. A run archived before this parameter existed recorded no "
         "value and ran at two kernel support radii: reproduce it with "
         "constant_kernel_path and "
-        "ISRF_extinction_path_in_kernel_radii: 2.0.",
+        "ISRF_dust_extinction_path_in_kernel_radii: 2.0.",
         extinction_path);
   }
 

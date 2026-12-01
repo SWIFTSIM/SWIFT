@@ -229,16 +229,18 @@ Two further parameters are worth checking:
 Receiver-side extinction
 ------------------------
 
-``GEARFeedback:ISRF_extinction_path`` (default ``pair_separation``) selects the mechanism that sets the path length :math:`l` of the dust column each gas particle shields itself with. The column is :math:`\Sigma = \rho_j l`, with the receiver's own density.
+The keys of this section act only with ``ISRF_propagation: 0``. With the transport on, the dust absorbs the light along the path of each hop, and ``ISRF_dust_extinction_path`` and its two sub-keys have no effect.
+
+``GEARFeedback:ISRF_dust_extinction_path`` (default ``pair_separation``) selects the mechanism that sets the path length :math:`l` of the dust column each gas particle shields itself with. The column is :math:`\Sigma = \rho_j l`, with the receiver's own density.
 
 ``constant_kernel_path``
-  :math:`l = R\,\gamma_K h_j`, with :math:`R` set by ``ISRF_extinction_path_in_kernel_radii`` (default ``1.0``). :math:`R = 1` is one kernel support radius, the largest path the geometry admits, since the illuminating star sits inside the receiver's own kernel.
+  :math:`l = R\,\gamma_K h_j`, with :math:`R` set by ``ISRF_dust_extinction_path_in_kernel_radii`` (default ``1.0``). :math:`R = 1` is one kernel support radius, the largest path the geometry admits, since the illuminating star sits inside the receiver's own kernel.
 
 ``pair_separation``
   :math:`l = r`, the star-to-particle separation of the pair being injected. It is the only mechanism that varies the attenuation across the kernel instead of applying one flat factor, and it is the default. Its kernel-weighted mean is :math:`5/12\,\gamma_K h` in the uniform optically thin limit, the value :math:`R = 5/12` of ``constant_kernel_path`` reproduces there.
 
 ``temperature_capped_jeans``
-  :math:`l = \min(\lambda_J(\min(T, T_\mathrm{cap})), \gamma_K h_j)`, with :math:`T_\mathrm{cap}` set by ``ISRF_extinction_jeans_temperature_cap_K`` (default ``40`` K). Safranek-Shrader et al. (2017), MNRAS 465, 885, Section 3.4, rank the temperature-capped Jeans length best of five local column estimators. The cap at one support radius is not optional: uncapped, the Jeans length is orders of magnitude too opaque in diffuse gas, since the extinction acts only inside the illuminating star's own kernel.
+  :math:`l = \min(\lambda_J(\min(T, T_\mathrm{cap})), \gamma_K h_j)`, with :math:`T_\mathrm{cap}` set by ``ISRF_dust_extinction_jeans_temperature_cap_K`` (default ``40`` K). Safranek-Shrader et al. (2017), MNRAS 465, 885, Section 3.4, rank the temperature-capped Jeans length best of five local column estimators. The cap at one support radius is not optional: uncapped, the Jeans length is orders of magnitude too opaque in diffuse gas, since the extinction acts only inside the illuminating star's own kernel.
 
 An unrecognised value is a fatal error, not a fallback. This parameter is independent of the :math:`\mathrm{H}_2` self-shielding length, since the two shield different processes.
 
@@ -253,9 +255,9 @@ The ISRF section of the ``GEARFeedback`` block, with every parameter at its defa
      with_interstellar_radiation_field: 0                    # Master switch of the ISRF module
      ISRF_propagation: 0                                     # Transport the light with the packet hop
      ISRF_cooling_field: kernel_mean                         # Field the cooling reads; the default is own_transmission with line absorption
-     ISRF_extinction_path: pair_separation                   # Receiver-side dust column path mechanism
-     ISRF_extinction_path_in_kernel_radii: 1.0               # Path R in kernel support radii, constant_kernel_path only
-     ISRF_extinction_jeans_temperature_cap_K: 40             # Jeans-length temperature cap, temperature_capped_jeans only
+     ISRF_dust_extinction_path: pair_separation                   # Receiver-side dust column path mechanism
+     ISRF_dust_extinction_path_in_kernel_radii: 1.0               # Path R in kernel support radii, constant_kernel_path only
+     ISRF_dust_extinction_jeans_temperature_cap_K: 40             # Jeans-length temperature cap, temperature_capped_jeans only
      ISRF_packet_light_speed_time_step_margin: 0.5           # Margin of the time step bound, ISRF_packet_light_speed fixed only
      ISRF_packet_light_speed: cap                            # Speed limit of the light: cap, fixed or unlimited
      ISRF_packet_light_speed_fraction_of_c: 0.99             # Limit speed as a fraction of c

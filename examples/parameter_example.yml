@@ -1094,9 +1094,10 @@ GEARFeedback:
                                                           # H2 line transmission. Both need line absorption (GeajayCooling:h2_self_shielding); log_mean_transmission also needs
                                                           # ISRF_packet_read_mean_time_Myr 0. Recommended with line absorption: own_transmission.
                                                           # (Default: own_transmission with line absorption, else kernel_mean)
-  ISRF_extinction_path: pair_separation                   # Dust path: pair_separation, constant_kernel_path or temperature_capped_jeans. (Default: pair_separation)
-  ISRF_extinction_path_in_kernel_radii: 1.0                # Path in kernel support radii, constant_kernel_path only. (Default: 1.0)
-  ISRF_extinction_jeans_temperature_cap_K: 40              # Temperature cap in K of the Jeans length, temperature_capped_jeans only. (Default: 40)
+  # The next three keys act only with ISRF_propagation 0. With transport on, the dust absorbs along the hop path and the keys have no effect.
+  ISRF_dust_extinction_path: pair_separation              # Dust path: pair_separation, constant_kernel_path or temperature_capped_jeans. (Default: pair_separation)
+  ISRF_dust_extinction_path_in_kernel_radii: 1.0           # Path in kernel support radii, constant_kernel_path only. (Default: 1.0)
+  ISRF_dust_extinction_jeans_temperature_cap_K: 40         # Temperature cap in K of the Jeans length, temperature_capped_jeans only. (Default: 40)
   ISRF_packet_light_speed_time_step_margin: 0.5            # Margin of the time step bound with ISRF_packet_light_speed fixed, in (0, 1.69]. (Default: 0.5)
   # ISRF_packet_light_speed: cap                           # cap: delay limited to the 0.99 c value, but light moves one
                                                            # kernel per gas step at most, so the gas step sets its

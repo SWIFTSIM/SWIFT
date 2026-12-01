@@ -60,7 +60,7 @@ are non-negative and sum to 1, the global sum is rigorously bracketed:
     min_j exp(-tau_b_j) <= sum_j m_j u_b_j / (Delta_t L_b) <= max_j exp(-tau_b_j)
 
 The path itself comes from the run's own
-`GEARFeedback:ISRF_extinction_path`. Under `constant_kernel_path` it is
+`GEARFeedback:ISRF_dust_extinction_path`. Under `constant_kernel_path` it is
 that many kernel support radii of the receiver; under `pair_separation`
 it is the star-to-particle separation, which is a per-particle length
 here only because this fixture has a single star, and the check refuses
@@ -275,24 +275,24 @@ def read_extinction_path(pattern: str, given: Optional[float]) -> Tuple[str, flo
     directory = os.path.dirname(os.path.dirname(sorted(glob.glob(pattern))[0]))
     with open(os.path.join(directory, "used_parameters.yml")) as handle:
         used = yaml.safe_load(handle)["GEARFeedback"]
-    if "ISRF_extinction_path" not in used:
+    if "ISRF_dust_extinction_path" not in used:
         # A run archived before the key existed recorded no value at all, and
         # the path then in force was two kernel support radii.
         return "constant_kernel_path", 2.0
-    name = used["ISRF_extinction_path"]
+    name = used["ISRF_dust_extinction_path"]
     if name == "constant_kernel_path":
-        return name, float(used["ISRF_extinction_path_in_kernel_radii"])
+        return name, float(used["ISRF_dust_extinction_path_in_kernel_radii"])
     if name == "pair_separation":
         return name, float("nan")
     if name == "temperature_capped_jeans":
         raise RuntimeError(
-            f"GEARFeedback:ISRF_extinction_path {name!r} builds the column "
+            f"GEARFeedback:ISRF_dust_extinction_path {name!r} builds the column "
             "from the gas state through cooling_get_temperature, which this "
             "check cannot reconstruct from a snapshot. Rerun the fixture "
             "with constant_kernel_path or pair_separation, or extend this "
             "check to that mechanism's own length."
         )
-    raise RuntimeError(f"Unknown GEARFeedback:ISRF_extinction_path {name!r}")
+    raise RuntimeError(f"Unknown GEARFeedback:ISRF_dust_extinction_path {name!r}")
 
 
 def separations_cgs(
@@ -336,7 +336,7 @@ def optical_depths(
     ----------
     path_cgs
         Physical extinction path of each particle, cm, as the run's own
-        GEARFeedback:ISRF_extinction_path mechanism builds it.
+        GEARFeedback:ISRF_dust_extinction_path mechanism builds it.
     rho_cgs
         Physical mass densities, g cm^-3.
     Z

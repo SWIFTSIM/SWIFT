@@ -135,7 +135,6 @@ GEARFeedback:
 
   # ISRF
   with_interstellar_radiation_field: 1                      # ISRF feedback master switch
-  ISRF_extinction_path: pair_separation                     # Receiver-side dust extinction path: the star-to-particle separation (default)
   ISRF_propagation: 1                                       # Transport the light of the stars (needs --with-chealpix)
   ISRF_packet_light_speed: cap                              # Speed limit of the light: cap, fixed or unlimited (default)
   ISRF_packet_light_speed_fraction_of_c: 0.99               # Limit speed as a fraction of c (default)

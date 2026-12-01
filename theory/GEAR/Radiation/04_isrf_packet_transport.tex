@@ -3616,9 +3616,10 @@ deposit with $e^{-\kappa_b\ell}$ is in \code{radiation\_iact.h}
 \code{radiation\_get\_part\_ISRF\_extinction\_factors}
 (\code{src/feedback/GEAR/radiation\_isrf\_extinction.h:68-111}, :206-222). The switch
 \code{GEARFeedback:ISRF\_propagation} (0 off, 1 the transport) is parsed at
-\code{src/feedback/GEAR\_thermal/feedback\_properties.h:879-880}, and the
-choice of the length $\ell$, \code{GEARFeedback:ISRF\_extinction\_path}, at
-:820-822.
+\code{src/feedback/GEAR\_thermal/feedback\_properties.h:882-883}, and the
+choice of the length $\ell$, \code{GEARFeedback:ISRF\_dust\_extinction\_path}, at
+:819-822. The length $\ell$ and its keys act only without transport: with it, the dust
+absorbs along the path of each hop.
 
 \paragraph{Dust absorption rate (Sec.~\ref{sec:isrf-rte-static}).}
 Eq.~\eqref{eq:isrf-kappa} is \code{radiation\_get\_part\_linear\_absorption\_rate}
@@ -3644,7 +3645,7 @@ count is \code{RADIATION\_PACKET\_SLOTS}, set by
 \code{--with-isrf-packet-slots=<N>} (\code{configure.ac:3113-3121}, default 12;
 \code{N} other than 8, 12, 16, 24 or 48 is an error; the default and the check are
 repeated at \code{src/feedback/GEAR\_thermal/feedback\_struct.h:232-234} and
-:266-270). The
+:269-273). The
 slot struct is \code{feedback\_isrf\_packet\_slot\_data}
 (\code{feedback\_struct.h:443-539}); the packet is
 \code{feedback\_isrf\_packet\_data} (\code{feedback\_struct.h:541-597}).
@@ -3655,7 +3656,7 @@ Eq.~\eqref{eq:packet-photonfrac} is
 (\code{src/feedback/GEAR/radiation.h:552-573}, the ratio at :573). The
 transport stops at start-up if a yields table lacks \code{MeanPhotonEnergyPE}
 or \code{Integrated\_MeanPhotonEnergyPE}
-(\code{src/feedback/GEAR\_thermal/feedback\_properties.h:1087-1093}).
+(\code{src/feedback/GEAR\_thermal/feedback\_properties.h:1090-1096}).
 Eq.~\eqref{eq:packet-slot8} is \code{radiation\_packet\_octant}
 (\code{src/feedback/GEAR/radiation\_packet.c:1302-1313}), and
 Eqs.~\eqref{eq:packet-slot8}--\eqref{eq:packet-slot48} are
@@ -3738,8 +3739,8 @@ set to zero at the end of the force loop (\code{radiation\_packet\_end\_force},
 \code{radiation\_packet.c:4345-4377}). The escape of a slot with $S_{i,k}=0$ is
 at \code{radiation\_packet.c:4308-4315}. The parameter $p$ is
 \code{radiation\_packet\_constants.cone\_power} (read at \code{radiation\_packet.h:521}, in
-\code{radiation\_packet\_slot\_weight}, which the gradient and the force loop share), and \code{GEARFeedback:ISRF\_packet\_cone\_power} is parsed at \code{src/feedback/GEAR\_thermal/feedback\_properties.h:1012-1014}
-and checked at :1075-1077.
+\code{radiation\_packet\_slot\_weight}, which the gradient and the force loop share), and \code{GEARFeedback:ISRF\_packet\_cone\_power} is parsed at \code{src/feedback/GEAR\_thermal/feedback\_properties.h:1015-1017}
+and checked at :1078-1080.
 
 \paragraph{The reach (Sec.~\ref{sec:isrf-reach}).} The membership test is
 \code{radiation\_packet\_in\_reach} (\code{radiation\_packet.c:1192-1206}) and the
@@ -3854,7 +3855,7 @@ The reset that keeps $f_\star$ is
 \paragraph{H$_2$ line absorption (Secs.~\ref{sec:packet-h2}, \ref{sec:packet-h2-limits}).}
 It is selected by a \code{line\_absorption\_background\_} value of
 \code{GeajayCooling:h2\_self\_shielding}. Its start-up
-checks are at \code{src/feedback/GEAR\_thermal/feedback\_properties.h:907-910} and :955-963.
+checks are at \code{src/feedback/GEAR\_thermal/feedback\_properties.h:910-913} and :958-967.
 It needs \code{GEARFeedback:ISRF\_propagation}, the ISRF and a cooling network
 that tracks H$_2$ (level 2 or above), checked by
 \code{radiation\_selection\_refuse\_H2\_line\_absorption}
@@ -3998,13 +3999,13 @@ is \code{GEARFeedback:ISRF\_packet\_light\_speed}: \code{cap} is the capped
 mode (the default with the transport), \code{fixed} the step-bounding mode and
 \code{unlimited} the no-delay mode, which warns at start-up. The fraction $f$
 is \code{GEARFeedback:ISRF\_packet\_light\_speed\_fraction\_of\_c}. Both are
-parsed at \code{src/feedback/GEAR\_thermal/feedback\_properties.h:552-611}.
+parsed at \code{src/feedback/GEAR\_thermal/feedback\_properties.h:553-612}.
 The margin $f_{\Delta t}$ is
 \code{GEARFeedback:ISRF\_packet\_light\_speed\_time\_step\_margin}
-(:971-980); the code accepts values in $(0,\sqrt{2/0.70}]$, about $(0,1.69]$,
+(:974-983); the code accepts values in $(0,\sqrt{2/0.70}]$, about $(0,1.69]$,
 a range check that the packet transport does not derive. The minimum hop speed
 $v_{\min}$ is \code{GEARFeedback:ISRF\_packet\_minimum\_hop\_speed\_km\_s},
-parsed at \code{src/feedback/GEAR\_thermal/feedback\_properties.h:996-1010}.
+parsed at \code{src/feedback/GEAR\_thermal/feedback\_properties.h:999-1013}.
 \code{radiation\_isrf\_part\_timestep}
 (\code{src/feedback/GEAR/radiation\_isrf.c:320-322}) applies the bound
 $a\,h/v_{\min}$. The cap 100 on
