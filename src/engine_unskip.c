@@ -412,6 +412,10 @@ void engine_unskip(struct engine *e) {
   ProfilerStart(filename);
 #endif  // WITH_PROFILER
 
+  /* Make room for all the cells in the list of cells whose gravity unskip
+   * flags are cleared at the end */
+  if (with_self_grav || with_ext_grav) cell_grav_unskip_list_reserve(s);
+
   /* Move the active local cells to the top of the list. */
   int *local_cells = e->s->local_cells_with_tasks_top;
   int num_active_cells = 0;

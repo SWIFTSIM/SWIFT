@@ -1376,30 +1376,21 @@ void cell_activate_subcell_sinks_tasks(struct cell *ci, struct cell *cj,
   } /* Otherwise, pair interation */
 }
 
-/*! Number of cells in each block of a #cell_grav_unskip_list */
-#define cell_grav_unskip_list_block_size 4096
-
-/*! Maximal number of blocks of a #cell_grav_unskip_list */
-#define cell_grav_unskip_list_max_blocks 65536
-
 /**
  * @brief The cells on which cell_activate_subcell_grav_tasks() set an unskip
  * flag during the current unskip, so that the flags can be cleared at its end
  * without walking the trees.
- *
- * The cells are stored in blocks allocated on demand and kept from one step
- * to the next.
  */
 struct cell_grav_unskip_list {
 
-  /*! The blocks */
-  void *blocks[cell_grav_unskip_list_max_blocks];
+  /*! The cells */
+  struct cell **cells;
+
+  /*! Number of cells that fit in the list */
+  long long size;
 
   /*! Number of cells in the list */
   long long count;
-
-  /*! Lock for the allocation of the blocks */
-  swift_lock_type lock;
 };
 
 /**
@@ -1414,12 +1405,6 @@ struct cell_grav_unskip_list *cell_grav_unskip_list_new(void) {
     error("Failed to allocate the list of cells with unskip flags.");
   }
 
-  if (lock_init(&list->lock) != 0) {
-    error(
-        "Failed to initialise the lock of the list of cells with unskip "
-        "flags.");
-  }
-
   return list;
 }
 
@@ -1432,17 +1417,38 @@ void cell_grav_unskip_list_free(struct cell_grav_unskip_list *list) {
 
   if (list == NULL) return;
 
-  for (int b = 0; b < cell_grav_unskip_list_max_blocks; b++) {
-    free(list->blocks[b]);
-  }
-
-  if (lock_destroy(&list->lock) != 0) {
-    error(
-        "Failed to destroy the lock of the list of cells with unskip "
-        "flags.");
-  }
-
+  free(list->cells);
   free(list);
+}
+
+/**
+ * @brief Make sure the list of cells with a gravity unskip flag can hold all
+ * the cells of the space.
+ *
+ * Must be called before the unskip, when the list is empty.
+ *
+ * @param s The #space.
+ */
+void cell_grav_unskip_list_reserve(struct space *s) {
+
+  struct cell_grav_unskip_list *list = s->grav_unskip_flagged;
+
+#ifdef SWIFT_DEBUG_CHECKS
+  if (list->count != 0)
+    error("The list of cells with unskip flags is not empty.");
+#endif
+
+  if (list->size >= s->tot_cells) return;
+
+  /* Leave some room for the growth of the number of cells */
+  const long long new_size = 1.2 * s->tot_cells;
+
+  free(list->cells);
+  list->cells = (struct cell **)malloc(new_size * sizeof(struct cell *));
+  if (list->cells == NULL) {
+    error("Failed to allocate the list of cells with unskip flags.");
+  }
+  list->size = new_size;
 }
 
 /**
@@ -1466,63 +1472,29 @@ static void cell_set_grav_unskip_flag(struct cell *c, const uint32_t flag,
 
   /* Get a slot in the list */
   const long long ind = atomic_inc(&list->count);
-  const long long b = ind / cell_grav_unskip_list_block_size;
 
-  if (b >= cell_grav_unskip_list_max_blocks) {
-    error("Too many cells with a gravity unskip flag (%lld).", ind);
-  }
-
-  /* Allocate the block if needed (i.e. grow the list) */
-  struct cell **block = (struct cell **)lock_load_acquire_ptr(&list->blocks[b]);
-  if (block == NULL) {
-
-    lock_lock(&list->lock);
-    block = (struct cell **)list->blocks[b];
-
-    if (block == NULL) {
-
-      block = (struct cell **)malloc(cell_grav_unskip_list_block_size *
-                                     sizeof(struct cell *));
-      if (block == NULL) {
-        error("Failed to allocate the list of cells with unskip flags.");
-      }
-
-      lock_store_release_ptr(&list->blocks[b], block);
-    }
-    if (lock_unlock(&list->lock) != 0) {
-      error("Failed to unlock the list of cells with unskip flags.");
-    }
+  if (ind >= list->size) {
+    error("Too many cells with a gravity unskip flag (%lld, list size %lld).",
+          ind + 1, list->size);
   }
 
   /* Add the cell with flags to the list */
-  block[ind % cell_grav_unskip_list_block_size] = c;
+  list->cells[ind] = c;
 }
 
 /**
- * @brief Clear the gravity unskip flags of the cells of a range of blocks of
- * the list of flagged cells (threadpool mapper).
+ * @brief Clear the gravity unskip flags of a range of the list of flagged
+ * cells (threadpool mapper).
  */
 static void cell_clear_grav_unskip_flags_mapper(void *map_data,
                                                 int num_elements,
                                                 void *extra_data) {
 
-  void **blocks = (void **)map_data;
-  const struct cell_grav_unskip_list *list =
-      (const struct cell_grav_unskip_list *)extra_data;
-  const long long first_block = blocks - list->blocks;
+  struct cell **cells = (struct cell **)map_data;
 
   for (int k = 0; k < num_elements; k++) {
-    struct cell **block = (struct cell **)blocks[k];
-    const long long b = first_block + k;
-    const long long first = b * cell_grav_unskip_list_block_size;
-    const long long last =
-        min(first + cell_grav_unskip_list_block_size, list->count);
-
-    for (long long i = first; i < last; i++) {
-      cell_clear_flag(block[i - first],
-                      cell_flag_unskip_self_grav_processed |
-                          cell_flag_unskip_pair_grav_processed);
-    }
+    cell_clear_flag(cells[k], cell_flag_unskip_self_grav_processed |
+                                  cell_flag_unskip_pair_grav_processed);
   }
 }
 
@@ -1538,17 +1510,16 @@ static void cell_clear_grav_unskip_flags_mapper(void *map_data,
 void cell_clear_grav_unskip_flags(struct space *s, struct threadpool *tp) {
 
   struct cell_grav_unskip_list *list = s->grav_unskip_flagged;
-  if (list->count == 0) return;
+  const long long count = list->count;
+  if (count == 0) return;
 
-  const long long nr_blocks =
-      (list->count + cell_grav_unskip_list_block_size - 1) /
-      cell_grav_unskip_list_block_size;
-
-  if (nr_blocks > 4)
-    threadpool_map(tp, cell_clear_grav_unskip_flags_mapper, list->blocks,
-                   (int)nr_blocks, sizeof(void *), /*chunk=*/1, list);
+  /* Only use the threads when there is enough work */
+  if (count > 10000)
+    threadpool_map(tp, cell_clear_grav_unskip_flags_mapper, list->cells,
+                   (int)count, sizeof(struct cell *),
+                   threadpool_auto_chunk_size, NULL);
   else
-    cell_clear_grav_unskip_flags_mapper(list->blocks, (int)nr_blocks, list);
+    cell_clear_grav_unskip_flags_mapper(list->cells, (int)count, NULL);
 
   list->count = 0;
 }

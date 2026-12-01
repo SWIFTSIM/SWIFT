@@ -660,6 +660,7 @@ int cell_activate_subcell_grav_tasks(struct cell *ci, struct cell *cj,
                                      struct scheduler *s);
 struct cell_grav_unskip_list *cell_grav_unskip_list_new(void);
 void cell_grav_unskip_list_free(struct cell_grav_unskip_list *list);
+void cell_grav_unskip_list_reserve(struct space *s);
 void cell_clear_grav_unskip_flags(struct space *s, struct threadpool *tp);
 void cell_activate_subcell_stars_tasks(struct cell *ci, struct cell *cj,
                                        struct scheduler *s,
