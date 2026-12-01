@@ -604,7 +604,7 @@ int dcdm_func(double log_a, const double y[], double f[], void *params) {
   return GSL_SUCCESS;
 }
 
-int integrate_Omega_dcdmdr(double Omega_dcdm_ini, double a_start, double a_end,
+int integrate_Omega_dcdmdr(double Omega_dcdm_ini, double a_end,
                            double Omega_dcdm_dr[2], struct cosmology *c) {
 
   /* GSL ODE integrator */
@@ -615,12 +615,13 @@ int integrate_Omega_dcdmdr(double Omega_dcdm_ini, double a_start, double a_end,
   d = gsl_odeiv2_driver_alloc_y_new(&sys, gsl_odeiv2_step_rk8pd, 1e-13, 1e-13,
                                     1e-13);
 
-  /* Reset the integration to the start */
+  /* Reset the integration to the start of the tables (no dark radiation) */
+  const double a_start = exp(c->log_a_dcdm_begin);
   Omega_dcdm_dr[0] = Omega_dcdm_ini / (a_start * a_start * a_start);
   Omega_dcdm_dr[1] = 0;
 
-  /* Integrate the ODE from the start to this row of the table */
-  double log_a = log(a_start);
+  /* Integrate the ODE from the start to the requested scale-factor */
+  double log_a = c->log_a_dcdm_begin;
   double log_a_final = log(a_end);
 
   /* Integrate */
@@ -643,7 +644,7 @@ double shoot_Omega_dcdm(double Omega_dcdm_ini, void *params) {
 
   /* Integrate the dcdm and dr densities up to z = 0 */
   double Omega_dcdm_dr[2];
-  integrate_Omega_dcdmdr(Omega_dcdm_ini, 1e-5, 1.0, Omega_dcdm_dr, c);
+  integrate_Omega_dcdmdr(Omega_dcdm_ini, 1.0, Omega_dcdm_dr, c);
 
   return (Omega_dcdm_dr[0] + Omega_dcdm_dr[1]) - c->Omega_dcdmdr_0;
 }
@@ -759,7 +760,35 @@ void cosmology_init_neutrino_tables(struct cosmology *c) {
 }
 
 /**
+ * @brief Compute the range of the dcdm and dr density interpolation tables.
+ *
+ * The early table runs from well before a_begin (where the dark radiation
+ * density is still zero) to just before a_begin; the late table runs from there
+ * to max(a_end, 1), so that the integrals to the present day are covered.
+ *
+ * @param c The #cosmology.
+ */
+static void cosmology_dcdm_table_range(struct cosmology *c) {
+
+  const double a_begin = exp(c->log_a_begin);
+  const double a_end = exp(c->log_a_end);
+
+  const double a_start = min(1e-5, 0.01 * a_begin);
+  const double a_mid = 0.99 * a_begin;
+  const double a_final = max(1., a_end);
+
+  c->log_a_dcdm_begin = log(a_start);
+  c->log_a_dcdm_mid = log(a_mid);
+  c->log_a_dcdm_end = log(a_final);
+}
+
+/**
  * @brief Initialise the dcdm and dr density interpolation tables.
+ *
+ * The ODE for the two densities is integrated once from the start of the early
+ * table, storing the solution at every node of the early and late tables.
+ *
+ * @param c The #cosmology.
  */
 void cosmology_init_dcdmdr_tables(struct cosmology *c) {
 
@@ -768,37 +797,75 @@ void cosmology_init_dcdmdr_tables(struct cosmology *c) {
 
 #ifdef HAVE_LIBGSL
 
-  /* Allocate memory for longer interpolation tables */
-  if (swift_memalign("cosmo.table", (void **)&c->dcdm_density_table,
+  /* Allocate memory for the interpolation tables */
+  if (swift_memalign("cosmo.table", (void **)&c->dcdm_density_early_table,
                      SWIFT_STRUCT_ALIGNMENT,
                      cosmology_table_length * sizeof(double)) != 0)
     error("Failed to allocate cosmology interpolation table");
-  if (swift_memalign("cosmo.table", (void **)&c->dr_density_table,
+  if (swift_memalign("cosmo.table", (void **)&c->dcdm_density_late_table,
+                     SWIFT_STRUCT_ALIGNMENT,
+                     cosmology_table_length * sizeof(double)) != 0)
+    error("Failed to allocate cosmology interpolation table");
+  if (swift_memalign("cosmo.table", (void **)&c->dr_density_early_table,
+                     SWIFT_STRUCT_ALIGNMENT,
+                     cosmology_table_length * sizeof(double)) != 0)
+    error("Failed to allocate cosmology interpolation table");
+  if (swift_memalign("cosmo.table", (void **)&c->dr_density_late_table,
                      SWIFT_STRUCT_ALIGNMENT,
                      cosmology_table_length * sizeof(double)) != 0)
     error("Failed to allocate cosmology interpolation table");
 
-  /* Time step of the interpolation table */
-  const double delta_a =
-      (c->log_a_end - c->log_a_begin) / cosmology_table_length;
+  /* Range of the tables */
+  cosmology_dcdm_table_range(c);
 
-  /* Densities at the start of the table, used to interpolate in the first bin
-   * (the tables themselves start one bin after a_begin) */
-  double Omega_begin[2];
-  const double a_begin = exp(c->log_a_begin);
-  integrate_Omega_dcdmdr(c->Omega_dcdm_ini, 1e-5, a_begin, Omega_begin, c);
-  c->dcdm_density_begin = Omega_begin[0] * (a_begin * a_begin * a_begin);
-  c->dr_density_begin =
-      Omega_begin[1] * (a_begin * a_begin * a_begin * a_begin);
+  /* Spacing of the two tables */
+  const double early_delta_a =
+      (c->log_a_dcdm_mid - c->log_a_dcdm_begin) / cosmology_table_length;
+  const double late_delta_a =
+      (c->log_a_dcdm_end - c->log_a_dcdm_mid) / cosmology_table_length;
 
-  /* Fill the density interpolation table between (a_begin, a_end) */
+  /* GSL ODE integrator */
+  gsl_odeiv2_system sys = {dcdm_func, NULL, 2, c};
+  gsl_odeiv2_driver *d = gsl_odeiv2_driver_alloc_y_new(
+      &sys, gsl_odeiv2_step_rk8pd, 1e-13, 1e-13, 1e-13);
+
+  /* Initial conditions at the start of the early table: no dark radiation */
+  const double a_start = exp(c->log_a_dcdm_begin);
+  double y[2] = {c->Omega_dcdm_ini / (a_start * a_start * a_start), 0.};
+  double log_a = c->log_a_dcdm_begin;
+
+  c->dcdm_density_early_start = c->Omega_dcdm_ini;
+  c->dr_density_early_start = 0.;
+
+  /* Fill the early tables between (a_start, a_mid) */
   for (int i = 0; i < cosmology_table_length; i++) {
-    double Omega_dcdm_dr[2];
-    double a = exp(c->log_a_begin + delta_a * (i + 1));
-    integrate_Omega_dcdmdr(c->Omega_dcdm_ini, 1e-5, a, Omega_dcdm_dr, c);
-    c->dcdm_density_table[i] = Omega_dcdm_dr[0] * (a * a * a);
-    c->dr_density_table[i] = Omega_dcdm_dr[1] * (a * a * a * a);
+    const double log_a_target = c->log_a_dcdm_begin + early_delta_a * (i + 1);
+    const int status = gsl_odeiv2_driver_apply(d, &log_a, log_a_target, y);
+    if (status != GSL_SUCCESS)
+      error("GSL ODE driver returned error code %d.", status);
+    const double a = exp(log_a);
+    c->dcdm_density_early_table[i] = y[0] * (a * a * a);
+    c->dr_density_early_table[i] = y[1] * (a * a * a * a);
   }
+
+  /* The late tables start where the early ones end */
+  c->dcdm_density_late_start =
+      c->dcdm_density_early_table[cosmology_table_length - 1];
+  c->dr_density_late_start =
+      c->dr_density_early_table[cosmology_table_length - 1];
+
+  /* Fill the late tables between (a_mid, a_final) */
+  for (int i = 0; i < cosmology_table_length; i++) {
+    const double log_a_target = c->log_a_dcdm_mid + late_delta_a * (i + 1);
+    const int status = gsl_odeiv2_driver_apply(d, &log_a, log_a_target, y);
+    if (status != GSL_SUCCESS)
+      error("GSL ODE driver returned error code %d.", status);
+    const double a = exp(log_a);
+    c->dcdm_density_late_table[i] = y[0] * (a * a * a);
+    c->dr_density_late_table[i] = y[1] * (a * a * a * a);
+  }
+
+  gsl_odeiv2_driver_free(d);
 
 #else
 
@@ -1216,6 +1283,9 @@ void cosmology_init(struct swift_params *params, const struct unit_system *us,
   /* Find the initial decaying dark matter density */
   if (c->Omega_dcdmdr_0 > 0.) {
 #ifdef HAVE_LIBGSL
+    /* Range of the dcdm tables (needed to start the ODE integration) */
+    cosmology_dcdm_table_range(c);
+
     double Omega_dcdm_ini = c->Omega_dcdmdr_0;  // initial guess
     /* The value will be in this range */
     double Omega_dcdm_ini_min = 0.0;
@@ -1253,8 +1323,10 @@ void cosmology_init(struct swift_params *params, const struct unit_system *us,
     c->Omega_dcdm_ini = Omega_dcdm_ini;
 
     /* Prepare the density interpolation tables */
-    c->dcdm_density_table = NULL;
-    c->dr_density_table = NULL;
+    c->dcdm_density_early_table = NULL;
+    c->dcdm_density_late_table = NULL;
+    c->dr_density_early_table = NULL;
+    c->dr_density_late_table = NULL;
     cosmology_init_dcdmdr_tables(c);
 #else
     error(
@@ -1263,10 +1335,17 @@ void cosmology_init(struct swift_params *params, const struct unit_system *us,
 #endif
   } else {
     c->Omega_dcdm_ini = 0.;
-    c->dcdm_density_table = NULL;
-    c->dr_density_table = NULL;
-    c->dcdm_density_begin = 0.;
-    c->dr_density_begin = 0.;
+    c->log_a_dcdm_begin = 0.;
+    c->log_a_dcdm_mid = 0.;
+    c->log_a_dcdm_end = 0.;
+    c->dcdm_density_early_table = NULL;
+    c->dcdm_density_late_table = NULL;
+    c->dr_density_early_table = NULL;
+    c->dr_density_late_table = NULL;
+    c->dcdm_density_early_start = 0.;
+    c->dcdm_density_late_start = 0.;
+    c->dr_density_early_start = 0.;
+    c->dr_density_late_start = 0.;
   }
 
   /* Initialise the interpolation tables */
@@ -1375,10 +1454,17 @@ void cosmology_init_no_cosmo(struct cosmology *c) {
   c->time_interp_table = NULL;
   c->neutrino_density_early_table = NULL;
   c->neutrino_density_late_table = NULL;
-  c->dcdm_density_table = NULL;
-  c->dr_density_table = NULL;
-  c->dcdm_density_begin = 0.;
-  c->dr_density_begin = 0.;
+  c->log_a_dcdm_begin = 0.;
+  c->log_a_dcdm_mid = 0.;
+  c->log_a_dcdm_end = 0.;
+  c->dcdm_density_early_table = NULL;
+  c->dcdm_density_late_table = NULL;
+  c->dr_density_early_table = NULL;
+  c->dr_density_late_table = NULL;
+  c->dcdm_density_early_start = 0.;
+  c->dcdm_density_late_start = 0.;
+  c->dr_density_early_start = 0.;
+  c->dr_density_late_start = 0.;
   c->time_interp_table_offset = 0.;
   c->scale_factor_interp_table = NULL;
   c->comoving_distance_interp_table = NULL;
@@ -1643,13 +1729,18 @@ double cosmology_get_dcdm_density(const struct cosmology *c, double a) {
 
   const double log_a = log(a);
 
-  if (log_a <= c->log_a_begin)
-    return c->dcdm_density_begin;
-  else if (log_a < c->log_a_end)
-    return interp_density_table(c->dcdm_density_table, c->dcdm_density_begin,
-                                log_a, c->log_a_begin, c->log_a_end);
+  if (log_a <= c->log_a_dcdm_begin)
+    return c->dcdm_density_early_start;
+  else if (log_a < c->log_a_dcdm_mid)
+    return interp_density_table(c->dcdm_density_early_table,
+                                c->dcdm_density_early_start, log_a,
+                                c->log_a_dcdm_begin, c->log_a_dcdm_mid);
+  else if (log_a < c->log_a_dcdm_end)
+    return interp_density_table(c->dcdm_density_late_table,
+                                c->dcdm_density_late_start, log_a,
+                                c->log_a_dcdm_mid, c->log_a_dcdm_end);
   else
-    return c->dcdm_density_table[cosmology_table_length - 1];
+    return c->dcdm_density_late_table[cosmology_table_length - 1];
 }
 
 /**
@@ -1667,13 +1758,18 @@ double cosmology_get_dr_density(const struct cosmology *c, double a) {
 
   const double log_a = log(a);
 
-  if (log_a <= c->log_a_begin)
-    return c->dr_density_begin;
-  else if (log_a < c->log_a_end)
-    return interp_density_table(c->dr_density_table, c->dr_density_begin,
-                                log_a, c->log_a_begin, c->log_a_end);
+  if (log_a <= c->log_a_dcdm_begin)
+    return c->dr_density_early_start;
+  else if (log_a < c->log_a_dcdm_mid)
+    return interp_density_table(c->dr_density_early_table,
+                                c->dr_density_early_start, log_a,
+                                c->log_a_dcdm_begin, c->log_a_dcdm_mid);
+  else if (log_a < c->log_a_dcdm_end)
+    return interp_density_table(c->dr_density_late_table,
+                                c->dr_density_late_start, log_a,
+                                c->log_a_dcdm_mid, c->log_a_dcdm_end);
   else
-    return c->dr_density_table[cosmology_table_length - 1];
+    return c->dr_density_late_table[cosmology_table_length - 1];
 }
 
 /**
@@ -1830,8 +1926,10 @@ void cosmology_clean(struct cosmology *c) {
     swift_free("degnu", c->deg_nu);
   }
   if (c->Omega_dcdmdr_0 > 0.) {
-    swift_free("cosmo.table", c->dcdm_density_table);
-    swift_free("cosmo.table", c->dr_density_table);
+    swift_free("cosmo.table", c->dcdm_density_early_table);
+    swift_free("cosmo.table", c->dcdm_density_late_table);
+    swift_free("cosmo.table", c->dr_density_early_table);
+    swift_free("cosmo.table", c->dr_density_late_table);
   }
 }
 

@@ -277,17 +277,38 @@ struct cosmology {
   /*! Massive neutrino density interpolation table at late times */
   double *neutrino_density_late_table;
 
-  /*! Decaying cold dark matter density interpolation table */
-  double *dcdm_density_table;
+  /*! Log of starting expansion factor for the dcdm/dr interpolation tables */
+  double log_a_dcdm_begin;
 
-  /*! Dark radiation density interpolation table */
-  double *dr_density_table;
+  /*! Log of midpoint expansion factor for the dcdm/dr interpolation tables */
+  double log_a_dcdm_mid;
 
-  /*! Decaying cold dark matter density at the start of the table (a_begin) */
-  double dcdm_density_begin;
+  /*! Log of final expansion factor for the dcdm/dr interpolation tables */
+  double log_a_dcdm_end;
 
-  /*! Dark radiation density at the start of the table (a_begin) */
-  double dr_density_begin;
+  /*! Decaying cold dark matter density interpolation table at early times */
+  double *dcdm_density_early_table;
+
+  /*! Decaying cold dark matter density interpolation table at late times */
+  double *dcdm_density_late_table;
+
+  /*! Dark radiation density interpolation table at early times */
+  double *dr_density_early_table;
+
+  /*! Dark radiation density interpolation table at late times */
+  double *dr_density_late_table;
+
+  /*! Decaying cold dark matter density at the start of the early table */
+  double dcdm_density_early_start;
+
+  /*! Decaying cold dark matter density at the start of the late table */
+  double dcdm_density_late_start;
+
+  /*! Dark radiation density at the start of the early table */
+  double dr_density_early_start;
+
+  /*! Dark radiation density at the start of the late table */
+  double dr_density_late_start;
 
   /*! Time between Big Bang and first entry in the table */
   double time_interp_table_offset;
