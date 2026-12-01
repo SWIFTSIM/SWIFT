@@ -22,6 +22,9 @@
 
 #ifdef HAVE_FFTW
 #include <fftw3.h>
+#if defined(WITH_MPI) && defined(HAVE_MPI_FFTW)
+#include <fftw3-mpi.h>
+#endif
 #endif
 #ifdef WITH_MPI
 #include <mpi.h>
@@ -42,6 +45,7 @@
 #include "kernel_long_gravity.h"
 #include "memuse.h"
 #include "mesh_gravity.h"
+#include "mesh_gravity_mpi.h"
 #include "mesh_gravity_patch.h"
 #include "neutrino.h"
 #include "parser.h"
@@ -156,13 +160,15 @@ static void zoom_mesh_set_geometry(struct zoom_pm_mesh *mesh,
   mesh->r_cut_min = mesh->r_s * r_cut_min_ratio;
 
   /* The replicated mesh is indexed and reduced over MPI with plain ints. */
-  if (8. * mesh->N[0] * mesh->N[1] * mesh->N[2] > (double)INT_MAX) {
+  if (!mesh->distributed_mesh &&
+      8. * mesh->N[0] * mesh->N[1] * mesh->N[2] > (double)INT_MAX) {
     error(
         "Gravity:zoom_mesh_side_length is too large for the current "
         "zero-padded zoom mesh implementation. The active mesh has "
         "[%d, %d, %d] cells, but the zero padded Hockney-Eastwood FFT uses "
         "twice as many along each axis, which is more than %d cells in "
-        "total. Decrease Gravity:zoom_mesh_side_length.",
+        "total. Decrease Gravity:zoom_mesh_side_length or enable "
+        "Gravity:distributed_mesh.",
         mesh->N[0], mesh->N[1], mesh->N[2], INT_MAX);
   }
 
@@ -244,12 +250,6 @@ void zoom_mesh_init(struct zoom_pm_mesh *mesh, struct swift_params *params,
         "conditions to support the low resolution mesh.");
   }
 
-  /* The zoom mesh is not distributed over MPI ranks */
-  if (props->distributed_mesh) {
-    error(
-        "The zoom gravity mesh does not support Gravity:distributed_mesh yet.");
-  }
-
   /* Ensure that the zoom region has been initialized. */
   if (s->zoom_props == NULL) {
     error("Gravity:zoom_mesh requested before zoom region initialization.");
@@ -308,6 +308,7 @@ void zoom_mesh_init(struct zoom_pm_mesh *mesh, struct swift_params *params,
   /* Fill in the mesh structure. */
   mesh->enabled = 1;
   mesh->nr_threads = nr_threads;
+  mesh->distributed_mesh = props->distributed_mesh;
   mesh->use_local_patches = props->mesh_uses_local_patches;
   mesh->buffer_cells = buffer_cells;
   mesh->side_length = side_length;
@@ -401,17 +402,22 @@ void zoom_mesh_allocate(struct zoom_pm_mesh *mesh) {
 
 #ifdef HAVE_FFTW
 
-  /* The active mesh is embedded in a zero-padded mesh twice as large along
-   * each axis */
-  const size_t real_size = (size_t)8 * mesh->N[0] * mesh->N[1] * mesh->N[2];
+  if (mesh->distributed_mesh) {
 
-  /* Allocate the memory for the combined density and potential array */
-  mesh->potential_global = (double *)fftw_malloc(sizeof(double) * real_size);
-  if (mesh->potential_global == NULL) {
-    error("Error allocating memory for the zoom gravity mesh.");
+  } else {
+
+    /* The active mesh is embedded in a zero-padded mesh twice as large along
+     * each axis */
+    const size_t real_size = (size_t)8 * mesh->N[0] * mesh->N[1] * mesh->N[2];
+
+    /* Allocate the memory for the combined density and potential array */
+    mesh->potential_global = (double *)fftw_malloc(sizeof(double) * real_size);
+    if (mesh->potential_global == NULL) {
+      error("Error allocating memory for the zoom gravity mesh.");
+    }
+    memuse_log_allocation("fftw_zoom_mesh.potential", mesh->potential_global, 1,
+                          sizeof(double) * real_size);
   }
-  memuse_log_allocation("fftw_zoom_mesh.potential", mesh->potential_global, 1,
-                        sizeof(double) * real_size);
 #else
   error("No FFTW library found. Cannot compute zoom mesh gravity.");
 #endif
@@ -426,7 +432,7 @@ void zoom_mesh_free(struct zoom_pm_mesh *mesh) {
 
 #ifdef HAVE_FFTW
 
-  if (mesh->potential_global) {
+  if (!mesh->distributed_mesh && mesh->potential_global) {
     memuse_log_allocation("fftw_zoom_mesh.potential", mesh->potential_global, 0,
                           0);
     fftw_free(mesh->potential_global);
@@ -1484,6 +1490,229 @@ static void zoom_mesh_compute_potential_global(struct zoom_pm_mesh *mesh,
 #endif
 
 /**
+ * @brief Compute the zoom mesh correction to the gravity forces.
+ *
+ * This version uses the MPI version of FFTW with the zero-padded mesh
+ * distributed in slices over the MPI ranks, as done for the global mesh in
+ * compute_potential_distributed().
+ *
+ * @param mesh The #zoom_pm_mesh.
+ * @param s The #space containing the particles.
+ * @param tp The #threadpool object used for parallelisation.
+ * @param verbose Are we talkative?
+ */
+static void zoom_mesh_compute_potential_distributed(struct zoom_pm_mesh *mesh,
+                                                    const struct space *s,
+                                                    struct threadpool *tp,
+                                                    const int verbose) {
+
+#if defined(WITH_MPI) && defined(HAVE_MPI_FFTW)
+
+  const int nr_local_cells = s->nr_local_cells;
+
+  /* Some useful constants. The FFTs are performed on the zero-padded mesh. */
+  const ptrdiff_t M[3] = {2 * mesh->N[0], 2 * mesh->N[1], 2 * mesh->N[2]};
+
+  ticks tic = getticks();
+
+  /* Create an array of mesh patches. One per local top-level cell. */
+  struct pm_mesh_patch *local_patches = (struct pm_mesh_patch *)malloc(
+      nr_local_cells * sizeof(struct pm_mesh_patch));
+  if (local_patches == NULL) {
+    error("Could not allocate array of local mesh patches!");
+  }
+  memset(local_patches, 0, nr_local_cells * sizeof(struct pm_mesh_patch));
+
+  /* Calculate contributions to density field on this MPI rank */
+  zoom_mpi_mesh_accumulate_gparts_to_local_patches(tp, mesh, s, local_patches);
+  if (verbose) {
+    message("Zoom mesh: Accumulating mass to local patches took %.3f %s.",
+            clocks_from_ticks(getticks() - tic), clocks_getunit());
+  }
+
+  tic = getticks();
+
+  /* Ask FFTW what slice of the density field we need to store on this task.
+     Note that fftw_mpi_local_size_3d works in terms of the size of the complex
+     output. The last dimension of the real input is padded to 2*(M[2]/2+1).
+     The first two dimensions of the output are transposed, so the Fourier
+     transform is stored in slices along the y axis. */
+  /* TODO: The mesh is always split into slices along the x axis. For a zoom
+   * region that is short along x this gives few, thick slices and can leave
+   * ranks without any. Splitting along the longest axis instead would balance
+   * the slices better, but requires permuting the axes of the mesh
+   * consistently in the mass assignment, the kernel and the force
+   * interpolation. */
+  ptrdiff_t local_n0, local_0_start, local_n1, local_1_start;
+  ptrdiff_t nalloc = fftw_mpi_local_size_3d_transposed(
+      M[0], M[1], M[2] / 2 + 1, MPI_COMM_WORLD, &local_n0, &local_0_start,
+      &local_n1, &local_1_start);
+  if (verbose) {
+    message("Zoom mesh: Local density field slice has thickness %d.",
+            (int)local_n0);
+  }
+  if (verbose) {
+    message("Zoom mesh: local patch size = %d, local mesh cells = %lld",
+            nr_local_cells, (long long)(local_n0 * M[1] * M[2]));
+  }
+
+  /* Allocate storage for mesh slices.
+   *
+   * Note: nalloc is the number of *complex* values.
+   */
+  double *rho_slice = (double *)fftw_malloc(2 * nalloc * sizeof(double));
+  memset(rho_slice, 0, 2 * nalloc * sizeof(double));
+
+  tic = getticks();
+
+  /* Construct density field slices from contributions stored in the local
+   * patches.
+   * Note: This cleans up the local_patches entries. */
+  zoom_mpi_mesh_local_patches_to_slices(mesh, (int)local_n0, local_patches,
+                                        nr_local_cells, rho_slice, tp, verbose);
+  if (verbose) {
+    message("Zoom mesh: Assembling mesh slices took %.3f %s.",
+            clocks_from_ticks(getticks() - tic), clocks_getunit());
+  }
+
+  /* Build and transform the static correction kernel only once. */
+  if (mesh->kernel_fft == NULL) {
+
+    tic = getticks();
+
+    double *kernel_slice = (double *)fftw_malloc(2 * nalloc * sizeof(double));
+    fftw_complex *fkernel_slice =
+        (fftw_complex *)fftw_malloc(nalloc * sizeof(fftw_complex));
+    if (kernel_slice == NULL || fkernel_slice == NULL) {
+      error("Error allocating zoom mesh kernel arrays.");
+    }
+    memset(kernel_slice, 0, 2 * nalloc * sizeof(double));
+    memuse_log_allocation("fftw_zoom_mesh.kernel_fft", fkernel_slice, 1,
+                          nalloc * sizeof(fftw_complex));
+
+    /* The last dimension of the real input is padded to 2*(M[2]/2+1). */
+    zoom_mesh_kernel(tp, mesh, kernel_slice, s->e->mesh->r_s_inv,
+                     (int)local_0_start, (int)local_n0, /*pad=*/2);
+
+    fftw_plan mpi_kernel_plan = fftw_mpi_plan_dft_r2c_3d(
+        M[0], M[1], M[2], kernel_slice, fkernel_slice, MPI_COMM_WORLD,
+        FFTW_ESTIMATE | FFTW_MPI_TRANSPOSED_OUT | FFTW_DESTROY_INPUT);
+    fftw_execute(mpi_kernel_plan);
+    fftw_destroy_plan(mpi_kernel_plan);
+
+    /* The transposed output is stored in slices along the y axis. */
+    zoom_mesh_deconvolve_kernel(tp, mesh, fkernel_slice, (int)local_1_start,
+                                (int)local_n1, /*first_axis=*/1);
+
+    fftw_free(kernel_slice);
+    mesh->kernel_fft = fkernel_slice;
+
+    if (verbose) {
+      message("Constructing the zoom mesh kernel took %.3f %s.",
+              clocks_from_ticks(getticks() - tic), clocks_getunit());
+    }
+  }
+
+  tic = getticks();
+
+  /* Allocate storage for the slices of the FFT of the density mesh */
+  fftw_complex *frho_slice =
+      (fftw_complex *)fftw_malloc(nalloc * sizeof(fftw_complex));
+
+  /* Carry out the MPI Fourier transform. We can save a bit of time
+   * if we allow FFTW to transpose the first two dimensions of the output.
+   *
+   * Layout of the MPI FFTW input and output:
+   *
+   * Input mesh contains M[0]*M[1]*M[2] reals, padded to
+   * M[0]*M[1]*(2*(M[2]/2+1)). Each MPI rank has a slice of thickness
+   * local_n0 starting at local_0_start in the first dimension.
+   *
+   * Output Fourier transform is M[1]*M[0]*(M[2]/2+1) complex values, as the
+   * first two dimensions of the transform are transposed in the output. Each
+   * MPI rank has a slice of thickness local_n1 starting at local_1_start in
+   * the first dimension.
+   */
+  fftw_plan mpi_plan = fftw_mpi_plan_dft_r2c_3d(
+      M[0], M[1], M[2], rho_slice, frho_slice, MPI_COMM_WORLD,
+      FFTW_ESTIMATE | FFTW_MPI_TRANSPOSED_OUT | FFTW_DESTROY_INPUT);
+  fftw_execute(mpi_plan);
+  fftw_destroy_plan(mpi_plan);
+  if (verbose) {
+    message("Zoom mesh: MPI Forward Fourier transform took %.3f %s.",
+            clocks_from_ticks(getticks() - tic), clocks_getunit());
+  }
+
+  tic = getticks();
+
+  /* Multiply the local slice of the MPI mesh by the kernel. The inverse FFTW
+   * transform is unnormalised, hence the explicit factor of one over the
+   * number of cells in the zero-padded mesh here. */
+  struct zoom_multiply_mapper_data multiply_data = {
+      .density = frho_slice,
+      .kernel = (const fftw_complex *)mesh->kernel_fft,
+      .norm = 1. / ((double)M[0] * M[1] * M[2])};
+  threadpool_map(tp, zoom_mesh_multiply_mapper, frho_slice,
+                 (size_t)local_n1 * M[0] * (M[2] / 2 + 1), sizeof(fftw_complex),
+                 threadpool_auto_chunk_size, &multiply_data);
+  if (verbose) {
+    message("Applying zoom mesh kernel took %.3f %s.",
+            clocks_from_ticks(getticks() - tic), clocks_getunit());
+  }
+
+  tic = getticks();
+
+  /* Carry out the reverse MPI Fourier transform */
+  fftw_plan mpi_inverse_plan = fftw_mpi_plan_dft_c2r_3d(
+      M[0], M[1], M[2], frho_slice, rho_slice, MPI_COMM_WORLD,
+      FFTW_ESTIMATE | FFTW_MPI_TRANSPOSED_IN | FFTW_DESTROY_INPUT);
+  fftw_execute(mpi_inverse_plan);
+  fftw_destroy_plan(mpi_inverse_plan);
+
+  if (verbose) {
+    message("Zoom mesh: MPI Reverse Fourier transform took %.3f %s.",
+            clocks_from_ticks(getticks() - tic), clocks_getunit());
+  }
+
+  /* We can now free the Fourier-space data */
+  fftw_free(frho_slice);
+
+  tic = getticks();
+
+  /* Fetch MPI mesh entries we need on this rank from other ranks */
+  zoom_mpi_mesh_fetch_potential(mesh, s, local_0_start, local_n0, rho_slice,
+                                local_patches, tp, verbose);
+
+  if (verbose) {
+    message("Zoom mesh: Fetching local potential took %.3f %s.",
+            clocks_from_ticks(getticks() - tic), clocks_getunit());
+  }
+
+  /* Free the local slice of the potential */
+  fftw_free(rho_slice);
+
+  tic = getticks();
+
+  /* Compute accelerations and potentials for the gparts */
+  zoom_mpi_mesh_update_gparts(local_patches, mesh, s, tp);
+
+  /* Clean the local patches array */
+  for (int i = 0; i < nr_local_cells; ++i) {
+    pm_mesh_patch_clean(&local_patches[i]);
+  }
+  free(local_patches);
+
+  if (verbose) {
+    message("Zoom mesh: Computing mesh accelerations took %.3f %s.",
+            clocks_from_ticks(getticks() - tic), clocks_getunit());
+  }
+
+#else
+  error("No FFTW MPI library available. Cannot compute distributed mesh.");
+#endif
+}
+
+/**
  * @brief Report covered cells whose particles are softened beyond r_s.
  *
  * Uses the maximal softening recorded in the multipoles of the cells that
@@ -1551,7 +1780,8 @@ double zoom_mesh_check_softening(struct zoom_pm_mesh *mesh,
 /**
  * @brief Add the isolated zoom mesh correction to covered particles.
  *
- * Report any covered particles softened beyond r_s, then do the FFT solve.
+ * Report any covered particles softened beyond r_s, then select the replicated
+ * or distributed FFT solve.
  *
  * @param mesh The #zoom_pm_mesh, or NULL when disabled.
  * @param s The #space containing the particles.
@@ -1566,5 +1796,9 @@ void zoom_mesh_compute_potential(struct zoom_pm_mesh *mesh,
 
   zoom_mesh_check_softening(mesh, s);
 
-  zoom_mesh_compute_potential_global(mesh, s, tp, verbose);
+  if (mesh->distributed_mesh) {
+    zoom_mesh_compute_potential_distributed(mesh, s, tp, verbose);
+  } else {
+    zoom_mesh_compute_potential_global(mesh, s, tp, verbose);
+  }
 }
