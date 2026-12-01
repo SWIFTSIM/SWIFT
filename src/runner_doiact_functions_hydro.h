@@ -1687,9 +1687,6 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
 
     const float hi = pi->h;
 
-    /* The pairs of pi are out of the range of h we care about */
-    if (hi >= h_hi) continue;
-
     /* Is there anything we need to interact with (for this specific hi) ? */
     const double di = sort_i[pid].d + hi * kernel_gamma + dx_max - rshift;
     if (di < dj_min) continue;
@@ -1700,10 +1697,14 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
     const float piy = pi->x[1] - shift_i[1];
     const float piz = pi->x[2] - shift_i[2];
 
-    /* A foreign active pi loops over all of cj if the loop writes inactive
-       neighbours: an inactive local pj gets the pair term on this rank only */
-    const int update_i =
-        PART_IS_ACTIVE(pi, e) && (local_i || LOOP_UPDATES_INACTIVE_NEIGHBOURS);
+    /* Can pi be updated here? It may itself be smaller than this level
+     * (hi < h_lo) when its partner sits at this level, so only hi < h_hi is
+     * checked; the pair's window is checked below. A foreign active pi loops
+     * over all of cj if the loop writes inactive neighbours: an inactive
+     * local pj gets the pair term on this rank only. */
+    const int update_i = PART_IS_ACTIVE(pi, e) &&
+                         (local_i || LOOP_UPDATES_INACTIVE_NEIGHBOURS) &&
+                         (hi < h_hi);
 
     /* Do we need to only check active parts in cj
        (i.e. pi does not need updating) ? */
@@ -1774,7 +1775,7 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
 
         /* Hit or miss?
            (note that we will do the other condition in the reverse loop) */
-        if (r2 < hig2 && h_pair >= h_lo) {
+        if (r2 < hig2 && (hi < h_hi) && (h_pair >= h_lo)) {
 
 #ifdef SWIFT_DEBUG_CHECKS
           if (h_pair < h_lo || h_pair >= h_hi)
@@ -1946,9 +1947,6 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
 
     const float hj = pj->h;
 
-    /* The pairs met here have hi < hj, so hj is their key */
-    if (hj < h_lo || hj >= h_hi) continue;
-
     /* Is there anything we need to interact with (for this specific hj) ? */
     const double dj = sort_j[pjd].d - hj * kernel_gamma - dx_max;
     if (dj > di_max - rshift) continue;
@@ -1959,9 +1957,13 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
     const float pjy = pj->x[1] - shift_j[1];
     const float pjz = pj->x[2] - shift_j[2];
 
-    /* Same for a foreign active pj and an inactive local pi */
-    const int update_j =
-        PART_IS_ACTIVE(pj, e) && (local_j || LOOP_UPDATES_INACTIVE_NEIGHBOURS);
+    /* Can pj be updated here? It may itself be smaller than this level
+     * (hj < h_lo) when its partner sits at this level, so only hj < h_hi is
+     * checked; the pair's window is checked below. Same as above for a
+     * foreign active pj and an inactive local pi. */
+    const int update_j = PART_IS_ACTIVE(pj, e) &&
+                         (local_j || LOOP_UPDATES_INACTIVE_NEIGHBOURS) &&
+                         (hj < h_hi);
 
     /* Do we need to only check active parts in ci
        (i.e. pj does not need updating) ? */
@@ -1983,9 +1985,7 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
 
         const float hi = pi->h;
         const float hig2 = hi * hi * kernel_gamma2;
-#ifdef SWIFT_DEBUG_CHECKS
         const float h_pair = max(hi, hj);
-#endif
 
         /* Get the position of pi in the right frame */
         const float pix = pi->x[0] - shift_i[0];
@@ -2034,7 +2034,7 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
 
         /* Hit or miss?
            (note that we must avoid the r2 < hig2 cases we already processed) */
-        if (r2 < hjg2 && r2 >= hig2) {
+        if (r2 < hjg2 && r2 >= hig2 && (hj < h_hi) && (h_pair >= h_lo)) {
 
 #ifdef SWIFT_DEBUG_CHECKS
           if (h_pair < h_lo || h_pair >= h_hi)
@@ -2077,9 +2077,7 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
 
         const float hi = pi->h;
         const float hig2 = hi * hi * kernel_gamma2;
-#ifdef SWIFT_DEBUG_CHECKS
         const float h_pair = max(hi, hj);
-#endif
 
         /* Get the position of pi in the right frame */
         const float pix = pi->x[0] - shift_i[0];
@@ -2129,6 +2127,11 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
         /* Hit or miss?
            (note that we must avoid the r2 < hig2 cases we already processed) */
         if (r2 < hjg2 && r2 >= hig2) {
+
+          /* A pair is handled once, at the level of the larger h. */
+          const int pair_in_window = (h_pair >= h_lo) && (h_pair < h_hi);
+
+          if (!pair_in_window) continue;
 
           const int doi = PART_IS_ACTIVE(pi, e) && local_i;
 
@@ -2628,11 +2631,8 @@ void DOSELF2(struct runner *r, const struct cell *c, const float h_lo,
     const float hi = pi->h;
     const float hig2 = hi * hi * kernel_gamma2;
 
-    /* The pairs of pi are out of the range of h we care about */
-    if (hi >= h_hi) continue;
-
-    /* Is the ith particle active? */
-    const int update_i = PART_IS_ACTIVE(pi, e);
+    /* Is the ith particle active and in the range of h we care about? */
+    const int update_i = PART_IS_ACTIVE(pi, e) && (hi < h_hi);
 
     /* If false then it can only act as a neighbour of others */
     if (!update_i) {
@@ -2664,7 +2664,7 @@ void DOSELF2(struct runner *r, const struct cell *c, const float h_lo,
 
         /* Hit or miss?
          * The pair is handled once, at the level of the larger h. */
-        if ((r2 < hig2 || r2 < hjg2) && h_pair >= h_lo) {
+        if ((r2 < hig2 || r2 < hjg2) && (hi < h_hi) && (h_pair >= h_lo)) {
 
 #ifdef SWIFT_DEBUG_CHECKS
           if (h_pair < h_lo || h_pair >= h_hi)
