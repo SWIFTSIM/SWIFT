@@ -201,11 +201,29 @@ void neutrino_response_init(struct neutrino_response *numesh,
   read_transfer_function(h_file, d_b_name, delta_b, N_z, N_k);
   read_transfer_function(h_file, d_ncdm_name, delta_ncdm, N_z, N_k);
 
-  /* Compute the background mass ratio of cdm to cb (= cdm + baryon) */
-  const double f_cdm = c->Omega_cdm / (c->Omega_cdm + c->Omega_b);
+  /* Allocate temporary memory for the redshifts */
+  double *redshifts;
+  if ((redshifts = (double *)swift_malloc("redshifts", sizeof(double) * N_z)) ==
+      NULL)
+    error("Failed to allocate memory for redshifts.");
+
+  /* Open the redshifts dataset, read the data, then close it */
+  h_data = H5Dopen2(h_file, z_name, H5P_DEFAULT);
+  h_err = H5Dread(h_data, H5T_NATIVE_DOUBLE, H5S_ALL, H5S_ALL, H5P_DEFAULT,
+                  redshifts);
+  if (h_err < 0) error("Error reading dataset '%s'.\n", z_name);
+  H5Dclose(h_data);
 
   /* Compute the transfer function ratio */
   for (hsize_t i = 0; i < N_z; i++) {
+
+    /* Background mass ratio of dark matter (stable + decaying) to cb
+     * (= dark matter + baryons) at this redshift. With decaying dark matter,
+     * the cdm transfer function must describe the total dark matter. */
+    const double a_i = 1.0 / (1.0 + redshifts[i]);
+    const double Omega_dm = c->Omega_cdm + cosmology_get_dcdm_density(c, a_i);
+    const double f_cdm = Omega_dm / (Omega_dm + c->Omega_b);
+
     for (hsize_t j = 0; j < N_k; j++) {
       /* Fetch the data */
       double d_cdm = delta_cdm[N_k * i + j];
@@ -265,22 +283,11 @@ void neutrino_response_init(struct neutrino_response *numesh,
   const double z_max = 1.0 / a_min - 1.0;
   const double z_min = 1.0 / a_max - 1.0;
 
-  /* Allocate temporary memory for the redshifts and wavenumbers */
-  double *redshifts;
+  /* Allocate temporary memory for the wavenumbers */
   double *wavenumbers;
-  if ((redshifts = (double *)swift_malloc("redshifts", sizeof(double) * N_z)) ==
-      NULL)
-    error("Failed to allocate memory for redshifts.");
   if ((wavenumbers =
            (double *)swift_malloc("wavenumbers", sizeof(double) * N_k)) == NULL)
     error("Failed to allocate memory for wavenumbers.");
-
-  /* Open the redshifts dataset, read the data, then close it */
-  h_data = H5Dopen2(h_file, z_name, H5P_DEFAULT);
-  h_err = H5Dread(h_data, H5T_NATIVE_DOUBLE, H5S_ALL, H5S_ALL, H5P_DEFAULT,
-                  redshifts);
-  if (h_err < 0) error("Error reading dataset '%s'.\n", z_name);
-  H5Dclose(h_data);
 
   /* Open the wavenumbers dataset, read the data, then close it */
   h_data = H5Dopen2(h_file, k_name, H5P_DEFAULT);
@@ -541,7 +548,9 @@ void neutrino_response_compute(const struct space *s, struct pm_mesh *mesh,
   /* Calculate the background neutrino density */
   const double a = numesh->fixed_bg_density ? 1.0 : c->a;
   const double Omega_nu = cosmology_get_neutrino_density(c, a);
-  const double Omega_m = c->Omega_cdm + c->Omega_b;  // does not include nu's
+  const double Omega_dcdm = cosmology_get_dcdm_density(c, a);
+  /* Does not include the neutrinos */
+  const double Omega_m = c->Omega_cdm + c->Omega_b + Omega_dcdm;
   /* The comoving density is (Omega_nu * a^-4) * a^3  = Omega_nu / a */
   const double bg_density_ratio = (Omega_nu / a) / Omega_m;
 
