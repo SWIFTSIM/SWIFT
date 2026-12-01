@@ -31,6 +31,8 @@ Cosmology:
   N_nu:           2             # (Optional) Integer number of massive neutrinos. Note that neutrinos do NOT contribute to Omega_m = Omega_cdm + Omega_b in our conventions.
   M_nu_eV:        0.05, 0.01    # (Optional) Comma-separated list of N_nu nonzero neutrino masses in electron-volts
   deg_nu:         1.0, 1.0      # (Optional) Comma-separated list of N_nu neutrino degeneracies (default values of 1.0)
+  Omega_dcdmdr_0: 0.            # (Optional) Present-day density parameter of decaying dark matter plus its dark-radiation decay products. Omega_cdm is then the stable cold dark matter only. Default: 0 (no decays).
+  Gamma_dcdm:     0.            # (Required if Omega_dcdmdr_0 > 0) Decay rate of the decaying dark matter in km/s/Mpc (same units as H0, e.g. 6.74 km/s/Mpc corresponds to Gamma = 0.1 H0 for h = 0.6737).
 
 # Parameters for the hydrodynamics scheme
 SPH:

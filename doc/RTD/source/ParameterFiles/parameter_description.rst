@@ -198,6 +198,27 @@ By default, SWIFT will assume non-degenerate species and
 :math:`T_{\nu,0}=(4/11)^{1/3}T_{\rm{CMB},0}`. Neutrinos do not contribute to
 :math:`\Omega_m = \Omega_{\rm{cdm}} + \Omega_b` in our conventions.
 
+Cold dark matter decaying into dark radiation can be included by specifying
+the optional parameters:
+
+* The present-day density parameter of the decaying dark matter *plus* its
+  dark-radiation decay products :math:`\Omega_{\rm{dcdm+dr},0}`:
+  ``Omega_dcdmdr_0``,
+* The decay rate :math:`\Gamma_{\rm{dcdm}}` in km/s/Mpc, i.e. in the same
+  units as :math:`H_0`: ``Gamma_dcdm``.
+
+``Omega_dcdmdr_0`` defaults to :math:`0` (no decaying component). When it is
+non-zero, ``Gamma_dcdm`` is required. In this model, ``Omega_cdm`` is the
+density parameter of the *stable* cold dark matter only, and the matter
+density entering the expansion rate, the start-up check against the initial
+conditions and the snapshot meta-data is
+:math:`\Omega_{\rm{cdm}} + \Omega_b + \Omega_{\rm{dcdm}}(a)`, which
+decreases with time. The initial density of the decaying component is
+obtained by integrating the background equations such that the present-day
+value matches ``Omega_dcdmdr_0``. The dark matter particle masses in the
+initial conditions must correspond to the total (stable plus decaying) dark
+matter density at the starting redshift, not at :math:`z=0`.
+
 For a Planck+13 cosmological model (ignoring radiation density as is
 commonly done) and running from :math:`z=127` to :math:`z=0`, one would hence
 use the following parameters:
@@ -214,6 +235,8 @@ use the following parameters:
      Omega_r:        0.            # (Optional)
      w_0:            -1.0          # (Optional)
      w_a:            0.            # (Optional)
+     Omega_dcdmdr_0: 0.            # (Optional) Decaying dark matter + dark radiation density parameter at z=0
+     Gamma_dcdm:     0.            # (Required if Omega_dcdmdr_0 > 0) Decay rate in km/s/Mpc
 
 When running a non-cosmological simulation (i.e. without the ``--cosmology`` run-time
 flag) this section of the YAML file is entirely ignored.
