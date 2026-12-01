@@ -273,8 +273,8 @@ void zoom_mesh_init(struct zoom_pm_mesh *mesh, struct swift_params *params,
 
   /* Beyond what distance (in units of r_s) does the zoom mesh take over from
    * the tree? */
-  const double r_cut_max_ratio =
-      parser_get_param_double(params, "Gravity:zoom_r_cut_max");
+  const double r_cut_max_ratio = parser_get_opt_param_double(
+      params, "Gravity:zoom_r_cut_max", props->r_cut_max_ratio);
   if (r_cut_max_ratio <= 0.) error("Gravity:zoom_r_cut_max must be positive.");
 
   /* Below what distance (in units of r_s) do we not truncate the tree? */
