@@ -1386,9 +1386,10 @@ static void zoom_mesh_compute_potential_global(struct zoom_pm_mesh *mesh,
   MPI_Barrier(MPI_COMM_WORLD);
   tic = getticks();
 
-  /* Merge everybody's share of the density mesh */
-  MPI_Allreduce(MPI_IN_PLACE, rho, real_size, MPI_DOUBLE, MPI_SUM,
-                MPI_COMM_WORLD);
+  /* Merge everybody's share of the density mesh. Only the first N[0] slabs
+   * along x hold any mass, the padding is empty. */
+  MPI_Allreduce(MPI_IN_PLACE, rho, mesh->N[0] * M[1] * M[2], MPI_DOUBLE,
+                MPI_SUM, MPI_COMM_WORLD);
 
   if (verbose) {
     message("Zoom mesh MPI-reduction took %.3f %s.",
