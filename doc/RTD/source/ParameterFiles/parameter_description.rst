@@ -356,7 +356,8 @@ mesh. Its parameters are:
   interactions covered by the zoom mesh, in units of its smoothing scale:
   ``zoom_r_cut_max`` (default: the value of ``r_cut_max``),
 * The scale below which these short-range forces are assumed to be exactly
-  Newtonian, in the same units: ``zoom_r_cut_min`` (default: ``0``),
+  Newtonian, in the same units: ``zoom_r_cut_min`` (default: the value of
+  ``r_cut_min``),
 * The number of shells of background top-level cells around the zoom region
   that the mesh also covers: ``zoom_mesh_bkg_buffer_cells`` (default: ``0``).
 
