@@ -1912,7 +1912,10 @@ double cosmology_get_scale_factor(const struct cosmology *c, double t) {
  */
 void cosmology_print(const struct cosmology *c) {
 
-  const double Omega_m = c->Omega_cdm + c->Omega_b;
+  /* Present-day matter density, including the decaying dark matter */
+  const double Omega_dcdm_0 = cosmology_get_dcdm_density(c, 1.);
+  const double Omega_dr_0 = cosmology_get_dr_density(c, 1.);
+  const double Omega_m = c->Omega_cdm + c->Omega_b + Omega_dcdm_0;
   message(
       "Density parameters: [O_m, O_l, O_b, O_k, O_r] = [%f, %f, %f, %f, %f]",
       Omega_m, c->Omega_lambda, c->Omega_b, c->Omega_k, c->Omega_r);
@@ -1920,12 +1923,15 @@ void cosmology_print(const struct cosmology *c) {
       "Additional density parameters: [O_nu_0, O_cdm, O_ur, O_g] = [%f, "
       "%f, %f, %f]",
       c->Omega_nu_0, c->Omega_cdm, c->Omega_ur, c->Omega_g);
-  message("Density parameters: [O_dcdm_ini, O_dcdmdr_0] = [%f, %f]",
-          c->Omega_dcdm_ini, c->Omega_dcdmdr_0);
-  if (c->Omega_dcdmdr_0 > 0.)
+  if (c->Omega_dcdmdr_0 > 0.) {
+    message(
+        "Decaying dark matter: [O_dcdm_ini, O_dcdm_0, O_dr_0, O_dcdmdr_0] = "
+        "[%f, %f, %f, %f]",
+        c->Omega_dcdm_ini, Omega_dcdm_0, Omega_dr_0, c->Omega_dcdmdr_0);
     message("Gamma_dcdm = %g km/s/Mpc = %e U_t^(-1), Gamma_dcdm / H_0 = %g",
             c->Gamma_dcdm / c->H0 * 100. * c->h, c->Gamma_dcdm,
             c->Gamma_dcdm / c->H0);
+  }
   message("Dark energy equation of state: w_0=%f w_a=%f", c->w_0, c->w_a);
   message("Hubble constant: h = %f, H_0 = %e U_t^(-1)", c->h, c->H0);
   message("Hubble time: 1/H0 = %e U_t", c->Hubble_time);
