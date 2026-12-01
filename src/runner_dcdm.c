@@ -63,8 +63,8 @@ void runner_do_dcdm_weighting(struct runner *r, struct cell *c, int timer) {
   if (!with_cosmology)
     error("Decaying dark matter without cosmology not implemented.");
 
-  /* Is it a hydro run? */
-  const int is_hydro = (e->total_nr_parts > 0) ? 1 : 0;
+  /* Is it a hydro run? (same test as in the FOF linking length) */
+  const int is_hydro = e->s->with_hydro;
 
   /* Compute the decaying + non-decaying (+ baryon if not hydro) matter density
    */
