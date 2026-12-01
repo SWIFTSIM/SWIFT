@@ -546,6 +546,9 @@ struct engine {
   /* The mesh used for long-range gravity forces */
   struct pm_mesh *mesh;
 
+  /* The high-resolution mesh used for zoom gravity forces */
+  struct zoom_pm_mesh *zoom_mesh;
+
   /* Properties and pointers for the power spectrum */
   struct power_spectrum_data *power_data;
 
@@ -741,7 +744,8 @@ void engine_init(
     struct neutrino_response *neutrino_response,
     struct feedback_props *feedback,
     struct pressure_floor_props *pressure_floor, struct rt_props *rt,
-    struct pm_mesh *mesh, struct power_spectrum_data *pow_data,
+    struct pm_mesh *mesh, struct zoom_pm_mesh *zoom_mesh,
+    struct power_spectrum_data *pow_data,
     const struct external_potential *potential,
     struct forcing_terms *forcing_terms,
     struct cooling_function_data *cooling_func,

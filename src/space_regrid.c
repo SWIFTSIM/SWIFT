@@ -673,6 +673,11 @@ void space_regrid(struct space *s, int verbose) {
      * their old locations and we need to shift them to their new locations. */
     if (s->with_zoom_region && s->e != NULL) zoom_space_shift_extras(s);
 
+    /* Refresh the isolated mesh after rebuilding the zoom top-level cells. */
+    if (s->with_zoom_region && s->e != NULL) {
+      zoom_mesh_regrid(s->e->zoom_mesh, s);
+    }
+
   } /* re-build upper-level cells? */
   else { /* Otherwise, just clean up the cells. */
 
@@ -711,8 +716,14 @@ void space_regrid(struct space *s, int verbose) {
    * means this error could be triggered after everything is set up instead of
    * during set up at the beginning of a run. */
   if (s->periodic && s->with_zoom_region && s->e != NULL &&
-      s->dim[0] / s->e->gravity_properties->mesh_size >
-          s->zoom_props->width[0]) {
+      s->e->zoom_mesh != NULL && s->e->zoom_mesh->enabled) {
+
+    /* The zoom mesh, not the background mesh, has to resolve the zoom cells */
+    zoom_mesh_check_geometry(s->e->zoom_mesh, s);
+
+  } else if (s->periodic && s->with_zoom_region && s->e != NULL &&
+             s->dim[0] / s->e->gravity_properties->mesh_size >
+                 s->zoom_props->width[0]) {
     error(
         "Mesh too small given the size of top-level zoom cells (width= "
         "%.2f). Should be at least %d cells wide (Currently: %d).",
