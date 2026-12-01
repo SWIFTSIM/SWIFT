@@ -753,9 +753,9 @@ The hop speed is the advance of the light in one hop over the step of the
 particle.
 The particle sums this over its slots, takes a kernel mean with its
 neighbours, and passes the result to Grackle as $G_0$ and $k_{\rm diss}$.
-When a time step is cut short, the next cooling solve also covers the missed
-time. The HII theory document states the rule (section ``Cooling After a Cut
-Step'').
+After a cut step, the next cooling solve of most gas also covers the missed
+time, with the present field. The HII theory document states the rule and its
+exceptions (section ``Cooling After a Cut Step'').
 
 \paragraph{Nothing is lost unaccounted.} Every unit of energy that a star emits
 is at any time in one of a few places. It is in flight, absorbed by dust,
@@ -2922,12 +2922,13 @@ the gas loses its H$_2$ while the light is still on its way outward, so the
 light at a larger radius keeps the column of the earlier, H$_2$-rich gas. Early
 on, the carried column is then larger than the present column of the gas, and
 the light is shielded too much. The effect fades once the H$_2$ profile stops
-changing. Bounding the step of the gas reduces it, because the light then hops
-faster than the H$_2$ changes. The step-bounding mode with $v\ll c$ needs
+changing. A shorter gas step can reduce it, because the light then hops faster
+than the H$_2$ changes. This is not general: a shorter step can leave an early
+excess unchanged, and where this happens is not established. The step-bounding mode with $v\ll c$ needs
 steps of $f_{\Delta t}\,a\,h/v$ (Eq.~\eqref{eq:isrf-dt}), which can be far shorter than the
-steps of a production run. The optional minimum hop speed $v_{\min}$ of the capped mode
-bounds the step by $a\,h/v_{\min}$ and is the remedy for tests that need the
-light to be fast. A production run without it keeps the retarded column as a limit. A galaxy
+steps of a production run. The optional minimum hop speed $v_{\min}$ of the
+capped mode bounds the step by $a\,h/v_{\min}$, for tests that need faster
+light. A production run without it keeps the retarded column as a limit. A galaxy
 in which H$_2$ forms along the light paths has the opposite sign, and
 it is not measured here.
 
