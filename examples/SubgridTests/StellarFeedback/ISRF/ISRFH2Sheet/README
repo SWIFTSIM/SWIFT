@@ -35,7 +35,7 @@ build must read the keys `GeajayCooling:with_radiative_cooling` and
 
 # Run
 ```
-./run.sh                 # the cooling reads the kernel mean of the light (default)
+./run.sh                 # the default input: kernel-mean LW energy times own line transmission
 leg=own ./run.sh         # the cooling reads the particle's own light
 ```
 Each leg is kept in its own directory (`main`, `own`). `level`, `gas_mass`,
@@ -68,4 +68,6 @@ fraction, and the distance |z - sheet_z_kpc| the depth of a particle.
 factor (`L_LW_dissociating / L_LW` of the radiation table, 0.978 for these
 stars), is the line transmission. `LWLineH2ColumnDensities` is the H2 column that the light
 carried. `LWSpecificEnergies` is the LW energy that the cooling reads: the
-kernel mean in the leg `main`, the particle's own light in the leg `own`.
+kernel mean in the leg `main`, the particle's own light in the leg `own`. In the leg
+`main` the H2 rate uses it times the particle's own line transmission
+(`GEARFeedback:ISRF_cooling_field: own_transmission`, the default with line absorption).

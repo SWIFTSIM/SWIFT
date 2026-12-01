@@ -88,7 +88,6 @@ GEARFeedback:
   HII_couple_ionization_rate: 0                             # No ionization rate to the cooling
   with_interstellar_radiation_field: 1                      # ISRF feedback master switch
   ISRF_propagation: 1                                       # Transport the ISRF from the stars
-  ISRF_cooling_field: kernel_mean                           # ISRF field that the cooling reads
   ISRF_LW_population_dissociation: 1                        # Each star dissociates at the rate of its own LW spectrum
   ISRF_packet_light_speed: cap
 
