@@ -138,12 +138,12 @@ int main(int argc, char *argv[]) {
   /* Test what we've calculated and ensure the centre is in the centre of the
    * box. This ensures the dimensions, bounds and cdims have all been
    * calculated correctly. */
-  assert(s->zoom_props->region_lower_bounds[0] + (s->zoom_props->dim[0] / 2) ==
-         500);
-  assert(s->zoom_props->region_lower_bounds[1] + (s->zoom_props->dim[1] / 2) ==
-         500);
-  assert(s->zoom_props->region_lower_bounds[2] + (s->zoom_props->dim[2] / 2) ==
-         500);
+  for (int i = 0; i < 3; i++) {
+    /* The bounds are whole numbers of background cells, so only expect the
+     * centre to round-off. */
+    assert(fabs(s->zoom_props->region_lower_bounds[i] +
+                (s->zoom_props->dim[i] / 2) - 500) < 1e-10);
+  }
 
   if (expected_zoom_cdim > 0) {
     assert(s->zoom_props->cdim[0] == expected_cdim[0]);

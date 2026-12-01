@@ -1062,8 +1062,8 @@ void zoom_region_init(struct space *s, const int regridding,
   }
 
   /* If bkg_cdim is -1, auto-optimize to find the best value. This uses the
-   * longest axis so that the whole zoom region fits in a single background
-   * cell. */
+   * longest axis, the shorter axes then cover as many of the resulting
+   * background cells as they need. */
   if (s->zoom_props->bkg_cdim[0] == -1) {
     zoom_optimise_bkg_cells(s, s->zoom_props->part_dim[longest],
                             max_dim[longest]);
