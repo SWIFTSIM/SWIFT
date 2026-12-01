@@ -31,18 +31,23 @@
 #define _GNU_SOURCE
 
 /* Config parameters. */
-#include "cooling_io.h"
-#include "geajay_cosmic_ray.h"
-#include "geajay_options.h"
-#include "io_properties.h"
-#include "swift.h"
-
+/* clang-format off */
 #include <config.h>
+
 #include <dlfcn.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include "swift.h"
+
+#include "cooling_io.h"
+#include "io_properties.h"
+
+#include "geajay_cosmic_ray.h"
+#include "geajay_options.h"
+/* clang-format on */
 
 /* ---- dump of an options struct ---------------------------------------- */
 #define P_INT(n) printf("LIB %s=%d\n", #n, o->n);
@@ -53,8 +58,10 @@
 
 static void dump_options(const char *via, const geajay_options *o) {
   printf("LIBPATH %s\n", via);
-#include "geajay_background_fields.def"
+  /* clang-format off */
 #include "geajay_options_fields.def"
+#include "geajay_background_fields.def"
+  /* clang-format on */
 }
 
 static void dump_chemistry(const geajay_chemistry_data *c) {

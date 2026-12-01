@@ -29,14 +29,17 @@
 #endif
 
 /* Local headers. */
-#include "geajay.h"
-#include "geajay_particle.h"
+/* clang-format off */
 #include "swift.h"
 
 #include <dlfcn.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include "geajay.h"
+#include "geajay_particle.h"
+/* clang-format on */
 
 #ifndef COOLING_GEAJAY_MODE
 #error "This test needs --with-cooling=geajay_3 or geajay_4."
