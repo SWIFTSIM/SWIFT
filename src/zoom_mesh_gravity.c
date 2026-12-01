@@ -1861,8 +1861,9 @@ void zoom_mesh_report_softening_gparts(const struct zoom_pm_mesh *mesh,
     if (gp->time_bin == time_bin_inhibited) continue;
     if (gp->x[0] < mesh->active_min[0] || gp->x[0] > mesh->active_max[0] ||
         gp->x[1] < mesh->active_min[1] || gp->x[1] > mesh->active_max[1] ||
-        gp->x[2] < mesh->active_min[2] || gp->x[2] > mesh->active_max[2])
+        gp->x[2] < mesh->active_min[2] || gp->x[2] > mesh->active_max[2]) {
       continue;
+    }
     struct gpart tmp = *gp;
     gravity_predict_extra(&tmp, props);
     const double h = gravity_get_softening(&tmp, props);
