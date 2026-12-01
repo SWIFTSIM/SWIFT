@@ -54,6 +54,8 @@
 struct engine;
 struct scheduler;
 struct replication_list;
+struct threadpool;
+struct cell_grav_unskip_list;
 
 /* Max tag size set to 2^29 to take into account some MPI implementations
  * that use 2^31 as the upper bound on MPI tags, lowered by a factor of 4
@@ -656,6 +658,10 @@ void cell_activate_subcell_hydro_tasks(struct cell *ci, struct cell *cj,
                                        const int with_timestep_limiter);
 int cell_activate_subcell_grav_tasks(struct cell *ci, struct cell *cj,
                                      struct scheduler *s);
+struct cell_grav_unskip_list *cell_grav_unskip_list_new(void);
+void cell_grav_unskip_list_free(struct cell_grav_unskip_list *list);
+void cell_grav_unskip_list_reserve(struct space *s);
+void cell_clear_grav_unskip_flags(struct space *s, struct threadpool *tp);
 void cell_activate_subcell_stars_tasks(struct cell *ci, struct cell *cj,
                                        struct scheduler *s,
                                        const int with_star_formation,
