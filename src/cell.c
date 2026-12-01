@@ -1735,7 +1735,9 @@ int cell_can_use_pair_mm(const struct cell *restrict ci,
                          const int is_tree_walk, const int periodic,
                          const int use_mesh) {
 
-  const struct gravity_props *props = e->gravity_properties;
+  /* Cells covered by the zoom mesh use its force split */
+  const struct gravity_props *props =
+      zoom_mesh_get_gravity_props(e->zoom_mesh, e->gravity_properties, ci, cj);
   const double dim[3] = {s->dim[0], s->dim[1], s->dim[2]};
 
   /* Check for trivial cases */
@@ -1797,7 +1799,12 @@ int cell_can_use_mesh(struct engine *e, const struct cell *ci,
                       const struct cell *cj) {
 
   struct space *s = e->s;
-  const double max_distance = e->mesh->r_cut_max;
+
+  /* Cells covered by the zoom mesh use its cut-off and are not wrapped */
+  const int use_zoom_mesh = zoom_mesh_cells_are_covered(e->zoom_mesh, ci, cj);
+  const int periodic = use_zoom_mesh ? 0 : s->periodic;
+  const double max_distance =
+      use_zoom_mesh ? e->zoom_mesh->r_cut_max : e->mesh->r_cut_max;
   const double max_distance2 = max_distance * max_distance;
 
   /* If not periodic then we cannot use the mesh */
@@ -1806,7 +1813,7 @@ int cell_can_use_mesh(struct engine *e, const struct cell *ci,
   }
 
   /* Minimal distance between any pair of particles */
-  const double min_radius2 = cell_min_dist2(ci, cj, s->periodic, s->dim);
+  const double min_radius2 = cell_min_dist2(ci, cj, periodic, s->dim);
 
   /* Are we safely beyond the distance where the truncated forces are 0 ?*/
   return cell_mesh_distance_is_above_cutoff(min_radius2, max_distance2);
@@ -1828,7 +1835,12 @@ int cell_can_use_mesh_between_rebuilds(struct engine *e, const struct cell *ci,
                                        const struct cell *cj) {
 
   struct space *s = e->s;
-  const double max_distance = e->mesh->r_cut_max;
+
+  /* Cells covered by the zoom mesh use its cut-off and are not wrapped */
+  const int use_zoom_mesh = zoom_mesh_cells_are_covered(e->zoom_mesh, ci, cj);
+  const int periodic = use_zoom_mesh ? 0 : s->periodic;
+  const double max_distance =
+      use_zoom_mesh ? e->zoom_mesh->r_cut_max : e->mesh->r_cut_max;
   const double max_distance2 = max_distance * max_distance;
 
   /* If not periodic then we cannot use the mesh */
@@ -1839,7 +1851,7 @@ int cell_can_use_mesh_between_rebuilds(struct engine *e, const struct cell *ci,
   /* Minimal distance between any pair of particles including max
    * displacement since rebuild */
   const double min_radius2 =
-      cell_min_dist2_with_max_dx(ci, cj, s->periodic, s->dim);
+      cell_min_dist2_with_max_dx(ci, cj, periodic, s->dim);
 
   /* Are we safely beyond the distance where the truncated forces are 0 ?*/
   return cell_mesh_distance_is_above_cutoff(min_radius2, max_distance2);
@@ -1890,7 +1902,10 @@ int cell_cant_use_mesh_anymore(struct engine *e, const struct cell *ci,
    * longer do so */
   if (could_use_mesh_at_rebuild && !can_use_mesh_now) {
     struct space *s = e->s;
-    const double max_distance = e->mesh->r_cut_max;
+    const double max_distance =
+        zoom_mesh_cells_are_covered(e->zoom_mesh, ci, cj)
+            ? e->zoom_mesh->r_cut_max
+            : e->mesh->r_cut_max;
     const double max_distance2 = max_distance * max_distance;
     const double min_radius2_rebuild =
         cell_min_dist2(ci, cj, s->periodic, s->dim);

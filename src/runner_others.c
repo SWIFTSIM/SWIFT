@@ -913,7 +913,10 @@ void runner_do_end_grav_force(struct runner *r, struct cell *c, int timer) {
       /* The mesh potential of a particle includes the potential of its own
        * mass smoothed on the scale r_s, -m / (sqrt(pi) r_s) at the position
        * of the particle. This has no counterpart in the tree. */
-      const double r_s_inv = e->mesh->r_s_inv;
+      /* Cells covered by the zoom mesh use its force split */
+      const double r_s_inv = zoom_mesh_cell_is_covered(e->zoom_mesh, c)
+                                 ? e->zoom_mesh->r_s_inv
+                                 : e->mesh->r_s_inv;
       potential_self = 0.5 * M_2_SQRTPI * r_s_inv;
     }
 
