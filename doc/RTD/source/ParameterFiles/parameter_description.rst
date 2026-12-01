@@ -338,6 +338,32 @@ transforms can be performed without any problems. The only limitation is the
 amount of memory on each node. The algorithm will use ``N^3 * 8 * 2 / M`` bytes
 on each of the ``M`` MPI ranks.
 
+Zoom simulations can additionally use a second, high-resolution mesh covering
+the zoom region. The forces between cells covered by this mesh are then split
+at its (smaller) smoothing scale, which reduces the work done by the tree in
+the zoom region. This mesh is not periodic and is solved with the zero-padded
+method of Hockney & Eastwood, so it uses 8 times the memory of a periodic mesh
+of the same side-length. It follows the ``distributed_mesh``,
+``mesh_uses_local_patches`` and ``a_smooth`` choices made for the periodic
+mesh. Its parameters are:
+
+* Whether or not to use the zoom mesh: ``zoom_mesh`` (default: ``0``),
+* The number of cells along the longest axis of the mesh:
+  ``zoom_mesh_side_length``. Five of these cells are a margin around the
+  covered region. The shorter axes of a non-cubic zoom region use the same
+  cell size and hence fewer cells,
+* The scale above which the short-range forces are assumed to be 0 for the
+  interactions covered by the zoom mesh, in units of its smoothing scale:
+  ``zoom_r_cut_max`` (default: the value of ``r_cut_max``),
+* The scale below which these short-range forces are assumed to be exactly
+  Newtonian, in the same units: ``zoom_r_cut_min`` (default: ``0``),
+* The number of shells of background top-level cells around the zoom region
+  that the mesh also covers: ``zoom_mesh_bkg_buffer_cells`` (default: ``0``).
+
+The zoom mesh has to be finer than the periodic mesh and has to resolve the
+top-level zoom cells. A warning is printed if particles covered by the zoom
+mesh have a softening length larger than its smoothing scale.
+
 As a summary, here are the values used for the EAGLE :math:`100^3~{\rm Mpc}^3`
 simulation:
 
