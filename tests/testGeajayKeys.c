@@ -242,17 +242,19 @@ static void print_fields(const char *when, struct unit_system *us,
 static void print_species(const char *when, const struct xpart *xp) {
   const struct cooling_xpart_data *d = &xp->cooling_data;
 #define SP(n) printf("SPECIES %s %s=%.9g\n", when, #n, (double)d->n);
-  SP(HI_frac)
-  SP(HII_frac) SP(HeI_frac) SP(HeII_frac) SP(HeIII_frac) SP(e_frac)
+  /* clang-format off */
+  SP(HI_frac) SP(HII_frac) SP(HeI_frac) SP(HeII_frac) SP(HeIII_frac)
+  SP(e_frac)
 #if COOLING_GEAJAY_MODE >= 2
-      SP(HM_frac) SP(H2I_frac) SP(H2II_frac)
+  SP(HM_frac) SP(H2I_frac) SP(H2II_frac)
 #endif
 #if COOLING_GEAJAY_MODE >= 3
-          SP(DI_frac) SP(DII_frac) SP(HDI_frac)
+  SP(DI_frac) SP(DII_frac) SP(HDI_frac)
 #endif
 #if COOLING_GEAJAY_MODE >= 4
-              SP(DM_frac) SP(HDII_frac) SP(HeHII_frac)
+  SP(DM_frac) SP(HDII_frac) SP(HeHII_frac)
 #endif
+  /* clang-format on */
 #undef SP
 }
 
@@ -424,52 +426,42 @@ int main(int argc, char **argv) {
   /* The chemistry_data after geajay_initialize_chemistry_data(), as module
      fields. The options of the context are above. */
   printf("LIBPATH done\n");
-  M_INT(primordial_chemistry)
-  M_INT(with_uv_background) M_INT(with_metal_cooling) M_INT(H2_three_body_rate) M_INT(
-      H2_cie_cooling) M_INT(dust_model) M_INT(dust_to_gas_model) M_INT(photoelectric_heating_model)
-      M_DBL(photoelectric_heating_rate) M_INT(dust_recombination_cooling) M_INT(H2_on_dust) M_INT(
-          H2_photodissociation_heating) M_INT(compton_xray_heating) M_DBL(reference_dust_to_gas_ratio)
-          M_INT(cmb_temperature_floor) M_INT(agora_cmb_temperature_floor) M_DBL(
-              redshift) M_INT(background_mode) M_INT(ionising_background_model) M_INT(lw_background_model)
-              M_INT(isrf_background_model) M_DBL(isrf_background_habing) M_INT(
-                  dust_background_attenuation) M_STR(uv_rates_file) M_STR(ionising_rates_file)
-                  M_STR(lw_rates_file) M_STR(isrf_rates_file) M_DBL(lw_background_j21) M_INT(
-                      isrf_from_field) M_DBL(dust_cross_section_lw_cgs) M_DBL(dust_cross_section_pe_cgs)
-                      M_DBL(cosmic_ray_initial_value) M_INT(rt_use_fields) M_DBL(
-                          rt_heating_rate) M_DBL(rt_hi_ionisation_rate) M_DBL(rt_hei_ionisation_rate)
-                          M_DBL(rt_heii_ionisation_rate) M_DBL(rt_h2_dissociation_rate) M_DBL(
-                              volumetric_heating_rates) M_DBL(specific_heating_rates)
-                              M_DBL(HydrogenFractionByMass) M_DBL(initial_hii_to_h_ratio) M_DBL(
-                                  initial_hei_to_h_ratio) M_DBL(initial_heii_to_h_ratio)
-                                  M_DBL(initial_heiii_to_h_ratio) M_DBL(initial_di_to_h_ratio) M_DBL(
-                                      initial_dii_to_h_ratio) M_DBL(initial_hm_to_h_ratio)
-                                      M_DBL(initial_h2i_to_h_ratio) M_DBL(initial_h2ii_to_h_ratio) M_DBL(
-                                          initial_hdi_to_h_ratio) M_DBL(initial_dm_to_h_ratio)
-                                          M_DBL(initial_hdii_to_h_ratio) M_DBL(
-                                              initial_hehii_to_h_ratio) M_INT(uv_self_shielding)
-                                              M_DBL(uv_shielding_threshold) M_INT(
-                                                  h2_shielding_length_method) M_DBL(h2_shielding_path_in_kernel_radii)
-                                                  M_INT(uv_shielding_length_method) M_DBL(
-                                                      uv_shielding_length_factor) M_DBL(uv_shielding_path_in_kernel_radii)
-                                                      M_STR(uv_shielding_table_file) M_INT(
-                                                          max_substeps) M_INT(subcycle_on_failure)
-                                                          M_DBL(energy_change_limit) M_INT(
-                                                              with_radiative_cooling)
-                                                              M_INT(cheap_energy_update) M_INT(
-                                                                  solver) M_DBL(accurate_relative_tolerance)
-                                                                  M_DBL(accurate_absolute_tolerance) M_DBL(
-                                                                      thermal_time) M_INT(table_density_edge)
-                                                                      M_DBL(maximal_density) printf(
-                                                                          "MOD "
-                                                                          "cosm"
-                                                                          "ic_"
-                                                                          "ray_"
-                                                                          "cont"
-                                                                          "ext="
-                                                                          "%d"
-                                                                          "\n",
-                                                                          c.cosmic_ray_context !=
-                                                                              NULL);
+  /* clang-format off */
+  M_INT(primordial_chemistry) M_INT(with_uv_background)
+  M_INT(with_metal_cooling) M_INT(H2_three_body_rate) M_INT(H2_cie_cooling)
+  M_INT(dust_model) M_INT(dust_to_gas_model) M_INT(photoelectric_heating_model)
+  M_DBL(photoelectric_heating_rate) M_INT(dust_recombination_cooling)
+  M_INT(H2_on_dust) M_INT(H2_photodissociation_heating)
+  M_INT(compton_xray_heating) M_DBL(reference_dust_to_gas_ratio)
+  M_INT(cmb_temperature_floor) M_INT(agora_cmb_temperature_floor)
+  M_DBL(redshift) M_INT(background_mode) M_INT(ionising_background_model)
+  M_INT(lw_background_model) M_INT(isrf_background_model)
+  M_DBL(isrf_background_habing) M_INT(dust_background_attenuation)
+  M_STR(uv_rates_file) M_STR(ionising_rates_file) M_STR(lw_rates_file)
+  M_STR(isrf_rates_file) M_DBL(lw_background_j21) M_INT(isrf_from_field)
+  M_DBL(dust_cross_section_lw_cgs) M_DBL(dust_cross_section_pe_cgs)
+  M_DBL(cosmic_ray_initial_value) M_INT(rt_use_fields) M_DBL(rt_heating_rate)
+  M_DBL(rt_hi_ionisation_rate) M_DBL(rt_hei_ionisation_rate)
+  M_DBL(rt_heii_ionisation_rate) M_DBL(rt_h2_dissociation_rate)
+  M_DBL(volumetric_heating_rates) M_DBL(specific_heating_rates)
+  M_DBL(HydrogenFractionByMass) M_DBL(initial_hii_to_h_ratio)
+  M_DBL(initial_hei_to_h_ratio) M_DBL(initial_heii_to_h_ratio)
+  M_DBL(initial_heiii_to_h_ratio) M_DBL(initial_di_to_h_ratio)
+  M_DBL(initial_dii_to_h_ratio) M_DBL(initial_hm_to_h_ratio)
+  M_DBL(initial_h2i_to_h_ratio) M_DBL(initial_h2ii_to_h_ratio)
+  M_DBL(initial_hdi_to_h_ratio) M_DBL(initial_dm_to_h_ratio)
+  M_DBL(initial_hdii_to_h_ratio) M_DBL(initial_hehii_to_h_ratio)
+  M_INT(uv_self_shielding)
+  M_DBL(uv_shielding_threshold) M_INT(h2_shielding_length_method)
+  M_DBL(h2_shielding_path_in_kernel_radii) M_INT(uv_shielding_length_method)
+  M_DBL(uv_shielding_length_factor) M_DBL(uv_shielding_path_in_kernel_radii)
+  M_STR(uv_shielding_table_file) M_INT(max_substeps) M_INT(subcycle_on_failure)
+  M_DBL(energy_change_limit) M_INT(with_radiative_cooling)
+  M_INT(cheap_energy_update) M_INT(solver)
+  M_DBL(accurate_relative_tolerance) M_DBL(accurate_absolute_tolerance)
+  M_DBL(thermal_time) M_INT(table_density_edge) M_DBL(maximal_density)
+  printf("MOD cosmic_ray_context=%d\n", c.cosmic_ray_context != NULL);
+  /* clang-format on */
   printf("MOD proton_mass_cgs=%.17g\n", c.proton_mass_cgs);
   printf("MOD local_dust_to_gas_ratio=%.17g\n",
          c.chemistry_data.local_dust_to_gas_ratio);
