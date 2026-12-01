@@ -1125,6 +1125,9 @@ void cosmology_init(struct swift_params *params, const struct unit_system *us,
   c->Omega_dcdmdr_0 =
       parser_get_opt_param_double(params, "Cosmology:Omega_dcdmdr_0", 0.);
 
+  if (c->Omega_dcdmdr_0 < 0.)
+    error("Cosmology:Omega_dcdmdr_0 must be positive or zero.");
+
   /* Decay constant for dark matter */
   if (c->Omega_dcdmdr_0 > 0.) {
     c->Gamma_dcdm = parser_get_param_double(params, "Cosmology:Gamma_dcdm");
@@ -1286,35 +1289,46 @@ void cosmology_init(struct swift_params *params, const struct unit_system *us,
     /* Range of the dcdm tables (needed to start the ODE integration) */
     cosmology_dcdm_table_range(c);
 
-    double Omega_dcdm_ini = c->Omega_dcdmdr_0;  // initial guess
-    /* The value will be in this range */
-    double Omega_dcdm_ini_min = 0.0;
-    double Omega_dcdm_ini_max = 1.0;
-
     /* The function to be solved */
     gsl_function F = {shoot_Omega_dcdm, c};
+
+    /* Bracket the root. Decay products redshift away faster than matter, so
+     * the initial density is always larger than the present-day one. */
+    double Omega_dcdm_ini_min = 0.0;
+    double Omega_dcdm_ini_max = c->Omega_dcdmdr_0;
+    while (shoot_Omega_dcdm(Omega_dcdm_ini_max, c) < 0.) {
+      Omega_dcdm_ini_max *= 2.;
+      if (Omega_dcdm_ini_max > 1e6)
+        error(
+            "Could not bracket the initial decaying dark matter density. Is "
+            "Gamma_dcdm (%e) much larger than H0 (%e)?",
+            c->Gamma_dcdm, c->H0);
+    }
 
     /* Set up the GSL root finder */
     const gsl_root_fsolver_type *T = gsl_root_fsolver_brent;
     gsl_root_fsolver *s = gsl_root_fsolver_alloc(T);
-    gsl_root_fsolver_set(s, &F, Omega_dcdm_ini_min, Omega_dcdm_ini_max);
+    if (gsl_root_fsolver_set(s, &F, Omega_dcdm_ini_min, Omega_dcdm_ini_max) !=
+        GSL_SUCCESS)
+      error("Could not set up the root finder for the initial dcdm density.");
 
-    int status = 0;
-    int iter = 0, max_iter = 100;
-    while (iter == 0 || (status == GSL_CONTINUE && iter < max_iter)) {
+    double Omega_dcdm_ini = 0.;
+    int status, iter = 0;
+    const int max_iter = 100;
+    do {
       iter++;
       status = gsl_root_fsolver_iterate(s);
+      if (status != GSL_SUCCESS)
+        error("GSL root finder returned error code %d.", status);
       Omega_dcdm_ini = gsl_root_fsolver_root(s);
       Omega_dcdm_ini_min = gsl_root_fsolver_x_lower(s);
       Omega_dcdm_ini_max = gsl_root_fsolver_x_upper(s);
       status = gsl_root_test_interval(Omega_dcdm_ini_min, Omega_dcdm_ini_max, 0,
                                       1e-10);
-    }
+    } while (status == GSL_CONTINUE && iter < max_iter);
 
-    if (status != GSL_SUCCESS) {
-      error("ERROR: GSL root finder returned error code %d.\n", status);
-      return;
-    }
+    if (status != GSL_SUCCESS)
+      error("GSL root finder did not converge (error code %d).", status);
 
     /* Clean up the root finder */
     gsl_root_fsolver_free(s);
