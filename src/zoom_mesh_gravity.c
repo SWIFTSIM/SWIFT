@@ -309,8 +309,8 @@ void zoom_mesh_init(struct zoom_pm_mesh *mesh, struct swift_params *params,
   if (r_cut_max_ratio <= 0.) error("Gravity:zoom_r_cut_max must be positive.");
 
   /* Below what distance (in units of r_s) do we not truncate the tree? */
-  const double r_cut_min_ratio =
-      parser_get_opt_param_double(params, "Gravity:zoom_r_cut_min", 0.);
+  const double r_cut_min_ratio = parser_get_opt_param_double(
+      params, "Gravity:zoom_r_cut_min", props->r_cut_min_ratio);
   if (r_cut_min_ratio < 0.) error("Gravity:zoom_r_cut_min must be >= 0.");
   if (r_cut_min_ratio > r_cut_max_ratio) {
     error("Gravity:zoom_r_cut_min must be <= Gravity:zoom_r_cut_max.");

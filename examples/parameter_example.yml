@@ -93,7 +93,7 @@ Gravity:
   zoom_mesh:                     0         # (Optional) Enable the high-resolution zoom gravity mesh correction. Requires a zoom region.
   zoom_mesh_side_length:         128       # Number of cells along the longest axis of the zoom gravity mesh (5 of them are a margin around the covered region). Shorter axes use the same cell size.
   zoom_r_cut_max:                4.5       # (Optional) Cut-off in zoom mesh smoothing scales beyond which FMM forces fully covered by the zoom mesh are replaced by the zoom mesh correction (default: Gravity:r_cut_max).
-  zoom_r_cut_min:                0.1       # (Optional) Cut-off in zoom mesh smoothing scales below which no truncation of FMM forces is performed for zoom mesh-covered interactions.
+  zoom_r_cut_min:                0.1       # (Optional) Cut-off in zoom mesh smoothing scales below which no truncation of FMM forces is performed for zoom mesh-covered interactions (default: Gravity:r_cut_min).
   zoom_mesh_bkg_buffer_cells:    0         # (Optional) Number of background top-level cell shells added around the zoom region for the zoom gravity mesh (default: 0, the zoom region only).
   eta:                           0.025     # Constant dimensionless multiplier for time integration.
   MAC:                           adaptive  # Choice of mulitpole acceptance criterion: 'adaptive' OR 'geometric'.
