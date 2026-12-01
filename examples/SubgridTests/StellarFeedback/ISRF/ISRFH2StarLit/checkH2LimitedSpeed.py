@@ -133,7 +133,6 @@ def last_snapshot_index(run: str) -> int:
 def premise_parameters(params: Dict[str, str], rep: Report, log_path: str) -> None:
     """Void the run unless the parameters are those of a limited-speed, frozen-species leg."""
     wanted = [
-
         ("GEARFeedback:with_photoionization", "0", "0"),
         ("GEARFeedback:HII_couple_ionization_rate", "0", "0"),
         ("GEARFeedback:with_stellar_wind_feedback", "0", None),

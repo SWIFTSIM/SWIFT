@@ -7,8 +7,14 @@ density 30 cm^-3 and 0.08 solar metallicity, so that H2 forms on dust. The star'
 Lyman-Werner (LW) light dissociates the H2. Cooling is geajay; line absorption does not work with
 Grackle.
 
+With the switch on, the run also takes the default
+`GEARFeedback:ISRF_cooling_field: own_transmission`: the H2 rate uses the kernel-mean LW
+energy times the particle's own line transmission. The run with the switch off reads the
+kernel mean, because `own_transmission` needs the line absorption. The two runs thus differ
+in two settings: the line absorption and the field that the H2 rate reads.
+
 With the switch on, the star's dissociation rate is multiplied by the line transmission
-`T_line` of the path (written as `LWLineTransmissions`). With the switch off, the library
+`T_line` that the cooling reads (written as `LWLineTransmissions`). With the switch off, the library
 multiplies it by its own H2 self-shielding factor at the Jeans length of the particle. In
 photodissociation equilibrium the formation rate over the star rate equals `x T_line` with the
 switch on and `x S(x n_H L_J)` with it off, where `x = n_H2 / n_H`, `S` is the shielding

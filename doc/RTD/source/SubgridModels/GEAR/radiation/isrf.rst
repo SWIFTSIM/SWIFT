@@ -55,7 +55,7 @@ See :ref:`gear_radiation` for the per-band Grackle mode gating shared by every r
 **H2 self-shielding with geajay.** ``GeajayCooling:h2_self_shielding`` takes one of these values:
 
 - A length: ``kernel_radius`` (:math:`\gamma_K h`), ``kernel_diameter``, ``sobolev`` (:math:`\rho / |\nabla \rho|`, between :math:`h` / ``resolution_eta`` and :math:`\gamma_K h`), ``Jeans`` (local Jeans length) or ``hybrid_chimes``. One shielding factor acts on the background rate and on the light of the stars together.
-- ``none``: no :math:`\mathrm{H}_2` self-shielding. An illuminated cloud can not keep its :math:`\mathrm{H}_2`. With the ISRF on, SWIFT prints a warning at start-up.
+- ``none``: no :math:`\mathrm{H}_2` self-shielding. An illuminated cloud cannot keep its :math:`\mathrm{H}_2`. With the ISRF on, SWIFT prints a warning at start-up.
 - ``line_absorption_background_<length or none>``: the :math:`\mathrm{H}_2` column that the light packets carry shields the light of the stars. The named length shields the background, because the packets carry no column for light from outside the box. It needs ``ISRF_propagation: 1`` and an :math:`\mathrm{H}_2` network. It does not work with Grackle.
 
 ``GEARFeedback:ISRF_cooling_field`` selects the field that the cooling reads:
@@ -255,9 +255,9 @@ The ISRF section of the ``GEARFeedback`` block, with every parameter at its defa
      with_interstellar_radiation_field: 0                    # Master switch of the ISRF module
      ISRF_propagation: 0                                     # Transport the light with the packet hop
      ISRF_cooling_field: kernel_mean                         # Field the cooling reads; the default is own_transmission with line absorption
-     ISRF_dust_extinction_path: pair_separation                   # Receiver-side dust column path mechanism
-     ISRF_dust_extinction_path_in_kernel_radii: 1.0               # Path R in kernel support radii, constant_kernel_path only
-     ISRF_dust_extinction_jeans_temperature_cap_K: 40             # Jeans-length temperature cap, temperature_capped_jeans only
+     ISRF_dust_extinction_path: pair_separation              # Receiver-side dust column path mechanism
+     ISRF_dust_extinction_path_in_kernel_radii: 1.0          # Path R in kernel support radii, constant_kernel_path only
+     ISRF_dust_extinction_jeans_temperature_cap_K: 40        # Jeans-length temperature cap, temperature_capped_jeans only
      ISRF_packet_light_speed_time_step_margin: 0.5           # Margin of the time step bound, ISRF_packet_light_speed fixed only
      ISRF_packet_light_speed: cap                            # Speed limit of the light: cap, fixed or unlimited
      ISRF_packet_light_speed_fraction_of_c: 0.99             # Limit speed as a fraction of c

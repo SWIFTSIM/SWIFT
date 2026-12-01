@@ -275,13 +275,19 @@ def read_extinction_path(pattern: str, given: Optional[float]) -> Tuple[str, flo
     directory = os.path.dirname(os.path.dirname(sorted(glob.glob(pattern))[0]))
     with open(os.path.join(directory, "used_parameters.yml")) as handle:
         used = yaml.safe_load(handle)["GEARFeedback"]
-    if "ISRF_dust_extinction_path" not in used:
+    # Archived runs record the key without "dust_"
+    prefix = (
+        "ISRF_dust_extinction_path"
+        if "ISRF_dust_extinction_path" in used
+        else "ISRF_extinction_path"
+    )
+    if prefix not in used:
         # A run archived before the key existed recorded no value at all, and
         # the path then in force was two kernel support radii.
         return "constant_kernel_path", 2.0
-    name = used["ISRF_dust_extinction_path"]
+    name = used[prefix]
     if name == "constant_kernel_path":
-        return name, float(used["ISRF_dust_extinction_path_in_kernel_radii"])
+        return name, float(used[prefix + "_in_kernel_radii"])
     if name == "pair_separation":
         return name, float("nan")
     if name == "temperature_capped_jeans":

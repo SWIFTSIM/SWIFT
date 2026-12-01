@@ -92,9 +92,20 @@ reads that bound from the line `ISRF LW dissociation factor bound` of the start-
 The reference is `snapshot_0001`, the first snapshot written after the first whole step
 of `dt_max` (two steps at half `dt_max`), before any probe is lit. The last snapshot is the
 last file of `snap/`: `snapshot_0006` after 6 steps at `dt_max`, `snapshot_0003` at half `dt_max`. The check compares, for every probe, the transmission of the
-own LW light with the shielding function at the column `n_H2 r`, the kernel mean of that
-transmission and of the LW energies that the cooling reads, the number and extent of the lit
-probes, and the carried H2 column.
+own LW light with the shielding function at the column `n_H2 r`, the number and extent of the
+lit probes, and the carried H2 column. It also makes three comparisons with a kernel mean (the
+SPH-weighted mean over the neighbours of a particle). `T` is
+`LWDissociatingSpecificEnergies` over `LWSpecificEnergies`, the ratio that the cooling reads:
+- `T` against the kernel mean of the neighbours' own dissociating energy over that of their
+  own LW energy (tier 1);
+- both energies that the cooling reads against the kernel means of the own energies (tier 3);
+- `T` against the same kernel mean of the shielding function (tier 2).
+
+All three assume `GEARFeedback:ISRF_cooling_field: kernel_mean`. `params.yml` does not set
+this key, so the run takes the default `own_transmission`: the dissociating energy is then the
+kernel-mean LW energy times the particle's own transmission. By this definition, tier 1 and
+the dissociating energy of tier 3 do not hold, and the check reports them as failed. The check
+does not test the `own_transmission` identity.
 
 The check exits with a non-zero status when it fails.
 
