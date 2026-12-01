@@ -796,9 +796,6 @@ runner_iact_nonsym_bh_gas_feedback(
       if (pj->id == bi->rays[i].id_min_length)
         num_of_energy_inj_received_by_gas++;
     }
-     /* Particles receiving magnetic energy */
-    
-
     /* If the number of received rays is non-zero, inject
      * AGN energy in thermal form */
     if (num_of_energy_inj_received_by_gas > 0) {
@@ -836,6 +833,7 @@ runner_iact_nonsym_bh_gas_feedback(
       /* Synchronize the particle on the timeline */
       timestep_sync_part(pj);
     }
+    
   const float delta_B_norm = bi->to_distribute.AGN_delta_B_norm;
   if (delta_B_norm > 0.f) {
     /* Inject magnetic energy in the gas particle */
@@ -844,8 +842,8 @@ runner_iact_nonsym_bh_gas_feedback(
       if (pj->id == bi->rays_mag[i].id_min_length) {
         in_mag_rays = 1;
         break;
-        }
-      } 
+      }
+    } 
     if (in_mag_rays) {
       /* Vector from BH to gas particle: r = x_gas - x_BH = - dx */
       const float rx = -dx[0];
@@ -858,15 +856,15 @@ runner_iact_nonsym_bh_gas_feedback(
         const float e_phi_x = -ry * r_perp_inv;
         const float e_phi_y = rx * r_perp_inv;
 
-  float B_phys[3];
-  mhd_get_physical_magnetic_field(pj, xpj, cosmo, B_phys);
-  B_phys[0] += delta_B_norm * e_phi_x;
-  B_phys[1] += delta_B_norm * e_phi_y;
-  mhd_set_physical_magnetic_field(pj, xpj, cosmo, B_phys);
+        float B_phys[3];
+        mhd_get_physical_magnetic_field(pj, xpj, cosmo, B_phys);
+        B_phys[0] += delta_B_norm * e_phi_x;
+        B_phys[1] += delta_B_norm * e_phi_y;
+        mhd_set_physical_magnetic_field(pj, xpj, cosmo, B_phys);
 
-  mhd_reset_predicted_values(pj, xpj, cosmo, bh_props->mu_0);
+        mhd_reset_predicted_values(pj, xpj, cosmo, bh_props->mu_0);
 
-  timestep_sync_part(pj);
+        timestep_sync_part(pj);
       }
     }
   }
