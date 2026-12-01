@@ -31,11 +31,13 @@
 /* Local headers. */
 #include "swift.h"
 
+/* System headers. */
 #include <dlfcn.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
+/* geajay library headers. */
 #include "geajay.h"
 #include "geajay_particle.h"
 
@@ -109,14 +111,14 @@ int main(int argc, char **argv) {
   p.h = 0.1f;
   p.rho = 3.3e5f;
   p.u = 1e3f;
-  p.chemistry_data.smoothed_metal_mass_fraction[GEAR_CHEMISTRY_ELEMENT_COUNT -
-                                                1] = 0.01f;
+  p.chemistry_data
+      .smoothed_metal_mass_fraction[GEAR_CHEMISTRY_ELEMENT_COUNT - 1] = 0.01f;
   cooling_first_init_part(&pc, &us, &hp, NULL, &cooling, &p, &xp);
   cooling_set_cosmic_ray_energy_density(&xp, 1.0);
 
   const double dt_cool = 1e-6;
-  cooling_cool_part(&pc, &us, &cosmo, &hp, &ef, &pf, &cooling, &p, &xp,
-                    dt_cool, dt_cool, 0.);
+  cooling_cool_part(&pc, &us, &cosmo, &hp, &ef, &pf, &cooling, &p, &xp, dt_cool,
+                    dt_cool, 0.);
 
   if (argc > 3) xp.cooling_data.cosmic_ray_energy_loss_rate = atof(argv[3]);
 
@@ -126,7 +128,7 @@ int main(int argc, char **argv) {
   const double e_after = cooling_get_cosmic_ray_energy_density(&xp);
 
   printf("FASTMATH_TEST %s\n", compilation_cflags());
-  printf("RECIPE before=%.9g getter=%.9g after=%.9g dt=%.9g\n", e_before,
-         loss, e_after, dt_s);
+  printf("RECIPE before=%.9g getter=%.9g after=%.9g dt=%.9g\n", e_before, loss,
+         e_after, dt_s);
   return 0;
 }
