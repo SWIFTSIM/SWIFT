@@ -1149,9 +1149,12 @@ void cosmology_init(struct swift_params *params, const struct unit_system *us,
   if (c->Omega_dcdmdr_0 < 0.)
     error("Cosmology:Omega_dcdmdr_0 must be positive or zero.");
 
-  /* Decay constant for dark matter */
+  /* Decay rate of the dark matter, read in km/s/Mpc and converted to internal
+   * units of inverse time like H0 */
   if (c->Omega_dcdmdr_0 > 0.) {
-    c->Gamma_dcdm = parser_get_param_double(params, "Cosmology:Gamma_dcdm");
+    const double Gamma_dcdm_kmsMpc =
+        parser_get_param_double(params, "Cosmology:Gamma_dcdm");
+    c->Gamma_dcdm = Gamma_dcdm_kmsMpc / 100. * phys_const->const_reduced_hubble;
   } else {
     c->Gamma_dcdm = 0.;
   }
@@ -1919,8 +1922,10 @@ void cosmology_print(const struct cosmology *c) {
       c->Omega_nu_0, c->Omega_cdm, c->Omega_ur, c->Omega_g);
   message("Density parameters: [O_dcdm_ini, O_dcdmdr_0] = [%f, %f]",
           c->Omega_dcdm_ini, c->Omega_dcdmdr_0);
-  message("Gamma_dcdm / H_0 = %g, Omega_dcdm_ini = %g", c->Gamma_dcdm / c->H0,
-          c->Omega_dcdm_ini);
+  if (c->Omega_dcdmdr_0 > 0.)
+    message("Gamma_dcdm = %g km/s/Mpc = %e U_t^(-1), Gamma_dcdm / H_0 = %g",
+            c->Gamma_dcdm / c->H0 * 100. * c->h, c->Gamma_dcdm,
+            c->Gamma_dcdm / c->H0);
   message("Dark energy equation of state: w_0=%f w_a=%f", c->w_0, c->w_a);
   message("Hubble constant: h = %f, H_0 = %e U_t^(-1)", c->h, c->H0);
   message("Hubble time: 1/H0 = %e U_t", c->Hubble_time);
@@ -2006,7 +2011,9 @@ void cosmology_write_model(hid_t h_grp, const struct cosmology *c) {
   }
   io_write_attribute_d(h_grp, "deg_nu_tot", c->deg_nu_tot);
   io_write_attribute_d(h_grp, "Omega_dcdmdr_0", c->Omega_dcdmdr_0);
-  io_write_attribute_d(h_grp, "Gamma_dcdm", c->Gamma_dcdm);
+  io_write_attribute_d(h_grp, "Gamma_dcdm [internal units]", c->Gamma_dcdm);
+  io_write_attribute_d(h_grp, "Gamma_dcdm [km/s/Mpc]",
+                       c->Gamma_dcdm / c->H0 * 100. * c->h);
   io_write_attribute_d(h_grp, "Omega_dcdm_ini", c->Omega_dcdm_ini);
   io_write_attribute_d(h_grp, "T_CMB_0 [internal units]", c->T_CMB_0);
   io_write_attribute_d(h_grp, "T_CMB_0 [K]", c->T_CMB_0_K);

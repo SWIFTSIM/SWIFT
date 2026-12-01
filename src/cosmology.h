@@ -220,7 +220,8 @@ struct cosmology {
   /*! Sum of massive neutrino degeneracies */
   double deg_nu_tot;
 
-  /*! Decay constant for decaying dark matter (internal units 1/time) */
+  /*! Decay rate of the decaying dark matter (internal units of 1/time; the
+   * parameter Cosmology:Gamma_dcdm is given in km/s/Mpc, like H0) */
   double Gamma_dcdm;
 
   /*! Log of starting expansion factor for neutrino interpolation tables */

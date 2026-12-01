@@ -37,8 +37,8 @@
 /* Tolerance on the comparison between Gamma = 0 and LCDM */
 #define LCDM_TOLERANCE 1e-9
 
-/* Hubble constant in the unit system of this test (time unit = 1 Gyr) */
-#define H0_INTERNAL 0.06891
+/* Hubble constant of the test cosmology in km/s/Mpc */
+#define H0_KMSMPC 67.37
 
 /**
  * @brief Set the parameters of one test cosmology.
@@ -47,7 +47,7 @@
  * @param Omega_cdm The stable cold dark matter density parameter.
  * @param Omega_dcdmdr_0 The present-day decaying dark matter + dark radiation
  * density parameter (0 for LCDM).
- * @param Gamma_dcdm The decay rate in internal units.
+ * @param Gamma_dcdm The decay rate in km/s/Mpc.
  * @param a_begin Starting scale-factor.
  * @param a_end Final scale-factor.
  */
@@ -110,7 +110,7 @@ void check_dcdm_cosmology(const double Omega_cdm, const double Omega_dcdmdr_0,
                           const double Gamma_over_H0, const double a_begin,
                           const double a_end) {
 
-  const double Gamma_dcdm = Gamma_over_H0 * H0_INTERNAL;
+  const double Gamma_dcdm = Gamma_over_H0 * H0_KMSMPC;
 
   message(
       "Checking Omega_cdm=%g Omega_dcdmdr_0=%g Gamma/H0=%g a_begin=%g "
@@ -152,6 +152,11 @@ void check_dcdm_cosmology(const double Omega_cdm, const double Omega_dcdmdr_0,
       error("Omega_dr discontinuous at a=%e: %e vs %e", a, r_lo, r_hi);
   }
 
+  /* Check the conversion of the decay rate to internal units against H0 */
+  if (fabs(cosmo.Gamma_dcdm / cosmo.H0 / Gamma_over_H0 - 1.) > 1e-10)
+    error("Gamma_dcdm / H0 = %e, expected %e", cosmo.Gamma_dcdm / cosmo.H0,
+          Gamma_over_H0);
+
   /* Analytic law: Omega_dcdm(a) = Omega_dcdm_ini * exp(-Gamma * t(a)),
    * with t(a) the cosmic time, follows exactly from the ODE. The tables for
    * t(a) and for Omega_dcdm(a) are built independently, so this checks both
@@ -164,7 +169,7 @@ void check_dcdm_cosmology(const double Omega_cdm, const double Omega_dcdmdr_0,
     const double t = cosmology_get_time_since_big_bang(&cosmo, a);
     const double Omega_dcdm = cosmology_get_dcdm_density(&cosmo, a);
     const double Omega_dr = cosmology_get_dr_density(&cosmo, a);
-    const double expected = cosmo.Omega_dcdm_ini * exp(-Gamma_dcdm * t);
+    const double expected = cosmo.Omega_dcdm_ini * exp(-cosmo.Gamma_dcdm * t);
     const double law_error = Omega_dcdm / expected - 1.;
     max_law_error = max(max_law_error, fabs(law_error));
     if (Omega_dcdm > Omega_dcdm_prev)
