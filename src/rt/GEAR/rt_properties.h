@@ -98,8 +98,8 @@ struct rt_props {
 
   /* Storage for integrated photoionization cross sections */
   /* Note: they are always in cgs. */
-  double** energy_weighted_cross_sections;
-  double** number_weighted_cross_sections;
+  double **energy_weighted_cross_sections;
+  double **number_weighted_cross_sections;
   /* Mean photon energy in frequency bin for user provided spectrum. In erg.*/
   double average_photon_energy[RT_NGROUPS];
   /* Integral over photon numbers of user provided spectrum. */
@@ -160,9 +160,9 @@ struct rt_props {
  * @param phys_const physical constants struct
  * @param us internal units struct
  **/
-void rt_cross_sections_init(struct rt_props* restrict rt_props,
-                            const struct phys_const* restrict phys_const,
-                            const struct unit_system* restrict us);
+void rt_cross_sections_init(struct rt_props *restrict rt_props,
+                            const struct phys_const *restrict phys_const,
+                            const struct unit_system *restrict us);
 
 /* Now for the good stuff                */
 /* ------------------------------------- */
@@ -173,7 +173,7 @@ void rt_cross_sections_init(struct rt_props* restrict rt_props,
  * @param rtp The #rt_props
  */
 __attribute__((always_inline)) INLINE static void rt_props_print(
-    const struct rt_props* rtp) {
+    const struct rt_props *rtp) {
 
   /* Only the master print */
   if (engine_rank != 0) return;
@@ -225,9 +225,9 @@ __attribute__((always_inline)) INLINE static void rt_props_print(
  * @param cosmo The cosmological model.
  */
 __attribute__((always_inline)) INLINE static void rt_props_init(
-    struct rt_props* rtp, const struct phys_const* phys_const,
-    const struct unit_system* us, struct swift_params* params,
-    struct cosmology* cosmo) {
+    struct rt_props *rtp, const struct phys_const *phys_const,
+    const struct unit_system *us, struct swift_params *params,
+    struct cosmology *cosmo) {
 
   /* Make sure we reset debugging counters correctly after
    * zeroth step. */
@@ -452,7 +452,7 @@ __attribute__((always_inline)) INLINE static void rt_props_init(
       params, "GEARRT:case_B_recombination", /*default=*/1);
   rt_init_grackle(&rtp->grackle_units, &rtp->grackle_chemistry_data,
                   &rtp->grackle_chemistry_rates, rtp->hydrogen_mass_fraction,
-                  rtp->grackle_verbose, rtp->case_B_recombination, us);
+                  rtp->grackle_verbose, rtp->case_B_recombination, us, cosmo);
 
   /* Pre-compute interaction rates/cross sections */
   /* -------------------------------------------- */
@@ -465,6 +465,12 @@ __attribute__((always_inline)) INLINE static void rt_props_init(
   /* --------- */
 }
 
+__attribute__((always_inline)) INLINE static void rt_props_update(
+    struct rt_props *rtp, const struct unit_system *us,
+    struct cosmology *cosmo) {
+  update_grackle_units_cosmo(&(rtp->grackle_units), us, cosmo);
+}
+
 /**
  * @brief Write an RT properties struct to the given FILE as a
  * stream of bytes.
@@ -473,9 +479,9 @@ __attribute__((always_inline)) INLINE static void rt_props_init(
  * @param stream the file stream
  */
 __attribute__((always_inline)) INLINE static void rt_struct_dump(
-    const struct rt_props* props, FILE* stream) {
+    const struct rt_props *props, FILE *stream) {
 
-  restart_write_blocks((void*)props, sizeof(struct rt_props), 1, stream,
+  restart_write_blocks((void *)props, sizeof(struct rt_props), 1, stream,
                        "RT props", "RT properties struct");
   /* The RT parameters, in particular the reduced speed of light, are
    * not defined at compile time. So we need to read them in again. */
@@ -491,18 +497,19 @@ __attribute__((always_inline)) INLINE static void rt_struct_dump(
  * @param stream the file stream
  * @param phys_const The physical constants in the internal unit system.
  * @param us The internal unit system.
+ * @param cosmo the #cosmology
  */
 __attribute__((always_inline)) INLINE static void rt_struct_restore(
-    struct rt_props* props, FILE* stream, const struct phys_const* phys_const,
-    const struct unit_system* us) {
+    struct rt_props *props, FILE *stream, const struct phys_const *phys_const,
+    const struct unit_system *us, const struct cosmology *restrict cosmo) {
 
-  restart_read_blocks((void*)props, sizeof(struct rt_props), 1, stream, NULL,
+  restart_read_blocks((void *)props, sizeof(struct rt_props), 1, stream, NULL,
                       "RT properties struct");
   /* Set up stuff that needs array allocation */
   rt_init_grackle(&props->grackle_units, &props->grackle_chemistry_data,
                   &props->grackle_chemistry_rates,
                   props->hydrogen_mass_fraction, props->grackle_verbose,
-                  props->case_B_recombination, us);
+                  props->case_B_recombination, us, cosmo);
 
   props->energy_weighted_cross_sections = NULL;
   props->number_weighted_cross_sections = NULL;

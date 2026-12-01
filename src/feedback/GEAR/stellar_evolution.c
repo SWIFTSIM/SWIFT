@@ -21,23 +21,90 @@
 #include "stellar_evolution.h"
 
 /* Include local headers */
+#include "../../feedback_struct.h"
+#include "exp10.h"
 #include "hdf5_functions.h"
 #include "initial_mass_function.h"
 #include "lifetime.h"
 #include "random.h"
 #include "stellar_evolution_struct.h"
+#include "stellar_wind.h"
 #include "supernovae_ia.h"
 #include "supernovae_ii.h"
+#include "tracers.h"
 
 #include <math.h>
 #include <stddef.h>
+
+#define DEFAULT_STAR_MINIMAL_GRAVITY_MASS_MSUN 1e-1
+
+/**
+ * @brief Initialize the global properties of the stellar evolution scheme.
+ *
+ * @param sm The #stellar_model.
+ * @param phys_const The physical constants in the internal unit system.
+ * @param us The internal unit system.
+ * @param params The parsed parameters.
+ * @param cosmo The cosmological model.
+ */
+void stellar_evolution_props_init(struct stellar_model *sm,
+                                  const struct phys_const *phys_const,
+                                  const struct unit_system *us,
+                                  struct swift_params *params,
+                                  const struct cosmology *cosmo,
+                                  const char with_stellar_wind_feedback) {
+
+  /* Read the list of elements */
+  stellar_evolution_read_elements(sm, params);
+
+  /* Read the solar abundances */
+  stellar_evolution_read_solar_abundances(sm, params);
+
+  /* Use the discrete yields approach? */
+  sm->discrete_yields =
+      parser_get_param_int(params, "GEARFeedback:discrete_yields");
+
+  /* Initialize the initial mass function */
+  initial_mass_function_init(&sm->imf, phys_const, us, params,
+                             sm->yields_table);
+
+  /* Initialize the lifetime model */
+  lifetime_init(&sm->lifetime, phys_const, us, params, sm->yields_table);
+
+  /* Initialize the supernovae Ia model */
+  supernovae_ia_init(&sm->snia, phys_const, us, params, sm);
+
+  /* Initialize the supernovae II model */
+  supernovae_ii_init(&sm->snii, params, sm, us);
+
+  /* Initialize the stellar wind model if needed */
+  if (with_stellar_wind_feedback) {
+    stellar_wind_init(&sm->sw, params, sm, us);
+  } else {
+    stellar_wind_zero_pointers(&sm->sw);
+  }
+
+  /* Initialize the minimal gravity mass for the stars */
+  /* const float default_star_minimal_gravity_mass_Msun = 1e-1; */
+  sm->discrete_star_minimal_gravity_mass = parser_get_opt_param_float(
+      params, "GEARFeedback:discrete_star_minimal_gravity_mass_Msun",
+      DEFAULT_STAR_MINIMAL_GRAVITY_MASS_MSUN);
+
+  /* Convert from M_sun to internal units */
+  sm->discrete_star_minimal_gravity_mass *= phys_const->const_solar_mass;
+
+  if (engine_rank == 0) {
+    message("discrete_star_minimal_gravity_mass: (internal units)          %e",
+            sm->discrete_star_minimal_gravity_mass);
+  }
+}
 
 /**
  * @brief Print the stellar model.
  *
  * @param sm The #stellar_model.
  */
-void stellar_model_print(const struct stellar_model* sm) {
+void stellar_model_print(const struct stellar_model *sm) {
 
   /* Only the master print */
   if (engine_rank != 0) {
@@ -55,6 +122,143 @@ void stellar_model_print(const struct stellar_model* sm) {
 }
 
 /**
+ * @brief Get the name of the element i.
+ *
+ * @param sm The #stellar_model.
+ * @param i The element indice.
+ */
+const char *stellar_evolution_get_element_name(const struct stellar_model *sm,
+                                               int i) {
+
+  return sm->elements_name + i * GEAR_LABELS_SIZE;
+}
+
+/**
+ * @brief Get the index of the element .
+ *
+ * @param sm The #stellar_model.
+ * @param element_name The element name.
+ */
+int stellar_evolution_get_element_index(const struct stellar_model *sm,
+                                        const char *element_name) {
+  for (int i = 0; i < GEAR_CHEMISTRY_ELEMENT_COUNT; i++) {
+    if (strcmp(stellar_evolution_get_element_name(sm, i), element_name) == 0)
+      return i;
+  }
+  error("Chemical element %s not found !", element_name);
+
+  return -1;
+}
+
+/**
+ * @brief Get the solar abundance of the element .
+ *
+ * @param sm The #stellar_model.
+ * @param element_name The element name.
+ */
+float stellar_evolution_get_solar_abundance(const struct stellar_model *sm,
+                                            const char *element_name) {
+
+  int element_index = stellar_evolution_get_element_index(sm, element_name);
+  float solar_abundance = sm->solar_abundances[element_index];
+
+  return solar_abundance;
+}
+
+/**
+ * @brief Read the name of all the elements present in the tables.
+ *
+ * @param sm The #stellar_model.
+ * @param params The #swift_params.
+ */
+void stellar_evolution_read_elements(struct stellar_model *sm,
+                                     struct swift_params *params) {
+
+  /* Read the elements from the parameter file. */
+  int nval = -1;
+  char **elements;
+  parser_get_param_string_array(params, "GEARFeedback:elements", &nval,
+                                &elements);
+
+  /* Check that we have the correct number of elements. */
+  if (nval != GEAR_CHEMISTRY_ELEMENT_COUNT - 1) {
+    error(
+        "You need to provide %i elements but found %i. "
+        "If you wish to provide a different number of elements, "
+        "you need to compile with --with-chemistry=GEAR_N where N "
+        "is the number of elements + 1.",
+        GEAR_CHEMISTRY_ELEMENT_COUNT, nval);
+  }
+
+  /* Copy the elements into the stellar model. */
+  for (int i = 0; i < nval; i++) {
+    if (strlen(elements[i]) >= GEAR_LABELS_SIZE) {
+      error("Element name '%s' too long", elements[i]);
+    }
+    strcpy(sm->elements_name + i * GEAR_LABELS_SIZE, elements[i]);
+  }
+
+  /* Cleanup. */
+  parser_free_param_string_array(nval, elements);
+
+  /* Add the metals to the end. */
+  strcpy(
+      sm->elements_name + (GEAR_CHEMISTRY_ELEMENT_COUNT - 1) * GEAR_LABELS_SIZE,
+      "Metals");
+
+  /* Check the elements */
+  for (int i = 0; i < GEAR_CHEMISTRY_ELEMENT_COUNT; i++) {
+    for (int j = i + 1; j < GEAR_CHEMISTRY_ELEMENT_COUNT; j++) {
+      const char *el_i = stellar_evolution_get_element_name(sm, i);
+      const char *el_j = stellar_evolution_get_element_name(sm, j);
+      if (strcmp(el_i, el_j) == 0) {
+        error("You need to provide each element only once (%s).", el_i);
+      }
+    }
+  }
+}
+
+/**
+ * @brief Read the solar abundances.
+ *
+ * @param parameter_file The parsed parameter file.
+ * @param data The properties to initialise.
+ */
+void stellar_evolution_read_solar_abundances(struct stellar_model *sm,
+                                             struct swift_params *params) {
+
+#if defined(HAVE_HDF5)
+
+  /* Get the yields table */
+  char filename[DESCRIPTION_BUFFER_SIZE];
+  parser_get_param_string(params, "GEARFeedback:yields_table", filename);
+
+  /* Open file. */
+  hid_t file_id = H5Fopen(filename, H5F_ACC_RDONLY, H5P_DEFAULT);
+  if (file_id < 0) error("unable to open file %s.\n", filename);
+
+  /* Open group. */
+  hid_t group_id = H5Gopen(file_id, "Data", H5P_DEFAULT);
+  if (group_id < 0) error("unable to open group Data.\n");
+
+  /* Read the data */
+  io_read_array_attribute(group_id, "SolarMassAbundances", FLOAT,
+                          sm->solar_abundances, GEAR_CHEMISTRY_ELEMENT_COUNT);
+
+  /* Close group */
+  hid_t status = H5Gclose(group_id);
+  if (status < 0) error("error closing group.");
+
+  /* Close file */
+  status = H5Fclose(file_id);
+  if (status < 0) error("error closing file.");
+
+#else
+  message("Cannot read the solar abundances without HDF5");
+#endif
+}
+
+/**
  * @brief Compute the integer number of supernovae from the floating number.
  *
  * @param sp The particle to act upon
@@ -65,7 +269,7 @@ void stellar_model_print(const struct stellar_model* sm) {
  * @return The integer number of supernovae.
  */
 int stellar_evolution_compute_integer_number_supernovae(
-    struct spart* restrict sp, float number_supernovae_f,
+    struct spart *restrict sp, float number_supernovae_f,
     const integertime_t ti_begin, enum random_number_type random_type) {
 
   const int number_supernovae_i = floor(number_supernovae_f);
@@ -78,6 +282,149 @@ int stellar_evolution_compute_integer_number_supernovae(
 
   /* Get the integer number of SN */
   return number_supernovae_i + (rand_sn < frac_sn);
+}
+
+/**
+ * @brief Update the #spart mass from the supernovae ejected mass.
+ *
+ * This function deals with each star_type.
+ *
+ * Note: This function is called by
+ * stellar_evolution_compute_discrete_feedback_properties() and
+ * stellar_evolution_compute_continuous_feedback_properties().
+ *
+ * @param sp The particle to act upon
+ * @param sm The #stellar_model structure.
+ */
+void stellar_evolution_sn_apply_ejected_mass(struct spart *restrict sp,
+                                             const struct stellar_model *sm) {
+  /* If a star is a discrete star */
+  if (sp->star_type == single_star) {
+    const int null_mass =
+        (sp->mass == sp->feedback_data.supernovae.mass_ejected);
+    const int negative_mass =
+        (sp->mass < sp->feedback_data.supernovae.mass_ejected);
+
+    if (null_mass) {
+      message("Star %lld (m_star = %e, m_ej = %e) completely exploded!", sp->id,
+              sp->mass, sp->feedback_data.supernovae.mass_ejected);
+      /* If the star ejects all its mass (for very massive stars), give it a
+         zero mass so that we know it has exploded.
+         We do not remove the star from the simulation to keep track of its
+         properties, e.g. to check the IMF sampling (with sinks).
+
+         Bug fix (28.04.2024): The mass of the star should not be set to
+         0 because of gravity. So, we give some minimal value. */
+      sp->mass = sm->discrete_star_minimal_gravity_mass;
+
+      /* If somehow the star has a negative mass, we have a problem. */
+    } else if (negative_mass) {
+      error(
+          "(Discrete star) Negative mass (m_star = %e, m_ej = %e), skipping "
+          "current star: %lli",
+          sp->mass, sp->feedback_data.supernovae.mass_ejected, sp->id);
+      /* Reset everything */
+      sp->feedback_data.number_snia = 0;
+      sp->feedback_data.number_snii = 0;
+      sp->feedback_data.supernovae.mass_ejected = 0.0;
+
+      /* Reset energy to avoid injecting anything in the
+         runner_iact_nonsym_feedback_apply() */
+      sp->feedback_data.supernovae.energy_ejected = 0.0;
+      return;
+    } else {
+      /* Update the mass */
+      sp->mass -= sp->feedback_data.supernovae.mass_ejected;
+    }
+
+    /* If the star is the continuous part of the IMF or the enteire IMF */
+  } else {
+    /* Check if we can ejected the required amount of elements. */
+    const int negative_mass =
+        (sp->mass <= sp->feedback_data.supernovae.mass_ejected);
+    if (negative_mass) {
+      warning(
+          "(Continuous star) Negative mass (m_star = %e, m_ej = %e), skipping "
+          "current star: %lli",
+          sp->mass, sp->feedback_data.supernovae.mass_ejected, sp->id);
+      /* Reset everything */
+      sp->feedback_data.number_snia = 0;
+      sp->feedback_data.number_snii = 0;
+      sp->feedback_data.supernovae.mass_ejected = 0.0;
+
+      /* Reset energy to avoid injecting anything in the
+         runner_iact_nonsym_feedback_apply() */
+      sp->feedback_data.supernovae.energy_ejected = 0.0;
+      return;
+    }
+    /* Update the mass */
+    sp->mass -= sp->feedback_data.supernovae.mass_ejected;
+  }
+}
+
+/**
+ * @brief Update the #spart mass from the stellar wind ejected mass.
+ *
+ * This function deals with each star_type.
+ *
+ * Note: This function is called by
+ * stellar_evolution_compute_preSN_properties().
+ *
+ * @param sp The particle to act upon
+ * @param sm The #stellar_model structure.
+ */
+void stellar_evolution_preSN_apply_ejected_mass(
+    struct spart *restrict sp, const struct stellar_model *sm) {
+  /* If a star is a discrete star */
+  if (sp->star_type == single_star) {
+    const char null_mass = (sp->mass == sp->feedback_data.winds.mass_ejected);
+    const int negative_mass = (sp->mass < sp->feedback_data.winds.mass_ejected);
+
+    if (null_mass) {
+      message("Star %lld (m_star = %e, m_ej = %e) completely exploded!", sp->id,
+              sp->mass, sp->feedback_data.winds.mass_ejected);
+
+      sp->mass = sm->discrete_star_minimal_gravity_mass;
+
+      /* If somehow the star has a negative mass, we have a problem. */
+    } else if (negative_mass) {
+      error(
+          "(Discrete star) Negative mass (m_star = %e, m_ej = %e), skipping "
+          "current star: %lli",
+          sp->mass, sp->feedback_data.winds.mass_ejected, sp->id);
+      /* Reset everything */
+      sp->feedback_data.winds.mass_ejected = 0.0;
+
+      /* Reset energy to avoid injecting anything in the
+         runner_iact_nonsym_feedback_apply() */
+      sp->feedback_data.winds.energy_ejected = 0.0;
+      return;
+    } else {
+      /* Update the mass */
+      sp->mass -= sp->feedback_data.winds.mass_ejected;
+    }
+
+    /* If the star is the continuous part of the IMF or the entire IMF */
+  } else {
+    /* Check if we can eject the required amount of elements. */
+    const int negative_mass =
+        (sp->mass <= sp->feedback_data.winds.mass_ejected);
+    if (negative_mass) {
+      warning(
+          "(Continuous star) Negative mass (m_star = %e, m_ej = %e), skipping "
+          "current star: %lli",
+          sp->mass, sp->feedback_data.winds.mass_ejected, sp->id);
+      /* Reset everything */
+      sp->feedback_data.winds.mass_ejected = 0.0;
+
+      /* Reset energy to avoid injecting anything in the
+         runner_iact_nonsym_feedback_apply() */
+      sp->feedback_data.winds.energy_ejected = 0.0;
+      return;
+    }
+    /* Update the mass */
+    sp->mass -= sp->feedback_data.winds.mass_ejected;
+  }
 }
 
 /**
@@ -102,8 +449,8 @@ int stellar_evolution_compute_integer_number_supernovae(
  *
  */
 void stellar_evolution_compute_continuous_feedback_properties(
-    struct spart* restrict sp, const struct stellar_model* sm,
-    const struct phys_const* phys_const, const float log_m_beg_step,
+    struct spart *restrict sp, const struct stellar_model *sm,
+    const struct phys_const *phys_const, const float log_m_beg_step,
     const float log_m_end_step, const float m_beg_step, const float m_end_step,
     const float m_init, const float number_snia_f, const float number_snii_f) {
 
@@ -118,27 +465,37 @@ void stellar_evolution_compute_continuous_feedback_properties(
           &sm->snii, log_m_end_step, log_m_beg_step);
 
   /* Sum the contributions from SNIa and SNII */
-  sp->feedback_data.mass_ejected = mass_frac_snii * sp->sf_data.birth_mass +
-                                   mass_snia * phys_const->const_solar_mass;
+  sp->feedback_data.supernovae.mass_ejected =
+      mass_frac_snii * m_init * phys_const->const_solar_mass +
+      mass_snia * phys_const->const_solar_mass;
 
-  /* Check if we can ejected the required amount of elements. */
-  const int negative_mass = sp->mass <= sp->feedback_data.mass_ejected;
-  if (negative_mass) {
-    message("Negative mass, skipping current star: %lli", sp->id);
-    /* Reset everything */
-    sp->feedback_data.number_snia = 0;
-    sp->feedback_data.number_snii = 0;
-    sp->feedback_data.mass_ejected = 0;
-    return;
+  /* Check whether the mass that has to be expelled by SN in case the cumulated
+   SW + SN mass-loss is negative. No need to check for population types as both
+   behave the same way in this case, i.e., expelling all the remaining mass. It
+   is checked only if the stellar wind actually ejects mass. (In the case of
+   stellar winds without mass-loss) */
+  if (sp->feedback_data.winds.mass_ejected != 0.0) {
+    /* The `stellar_evolution_preSN_apply_ejected_mass(...)` function has
+       already been called at this stage, verrifying that
+       `sp->feedback_data.winds.mass_ejected` is not bigger than `sp->mass`*/
+    const double mass_minus_winds =
+        sp->mass - sp->feedback_data.winds.mass_ejected;
+    if (sp->feedback_data.supernovae.mass_ejected > mass_minus_winds) {
+      sp->feedback_data.supernovae.mass_ejected = mass_minus_winds;
+      message(
+          "[%lld]. The mass ejected during discrete SN : %e, is bigger than "
+          "the remaining mass after the stellar winds mass-loss : %e",
+          sp->id, sp->feedback_data.supernovae.mass_ejected, mass_minus_winds);
+    }
   }
 
-  /* Update the mass */
-  sp->mass -= sp->feedback_data.mass_ejected;
+  /* Removes the ejected mass from the star */
+  stellar_evolution_sn_apply_ejected_mass(sp, sm);
 
   /* Now deal with the metals */
 
   /* Get the SNIa yields */
-  const float* snia_yields = supernovae_ia_get_yields(&sm->snia);
+  const float *snia_yields = supernovae_ia_get_yields(&sm->snia);
 
   /* Compute the SNII yields */
   float snii_yields[GEAR_CHEMISTRY_ELEMENT_COUNT];
@@ -151,22 +508,10 @@ void stellar_evolution_compute_continuous_feedback_properties(
           &sm->snii, log_m_end_step, log_m_beg_step);
 
   /* Set the yields */
-  for (int i = 0; i < GEAR_CHEMISTRY_ELEMENT_COUNT; i++) {
-    /* Compute the mass fraction of metals */
-    sp->feedback_data.metal_mass_ejected[i] =
-        /* Supernovae II yields */
-        snii_yields[i] +
-        /* Gas contained in stars initial metallicity */
-        chemistry_get_star_metal_mass_fraction_for_feedback(sp)[i] *
-            non_processed;
-
-    /* Convert it to total mass */
-    sp->feedback_data.metal_mass_ejected[i] *= sp->sf_data.birth_mass;
-
-    /* Add the Supernovae Ia */
-    sp->feedback_data.metal_mass_ejected[i] +=
-        snia_yields[i] * number_snia_f * phys_const->const_solar_mass;
-  }
+  const float birth_mass_Msun = m_init;
+  chemistry_set_star_supernovae_ejected_yields(
+      sp, birth_mass_Msun, non_processed,
+      /*number_snii*/ 1, number_snia_f, snii_yields, snia_yields, phys_const);
 }
 
 /**
@@ -185,8 +530,8 @@ void stellar_evolution_compute_continuous_feedback_properties(
  *
  */
 void stellar_evolution_compute_discrete_feedback_properties(
-    struct spart* restrict sp, const struct stellar_model* sm,
-    const struct phys_const* phys_const, const float m_beg_step,
+    struct spart *restrict sp, const struct stellar_model *sm,
+    const struct phys_const *phys_const, const float m_beg_step,
     const float m_end_step, const float m_init, const int number_snia,
     const int number_snii) {
 
@@ -209,69 +554,323 @@ void stellar_evolution_compute_discrete_feedback_properties(
                                                                  log_m_avg) *
       m_avg * number_snii;
 
-  sp->feedback_data.mass_ejected = mass_snia + mass_snii;
+  sp->feedback_data.supernovae.mass_ejected = mass_snia + mass_snii;
 
   /* Transform into internal units */
-  sp->feedback_data.mass_ejected *= phys_const->const_solar_mass;
+  sp->feedback_data.supernovae.mass_ejected *= phys_const->const_solar_mass;
 
-  /* Check if we can ejected the required amount of elements. */
-  const int negative_mass = sp->mass <= sp->feedback_data.mass_ejected;
-  if (negative_mass) {
-    message("Negative mass, skipping current star: %lli", sp->id);
-    /* Reset everything */
-    sp->feedback_data.number_snia = 0;
-    sp->feedback_data.number_snii = 0;
-    sp->feedback_data.mass_ejected = 0;
-    return;
+  /* Check whether the mass that has to be expelled by SN in case the cumulated
+   SW + SN mass-loss is negative. No need to check for population types as both
+   behave the same way in this case, i.e., expelling all the remaining mass. It
+   is checked only if the stellar wind actually ejects mass. (In the case of
+   stellar winds without mass-loss) */
+  if (sp->feedback_data.winds.mass_ejected != 0.0) {
+    /* The `stellar_evolution_preSN_apply_ejected_mass(...)` function has
+       already been called at this stage, verrifying that
+       `sp->feedback_data.winds.mass_ejected` is not bigger than `sp->mass`*/
+    const double mass_minus_winds =
+        sp->mass - sp->feedback_data.winds.mass_ejected;
+    if (sp->feedback_data.supernovae.mass_ejected > mass_minus_winds) {
+      sp->feedback_data.supernovae.mass_ejected = mass_minus_winds;
+      message(
+          "[%lli]. The mass ejected during discrete SN : %e, is bigger than "
+          "the remaining mass after the stellar winds mass-loss : %e",
+          sp->id, sp->feedback_data.supernovae.mass_ejected, mass_minus_winds);
+    }
   }
 
-  /* Update the mass */
-  sp->mass -= sp->feedback_data.mass_ejected;
+  /* Removes the ejected mass from the star */
+  stellar_evolution_sn_apply_ejected_mass(sp, sm);
 
   /* Get the SNIa yields */
-  const float* snia_yields = supernovae_ia_get_yields(&sm->snia);
+  const float *snia_yields = supernovae_ia_get_yields(&sm->snia);
 
   /* Compute the SNII yields */
   float snii_yields[GEAR_CHEMISTRY_ELEMENT_COUNT];
   supernovae_ii_get_yields_from_raw(&sm->snii, log_m_avg, snii_yields);
 
-  /* Compute the mass fraction of non processed elements */
+  /* Compute the mass of non processed elements */
   const float non_processed =
       supernovae_ii_get_ejected_mass_fraction_non_processed_from_raw(&sm->snii,
                                                                      log_m_avg);
 
   /* Set the yields */
-  for (int i = 0; i < GEAR_CHEMISTRY_ELEMENT_COUNT; i++) {
+  chemistry_set_star_supernovae_ejected_yields(
+      sp, m_avg, non_processed, number_snii, number_snia, snii_yields,
+      snia_yields, phys_const);
+}
 
-    /* Compute the mass fraction of metals */
-    sp->feedback_data.metal_mass_ejected[i] =
-        /* Supernovae II yields */
-        snii_yields[i] +
-        /* Gas contained in stars initial metallicity */
-        chemistry_get_star_metal_mass_fraction_for_feedback(sp)[i] *
-            non_processed;
+/**
+ * @brief Pick the upper-mass bound for a continuous-emission feedback
+ * channel (radiation, radiation pressure, stellar winds) over this
+ * timestep's mass window.
+ *
+ * m_beg_step credits stars that die partway through the step with the
+ * FULL step's emission (overestimate); m_end_step drops the partial
+ * contribution of every star that died during the step (underestimate,
+ * today's validated default). The other schemes are point-estimate
+ * compromises between the two. All schemes agree when the window has zero
+ * width (single stars, or a continuous-IMF particle clamped at the
+ * discrete-mass split, see f493e9158).
+ *
+ * @param sm The #stellar_model (only used for the IMF, needed by
+ * mass_sup_scheme_imf_weighted).
+ * @param m_end_step Mass of a star ending its life at the end of the step
+ * (solMass).
+ * @param m_beg_step Mass of a star ending its life at the beginning of the
+ * step (solMass).
+ * @param scheme Which point estimate to return.
+ * @return The representative mass to use as the channel's upper bound
+ * (solMass).
+ */
+float stellar_evolution_get_continuous_feedback_mass_sup(
+    const struct stellar_model *sm, float m_end_step, float m_beg_step,
+    enum stellar_evolution_mass_sup_scheme scheme) {
 
-    /* Convert it to total mass */
-    sp->feedback_data.metal_mass_ejected[i] *= m_avg * number_snii;
+  /* The physically valid ordering is m_end_step <= m_beg_step; normalise
+     defensively so every scheme below can assume it. */
+  const float m_lo = min(m_end_step, m_beg_step);
+  const float m_hi = max(m_end_step, m_beg_step);
 
-    /* Supernovae Ia yields */
-    sp->feedback_data.metal_mass_ejected[i] += snia_yields[i] * number_snia;
+  /* Zero-width window: every scheme must return the single mass available. */
+  if (m_lo == m_hi) return m_lo;
 
-    /* Convert everything in code units */
-    sp->feedback_data.metal_mass_ejected[i] *= phys_const->const_solar_mass;
+  switch (scheme) {
+    case mass_sup_scheme_beg_step:
+      return m_hi;
+    case mass_sup_scheme_end_step:
+      return m_lo;
+    case mass_sup_scheme_midpoint:
+      return 0.5f * (m_lo + m_hi);
+    case mass_sup_scheme_imf_weighted: {
+      const float number_fraction =
+          initial_mass_function_get_imf_number_fraction(&sm->imf, m_lo, m_hi);
+      /* Guard against dividing by zero if the IMF puts no stars in this
+         (already non-zero-width) window. */
+      if (number_fraction <= 0.0f) return m_lo;
+      const float mass_fraction =
+          initial_mass_function_get_imf_mass_fraction(&sm->imf, m_lo, m_hi);
+      return mass_fraction / number_fraction;
+    }
+    default:
+      error("Unknown stellar_evolution_mass_sup_scheme: %d", (int)scheme);
+      return m_lo;
   }
 }
 
 /**
- * @brief Evolve the stellar properties of a #spart.
+ * @brief Compute the pre-supernova feedback's properties.
+ * At the end of this function, the mass and energy ejected by stellar wind are
+ * correctly stored in the feedback_data struct in internal units.
  *
- * This function compute the SN rate and yields before sending
- * this information to a different MPI rank.
- * It also compute the supernovae energy to be released by the
- * star.
+ * @param sp The particle to act upon
+ * @param sm The #stellar_model structure.
+ * @param us The unit system.
+ * @param phys_const The physical constants in the internal unit system.
+ * @param dt_myr The current time step in Mega years.
+ * @param m_beg_step Mass of a star ending its life at the begining of the step
+ * (solMass)
+ * @param m_end_step Mass of a star ending its life at the end of the step
+ * (solMass)
+ * @param m_init Birth mass in solMass.
+ *
+ */
+void stellar_evolution_compute_preSN_properties(
+    struct spart *restrict sp, const struct stellar_model *sm,
+    const struct unit_system *us, const struct phys_const *phys_const,
+    const float dt_myr, const float m_beg_step, const float m_end_step,
+    const float m_init) {
+
+  /* m_beg_step/m_end_step are already limited to the IMF for SSP and
+     continuous-IMF stars. */
+  const float m_sup = stellar_evolution_get_continuous_feedback_mass_sup(
+      sm, m_end_step, m_beg_step, STELLAR_EVOLUTION_CONTINUOUS_MASS_SUP_SCHEME);
+
+  /* Data/SW is indexed by absolute Z, not Z/Zsun; floor to avoid log10(0). */
+  const float metallicity =
+      chemistry_get_star_total_metal_mass_fraction_for_feedback(sp);
+  const double metallicity_floored =
+      max((double)metallicity, STELLAR_WIND_LOG_FLOOR);
+  const float log_metallicity = (float)log10(metallicity_floored);
+  const float log_m = log10(m_sup);
+
+  /* If the star particle is single_star the calculation is straight forward */
+  if (sp->star_type == single_star) {
+    const double energy_per_unit_time =
+        stellar_wind_get_ejected_energy(&sm->sw, log_m, log_metallicity);
+    const double energy_ejected =
+        energy_per_unit_time * dt_myr * 1e6;  // Myr -> yr
+    const double mass_ejected_per_unit_time =
+        stellar_wind_get_ejected_mass(&sm->sw, log_m, log_metallicity);
+    const double mass_ejected =
+        mass_ejected_per_unit_time * dt_myr * 1e6;  // Myr -> yr
+
+#if defined(SWIFT_TEST_STELLAR_WIND)
+    message(
+        "Star_type=single init_mass[M_odot]=%g metallicity[mass_fraction]=%g "
+        "Energy[erg/yr]=%g Mass_ejected[Msol/yr]=%g",
+        m_init, exp10(log_metallicity), energy_per_unit_time,
+        mass_ejected_per_unit_time);
+
+#endif /* defined SWIFT_TEST_STELLAR_WIND */
+
+    /* Converting to internal units*/
+    const double mass_ejected_in_IU =
+        mass_ejected * phys_const->const_solar_mass;
+    const double energy_ejected_in_IU =
+        energy_ejected / units_cgs_conversion_factor(us, UNIT_CONV_ENERGY);
+    if (fabs(mass_ejected_in_IU) > FLT_MAX) {
+      error(
+          "Mass ejected by stellar winds in internal units is bigger than "
+          "FLT_MAX, capping it to FLT_MAX. Star id: %lld, mass ejected in IU: "
+          "%e",
+          sp->id, mass_ejected_in_IU);
+      sp->feedback_data.winds.mass_ejected = FLT_MAX;
+    } else {
+      sp->feedback_data.winds.mass_ejected = (float)mass_ejected_in_IU;
+    }
+    if (fabs(energy_ejected_in_IU) > FLT_MAX) {
+      error(
+          "Energy ejected by stellar winds in internal units is bigger than "
+          "FLT_MAX, capping it to FLT_MAX. Star id: %lld, energy ejected in "
+          "IU: %e",
+          sp->id, energy_ejected_in_IU);
+      sp->feedback_data.winds.energy_ejected = FLT_MAX;
+    } else {
+      sp->feedback_data.winds.energy_ejected = (float)energy_ejected_in_IU;
+    }
+
+  } else {
+    const double energy_per_unit_time_per_progenitor_mass =
+        stellar_wind_get_ejected_energy_IMF(&sm->sw, log_m, log_metallicity);
+    const double energy_per_unit_time =
+        energy_per_unit_time_per_progenitor_mass * m_init;
+    const double energy_ejected =
+        energy_per_unit_time * dt_myr * 1e6;  // Myr -> yr
+    const double mass_ejected_per_unit_time_per_progenitor_mass =
+        stellar_wind_get_ejected_mass_IMF(&sm->sw, log_m, log_metallicity);
+    const double mass_ejected_per_unit_time =
+        mass_ejected_per_unit_time_per_progenitor_mass * m_init;
+    const double mass_ejected =
+        mass_ejected_per_unit_time * dt_myr * 1e6;  // Myr -> yr
+
+#if defined(SWIFT_TEST_STELLAR_WIND)
+    message(
+        "Star_type=continuous init_mass[M_odot]=%g "
+        "metallicity[mass_fraction]=%g "
+        "Energy_per_progenitor_mass[erg/yr/Msol]=%g "
+        "Mass_ejected_per_progenitor_mass[Msol/yr/Msol]=%g",
+        m_init, exp10(log_metallicity),
+        energy_per_unit_time_per_progenitor_mass,
+        mass_ejected_per_unit_time_per_progenitor_mass);
+#endif /* defined SWIFT_TEST_STELLAR_WIND */
+
+    /* Converting to internal units*/
+    const double mass_ejected_in_IU =
+        mass_ejected * phys_const->const_solar_mass;
+    const double energy_ejected_in_IU =
+        energy_ejected / units_cgs_conversion_factor(us, UNIT_CONV_ENERGY);
+    if (fabs(mass_ejected_in_IU) > FLT_MAX) {
+      error(
+          "Mass ejected by stellar winds in internal units is bigger than "
+          "FLT_MAX, capping it to FLT_MAX. Star id: %lld, mass ejected in IU: "
+          "%e",
+          sp->id, mass_ejected_in_IU);
+      sp->feedback_data.winds.mass_ejected = FLT_MAX;
+    } else {
+      sp->feedback_data.winds.mass_ejected = (float)mass_ejected_in_IU;
+    }
+    if (fabs(energy_ejected_in_IU) > FLT_MAX) {
+      error(
+          "Energy ejected by stellar winds in internal units is bigger than "
+          "FLT_MAX, capping it to FLT_MAX. Star id: %lld, energy ejected in "
+          "IU: %e",
+          sp->id, energy_ejected_in_IU);
+      sp->feedback_data.winds.energy_ejected = FLT_MAX;
+    } else {
+      sp->feedback_data.winds.energy_ejected = (float)energy_ejected_in_IU;
+    }
+  }
+}
+
+/**
+ * @brief Evolve an individual star represented by a #spart, with pre-supernovae
+ * and supernovae feedback.
  *
  * Here I am using Myr-solar mass units internally in order to
  * avoid numerical errors.
+ *
+ * Note: This function treats the case of single/individual stars.
+ *
+ * @param sp The particle to act upon
+ * @param sm The #stellar_model structure.
+ * @param cosmo The current cosmological model.
+ * @param us The unit system.
+ * @param phys_const The physical constants in the internal unit system.
+ * @param ti_begin The #integertime_t at the begining of the step.
+ * @param star_age_beg_step The age of the star at the star of the time-step in
+ * internal units.
+ * @param dt The time-step size of this star in internal units.
+ */
+void stellar_evolution_evolve_individual_star(
+    struct spart *restrict sp, const struct stellar_model *sm,
+    const int with_cosmology, const struct cosmology *cosmo, const double time,
+    const struct unit_system *us, const struct phys_const *phys_const,
+    const char with_stellar_wind_feedback, const integertime_t ti_begin,
+    const double star_age_beg_step, const double dt) {
+
+  /* Check that this function is called for single_star only. */
+  if (sp->star_type != single_star) {
+    error("This function can only be called for single/individual star!");
+  }
+
+  /* One-shot latch: never re-enter a star that has already exploded, since
+     star_age_beg_step is rebuilt from sp->time_bin every call and can fall
+     back below lifetime_myr on a later call. */
+  if (sp->feedback_data.is_dead) {
+    return;
+  }
+
+  /* Convert the inputs */
+  const double conversion_to_myr = phys_const->const_year * 1e6;
+  const double star_age_beg_step_myr = star_age_beg_step / conversion_to_myr;
+
+  /* Get the metallicity */
+  const float metallicity =
+      chemistry_get_star_total_metal_mass_fraction_for_feedback(sp);
+
+  const float log_mass =
+      log10(sp->sf_data.birth_mass / phys_const->const_solar_mass);
+  const float lifetime_myr = exp10(lifetime_get_log_lifetime_from_mass(
+      &sm->lifetime, log_mass, metallicity));
+
+  /* Determine if the star is dead */
+  const int is_dead = (star_age_beg_step_myr > lifetime_myr);
+
+  /* Don't do feedback if you are cold and dead */
+  if (is_dead) {
+    sp->feedback_data.is_dead = 1;
+    return;
+  }
+
+  /* Pre-SN feedback */
+  if (with_stellar_wind_feedback) {
+    stellar_evolution_compute_preSN_feedback_individual_star(
+        sp, sm, cosmo, us, phys_const, ti_begin, star_age_beg_step, dt);
+  }
+  /* Supernova feedback */
+  stellar_evolution_compute_SN_feedback_individual_star(
+      sp, sm, with_cosmology, cosmo, time, us, phys_const, ti_begin,
+      star_age_beg_step, dt);
+}
+
+/**
+ * @brief Evolve the stellar properties of a #spart, with pre-supernovae and
+ * supernovae feedback.
+ *
+ * Note: This function treats the case of particles representing the whole IMF
+ * (star_type = star_population) and the particles representing only the
+ * continuous part of the IMF (star_type = star_population_continuous_IMF).
  *
  * @param sp The particle to act upon
  * @param sm The #stellar_model structure.
@@ -284,10 +883,235 @@ void stellar_evolution_compute_discrete_feedback_properties(
  * @param dt The time-step size of this star in internal units.
  */
 void stellar_evolution_evolve_spart(
-    struct spart* restrict sp, const struct stellar_model* sm,
-    const struct cosmology* cosmo, const struct unit_system* us,
-    const struct phys_const* phys_const, const integertime_t ti_begin,
+    struct spart *restrict sp, const struct stellar_model *sm,
+    const int with_cosmology, const struct cosmology *cosmo, const double time,
+    const struct unit_system *us, const struct phys_const *phys_const,
+    const char with_stellar_wind_feedback, const integertime_t ti_begin,
     const double star_age_beg_step, const double dt) {
+
+  /* Check that this function is called for populations of stars and not
+     individual stars. */
+  if (sp->star_type == single_star) {
+    error(
+        "This function can only be called for sparts representing stars "
+        "populations!");
+  }
+
+  /* Determine if the star is dead */
+  const int is_dead = (sp->mass <= sm->discrete_star_minimal_gravity_mass);
+
+  /* Don't do feedback if you are cold and dead */
+  if (is_dead) {
+    sp->feedback_data.is_dead = 1;
+    return;
+  }
+
+  /* Pre-SN feedback */
+  if (with_stellar_wind_feedback) {
+    stellar_evolution_compute_preSN_feedback_spart(
+        sp, sm, cosmo, us, phys_const, ti_begin, star_age_beg_step, dt);
+  }
+
+  /* Supernova feedback */
+  stellar_evolution_compute_SN_feedback_spart(sp, sm, with_cosmology, cosmo,
+                                              time, us, phys_const, ti_begin,
+                                              star_age_beg_step, dt);
+}
+
+/**
+ * @brief Computes the initial mass of a #spart. This function distinguishes
+ * between the stellar particle representing a whole IMF and the stellar
+ * particles representing only the continuous part.
+ *
+ * @param sp The particle for which we compute the initial mass.
+ * @param sm The #stellar_model structure.
+ * @param phys_const the physical constants in internal units.
+ * @param (return) m_init Initial mass of the star particle (in M_sun).
+ */
+float stellar_evolution_compute_initial_mass(
+    const struct spart *restrict sp, const struct stellar_model *sm,
+    const struct phys_const *phys_const) {
+
+  const struct initial_mass_function *imf = &sm->imf;
+  switch (sp->star_type) {
+    case star_population:
+      return sp->sf_data.birth_mass / phys_const->const_solar_mass;
+    case star_population_continuous_IMF: {
+      double M_IMF_tot, M_d_dummy, M_c_dummy;
+      initial_mass_function_compute_Mc_Md_Mtot(imf, &M_c_dummy, &M_d_dummy,
+                                               &M_IMF_tot);
+      /* No need to convert from internal units to M_sun because the masses are
+         already in solar masses (to avoid numerical errors) */
+      return M_IMF_tot;
+    }
+    case single_star:
+      return sp->sf_data.birth_mass / phys_const->const_solar_mass;
+    default: {
+      error("This star_type (%d) is not implemented!", sp->star_type);
+      return -1.0;
+    }
+  }
+}
+
+/**
+ * @brief Compute the supernova feedback for an individual #spart.
+ *
+ * This function compute the SN rate and yields before sending
+ * this information to a different MPI rank. It also compute the supernovae
+ * energy to be released by the star.
+ *
+ * Here I am using Myr-solar mass units internally in order to
+ * avoid numerical errors.
+ *
+ * Note: This function treats the case of single/individual stars.
+ *
+ * @param sp The particle to act upon
+ * @param sm The #stellar_model structure.
+ * @param cosmo The current cosmological model.
+ * @param us The unit system.
+ * @param phys_const The physical constants in the internal unit system.
+ * @param ti_begin The #integertime_t at the begining of the step.
+ * @param star_age_beg_step The age of the star at the star of the time-step in
+ * internal units.
+ * @param dt The time-step size of this star in internal units.
+ */
+void stellar_evolution_compute_SN_feedback_individual_star(
+    struct spart *restrict sp, const struct stellar_model *sm,
+    const int with_cosmology, const struct cosmology *cosmo, const double time,
+    const struct unit_system *us, const struct phys_const *phys_const,
+    const integertime_t ti_begin, const double star_age_beg_step,
+    const double dt) {
+
+  /* Check that this function is called for individual starsv*/
+  if (sp->star_type != single_star) {
+    error("This function can only be called for single/individual star!");
+  }
+
+  /* Self-contained one-shot guard: do not trust the caller alone to keep
+     an already-exploded star out (see
+     stellar_evolution_evolve_individual_star). */
+  if (sp->feedback_data.is_dead) {
+    return;
+  }
+
+  /* Convert the inputs */
+  const double conversion_to_myr = phys_const->const_year * 1e6;
+  const double star_age_end_step_myr =
+      (star_age_beg_step + dt) / conversion_to_myr;
+  const double star_age_beg_step_myr = star_age_beg_step / conversion_to_myr;
+
+  /* Get the metallicity */
+  const float metallicity =
+      chemistry_get_star_total_metal_mass_fraction_for_feedback(sp);
+
+  const float log_mass =
+      log10(sp->sf_data.birth_mass / phys_const->const_solar_mass);
+  const float lifetime_myr = exp10(lifetime_get_log_lifetime_from_mass(
+      &sm->lifetime, log_mass, metallicity));
+
+  /* If the star has not reached its death time, don't start the firework */
+  if (lifetime_myr > star_age_end_step_myr) return;
+
+  message(
+      "(%lld) lifetime_myr=%g %g star_age_beg_step=%g star_age_end_step=%g "
+      "(%g)",
+      sp->id, lifetime_myr, lifetime_myr * conversion_to_myr,
+      star_age_beg_step_myr, star_age_end_step_myr,
+      sp->mass / phys_const->const_solar_mass);
+
+  /* This is needed by stellar_evolution_compute_discrete_feedback_properties(),
+     but this is not used inside the function. */
+  const float m_init = 0;
+
+  /* Get the integer number of supernovae */
+  const int number_snia = 0;
+  const int number_snii = 1;
+
+  /* A single star has now had its one core-collapse SN: latch it dead here,
+     at the injection itself, rather than only relying on a later age check. */
+  sp->feedback_data.is_dead = 1;
+
+  /* Save the number of supernovae */
+  sp->feedback_data.number_snia = number_snia;
+  sp->feedback_data.number_snii = number_snii;
+
+  /* Record this star's own SN-event history (single_star always fires
+     exactly one SNII, never SNIa; see stellar_evolution_evolve_spart()'s
+     own population-only counterpart for the SNIa channel). */
+  tracers_after_snii_event_spart(sp, number_snii,
+                                 sp->feedback_data.enrichment_weight,
+                                 with_cosmology, cosmo, time);
+
+  /* this is needed for  stellar_evolution_compute_discrete_feedback_properties
+   */
+  const float m_beg_step = sp->mass / phys_const->const_solar_mass;
+  const float m_end_step = sp->mass / phys_const->const_solar_mass;
+  const float m_avg = 0.5 * (m_beg_step + m_end_step);
+
+  /* Compute the yields */
+  stellar_evolution_compute_discrete_feedback_properties(
+      sp, sm, phys_const, m_beg_step, m_end_step, m_init, number_snia,
+      number_snii);
+
+  /* Compute the supernovae energy associated to the stellar particle */
+
+  const float energy_conversion =
+      units_cgs_conversion_factor(us, UNIT_CONV_ENERGY) / 1e51;
+
+  /* initialize */
+  sp->feedback_data.supernovae.energy_ejected = 0;
+
+  /* snia contribution */
+  const float snia_energy = sm->snia.energy_per_supernovae;
+  sp->feedback_data.supernovae.energy_ejected +=
+      sp->feedback_data.number_snia * snia_energy;
+
+  /* snii contribution */
+  const float snii_energy =
+      supernovae_ii_get_energy_from_progenitor_mass(&sm->snii, m_avg) /
+      energy_conversion;
+  sp->feedback_data.supernovae.energy_ejected +=
+      sp->feedback_data.number_snii * snii_energy;
+}
+
+/**
+ * @brief Compute the supernova feedback for a SSP/continuous-IMF #spart.
+ *
+ * This function compute the SN rate and yields before sending
+ * this information to a different MPI rank. It also compute the supernovae
+ * energy to be released by the star.
+ *
+ * Here I am using Myr-solar mass units internally in order to
+ * avoid numerical errors.
+ *
+ * Note: This function treats the case of particles representing the whole IMF
+ * (star_type = star_population) and the particles representing only the
+ * continuous part of the IMF (star_type = star_population_continuous_IMF).
+ *
+ * @param sp The particle to act upon
+ * @param sm The #stellar_model structure.
+ * @param cosmo The current cosmological model.
+ * @param us The unit system.
+ * @param phys_const The physical constants in the internal unit system.
+ * @param ti_begin The #integertime_t at the begining of the step.
+ * @param star_age_beg_step The age of the star at the start of the time-step in
+ * internal units.
+ * @param dt The time-step size of this star in internal units.
+ */
+void stellar_evolution_compute_SN_feedback_spart(
+    struct spart *restrict sp, const struct stellar_model *sm,
+    const int with_cosmology, const struct cosmology *cosmo, const double time,
+    const struct unit_system *us, const struct phys_const *phys_const,
+    const integertime_t ti_begin, const double star_age_beg_step,
+    const double dt) {
+
+  /* Check that this function is called for populations of stars and not
+     individual stars. */
+  if (sp->star_type == single_star) {
+    error(
+        "This function can only be called for sparts representing stars "
+        "populations!");
+  }
 
   /* Convert the inputs */
   const double conversion_to_myr = phys_const->const_year * 1e6;
@@ -318,6 +1142,30 @@ void stellar_evolution_evolve_spart(
    */
   if (m_end_step >= m_beg_step) return;
 
+  /* Star particles representing only the continuous part of the IMF need a
+  special treatment. They do not contain stars above the mass that separate the
+  IMF into two parts (variable called minimal_discrete_mass_Msun in the sink
+  module). So, if m_end_step > minimal_discrete_mass_Msun, you don't do
+  feedback. Note that the sm structure contains different information for the
+  'first stars' and the 'late stars'. The right sm data is passed to this
+  function so we do not need any special treatment here. */
+  if (sp->star_type == star_population_continuous_IMF) {
+    /* If it's not time yet for feedback, exit. Notice that both masses are in
+      solar mass. */
+    if (m_end_step > sm->imf.minimal_discrete_mass_Msun) {
+      return;
+    }
+
+    /* If we are in a case where
+                m_beg_step > minimal_discrete_mass_Msun > m_end_step,
+       then we need to be careful. We don't want feedback from the discrete
+       part, only the continuous part. Hence, we need to update m_beg_step.
+    */
+    if (m_beg_step > sm->imf.minimal_discrete_mass_Msun) {
+      m_beg_step = sm->imf.minimal_discrete_mass_Msun;
+    }
+  }
+
   /* Check if the star can produce a supernovae */
   const int can_produce_snia =
       supernovae_ia_can_explode(&sm->snia, m_end_step, m_beg_step);
@@ -327,8 +1175,14 @@ void stellar_evolution_evolve_spart(
   /* Is it possible to generate a supernovae? */
   if (!can_produce_snia && !can_produce_snii) return;
 
-  /* Compute the initial mass */
-  const float m_init = sp->sf_data.birth_mass / phys_const->const_solar_mass;
+  /* Compute the initial mass. The initial mass is different if the star
+     particle is of type 'star_population' or
+     'star_population_continuous_IMF'. The function call treats both cases. */
+  const float m_init =
+      stellar_evolution_compute_initial_mass(sp, sm, phys_const);
+
+  /* Then, for 'star_population_continuous_IMF', everything remain the same as
+     with the "old" 'star_population'! */
 
   /* Compute number of SNIa */
   float number_snia_f = 0;
@@ -366,6 +1220,15 @@ void stellar_evolution_evolve_spart(
     sp->feedback_data.number_snia = number_snia;
     sp->feedback_data.number_snii = number_snii;
 
+    /* Record this star's own SN-event history for each channel that fired
+       this step. */
+    tracers_after_snia_event_spart(sp, number_snia,
+                                   sp->feedback_data.enrichment_weight,
+                                   with_cosmology, cosmo, time);
+    tracers_after_snii_event_spart(sp, number_snii,
+                                   sp->feedback_data.enrichment_weight,
+                                   with_cosmology, cosmo, time);
+
     /* Compute the yields */
     stellar_evolution_compute_discrete_feedback_properties(
         sp, sm, phys_const, m_beg_step, m_end_step, m_init, number_snia,
@@ -375,6 +1238,15 @@ void stellar_evolution_evolve_spart(
     /* Save the number of supernovae */
     sp->feedback_data.number_snia = number_snia_f;
     sp->feedback_data.number_snii = number_snii_f;
+
+    /* Record this star's own SN-event history for each channel that fired
+       this step. */
+    tracers_after_snia_event_spart(sp, number_snia_f,
+                                   sp->feedback_data.enrichment_weight,
+                                   with_cosmology, cosmo, time);
+    tracers_after_snii_event_spart(sp, number_snii_f,
+                                   sp->feedback_data.enrichment_weight,
+                                   with_cosmology, cosmo, time);
 
     /* Compute the yields */
     stellar_evolution_compute_continuous_feedback_properties(
@@ -390,137 +1262,202 @@ void stellar_evolution_evolve_spart(
       units_cgs_conversion_factor(us, UNIT_CONV_ENERGY) / 1e51;
 
   /* initialize */
-  sp->feedback_data.energy_ejected = 0;
+  sp->feedback_data.supernovae.energy_ejected = 0;
 
   /* snia contribution */
   const float snia_energy = sm->snia.energy_per_supernovae;
-  sp->feedback_data.energy_ejected +=
+  sp->feedback_data.supernovae.energy_ejected +=
       sp->feedback_data.number_snia * snia_energy;
 
   /* snii contribution */
   const float snii_energy =
       supernovae_ii_get_energy_from_progenitor_mass(&sm->snii, m_avg) /
       energy_conversion;
-  sp->feedback_data.energy_ejected +=
+  sp->feedback_data.supernovae.energy_ejected +=
       sp->feedback_data.number_snii * snii_energy;
 }
 
 /**
- * @brief Get the name of the element i.
+ * @brief Compute the pre-supernova feedback for an individual #spart.
  *
- * @param sm The #stellar_model.
- * @param i The element indice.
- */
-const char* stellar_evolution_get_element_name(const struct stellar_model* sm,
-                                               int i) {
-
-  return sm->elements_name + i * GEAR_LABELS_SIZE;
-}
-
-/**
- * @brief Get the index of the element .
+ * Note: This function treats the case of single/individual stars.
  *
- * @param sm The #stellar_model.
- * @param element_name The element name.
- */
-int stellar_evolution_get_element_index(const struct stellar_model* sm,
-                                        const char* element_name) {
-  for (int i = 0; i < GEAR_CHEMISTRY_ELEMENT_COUNT; i++) {
-    if (strcmp(stellar_evolution_get_element_name(sm, i), element_name) == 0)
-      return i;
-  }
-  error("Chemical element %s not found !", element_name);
-
-  return -1;
-}
-
-/**
- * @brief Read the name of all the elements present in the tables.
- *
- * @param sm The #stellar_model.
- * @param params The #swift_params.
- */
-void stellar_evolution_read_elements(struct stellar_model* sm,
-                                     struct swift_params* params) {
-
-  /* Read the elements from the parameter file. */
-  int nval = -1;
-  char** elements;
-  parser_get_param_string_array(params, "GEARFeedback:elements", &nval,
-                                &elements);
-
-  /* Check that we have the correct number of elements. */
-  if (nval != GEAR_CHEMISTRY_ELEMENT_COUNT - 1) {
-    error(
-        "You need to provide %i elements but found %i. "
-        "If you wish to provide a different number of elements, "
-        "you need to compile with --with-chemistry=GEAR_N where N "
-        "is the number of elements + 1.",
-        GEAR_CHEMISTRY_ELEMENT_COUNT, nval);
-  }
-
-  /* Copy the elements into the stellar model. */
-  for (int i = 0; i < nval; i++) {
-    if (strlen(elements[i]) >= GEAR_LABELS_SIZE) {
-      error("Element name '%s' too long", elements[i]);
-    }
-    strcpy(sm->elements_name + i * GEAR_LABELS_SIZE, elements[i]);
-  }
-
-  /* Cleanup. */
-  parser_free_param_string_array(nval, elements);
-
-  /* Add the metals to the end. */
-  strcpy(
-      sm->elements_name + (GEAR_CHEMISTRY_ELEMENT_COUNT - 1) * GEAR_LABELS_SIZE,
-      "Metals");
-
-  /* Check the elements */
-  for (int i = 0; i < GEAR_CHEMISTRY_ELEMENT_COUNT; i++) {
-    for (int j = i + 1; j < GEAR_CHEMISTRY_ELEMENT_COUNT; j++) {
-      const char* el_i = stellar_evolution_get_element_name(sm, i);
-      const char* el_j = stellar_evolution_get_element_name(sm, j);
-      if (strcmp(el_i, el_j) == 0) {
-        error("You need to provide each element only once (%s).", el_i);
-      }
-    }
-  }
-}
-
-/**
- * @brief Initialize the global properties of the stellar evolution scheme.
- *
- * @param sm The #stellar_model.
+ * @param sp The particle to act upon
+ * @param sm The #stellar_model structure.
+ * @param cosmo The current cosmological model.
+ * @param us The unit system.
  * @param phys_const The physical constants in the internal unit system.
- * @param us The internal unit system.
- * @param params The parsed parameters.
- * @param cosmo The cosmological model.
+ * @param ti_begin The #integertime_t at the begining of the step.
+ * @param star_age_beg_step The age of the star at the star of the time-step in
+ * internal units.
+ * @param dt The time-step size of this star in internal units.
  */
-void stellar_evolution_props_init(struct stellar_model* sm,
-                                  const struct phys_const* phys_const,
-                                  const struct unit_system* us,
-                                  struct swift_params* params,
-                                  const struct cosmology* cosmo) {
+void stellar_evolution_compute_preSN_feedback_individual_star(
+    struct spart *restrict sp, const struct stellar_model *sm,
+    const struct cosmology *cosmo, const struct unit_system *us,
+    const struct phys_const *phys_const, const integertime_t ti_begin,
+    const double star_age_beg_step, const double dt) {
 
-  /* Read the list of elements */
-  stellar_evolution_read_elements(sm, params);
+  /* Check that this function is called for individual stars */
+  if (sp->star_type != single_star) {
+    error("This function can only be called for single/individual star!");
+  }
 
-  /* Use the discrete yields approach? */
-  sm->discrete_yields =
-      parser_get_param_int(params, "GEARFeedback:discrete_yields");
+  /* Convert the inputs */
+  const double conversion_to_myr = phys_const->const_year * 1e6;
+  double star_age_end_step_myr = (star_age_beg_step + dt) / conversion_to_myr;
+  const double star_age_beg_step_myr = star_age_beg_step / conversion_to_myr;
 
-  /* Initialize the initial mass function */
-  initial_mass_function_init(&sm->imf, phys_const, us, params,
-                             sm->yields_table);
+  /* Get the metallicity */
+  const float metallicity =
+      chemistry_get_star_total_metal_mass_fraction_for_feedback(sp);
 
-  /* Initialize the lifetime model */
-  lifetime_init(&sm->lifetime, phys_const, us, params, sm->yields_table);
+  const float log_mass =
+      log10(sp->sf_data.birth_mass / phys_const->const_solar_mass);
+  const float lifetime_myr = exp10(lifetime_get_log_lifetime_from_mass(
+      &sm->lifetime, log_mass, metallicity));
 
-  /* Initialize the supernovae Ia model */
-  supernovae_ia_init(&sm->snia, phys_const, us, params, sm);
+  /* Check if supernova occurs in the beetween of time steps. If it's the case,
+   * continue but only considering the time where the star is alive*/
+  if (lifetime_myr < star_age_end_step_myr) {
+    star_age_end_step_myr = lifetime_myr;
+  }
 
-  /* Initialize the supernovae II model */
-  supernovae_ii_init(&sm->snii, params, sm, us);
+  /* this is needed for stellar_evolution_compute_preSN_properties */
+  const float m_beg_step = sp->mass / phys_const->const_solar_mass;
+  const float m_end_step = sp->mass / phys_const->const_solar_mass;
+
+  /* This is needed by stellar_evolution_compute_preSN_feedback_properties(),
+      but this is used only for the StellarWindInjection example. */
+  const float m_init =
+      stellar_evolution_compute_initial_mass(sp, sm, phys_const);
+
+  /* initialize */
+  sp->feedback_data.winds.energy_ejected = 0.0;
+  sp->feedback_data.winds.mass_ejected = 0.0;
+
+  /* The duration of the preSN feedback in Myr*/
+  const float feedback_duration_myr =
+      (star_age_end_step_myr - star_age_beg_step_myr);
+
+  /*  Compute the preSN properties */
+  stellar_evolution_compute_preSN_properties(sp, sm, us, phys_const,
+                                             feedback_duration_myr, m_beg_step,
+                                             m_end_step, m_init);
+
+  /* Apply the mass-loss */
+  stellar_evolution_preSN_apply_ejected_mass(sp, sm);
+}
+
+/**
+ * @brief Compute the pre-supernova feedback for a SSP/continuous-IMF #spart.
+ *
+ * Note: This function treats the case of particles representing the whole IMF
+ * (star_type = star_population) and the particles representing only the
+ * continuous part of the IMF (star_type = star_population_continuous_IMF).
+ *
+ * @param sp The particle to act upon
+ * @param sm The #stellar_model structure.
+ * @param cosmo The current cosmological model.
+ * @param us The unit system.
+ * @param phys_const The physical constants in the internal unit system.
+ * @param ti_begin The #integertime_t at the begining of the step.
+ * @param star_age_beg_step The age of the star at the star of the time-step in
+ * internal units.
+ * @param dt The time-step size of this star in internal units.
+ */
+void stellar_evolution_compute_preSN_feedback_spart(
+    struct spart *restrict sp, const struct stellar_model *sm,
+    const struct cosmology *cosmo, const struct unit_system *us,
+    const struct phys_const *phys_const, const integertime_t ti_begin,
+    const double star_age_beg_step, const double dt) {
+
+  /* Check that this function is called for populations of stars and not
+     individual stars. */
+  if (sp->star_type == single_star) {
+    error(
+        "This function can only be called for sparts representing stars "
+        "populations!");
+  }
+
+  /* Convert the inputs */
+  const double conversion_to_myr = phys_const->const_year * 1e6;
+  const double star_age_beg_step_myr = star_age_beg_step / conversion_to_myr;
+  const float dt_myr = (float)(dt / conversion_to_myr);
+
+  /* Get the metallicity */
+  const float metallicity =
+      chemistry_get_star_total_metal_mass_fraction_for_feedback(sp);
+
+  /* Compute masses range */
+  const float log_m_beg_step =
+      star_age_beg_step == 0.
+          ? FLT_MAX
+          : lifetime_get_log_mass_from_lifetime(
+                &sm->lifetime, log10(star_age_beg_step_myr), metallicity);
+  const float log_m_end_step = lifetime_get_log_mass_from_lifetime(
+      &sm->lifetime, log10(star_age_beg_step_myr + dt_myr), metallicity);
+
+  float m_beg_step = star_age_beg_step == 0. ? FLT_MAX : exp10(log_m_beg_step);
+  float m_end_step = exp10(log_m_end_step);
+
+  /* Limit the mass interval to the IMF boundaries */
+  m_end_step = max(m_end_step, sm->imf.mass_min);
+  m_end_step = min(m_end_step, sm->imf.mass_max);
+  m_beg_step = min(m_beg_step, sm->imf.mass_max);
+
+  /* considering only the "alive" part of the IMF, i.e., we stop only if we are
+   * currently below the IMF */
+  if (m_beg_step < sm->imf.mass_min) return;
+
+  /* Star particles representing only the continuous part of the IMF need a
+  special treatment. They do not contain stars above the mass that separate
+  the IMF into two parts (variable called minimal_discrete_mass_Msun in the
+  sink module). So, if m_beg_step > minimal_discrete_mass_Msun, skip
+  feedback for the discrete part. m_end_step needs the same clamp: winds are
+  continuous emission, not discrete death events, so a young population with
+  m_end_step above minimal_discrete_mass_Msun still has every star up to
+  that mass alive and emitting. The m_sup query point computed downstream
+  (stellar_evolution_get_continuous_feedback_mass_sup, via
+  stellar_evolution_compute_preSN_properties) must reach exactly that far,
+  not stop early or overshoot. */
+  if (sp->star_type == star_population_continuous_IMF) {
+    m_beg_step = min(m_beg_step, sm->imf.minimal_discrete_mass_Msun);
+    m_end_step = min(m_end_step, sm->imf.minimal_discrete_mass_Msun);
+  }
+
+  /* Compute the initial mass. The initial mass is different if the star
+     particle is of type 'star_population' or
+     'star_population_continuous_IMF'. The function call treats both cases. */
+  const float m_init =
+      stellar_evolution_compute_initial_mass(sp, sm, phys_const);
+
+  /* initialize */
+  sp->feedback_data.winds.energy_ejected = 0.0;
+  sp->feedback_data.winds.mass_ejected = 0.0;
+
+  /* compute pre-SN properties */
+  stellar_evolution_compute_preSN_properties(sp, sm, us, phys_const, dt_myr,
+                                             m_beg_step, m_end_step, m_init);
+
+  /* Apply the mass-loss */
+  stellar_evolution_preSN_apply_ejected_mass(sp, sm);
+}
+
+/**
+ * @brief Zero pointers in stellar_model structs
+ *
+ * @param sm stellar_model struct in which pointers to tables
+ * set to NULL
+ */
+void stellar_evolution_zero_pointers(struct stellar_model sm) {
+
+  /* Delegate zeroing to the sub-modules */
+  initial_mass_function_zero_pointers(&sm.imf);
+  lifetime_zero_pointers(&sm.lifetime);
+  supernovae_ii_zero_pointers(&sm.snii);
+  supernovae_ia_zero_pointers(&sm.snia);
+  stellar_wind_zero_pointers(&sm.sw);
 }
 
 /**
@@ -533,7 +1470,7 @@ void stellar_evolution_props_init(struct stellar_model* sm,
  * @param sm the struct
  * @param stream the file stream
  */
-void stellar_evolution_dump(const struct stellar_model* sm, FILE* stream) {
+void stellar_evolution_dump(const struct stellar_model *sm, FILE *stream) {
 
   /* Dump the initial mass function */
   initial_mass_function_dump(&sm->imf, stream, sm);
@@ -546,6 +1483,9 @@ void stellar_evolution_dump(const struct stellar_model* sm, FILE* stream) {
 
   /* Dump the supernovae II model */
   supernovae_ii_dump(&sm->snii, stream, sm);
+
+  /* Dump the stellar wind model */
+  stellar_wind_dump(&sm->sw, stream, sm);
 }
 
 /**
@@ -557,8 +1497,11 @@ void stellar_evolution_dump(const struct stellar_model* sm, FILE* stream) {
  *
  * @param sm the struct
  * @param stream the file stream
+ * @param with_stellar_wind_feedback Are we restoring with stellar wind
+ * feedback?
  */
-void stellar_evolution_restore(struct stellar_model* sm, FILE* stream) {
+void stellar_evolution_restore(struct stellar_model *sm, FILE *stream,
+                               const char with_stellar_wind_feedback) {
 
   /* Restore the initial mass function */
   initial_mass_function_restore(&sm->imf, stream, sm);
@@ -571,6 +1514,13 @@ void stellar_evolution_restore(struct stellar_model* sm, FILE* stream) {
 
   /* Restore the supernovae II model */
   supernovae_ii_restore(&sm->snii, stream, sm);
+
+  /* Restore the stellar wind model */
+  if (with_stellar_wind_feedback) {
+    stellar_wind_restore(&sm->sw, stream, sm);
+  } else {
+    stellar_wind_zero_pointers(&sm->sw);
+  }
 }
 
 /**
@@ -578,10 +1528,11 @@ void stellar_evolution_restore(struct stellar_model* sm, FILE* stream) {
  *
  * @param sm the #stellar_model.
  */
-void stellar_evolution_clean(struct stellar_model* sm) {
+void stellar_evolution_clean(struct stellar_model *sm) {
 
   initial_mass_function_clean(&sm->imf);
   lifetime_clean(&sm->lifetime);
   supernovae_ia_clean(&sm->snia);
   supernovae_ii_clean(&sm->snii);
+  stellar_wind_clean(&sm->sw);
 }

@@ -31,6 +31,9 @@
 #include "engine.h"
 #include "timers.h"
 
+/*! The size of the sorting stack used at the leaf level */
+const int sort_stack_size = 10;
+
 /**
  * @brief Sorts again all the stars in a given cell hierarchy.
  *
@@ -65,16 +68,15 @@ void runner_do_stars_resort(struct runner *r, struct cell *c, const int timer) {
  * @param N The number of entries.
  */
 void runner_do_sort_ascending(struct sort_entry *sort, int N) {
-  const int stack_size = 10;
 
   struct {
     short int lo, hi;
-  } qstack[stack_size];
+  } qstack[sort_stack_size];
   int qpos, i, j, lo, hi, imin;
   struct sort_entry temp;
   float pivot;
 
-  if (N >= (1LL << stack_size)) {
+  if (N >= (1LL << sort_stack_size)) {
     error(
         "The stack size for sorting is too small."
         "Either increase it or reduce the number of parts per cell.");
@@ -185,6 +187,60 @@ void runner_do_sort_ascending(struct sort_entry *sort, int N) {
 RUNNER_CHECK_SORTS(hydro)
 RUNNER_CHECK_SORTS(stars)
 
+#ifdef SWIFT_DEBUG_CHECKS
+/**
+ * @brief Checks that dx_max_sort is an upper bound on the motion of the
+ * particles of a cell since they were sorted along a given direction.
+ *
+ * Debugging function. Exists in two flavours: hydro & stars.
+ *
+ * @param c The #cell to check.
+ * @param other The other #cell of the pair (only used in the error message).
+ * @param sid The sort direction.
+ * @param e The #engine.
+ */
+#define RUNNER_CHECK_SORT_SHIFT(TYPE, PART)                                    \
+  void runner_check_sort_shift_##TYPE(const struct cell *c,                    \
+                                      const struct cell *other, const int sid, \
+                                      const struct engine *e) {                \
+                                                                               \
+    const struct sort_entry *sort = cell_get_##TYPE##_sorts(c, sid);           \
+                                                                               \
+    for (int k = 0; k < c->TYPE.count; k++) {                                  \
+      const struct PART *p = &c->TYPE.parts[sort[k].i];                        \
+      if (PART##_is_inhibited(p, e)) continue;                                 \
+                                                                               \
+      const float d = p->x[0] * runner_shift[sid][0] +                         \
+                      p->x[1] * runner_shift[sid][1] +                         \
+                      p->x[2] * runner_shift[sid][2];                          \
+      const float excess = fabsf(d - sort[k].d) - c->TYPE.dx_max_sort;         \
+                                                                               \
+      if (excess > 1.0e-4 * max(fabsf(d), c->TYPE.dx_max_sort_old) &&          \
+          excess > c->width[0] * 1.0e-10)                                      \
+        error("particle shift diff exceeds dx_max_sort (" #TYPE                \
+              "). "                                                            \
+              "c->nodeID=%d other->nodeID=%d d=%e sort[k].d=%e "               \
+              "c->" #TYPE ".dx_max_sort=%e c->" #TYPE                          \
+              ".dx_max_sort_old=%e "                                           \
+              "c->cellID=%lld super->cellID=%lld c->depth=%d c->maxdepth=%d",  \
+              c->nodeID, other->nodeID, d, sort[k].d, c->TYPE.dx_max_sort,     \
+              c->TYPE.dx_max_sort_old, c->cellID,                              \
+              c->hydro.super != NULL ? c->hydro.super->cellID : -1LL,          \
+              c->depth, c->maxdepth);                                          \
+    }                                                                          \
+  }
+#else
+#define RUNNER_CHECK_SORT_SHIFT(TYPE, PART)                                    \
+  void runner_check_sort_shift_##TYPE(const struct cell *c,                    \
+                                      const struct cell *other, const int sid, \
+                                      const struct engine *e) {                \
+    error("Calling debugging code without debugging flag activated.");         \
+  }
+#endif
+
+RUNNER_CHECK_SORT_SHIFT(hydro, part)
+RUNNER_CHECK_SORT_SHIFT(stars, spart)
+
 /**
  * @brief Sort the particles in the given cell along all cardinal directions.
  *
@@ -199,7 +255,8 @@ RUNNER_CHECK_SORTS(stars)
  *      for recursive calls.
  */
 void runner_do_hydro_sort(struct runner *r, struct cell *c, int flags,
-                          int cleanup, int rt_requests_sort, int clock) {
+                          const int cleanup, const int lock,
+                          const int rt_requests_sort, const int clock) {
 
   struct sort_entry *fingers[8];
   const int count = c->hydro.count;
@@ -213,6 +270,25 @@ void runner_do_hydro_sort(struct runner *r, struct cell *c, int flags,
   if (c->hydro.super == NULL) error("Task called above the super level!!!");
 #endif
 
+  /* Should we lock the cell once more? */
+  if (lock) lock_lock(&c->hydro.extra_sort_lock);
+
+  /* Now that we acquired the lock, verify whether it has
+   * not been already sorted while we were waiting */
+  if (lock) {
+
+    if ((c->hydro.sorted & flags) &&
+        c->hydro.dx_max_sort_old <= c->dmin * space_maxreldx) {
+      /* Another thread did the sort while we were waiting.
+       * We can free the lock and exit. */
+
+      if (lock_unlock(&c->hydro.extra_sort_lock) != 0)
+        error("Impossible to unlock the cell!");
+
+      return;
+    }
+  }
+
   /* We need to do the local sorts plus whatever was requested further up. */
   flags |= c->hydro.do_sort;
   if (cleanup) {
@@ -221,8 +297,14 @@ void runner_do_hydro_sort(struct runner *r, struct cell *c, int flags,
     flags &= ~c->hydro.sorted;
   }
   if (flags == 0 && !cell_get_flag(c, cell_flag_do_hydro_sub_sort) &&
-      !cell_get_flag(c, cell_flag_do_rt_sub_sort))
+      !cell_get_flag(c, cell_flag_do_rt_sub_sort)) {
+
+    /* Unlock before returning */
+    if (lock && lock_unlock(&c->hydro.extra_sort_lock) != 0)
+      error("Impossible to unlock the cell!");
+
     return;
+  }
 
   /* Check that the particles have been moved to the current time */
   if (flags && !cell_are_part_drifted(c, r->e)) {
@@ -266,7 +348,7 @@ void runner_do_hydro_sort(struct runner *r, struct cell *c, int flags,
               r, c->progeny[k], flags,
               cleanup && (c->progeny[k]->hydro.dx_max_sort_old >
                           space_maxreldx * c->progeny[k]->dmin),
-              rt_requests_sort, 0);
+              lock, rt_requests_sort, /*clock=*/0);
           dx_max_sort = max(dx_max_sort, c->progeny[k]->hydro.dx_max_sort);
           dx_max_sort_old =
               max(dx_max_sort_old, c->progeny[k]->hydro.dx_max_sort_old);
@@ -371,6 +453,16 @@ void runner_do_hydro_sort(struct runner *r, struct cell *c, int flags,
       }
       c->hydro.dx_max_sort_old = 0.f;
       c->hydro.dx_max_sort = 0.f;
+      c->hydro.dx_max_sort_offset = 0.f;
+
+    } else if (flags) {
+
+      /* We are adding directions to a cell sorted at an earlier time without
+       * resetting the shifts. As |x(t) - x(t_sort)| <= |x_diff_sort(t)| +
+       * |x_diff_sort(t_sort)|, remember the current maximal shift such that
+       * dx_max_sort keeps bounding the motion since the sort for these new
+       * directions. dx_max_sort already includes any previous offset. */
+      c->hydro.dx_max_sort_offset = c->hydro.dx_max_sort;
     }
 
     /* Fill the sort array. */
@@ -426,6 +518,10 @@ void runner_do_hydro_sort(struct runner *r, struct cell *c, int flags,
   cell_clear_flag(c, cell_flag_do_rt_sub_sort);
   cell_clear_flag(c, cell_flag_rt_requests_sort);
   c->hydro.requires_sorts = 0;
+
+  /* Make sure we unlock if necessary */
+  if (lock && lock_unlock(&c->hydro.extra_sort_lock) != 0)
+    error("Impossible to unlock the cell!");
 
   if (clock) TIMER_TOC(timer_dosort);
 }
@@ -602,6 +698,16 @@ void runner_do_stars_sort(struct runner *r, struct cell *c, int flags,
       }
       c->stars.dx_max_sort_old = 0.f;
       c->stars.dx_max_sort = 0.f;
+      c->stars.dx_max_sort_offset = 0.f;
+
+    } else if (flags) {
+
+      /* We are adding directions to a cell sorted at an earlier time without
+       * resetting the shifts. As |x(t) - x(t_sort)| <= |x_diff_sort(t)| +
+       * |x_diff_sort(t_sort)|, remember the current maximal shift such that
+       * dx_max_sort keeps bounding the motion since the sort for these new
+       * directions. dx_max_sort already includes any previous offset. */
+      c->stars.dx_max_sort_offset = c->stars.dx_max_sort;
     }
 
     /* Fill the sort array. */
@@ -682,8 +788,8 @@ void runner_do_all_hydro_sort(struct runner *r, struct cell *c) {
   if (c->hydro.super == c) {
 
     /* Sort everything */
-    runner_do_hydro_sort(r, c, 0x1FFF, /*cleanup=*/0, /*rt_requests_sort=*/0,
-                         /*timer=*/0);
+    runner_do_hydro_sort(r, c, 0x1FFF, /*cleanup=*/0, /* lock=*/0,
+                         /*rt_requests_sort=*/0, /*timer=*/0);
 
   } else {
 

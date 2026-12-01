@@ -179,7 +179,8 @@ void runner_do_kick1(struct runner *r, struct cell *c, const int timer) {
         /* Do the kick */
         kick_part(p, xp, dt_kick_hydro, dt_kick_grav, dt_kick_mesh_grav,
                   dt_kick_therm, dt_kick_corr, cosmo, hydro_props,
-                  entropy_floor, ti_begin, ti_end, ti_begin_mesh, ti_end_mesh);
+                  entropy_floor, e->chemistry, ti_begin, ti_end, ti_begin_mesh,
+                  ti_end_mesh);
 
         /* Update the accelerations to be used in the drift for hydro */
         if (p->gpart != NULL) {
@@ -452,7 +453,8 @@ void runner_do_kick2(struct runner *r, struct cell *c, const int timer) {
         /* Finish the time-step with a second half-kick */
         kick_part(p, xp, dt_kick_hydro, dt_kick_grav, dt_kick_mesh_grav,
                   dt_kick_therm, dt_kick_corr, cosmo, hydro_props,
-                  entropy_floor, ti_begin, ti_end, ti_begin_mesh, ti_end_mesh);
+                  entropy_floor, e->chemistry, ti_begin, ti_end, ti_begin_mesh,
+                  ti_end_mesh);
 
 #ifdef SWIFT_DEBUG_CHECKS
         /* Check that kick and the drift are synchronized */
@@ -908,6 +910,10 @@ void runner_do_timestep(struct runner *r, struct cell *c, const int timer) {
         if (ti_end != ti_current)
           error("Computing time-step of rogue particle.");
 #endif
+        /* Bin before the overwrite below; feedback_will_do_feedback() needs
+           it to reconstruct the just-finished step's age. */
+        const timebin_t old_time_bin = sp->time_bin;
+
         /* Old time-step length in physical units */
         const integertime_t ti_old_step = get_integer_timestep(sp->time_bin);
         double old_time_step_length;
@@ -936,7 +942,7 @@ void runner_do_timestep(struct runner *r, struct cell *c, const int timer) {
 
           feedback_will_do_feedback(sp, feedback_props, with_cosmology, cosmo,
                                     e->time, us, phys_const, e->ti_current,
-                                    e->time_base);
+                                    e->time_base, old_time_bin);
         }
 
         /* Number of updated s-particles */
@@ -966,62 +972,6 @@ void runner_do_timestep(struct runner *r, struct cell *c, const int timer) {
 
           /* What is the next starting point for this cell ? */
           ti_stars_beg_max = max(ti_beg, ti_stars_beg_max);
-          ti_gravity_beg_max = max(ti_beg, ti_gravity_beg_max);
-        }
-      }
-    }
-
-    /* Loop over the sink particles in this cell. */
-    for (int k = 0; k < sink_count; k++) {
-
-      /* Get a handle on the part. */
-      struct sink *restrict sink = &sinks[k];
-
-      /* need to be updated ? */
-      if (sink_is_active(sink, e)) {
-
-#ifdef SWIFT_DEBUG_CHECKS
-        /* Current end of time-step */
-        const integertime_t ti_end =
-            get_integer_time_end(ti_current, sink->time_bin);
-
-        if (ti_end != ti_current)
-          error("Computing time-step of rogue particle.");
-#endif
-        /* Get new time-step */
-        const integertime_t ti_new_step = get_sink_timestep(sink, e);
-
-        /* Update particle */
-        sink->time_bin = get_time_bin(ti_new_step);
-        sink->gpart->time_bin = get_time_bin(ti_new_step);
-
-        /* Number of updated sink-particles */
-        sink_updated++;
-        g_updated++;
-
-        ti_sinks_end_min = min(ti_current + ti_new_step, ti_sinks_end_min);
-        ti_gravity_end_min = min(ti_current + ti_new_step, ti_gravity_end_min);
-
-        /* What is the next starting point for this cell ? */
-        ti_sinks_beg_max = max(ti_current, ti_sinks_beg_max);
-        ti_gravity_beg_max = max(ti_current, ti_gravity_beg_max);
-
-        /* sink particle is inactive but not inhibited */
-      } else {
-
-        if (!sink_is_inhibited(sink, e)) {
-
-          const integertime_t ti_end =
-              get_integer_time_end(ti_current, sink->time_bin);
-
-          const integertime_t ti_beg =
-              get_integer_time_begin(ti_current + 1, sink->time_bin);
-
-          ti_sinks_end_min = min(ti_end, ti_sinks_end_min);
-          ti_gravity_end_min = min(ti_end, ti_gravity_end_min);
-
-          /* What is the next starting point for this cell ? */
-          ti_sinks_beg_max = max(ti_beg, ti_sinks_beg_max);
           ti_gravity_beg_max = max(ti_beg, ti_gravity_beg_max);
         }
       }
@@ -1100,6 +1050,78 @@ void runner_do_timestep(struct runner *r, struct cell *c, const int timer) {
       }
     }
 
+    /* Loop over the sink particles in this cell. */
+    for (int k = 0; k < sink_count; k++) {
+
+      /* Get a handle on the part. */
+      struct sink *restrict sink = &sinks[k];
+
+      /* need to be updated ? */
+      if (sink_is_active(sink, e)) {
+
+#ifdef SWIFT_DEBUG_CHECKS
+        /* Current end of time-step */
+        const integertime_t ti_end =
+            get_integer_time_end(ti_current, sink->time_bin);
+
+        if (ti_end != ti_current)
+          error("Computing time-step of rogue particle.");
+#endif
+        /* Old time-step length in physical units */
+        const integertime_t ti_old_step = get_integer_timestep(sink->time_bin);
+        double old_time_step_length;
+        if (with_cosmology) {
+          old_time_step_length = cosmology_get_delta_time(
+              e->cosmology, e->ti_current - ti_old_step, e->ti_current);
+        } else {
+          old_time_step_length = get_timestep(sink->time_bin, e->time_base);
+        }
+
+        /* Get new time-step */
+        const integertime_t ti_new_step = get_sink_timestep(sink, e);
+
+        /* Update particle */
+        sink->time_bin = get_time_bin(ti_new_step);
+        sink->gpart->time_bin = get_time_bin(ti_new_step);
+
+        /* Update the tracers properties */
+        tracers_after_timestep_sink(
+            sink, e->internal_units, e->physical_constants, with_cosmology,
+            e->cosmology, old_time_step_length,
+            e->snapshot_recording_triggers_started_sink);
+
+        /* Number of updated sink-particles */
+        sink_updated++;
+        g_updated++;
+
+        ti_sinks_end_min = min(ti_current + ti_new_step, ti_sinks_end_min);
+        ti_gravity_end_min = min(ti_current + ti_new_step, ti_gravity_end_min);
+
+        /* What is the next starting point for this cell ? */
+        ti_sinks_beg_max = max(ti_current, ti_sinks_beg_max);
+        ti_gravity_beg_max = max(ti_current, ti_gravity_beg_max);
+
+        /* star particle is inactive but not inhibited */
+      } else {
+
+        if (!sink_is_inhibited(sink, e)) {
+
+          const integertime_t ti_end =
+              get_integer_time_end(ti_current, sink->time_bin);
+
+          const integertime_t ti_beg =
+              get_integer_time_begin(ti_current + 1, sink->time_bin);
+
+          ti_sinks_end_min = min(ti_end, ti_sinks_end_min);
+          ti_gravity_end_min = min(ti_end, ti_gravity_end_min);
+
+          /* What is the next starting point for this cell ? */
+          ti_sinks_beg_max = max(ti_beg, ti_sinks_beg_max);
+          ti_gravity_beg_max = max(ti_beg, ti_gravity_beg_max);
+        }
+      }
+    }
+
   } else {
 
     /* Loop over the progeny. */
@@ -1141,6 +1163,9 @@ void runner_do_timestep(struct runner *r, struct cell *c, const int timer) {
       }
     }
   }
+
+  /* Flag something may have changed */
+  if (c->top == c) space_mark_cell_as_updated(r->e->s, c);
 
   /* Store the values. */
   c->hydro.updated = updated;
@@ -1269,6 +1294,9 @@ void runner_do_timestep_collect(struct runner *r, struct cell *c,
     }
   }
 
+  /* Flag something may have changed */
+  if (c->top == c) space_mark_cell_as_updated(r->e->s, c);
+
   /* Store the collected values in the cell. */
   c->hydro.ti_end_min = ti_hydro_end_min;
   c->hydro.ti_beg_max = ti_hydro_beg_max;
@@ -1346,6 +1374,9 @@ void runner_do_limiter(struct runner *r, struct cell *c, int force,
         ti_gravity_beg_max = max(cp->grav.ti_beg_max, ti_gravity_beg_max);
       }
     }
+
+    /* Flag something may have changed */
+    if (c->top == c) space_mark_cell_as_updated(r->e->s, c);
 
     /* Store the updated values */
     c->hydro.ti_end_min = min(c->hydro.ti_end_min, ti_hydro_end_min);
@@ -1427,6 +1458,9 @@ void runner_do_limiter(struct runner *r, struct cell *c, int force,
       }
     }
 
+    /* Flag something may have changed */
+    if (c->top == c) space_mark_cell_as_updated(r->e->s, c);
+
     /* Store the updated values */
     c->hydro.ti_end_min = min(c->hydro.ti_end_min, ti_hydro_end_min);
     c->hydro.ti_beg_max = max(c->hydro.ti_beg_max, ti_hydro_beg_max);
@@ -1499,6 +1533,9 @@ void runner_do_sync(struct runner *r, struct cell *c, int force,
       }
     }
 
+    /* Flag something may have changed */
+    if (c->top == c) space_mark_cell_as_updated(r->e->s, c);
+
     /* Store the updated values */
     c->hydro.ti_end_min = min(c->hydro.ti_end_min, ti_hydro_end_min);
     c->hydro.ti_beg_max = max(c->hydro.ti_beg_max, ti_hydro_beg_max);
@@ -1529,8 +1566,27 @@ void runner_do_sync(struct runner *r, struct cell *c, int force,
 
       if (p->limiter_data.to_be_synchronized) {
 
+        /* Old time-step length in physical units, computed before
+         * timestep_process_sync_part changes p->time_bin. */
+        const integertime_t ti_old_beg =
+            get_integer_time_begin(ti_current, p->time_bin);
+        const integertime_t ti_old_step = ti_current - ti_old_beg;
+        double old_time_step_length;
+        if (with_cosmology) {
+          old_time_step_length = cosmology_get_delta_time(
+              e->cosmology, ti_current - ti_old_step, ti_current);
+        } else {
+          old_time_step_length = ti_old_step * e->time_base;
+        }
+
         /* Finish this particle's time-step */
         timestep_process_sync_part(p, xp, e, cosmo);
+
+        /* Update the tracers properties */
+        tracers_after_timestep_part(
+            p, xp, e->internal_units, e->physical_constants, with_cosmology,
+            e->cosmology, e->hydro_properties, e->cooling_func, e->time,
+            old_time_step_length, e->snapshot_recording_triggers_started_part);
 
         /* Note that at this moment the new RT time step is only used to
          * limit the hydro time step here. */
@@ -1553,25 +1609,9 @@ void runner_do_sync(struct runner *r, struct cell *c, int force,
         new_time_bin = min(new_time_bin, e->max_active_bin);
         ti_new_step = get_integer_timestep(new_time_bin);
 
-        /* Time-step length in physical units */
-        // MATTHIEU: TODO: think about this one!
-        double time_step_length;
-        if (with_cosmology) {
-          time_step_length = cosmology_get_delta_time(
-              e->cosmology, e->ti_current, e->ti_current + ti_new_step);
-        } else {
-          time_step_length = get_timestep(new_time_bin, e->time_base);
-        }
-
         /* Update particle */
         p->time_bin = new_time_bin;
         if (p->gpart != NULL) p->gpart->time_bin = new_time_bin;
-
-        /* Update the tracers properties */
-        tracers_after_timestep_part(
-            p, xp, e->internal_units, e->physical_constants, with_cosmology,
-            e->cosmology, e->hydro_properties, e->cooling_func, e->time,
-            0 * time_step_length, e->snapshot_recording_triggers_started_part);
 
 #ifdef SWIFT_HYDRO_DENSITY_CHECKS
         p->limited_part = 1;
@@ -1598,6 +1638,9 @@ void runner_do_sync(struct runner *r, struct cell *c, int force,
         }
       }
     }
+
+    /* Flag something may have changed */
+    if (c->top == c) space_mark_cell_as_updated(r->e->s, c);
 
     /* Store the updated values */
     c->hydro.ti_end_min = min(c->hydro.ti_end_min, ti_hydro_end_min);
@@ -1705,6 +1748,8 @@ void runner_do_rt_advance_cell_time(struct runner *r, struct cell *c,
  */
 void runner_do_collect_rt_times(struct runner *r, struct cell *c,
                                 const int timer) {
+
+  TIMER_TIC;
 
   const struct engine *e = r->e;
   size_t rt_updated = 0;

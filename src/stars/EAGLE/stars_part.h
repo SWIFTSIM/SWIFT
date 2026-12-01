@@ -42,7 +42,7 @@ struct spart {
   long long id;
 
   /*! Pointer to corresponding gravity part. */
-  struct gpart* gpart;
+  struct gpart *gpart;
 
   /*! Particle position. */
   double x[3];
@@ -76,14 +76,14 @@ struct spart {
   union {
 
     /*! Birth time */
-    float birth_time;
+    double birth_time;
 
     /*! Birth scale factor */
-    float birth_scale_factor;
+    double birth_scale_factor;
   };
 
   /*! Scale-factor / time at which this particle last did enrichment */
-  float last_enrichment_time;
+  double last_enrichment_time;
 
   /*! Initial star mass */
   float mass_init;
@@ -124,6 +124,9 @@ struct spart {
   /*! Particle time bin */
   timebin_t time_bin;
 
+  /*! Tree-depth at which size / 2 <= h * gamma < size */
+  char depth_h;
+
   /*! Number of time-steps since the last enrichment step */
   char count_since_last_enrichment;
 
@@ -144,6 +147,10 @@ struct spart {
 
   /* Exact integer number of neighbours in the density loop */
   int N_density_exact;
+
+  /* Number of exact neighbours (or near-neighbours) lying on the edge of the
+   * kernel, whose inclusion depends on round-off */
+  int N_density_exact_edge;
 
   /*! Has this particle interacted with any unhibited neighbour? */
   char inhibited_exact;
@@ -251,13 +258,13 @@ struct stars_props {
   double age_threshold_unlimited;
 
   /*! The metallicities (metal mass frac) for the luminosity interpolations */
-  float* lum_tables_Z[luminosity_bands_count];
+  float *lum_tables_Z[luminosity_bands_count];
 
   /*! The age (in Gyr) for the luminosity interpolations */
-  float* lum_tables_ages[luminosity_bands_count];
+  float *lum_tables_ages[luminosity_bands_count];
 
   /*! The luminosities */
-  float* lum_tables_luminosities[luminosity_bands_count];
+  float *lum_tables_luminosities[luminosity_bands_count];
 
   /*! Conversion factor to luminosities */
   double lum_tables_factor;

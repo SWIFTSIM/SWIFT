@@ -31,10 +31,10 @@ To compile SWIFT, you will need the following libraries:
 HDF5
 ~~~~
 
-Version 1.8.x or higher is required. Input and output files are stored as HDF5
+Version 1.10.x or higher is required. Input and output files are stored as HDF5
 and are compatible with the existing GADGET-2 specification. Please consider
 using a build of parallel-HDF5, as SWIFT can leverage this when writing and
-reading snapshots. We recommend using HDF5 > 1.10.x as this is *vastly superior*
+reading snapshots. We recommend using HDF5 >= 1.12.x as this is *vastly superior*
 in parallel.
 
 HDF5 is widely available through system package managers.
@@ -64,13 +64,6 @@ FFTW
 Version 3.3.x or higher is required for periodic gravity. FFTW  is widely available
 through system package managers or on http://fftw.org/.
 
-ParMETIS or METIS
-~~~~~~~~~~~~~~~~~
-One of these libraries is required for domain decomposition and load balancing. 
-Source codes for them libraries are available 
-`here for METIS <https://github.com/KarypisLab/METIS>`_ and 
-`here for ParMETIS <https://github.com/KarypisLab/ParMETIS>`_ .
-
 GSL
 ~~~
 The GSL is required for cosmological integration. GSL is widely available through
@@ -81,6 +74,13 @@ Optional Dependencies
 ---------------------
 
 There are also the following *optional* dependencies.
+
+ParMETIS or METIS
+~~~~~~~~~~~~~~~~~
+One of these libraries is required for domain decomposition and load balancing.
+Source codes for them libraries are available
+`here for METIS <https://github.com/KarypisLab/METIS>`_ and
+`here for ParMETIS <https://github.com/KarypisLab/ParMETIS>`_ .
 
 libNUMA
 ~~~~~~~
@@ -104,6 +104,16 @@ GRACKLE
 ~~~~~~~
 GRACKLE cooling is implemented in SWIFT. If you wish to take advantage of it, you 
 will need it installed. It can be found `here <https://github.com/grackle-project/grackle>`_.
+
+.. warning::
+    (State 2023) Grackle is experiencing current development, and the API is subject
+    to changes in the future. For convenience, a frozen version is hosted as a fork
+    on github here: https://github.com/mladenivkovic/grackle-swift .
+    The version available there will be tried and tested and ensured to work with
+    SWIFT.
+
+    Additionally, that repository hosts files necessary to install that specific 
+    version of grackle with spack.
 
 
 HEALPix C library
@@ -146,7 +156,10 @@ MacOS, so it is best to leave it out. To configure:
 
 When using the clang compiler, the hand-written vectorized routines
 have to be disabled. This is done at configuration time by adding
-the flag ``--disable-hand-vec``.
+the flag ``--disable-hand-vec``. The hand-written routines exist for the
+GADGET-2 hydrodynamics scheme only; they use the same kernel tables as the
+scalar code, and ``tests/testKernel`` and ``tests/testKernelAccuracy`` check
+that both agree to a few ulp.
 
 Trouble Finding Libraries
 ~~~~~~~~~~~~~~~~~~~~~~~~~

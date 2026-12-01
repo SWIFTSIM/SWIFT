@@ -30,10 +30,11 @@
 import os
 import sys
 
-import matplotlib as mpl
 import numpy as np
 import swiftsimio
 from matplotlib import pyplot as plt
+
+plt.style.use("../../../tools/stylesheets/mnras.mplstyle")
 
 # Parameters users should/may tweak
 snapshot_base = "output"  # snapshot basename
@@ -57,7 +58,6 @@ analytical_solution_kwargs = {"linewidth": 1.0, "ls": "--", "c": "k", "alpha": 0
 if plot_analytical_solutions:
     from makeIC import initial_condition
 
-mpl.rcParams["text.usetex"] = True
 
 # Read in cmdline arg: Are we plotting only one snapshot, or all?
 plot_all = False  # plot all snapshots
@@ -69,7 +69,7 @@ except IndexError:
 
 def get_snapshot_list(snapshot_basename="output"):
     """
-    Find the snapshot(s) that are to be plotted 
+    Find the snapshot(s) that are to be plotted
     and return their names as list
     """
 
@@ -98,9 +98,9 @@ def plot_photons(filename, energy_boundaries=None, flux_boundaries=None):
     Create the actual plot.
 
     filename: file to work with
-    energy_boundaries:  list of [E_min, E_max] for each photon group. 
+    energy_boundaries:  list of [E_min, E_max] for each photon group.
                         If none, limits are set automatically.
-    flux_boundaries:    list of [F_min, F_max] for each photon group. 
+    flux_boundaries:    list of [F_min, F_max] for each photon group.
                         If none, limits are set automatically.
     """
 
@@ -112,7 +112,7 @@ def plot_photons(filename, energy_boundaries=None, flux_boundaries=None):
     scheme = str(meta.subgrid_scheme["RT Scheme"].decode("utf-8"))
 
     boxsize = meta.boxsize[0]
-    ngroups = int(meta.subgrid_scheme["PhotonGroupNumber"])
+    ngroups = int(meta.subgrid_scheme["PhotonGroupNumber"][0])
 
     for g in range(ngroups):
         # workaround to access named columns data with swiftsimio visualisaiton
@@ -210,7 +210,7 @@ def plot_photons(filename, energy_boundaries=None, flux_boundaries=None):
         ax2.set_xlabel("x [$" + part_positions.units.latex_representation() + "$]")
 
     # add title
-    title = filename.replace("_", r"\_")  # exception handle underscore for latex
+    title = filename
     if meta.cosmology is not None:
         title += ", $z$ = {0:.2e}".format(meta.z)
     title += ", $t$ = {0:.2e}".format(meta.time)

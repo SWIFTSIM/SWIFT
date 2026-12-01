@@ -217,7 +217,7 @@ where :math:`b = \frac{2}{c^2}(\ln(1+c) - \frac{c}{1+c})`.
 
 Two examples using the Hernquist potential can be found in ``swiftsim/examples/GravityTests/``. 
 The ``Hernquist_radialinfall`` example puts 5 particles with zero velocity in a Hernquist 
-potential, resulting in radial orbits. The ``Hernquist_circularorbit``example puts three
+potential, resulting in radial orbits. The ``Hernquist_circularorbit`` example puts three
 particles on a circular orbit in a Hernquist potential, one at the inner region, one at the
 maximal circular velocity, and one in the outer region. To run these examples, SWIFT must
 be configured with the flag ``--with-ext-potential=hernquist``, or ``hernquist-sdmh05``
@@ -374,7 +374,7 @@ The parameters of the model are:
       Mdisk_Msun:       6.8e10                 # Mass of the disk (in M_sun)
       Rdisk_kpc:        3.0                    # Effective radius of the disk (in kpc)
       Zdisk_kpc:        0.280                  # Scale-height of the disk (in kpc)
-      amplitude:        1.0                    # Amplitude of the bulge
+      amplitude_Msun_per_kpc3: 1.0e10          # Amplitude of the bulge (in M_sun/kpc^3)
       r_1_kpc:          1.0                    # Reference radius for amplitude of the bulge (in kpc)
       alpha:            1.8                    # Exponent of the power law of the bulge
       r_c_kpc:          1.9                    # Cut-off radius of the bulge (in kpc)
@@ -383,6 +383,187 @@ The parameters of the model are:
 Note that the default value of the "Hubble constant" here seems odd. As it
 enters multiplicatively with the :math:`f_1` term, the absolute normalisation is
 actually not important.
+
+Dynamical friction
+..................
+
+This potential can be supplemented by a dynamical friction force, following the Chandrasekhar’s dynamical friction formula,
+where the velocity distribution function is assumed to be Maxwellian (Binney & Tremaine 2008, eq. 8.7):
+
+:math:`\frac{\rm{d} \vec{v}_{\rm M}}{\rm{d} t}=-\frac{4\pi G^2M_{\rm sat}\rho \ln \Lambda}{v^3_{\rm{M}}} \left[ \rm{erf}(X) - \frac{2 X}{\sqrt\pi} e^{-X^2} \right] \vec{v}_{\rm M}`,
+
+with:
+
+:math:`X = \frac{v_{\rm{M}}}{\sqrt{2} \sigma}`, :math:`\sigma` being the radius-dependent velocity dispersion of the galaxy.
+This latter is computed using the Jeans equations, assuming a spherical component. It is provided by a polynomial fit of order 16.
+The velocity dispersion is floored to :math:`\sigma_{\rm min}`, a free parameter.
+:math:`\ln \Lambda` is the Coulomb parameter. 
+:math:`M_{\rm sat}` is the mass of the in-falling satellite on which the dynamical friction is supposed to act.
+
+To prevent very high values of the dynamical friction that can occurs at the center of the model, the acceleration is multiplied by:
+
+:math:`\rm{max} \left(0, \rm{erf}\left( 2\, \frac{ r-r_{\rm{core}} }{r_{\rm{core}}} \right) \right)`
+
+This can also mimic the decrease of the dynamical friction due to a core.
+
+
+The additional parameters for the dynamical friction are:
+
+.. code:: YAML
+
+      with_dynamical_friction: 0               # Are we running with dynamical friction ? 0 -> no, 1 -> yes
+      df_lnLambda: 5.0                         # Coulomb logarithm
+      df_sigma_floor_km_p_s : 10.0             # Minimum velocity dispersion for the velocity dispersion model
+      df_satellite_mass_in_Msun : 1.0e10       # Satellite mass in solar mass
+      df_core_radius_in_kpc: 10                # Radius below which the dynamical friction vanishes.
+      df_polyfit_coeffs00: -2.96536595e-31     # Polynomial fit coefficient for the velocity dispersion model (order 16)
+      df_polyfit_coeffs01:  8.88944631e-28     # Polynomial fit coefficient for the velocity dispersion model (order 15)
+      df_polyfit_coeffs02: -1.18280578e-24     # Polynomial fit coefficient for the velocity dispersion model (order 14)
+      df_polyfit_coeffs03:  9.29479457e-22     # Polynomial fit coefficient for the velocity dispersion model (order 13)
+      df_polyfit_coeffs04: -4.82805265e-19     # Polynomial fit coefficient for the velocity dispersion model (order 12)
+      df_polyfit_coeffs05:  1.75460211e-16     # Polynomial fit coefficient for the velocity dispersion model (order 11)
+      df_polyfit_coeffs06: -4.59976540e-14     # Polynomial fit coefficient for the velocity dispersion model (order 10)
+      df_polyfit_coeffs07:  8.83166045e-12     # Polynomial fit coefficient for the velocity dispersion model (order 9)
+      df_polyfit_coeffs08: -1.24747700e-09     # Polynomial fit coefficient for the velocity dispersion model (order 8)
+      df_polyfit_coeffs09:  1.29060404e-07     # Polynomial fit coefficient for the velocity dispersion model (order 7)
+      df_polyfit_coeffs10: -9.65315026e-06     # Polynomial fit coefficient for the velocity dispersion model (order 6)
+      df_polyfit_coeffs11:  5.10187806e-04     # Polynomial fit coefficient for the velocity dispersion model (order 5)
+      df_polyfit_coeffs12: -1.83800281e-02     # Polynomial fit coefficient for the velocity dispersion model (order 4)
+      df_polyfit_coeffs13:  4.26501444e-01     # Polynomial fit coefficient for the velocity dispersion model (order 3)
+      df_polyfit_coeffs14: -5.78038064e+00     # Polynomial fit coefficient for the velocity dispersion model (order 2)
+      df_polyfit_coeffs15:  3.57956721e+01     # Polynomial fit coefficient for the velocity dispersion model (order 1)
+      df_polyfit_coeffs16:  1.85478908e+02     # Polynomial fit coefficient for the velocity dispersion model (order 0)
+      df_timestep_mult : 0.1                   # Dimensionless pre-factor for the time-step condition for the dynamical friction force
+
+
+
+
+
+13. AGAMA Potential (``AGAMAPotential``)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+This "potential" is designed to integrate any potential generated by the `AGAMA
+<https://agama.software/>`_ described in `Vasiliev 2019
+<https://ui.adsabs.harvard.edu/abs/2019MNRAS.482.1525V/abstract>`_.
+
+The AGAMA potential must be created outside SWIFT and stored as an ASCII file.
+Using the AGAMA python interface such a file can be obtained using:
+
+.. code:: python
+
+  import agama
+  
+  # Define the physical units used in the code: the choice below corresponds to
+  # length scale = 1 kpc, velocity = 1 km/s, mass = 1e10 Msun
+  agama.setUnits(mass=1e10,length=1,velocity=1)
+
+  # Create a spherical potential based on the particle distribution    
+  potential = agama.Potential(type='multipole',particles=(pos, mass),lmax=4, symmetry='s',rmin=0., rmax=Rmax)
+
+  # Save the potential
+  potential.export("potential.txt")
+
+where ``pos`` and ``mass`` are arrays of dimension resp. 3xn and 1xn and with the same units as those given to AGAMA.
+  
+An example of an AGAMA potential file corresponding to a spherical multipole expansion of a Plummer sphere is
+given below::
+   
+   [Potential]
+   type=Multipole
+   gridSizeR=25
+   lmax=0
+   symmetry=Spherical
+   Coefficients
+   #Phi
+   #radius l=0,m=0
+   0.0104250481819 -4293.9758174953094567
+   0.0142845885105 -4274.7650554573174304
+   0.0195730000817 -4238.9210178794482999
+   0.0268192767272 -4172.9667578918906656
+   0.0367482553092 -4055.3849752769078805
+   0.0503531203323 -3857.3656866469318629
+   0.0689947510670 -3551.9950463357076842
+   0.0945378487644 -3133.7485673134324315
+   0.1295374606152 -2634.7666924331019800
+   0.1774945582321 -2116.4407043536098172
+   0.2432062358824 -1639.2431990189456883
+   0.3332455584061 -1238.2832198332566804
+   0.4566190574616 -921.19842961321796793
+   0.6256676447073 -679.36436581202156049
+   0.8573010592457 -498.61400442341840744
+   1.1746893297120 -364.99115235440950755
+   1.6095804460494 -266.79423230802655098
+   2.2054760750569 -194.86550065135818954
+   3.0219829829489 -142.27124097803431368
+   4.1407754328040 -103.85072034276402064
+   5.6737649687828 -75.798019758618693231
+   7.7742948013938 -55.320405561651931237
+   10.652478555513 -40.374140095563056718
+   14.596217698783 -29.465711897043728840
+   20.000000000000 -21.504468488825853711
+    
+   #dPhi/dr
+   #radius l=0,m=0
+   0.0104250481819 4205.48235939295682329
+   0.0142845885105 5745.76383167847416189
+   0.0195730000817 7792.38885326330273529
+   0.0268192767272 10352.7678693440866482
+   0.0367482553092 13188.7834522586326784
+   0.0503531203323 15651.4347303672329872
+   0.0689947510670 16739.9906078082458407
+   0.0945378487644 15690.3740466109356930
+   0.1295374606152 12743.4986931870298577
+   0.1774945582321 9054.18768354449275648
+   0.2432062358824 5774.79317904892468505
+   0.3332455584061 3415.58606073678947723
+   0.4566190574616 1927.98561209800300276
+   0.6256676447073 1059.71793722208030886
+   0.8573010592457 574.100773470700801226
+   1.1746893297120 308.594066301103168826
+   1.6095804460494 165.170891575018799813
+   2.2054760750569 88.1997088053464182167
+   3.0219829829489 47.0386066818338264284
+   4.1407754328040 25.0699800499857730074
+   5.6737649687828 13.3569479306982703548
+   7.7742948013938 7.11523087509591967148
+   10.652478555513 3.78998164628826472722
+   14.596217698783 2.01869109023764048416
+   20.000000000000 1.07521619863821804586
+
+
+          
+Installing AGAMA and linking SWIFT with it
+..........................................
+
+Installing the ``python`` AGAMA interface is done with ``pip``.
+After having cloned AGAMA, in the root directory, type::
+
+  pip install --no-build-isolation .
+
+Note that during the installation process, the UNSIO and NEMO
+libraries have to be selected.
+  
+Configuring SWIFT in order to link it with AGAMA is done with::
+
+  ./configure --with-agama=/path/to/the/agama/root/directory --with-ext-potential=agama 
+  
+Parameters
+..........
+
+
+The parameters of this potential are:
+
+.. code:: YAML
+
+    AGAMAPotential:
+      filename:        potential.txt    # file name of an AGAMA potential
+      position:        [40.,40.,40.]    # location of the potential center in internal units
+      timestep_mult:   0.01             # controls the time step
+
+          
+ 
+
+
       
 How to implement your own potential
 -----------------------------------
@@ -418,4 +599,6 @@ This can be done to add an other case in the potential::
      ;;
 
 After this change it is possible to configure the code to use your new potential.
+
+
 

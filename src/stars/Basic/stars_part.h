@@ -41,7 +41,7 @@ struct spart {
   long long id;
 
   /*! Pointer to corresponding gravity part. */
-  struct gpart* gpart;
+  struct gpart *gpart;
 
   /*! Particle position. */
   double x[3];
@@ -73,13 +73,16 @@ struct spart {
 
   /* Not used in the default stars */
   union {
-    float birth_time;
+    double birth_time;
 
-    float birth_scale_factor;
+    double birth_scale_factor;
   };
 
   /*! Particle time bin */
   timebin_t time_bin;
+
+  /*! Tree-depth at which size / 2 <= h * gamma < size */
+  char depth_h;
 
   /*! Star formation struct */
   struct star_formation_spart_data sf_data;

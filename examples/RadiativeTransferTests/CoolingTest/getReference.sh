@@ -1,4 +1,5 @@
 #!/bin/bash
 
-wget http://virgodb.cosma.dur.ac.uk/swift-webstorage/ReferenceSolutions/RTCoolingTestReference.txt
+set -eo pipefail
 
+wget https://virgodb.cosma.dur.ac.uk/swift-webstorage/ReferenceSolutions/RTCoolingTestReference.txt

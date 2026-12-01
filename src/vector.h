@@ -115,12 +115,23 @@
 #define vec_gather(base, offsets) _mm512_i32gather_ps(offsets.m, base, 1)
 
 /* Initialises a vector struct with a default value. */
-#define FILL_VEC(a)                                                     \
-  {                                                                     \
-    .f[0] = a, .f[1] = a, .f[2] = a, .f[3] = a, .f[4] = a, .f[5] = a,   \
-    .f[6] = a, .f[7] = a, .f[8] = a, .f[9] = a, .f[10] = a, .f[11] = a, \
-    .f[12] = a, .f[13] = a, .f[14] = a, .f[15] = a                      \
-  }
+#define FILL_VEC(a) \
+  {.f[0] = a,       \
+   .f[1] = a,       \
+   .f[2] = a,       \
+   .f[3] = a,       \
+   .f[4] = a,       \
+   .f[5] = a,       \
+   .f[6] = a,       \
+   .f[7] = a,       \
+   .f[8] = a,       \
+   .f[9] = a,       \
+   .f[10] = a,      \
+   .f[11] = a,      \
+   .f[12] = a,      \
+   .f[13] = a,      \
+   .f[14] = a,      \
+   .f[15] = a}
 
 /* Performs a horizontal add on the vector and adds the result to a float. */
 #ifdef __ICC
@@ -204,11 +215,15 @@
 #define vec_dbl_fmax(a, b) _mm256_max_pd(a, b)
 
 /* Initialises a vector struct with a default value. */
-#define FILL_VEC(a)                                                   \
-  {                                                                   \
-    .f[0] = a, .f[1] = a, .f[2] = a, .f[3] = a, .f[4] = a, .f[5] = a, \
-    .f[6] = a, .f[7] = a                                              \
-  }
+#define FILL_VEC(a) \
+  {.f[0] = a,       \
+   .f[1] = a,       \
+   .f[2] = a,       \
+   .f[3] = a,       \
+   .f[4] = a,       \
+   .f[5] = a,       \
+   .f[6] = a,       \
+   .f[7] = a}
 
 /* Performs a horizontal add on the vector and adds the result to a float. */
 #define VEC_HADD(a, b)            \
@@ -229,10 +244,14 @@
 /* Returns the higher 128-bits of the 256-bit vector. */
 #define VEC_GET_HIGH(a) _mm256_extractf128_ps(a, 1)
 
-/* Check if we have AVX2 intrinsics alongside AVX */
-#ifdef HAVE_AVX2
+/* Check if the compiler targets FMA (a separate flag from AVX2) */
+#ifdef __FMA__
 #define vec_fma(a, b, c) _mm256_fmadd_ps(a, b, c)
 #define vec_fnma(a, b, c) _mm256_fnmadd_ps(a, b, c)
+#endif
+
+/* Check if we have AVX2 intrinsics alongside AVX */
+#ifdef HAVE_AVX2
 
 /* Used in VEC_FORM_PACKED_MASK */
 #define identity_indices 0x0706050403020100
@@ -256,12 +275,12 @@
   vec_unaligned_store(_mm256_permutevar8x32_ps(a, mask.m), result)
 #endif /* HAVE_AVX2 */
 
-/* Create an FMA using vec_add and vec_mul if AVX2 is not present. */
+/* Create an FMA using vec_add and vec_mul if FMA is not present. */
 #ifndef vec_fma
 #define vec_fma(a, b, c) vec_add(vec_mul(a, b), c)
 #endif
 
-/* Create a negated FMA using vec_sub and vec_mul if AVX2 is not present. */
+/* Create a negated FMA using vec_sub and vec_mul if FMA is not present. */
 #ifndef vec_fnma
 #define vec_fnma(a, b, c) vec_sub(c, vec_mul(a, b))
 #endif
@@ -376,8 +395,7 @@
 #define vec_dbl_fmax(a, b) _mm_max_pd(a, b)
 
 /* Initialises a vector struct with a default value. */
-#define FILL_VEC(a) \
-  { .f[0] = a, .f[1] = a, .f[2] = a, .f[3] = a }
+#define FILL_VEC(a) {.f[0] = a, .f[1] = a, .f[2] = a, .f[3] = a}
 
 /* Performs a horizontal add on the vector and adds the result to a float. */
 #define VEC_HADD(a, b)         \

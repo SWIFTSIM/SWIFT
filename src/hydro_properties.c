@@ -117,6 +117,8 @@ void hydro_props_init(struct hydro_props *p,
 
   /* Time integration properties */
   p->CFL_condition = parser_get_param_float(params, "SPH:CFL_condition");
+  if (p->CFL_condition <= 0.f)
+    error("SPH:CFL_condition must be > 0, got %e.", p->CFL_condition);
   const float max_volume_change = parser_get_opt_param_float(
       params, "SPH:max_volume_change", hydro_props_default_volume_change);
   p->log_max_h_change = logf(powf(max_volume_change, hydro_dimension_inv));
@@ -207,6 +209,9 @@ void hydro_props_init(struct hydro_props *p,
 
     p->generate_random_ids = parser_get_opt_param_int(
         params, "SPH:particle_splitting_generate_random_ids", 0);
+
+    p->log_extra_splits_in_file = parser_get_opt_param_int(
+        params, "SPH:particle_splitting_log_extra_splits", 0);
   }
 }
 

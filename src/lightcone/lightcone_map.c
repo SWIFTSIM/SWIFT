@@ -200,7 +200,7 @@ void lightcone_map_write(struct lightcone_map *map, const hid_t loc_id,
   hid_t file_space_id = H5Screate_simple(1, file_dims, NULL);
   if (file_space_id < 0) error("Unable to create file dataspace");
 
-    /* Select the part of the dataset in the file to write to */
+  /* Select the part of the dataset in the file to write to */
 #ifdef WITH_MPI
 #ifdef HAVE_PARALLEL_HDF5
   if (collective) {
@@ -284,6 +284,8 @@ void lightcone_map_write(struct lightcone_map *map, const hid_t loc_id,
   io_write_attribute_f(dset_id, "h-scale exponent", 0.f);
   io_write_attribute_f(dset_id, "a-scale exponent", 0.f);
   io_write_attribute_s(dset_id, "Expression for physical CGS units", buffer);
+  io_write_attribute_b(dset_id, "Value stored as physical", 0);
+  io_write_attribute_b(dset_id, "Property can be converted to comoving", 1);
 
   /* Write the actual number this conversion factor corresponds to */
   const double cgs_factor =

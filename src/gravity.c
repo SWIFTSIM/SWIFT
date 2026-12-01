@@ -109,20 +109,28 @@ void gravity_exact_force_ewald_init(const double boxSize) {
     /* Now read the tables themselves */
     hid_t h_data;
     h_data = H5Dopen(h_file, "Ewald_x", H5P_DEFAULT);
-    H5Dread(h_data, H5T_NATIVE_FLOAT, H5S_ALL, H5S_ALL, H5P_DEFAULT,
-            &(fewald_x[0][0][0]));
+    if (h_data < 0) error("Error opening the 'Ewald_x' dataset.");
+    if (H5Dread(h_data, H5T_NATIVE_FLOAT, H5S_ALL, H5S_ALL, H5P_DEFAULT,
+                &(fewald_x[0][0][0])) < 0)
+      error("Error reading the 'Ewald_x' dataset.");
     H5Dclose(h_data);
     h_data = H5Dopen(h_file, "Ewald_y", H5P_DEFAULT);
-    H5Dread(h_data, H5T_NATIVE_FLOAT, H5S_ALL, H5S_ALL, H5P_DEFAULT,
-            &(fewald_y[0][0][0]));
+    if (h_data < 0) error("Error opening the 'Ewald_y' dataset.");
+    if (H5Dread(h_data, H5T_NATIVE_FLOAT, H5S_ALL, H5S_ALL, H5P_DEFAULT,
+                &(fewald_y[0][0][0])) < 0)
+      error("Error reading the 'Ewald_y' dataset.");
     H5Dclose(h_data);
     h_data = H5Dopen(h_file, "Ewald_z", H5P_DEFAULT);
-    H5Dread(h_data, H5T_NATIVE_FLOAT, H5S_ALL, H5S_ALL, H5P_DEFAULT,
-            &(fewald_z[0][0][0]));
+    if (h_data < 0) error("Error opening the 'Ewald_z' dataset.");
+    if (H5Dread(h_data, H5T_NATIVE_FLOAT, H5S_ALL, H5S_ALL, H5P_DEFAULT,
+                &(fewald_z[0][0][0])) < 0)
+      error("Error reading the 'Ewald_z' dataset.");
     H5Dclose(h_data);
     h_data = H5Dopen(h_file, "Ewald_pot", H5P_DEFAULT);
-    H5Dread(h_data, H5T_NATIVE_FLOAT, H5S_ALL, H5S_ALL, H5P_DEFAULT,
-            &(potewald[0][0][0]));
+    if (h_data < 0) error("Error opening the 'Ewald_pot' dataset.");
+    if (H5Dread(h_data, H5T_NATIVE_FLOAT, H5S_ALL, H5S_ALL, H5P_DEFAULT,
+                &(potewald[0][0][0])) < 0)
+      error("Error reading the 'Ewald_pot' dataset.");
     H5Dclose(h_data);
 
     /* Done */
@@ -483,6 +491,10 @@ void gravity_exact_force_compute_mapper(void *map_data, int nr_gparts,
 
     struct gpart *gpi = &gparts[i];
 
+    /* Are we ignoring this particle type? */
+    if (!e->gravity_properties->exact_gravity_to_check_types[gpi->type])
+      continue;
+
     /* Get the particle ID */
     long long id = 0;
     if (gpi->type == swift_type_gas)
@@ -500,8 +512,6 @@ void gravity_exact_force_compute_mapper(void *map_data, int nr_gparts,
       /* Get some information about the particle */
       const double pix[3] = {gpi->x[0], gpi->x[1], gpi->x[2]};
       const double hi = gravity_get_softening(gpi, e->gravity_properties);
-      const double hi_inv = 1. / hi;
-      const double hi_inv3 = hi_inv * hi_inv * hi_inv;
 
       /* Be ready for the calculation */
       double a_grav[3] = {0., 0., 0.};
@@ -523,6 +533,12 @@ void gravity_exact_force_compute_mapper(void *map_data, int nr_gparts,
         /* No self interaction */
         if (gpi == gpj) continue;
 
+        /* Get the softening (the maximum of gpi and gpj's) */
+        const double hj = gravity_get_softening(gpj, e->gravity_properties);
+        const double h = max(hj, hi);
+        const double h_inv = 1. / h;
+        const double h_inv3 = h_inv * h_inv * h_inv;
+
         /* Compute the pairwise distance. */
         double dx = gpj->x[0] - pix[0];
         double dy = gpj->x[1] - pix[1];
@@ -541,7 +557,7 @@ void gravity_exact_force_compute_mapper(void *map_data, int nr_gparts,
         const double mj = gpj->mass;
         double f, phi;
 
-        if (r >= hi) {
+        if (r >= h) {
 
           /* Get Newtonian gravity */
           f = mj * r_inv * r_inv * r_inv;
@@ -549,15 +565,15 @@ void gravity_exact_force_compute_mapper(void *map_data, int nr_gparts,
 
         } else {
 
-          const double ui = r * hi_inv;
+          const double ui = r * h_inv;
           double Wf, Wp;
 
           kernel_grav_eval_force_double(ui, &Wf);
           kernel_grav_eval_pot_double(ui, &Wp);
 
           /* Get softened gravity */
-          f = mj * hi_inv3 * Wf;
-          phi = mj * hi_inv * Wp;
+          f = mj * h_inv3 * Wf;
+          phi = mj * h_inv * Wp;
         }
 
         a_grav[0] += f * dx;
@@ -603,6 +619,13 @@ void gravity_exact_force_compute_mapper(void *map_data, int nr_gparts,
           a_grav_long[1] += mj * corr_f[1];
           a_grav_long[2] += mj * corr_f[2];
         }
+      }
+
+      /* Add the potential of the particle's own periodic images */
+      if (periodic) {
+        double corr_f[3], corr_pot;
+        gravity_exact_force_ewald_evaluate(0., 0., 0., corr_f, &corr_pot);
+        pot += gpi->mass * corr_pot;
       }
 
       /* Store the exact answer */
@@ -715,6 +738,10 @@ void gravity_exact_force_check(struct space *s, const struct engine *e,
 
     struct gpart *gpi = &s->gparts[i];
 
+    /* Are we ignoring this particle type? */
+    if (!e->gravity_properties->exact_gravity_to_check_types[gpi->type])
+      continue;
+
     /* Get the particle ID */
     long long id = 0;
     if (gpi->type == swift_type_gas)
@@ -783,6 +810,10 @@ void gravity_exact_force_check(struct space *s, const struct engine *e,
     for (size_t i = 0; i < s->nr_gparts; ++i) {
 
       struct gpart *gpi = &s->gparts[i];
+
+      /* Are we ignoring this particle type? */
+      if (!e->gravity_properties->exact_gravity_to_check_types[gpi->type])
+        continue;
 
       long long id = 0;
       if (gpi->type == swift_type_gas)

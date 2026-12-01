@@ -53,7 +53,7 @@
  */
 __attribute__((always_inline)) INLINE static void
 runner_iact_nonsym_bh_gas_density(
-    const float r2, const float *dx, const float hi, const float hj,
+    const float r2, const float dx[3], const float hi, const float hj,
     struct bpart *bi, const struct part *pj, const struct xpart *xpj,
     const int with_cosmology, const struct cosmology *cosmo,
     const struct gravity_props *grav_props,
@@ -106,6 +106,12 @@ runner_iact_nonsym_bh_gas_density(
     bi->sound_speed_gas_hot += mj * cj * wi;
     bi->rho_gas_hot += mj * wi;
   }
+
+  /* Neighbour internal energy */
+  const float uj = hydro_get_drifted_comoving_internal_energy(pj);
+
+  /* Contribution to the smoothed internal energy */
+  bi->internal_energy_gas += mj * uj * wi;
 
   /* Neighbour's (drifted) velocity in the frame of the black hole
    * (we do include a Hubble term) */
@@ -401,7 +407,7 @@ runner_iact_nonsym_bh_gas_density(
  */
 __attribute__((always_inline)) INLINE static void
 runner_iact_nonsym_bh_gas_repos(
-    const float r2, const float *dx, const float hi, const float hj,
+    const float r2, const float dx[3], const float hi, const float hj,
     struct bpart *bi, const struct part *pj, const struct xpart *xpj,
     const int with_cosmology, const struct cosmology *cosmo,
     const struct gravity_props *grav_props,
@@ -526,7 +532,7 @@ runner_iact_nonsym_bh_gas_repos(
  */
 __attribute__((always_inline)) INLINE static void
 runner_iact_nonsym_bh_gas_swallow(
-    const float r2, const float *dx, const float hi, const float hj,
+    const float r2, const float dx[3], const float hi, const float hj,
     struct bpart *bi, struct part *pj, struct xpart *xpj,
     const int with_cosmology, const struct cosmology *cosmo,
     const struct gravity_props *grav_props,
@@ -674,8 +680,8 @@ runner_iact_nonsym_bh_gas_swallow(
  * @param ti_current Current integer time value (for random numbers).
  */
 __attribute__((always_inline)) INLINE static void
-runner_iact_nonsym_bh_bh_repos(const float r2, const float *dx, const float hi,
-                               const float hj, struct bpart *bi,
+runner_iact_nonsym_bh_bh_repos(const float r2, const float dx[3],
+                               const float hi, const float hj, struct bpart *bi,
                                struct bpart *bj, const struct cosmology *cosmo,
                                const struct gravity_props *grav_props,
                                const struct black_holes_props *bh_props,
@@ -781,7 +787,7 @@ runner_iact_nonsym_bh_bh_repos(const float r2, const float *dx, const float hi,
  * @param ti_current Current integer time value (for random numbers).
  */
 __attribute__((always_inline)) INLINE static void
-runner_iact_nonsym_bh_bh_swallow(const float r2, const float *dx,
+runner_iact_nonsym_bh_bh_swallow(const float r2, const float dx[3],
                                  const float hi, const float hj,
                                  struct bpart *bi, struct bpart *bj,
                                  const struct cosmology *cosmo,
@@ -826,12 +832,17 @@ runner_iact_nonsym_bh_bh_swallow(const float r2, const float *dx,
     /* Maximum velocity difference between BHs allowed to merge */
     float v2_threshold;
 
+    /* Physical separation and smoothing length (r2 and h are comoving,
+     * whereas v2_pec is a physical peculiar velocity) */
+    const float r_phys = cosmo->a * sqrtf(r2);
+    const float h_phys = cosmo->a * h;
+
     if (bh_props->merger_threshold_type == BH_mergers_circular_velocity) {
 
       /* 'Old-style' merger threshold using circular velocity at the
        * edge of the more massive BH's kernel (note: we are using the kernel
        * support radius here and not just the smoothing length). */
-      v2_threshold = G_Newton * M / (kernel_gamma * h);
+      v2_threshold = G_Newton * M / (kernel_gamma * h_phys);
     } else {
 
       /* Arguably better merger threshold using the escape velocity at
@@ -839,11 +850,11 @@ runner_iact_nonsym_bh_bh_swallow(const float r2, const float *dx,
 
       if (bh_props->merger_threshold_type == BH_mergers_escape_velocity) {
         /* Standard formula (not softening BH interactions) */
-        v2_threshold = 2.f * G_Newton * M / sqrt(r2);
+        v2_threshold = 2.f * G_Newton * M / r_phys;
       } else if (bh_props->merger_threshold_type ==
                  BH_mergers_dynamical_escape_velocity) {
         /* General two-body escape velocity based on dynamical masses */
-        v2_threshold = 2.f * G_Newton * (bi->mass + bj->mass) / sqrt(r2);
+        v2_threshold = 2.f * G_Newton * (bi->mass + bj->mass) / r_phys;
       } else {
         error("Unexpected BH merger threshold type!");
         v2_threshold = 0.f;
@@ -894,7 +905,7 @@ runner_iact_nonsym_bh_bh_swallow(const float r2, const float *dx,
  */
 __attribute__((always_inline)) INLINE static void
 runner_iact_nonsym_bh_gas_feedback(
-    const float r2, const float *dx, const float hi, const float hj,
+    const float r2, const float dx[3], const float hi, const float hj,
     const struct bpart *bi, struct part *pj, struct xpart *xpj,
     const int with_cosmology, const struct cosmology *cosmo,
     const struct gravity_props *grav_props,

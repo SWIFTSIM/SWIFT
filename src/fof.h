@@ -37,6 +37,13 @@ struct phys_const;
 struct black_holes_props;
 struct cosmology;
 
+/* Store group size and offset into array. */
+struct group_length {
+
+  size_t index, size;
+
+} SWIFT_STRUCT_ALIGN;
+
 struct fof_props {
 
   /*! Whether we're doing periodic FoF calls to seed black holes. */
@@ -63,9 +70,6 @@ struct fof_props {
   /*! Default group ID to give to particles not in a group */
   size_t group_id_default;
 
-  /*! ID of the first (largest) group. */
-  size_t group_id_offset;
-
   /*! The base name of the output file */
   char base_name[PARSER_MAX_LINE_SIZE];
 
@@ -75,23 +79,17 @@ struct fof_props {
   /*! The types of particles to use for attaching */
   int fof_attach_types[swift_type_count];
 
+  /*! Are there attachable particles anywhere in the simulation?
+   * (Set at the start of each FOF call) */
+  int with_attachables;
+
   /* ------------  Group properties ----------------- */
 
   /*! Number of groups */
   long long num_groups;
 
-  /*! Number of local black holes that belong to groups whose roots are on a
-   * different node. */
-  int extra_bh_seed_count;
-
   /*! Index of the root particle of the group a given gpart belongs to. */
   size_t *group_index;
-
-  /*! Index of the root particle of the group a given gpart is attached to. */
-  size_t *attach_index;
-
-  /*! Has the particle found a linkable to attach to? */
-  char *found_attachable_link;
 
   /*! For attachable particles: distance to the current nearest linkable part */
   float *distance_to_link;
@@ -99,44 +97,62 @@ struct fof_props {
   /*! Size of the group a given gpart belongs to. */
   size_t *group_size;
 
+  /*! Size of the local groups a given gpart belongs to. */
+  struct group_length *high_group_sizes;
+
   /*! Final size of the group a given gpart belongs to. */
   long long *final_group_size;
+
+  /*! Final index of the group a given gpart belongs to. */
+  long long *final_group_index;
 
   /*! Mass of the group a given gpart belongs to. */
   double *group_mass;
 
+  /*! Gas mass of the group a given gpart belongs to. */
+  float *group_gas_mass;
+
+  /*! Stellar mass of the group a given gpart belongs to. */
+  float *group_stellar_mass;
+
+  /*! SFR of the group a given gpart belongs to. */
+  float *group_star_formation_rate;
+
+  /*! Does the group have a black hole? */
+  char *has_black_hole;
+
   /*! Centre of mass of the group a given gpart belongs to. */
   double *group_centre_of_mass;
 
-  /*! Position of the first particle of a given group. */
-  double *group_first_position;
+  /*! Distance to the particle furthest from the centre of mass in
+   * the group a given gpart belongs to. */
+  float *group_radii;
 
-  /*! Index of the part with the maximal density of each group. */
-  long long *max_part_density_index;
+  /*! ID of the gas particle in a group to convert to BH */
+  long long *id_gas_particle_to_convert;
 
-  /*! Maximal density of all parts of each group. */
-  float *max_part_density;
+  /* Number of groups on each node */
+  size_t *num_on_node;
+
+  /* First group on each node */
+  size_t *first_on_node;
+
+  /* Total number of groups on lower numbered MPI ranks */
+  size_t num_groups_prev;
 
   /* ------------ MPI-related arrays --------------- */
 
   /*! The number of links between pairs of particles on this node and
    * a foreign node */
-  int group_link_count;
+  size_t group_link_count;
 
   /*! The allocated size of the links array */
-  int group_links_size;
+  size_t group_links_size;
 
   /*! The links between pairs of particles on this node and a foreign
    * node */
   struct fof_mpi *group_links;
 };
-
-/* Store group size and offset into array. */
-struct group_length {
-
-  size_t index, size;
-
-} SWIFT_STRUCT_ALIGN;
 
 #ifdef WITH_MPI
 
@@ -162,24 +178,6 @@ struct fof_final_index {
   size_t global_root;
 };
 
-/* Struct used to find the total mass of a group when using MPI */
-struct fof_final_mass {
-  size_t global_root;
-  double group_mass;
-  long long final_group_size;
-  double first_position[3];
-  double centre_of_mass[3];
-  long long max_part_density_index;
-  float max_part_density;
-};
-
-/* Struct used to iterate over the hash table and unpack the mass fragments of a
- * group when using MPI */
-struct fof_mass_send_hashmap {
-  struct fof_final_mass *mass_send;
-  size_t nsend;
-};
-
 /* Store local and foreign cell indices that touch. */
 struct cell_pair_indices {
   struct cell *local, *foreign;
@@ -196,8 +194,9 @@ void fof_compute_local_sizes(struct fof_props *props, struct space *s);
 void fof_search_foreign_cells(struct fof_props *props, const struct space *s);
 void fof_link_attachable_particles(struct fof_props *props,
                                    const struct space *s);
-void fof_finalise_attachables(struct fof_props *props, const struct space *s);
+void fof_finalise_attachables(struct fof_props *props, struct space *s);
 void fof_link_foreign_fragments(struct fof_props *props, const struct space *s);
+void fof_assign_group_ids(struct fof_props *props, struct space *s);
 void fof_compute_group_props(struct fof_props *props,
                              const struct black_holes_props *bh_props,
                              const struct phys_const *constants,
@@ -223,6 +222,7 @@ void rec_fof_attach_pair(const struct fof_props *props, const double dim[3],
                          const size_t nr_gparts, struct cell *restrict ci,
                          struct cell *restrict cj, const int ci_local,
                          const int cj_local);
+void fof_free_arrays(struct fof_props *props);
 void fof_struct_dump(const struct fof_props *props, FILE *stream);
 void fof_struct_restore(struct fof_props *props, FILE *stream);
 

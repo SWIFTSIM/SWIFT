@@ -31,6 +31,8 @@ import swiftsimio
 import unyt
 from matplotlib import pyplot as plt
 
+plt.style.use("../../../tools/stylesheets/mnras.mplstyle")
+
 # arguments for plots of results
 plotkwargs = {"alpha": 0.5}
 # arguments for plot of references
@@ -43,13 +45,13 @@ snapshot_base = "output"
 
 # -----------------------------------------------------------------------
 
-energy_units = unyt.Msun * unyt.kpc ** 2 / unyt.kyr ** 2
+energy_units = unyt.Msun * unyt.kpc**2 / unyt.kyr**2
 mass_units = unyt.Msun
 
 
 def mean_molecular_weight(XH0, XHp, XHe0, XHep, XHepp):
     """
-    Determines the mean molecular weight for given 
+    Determines the mean molecular weight for given
     mass fractions of
         hydrogen:   XH0
         H+:         XHp
@@ -76,7 +78,7 @@ def mean_molecular_weight(XH0, XHp, XHe0, XHep, XHepp):
 
 def gas_temperature(u, mu, gamma):
     """
-    Compute the gas temperature given the specific internal 
+    Compute the gas temperature given the specific internal
     energy u and the mean molecular weight mu
     """
 
@@ -90,7 +92,7 @@ def gas_temperature(u, mu, gamma):
 
 def get_snapshot_list(snapshot_basename="output"):
     """
-    Find the snapshot(s) that are to be plotted 
+    Find the snapshot(s) that are to be plotted
     and return their names as list
     """
 
@@ -155,14 +157,14 @@ def get_snapshot_data(snaplist):
     Returns:
         numpy arrays of:
             time
-            temperatures 
+            temperatures
             mean molecular weights
             mass fractions
     """
 
     nsnaps = len(snaplist)
     firstdata = swiftsimio.load(snaplist[0])
-    ngroups = int(firstdata.metadata.subgrid_scheme["PhotonGroupNumber"])
+    ngroups = int(firstdata.metadata.subgrid_scheme["PhotonGroupNumber"][0])
 
     times = np.zeros(nsnaps) * unyt.Myr
     temperatures = np.zeros(nsnaps) * unyt.K
@@ -254,7 +256,7 @@ if __name__ == "__main__":
 
     tot_energy = u + np.sum(photon_energies, axis=0)
     ax4.plot(
-        t, tot_energy, label=f"total energy budget", color="k", ls="--", **plotkwargs
+        t, tot_energy, label="total energy budget", color="k", ls="--", **plotkwargs
     )
     for g in range(ngroups):
         ax4.plot(
@@ -266,7 +268,6 @@ if __name__ == "__main__":
     ax4.set_xlabel("time [Myr]")
     ax4.set_ylabel(
         r"energy budget [$" + energy_units.units.latex_representation() + "$]",
-        usetex=True,
     )
     ax4.legend(prop=legendprops)
     ax4.grid()

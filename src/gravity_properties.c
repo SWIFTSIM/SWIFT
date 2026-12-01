@@ -119,6 +119,7 @@ void gravity_props_init(struct gravity_props *p, struct swift_params *params,
 
   /* Time integration */
   p->eta = parser_get_param_float(params, "Gravity:eta");
+  if (p->eta <= 0.f) error("Gravity:eta must be > 0, got %e.", p->eta);
 
   /* Read the choice of multipole acceptance criterion */
   char buffer[32] = {0};
@@ -147,9 +148,12 @@ void gravity_props_init(struct gravity_props *p, struct swift_params *params,
   if (p->theta_crit >= 1.) error("Theta too large. FMM won't converge.");
 
   /* Adaptive opening angle tolerance */
-  if (p->use_adaptive_tolerance)
+  if (p->use_adaptive_tolerance) {
     p->adaptive_tolerance =
         parser_get_param_float(params, "Gravity:epsilon_fmm");
+    if (p->adaptive_tolerance <= 0.f)
+      error("Gravity:epsilon_fmm must be > 0, got %e.", p->adaptive_tolerance);
+  }
 
   /* Consider truncated forces in the MAC? */
   if (p->use_adaptive_tolerance)
@@ -256,6 +260,13 @@ void gravity_props_init(struct gravity_props *p, struct swift_params *params,
 
   p->max_adaptive_softening *= kernel_gravity_softening_plummer_equivalent;
   p->min_adaptive_softening *= kernel_gravity_softening_plummer_equivalent;
+
+  /* The types to check for in the exact gravity N^2 debugging */
+  for (int i = 0; i < swift_type_count; ++i)
+    p->exact_gravity_to_check_types[i] = 1;
+  parser_get_opt_param_int_array(
+      params, "ForceChecks:exact_gravity_check_types", swift_type_count,
+      p->exact_gravity_to_check_types);
 
   /* Copy over the gravitational constant */
   p->G_Newton = phys_const->const_newton_G;

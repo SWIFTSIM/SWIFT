@@ -47,8 +47,6 @@ enum task_types {
   task_type_sort,
   task_type_self,
   task_type_pair,
-  task_type_sub_self,
-  task_type_sub_pair,
   task_type_init_grav,
   task_type_init_grav_out, /* Implicit */
   task_type_ghost_in,      /* Implicit */
@@ -107,7 +105,8 @@ enum task_types {
   task_type_fof_attach_pair,
   task_type_neutrino_weight,
   task_type_dcdm_weight,
-  task_type_sink_in,     /* Implicit */
+  task_type_sink_in, /* Implicit */
+  task_type_sink_density_ghost,
   task_type_sink_ghost1, /* Implicit */
   task_type_sink_ghost2, /* Implicit */
   task_type_sink_out,    /* Implicit */
@@ -134,6 +133,7 @@ enum task_subtypes {
   task_subtype_force,
   task_subtype_limiter,
   task_subtype_grav,
+  task_subtype_fof,
   task_subtype_external_grav,
   task_subtype_tend,
   task_subtype_xv,
@@ -149,6 +149,7 @@ enum task_subtypes {
   task_subtype_stars_prep2,
   task_subtype_stars_feedback,
   task_subtype_sf_counts,
+  task_subtype_grav_counts,
   task_subtype_bpart_rho,
   task_subtype_bpart_feedback,
   task_subtype_bh_density,
@@ -156,6 +157,7 @@ enum task_subtypes {
   task_subtype_do_gas_swallow,
   task_subtype_do_bh_swallow,
   task_subtype_bh_feedback,
+  task_subtype_sink_density,
   task_subtype_sink_do_sink_swallow,
   task_subtype_sink_swallow,
   task_subtype_sink_do_gas_swallow,
@@ -294,15 +296,19 @@ struct task {
 #ifdef SWIFT_DEBUG_CHECKS
   /* When was this task last run? */
   integertime_t ti_run;
-
-  /* Was this task activted by unskip? */
-  char activated_by_unskip;
-
-  /* Was this task activted by marktask? */
-  char activated_by_marktask;
 #endif /* SWIFT_DEBUG_CHECKS */
 
 } SWIFT_STRUCT_ALIGN;
+
+/**
+ * @brief Has a #task already been activated?
+ *
+ * @param t The #task
+ */
+__attribute__((always_inline)) INLINE int task_is_activated(
+    const struct task *t) {
+  return !(t->skip);
+}
 
 /* Function prototypes. */
 void task_unlock(struct task *t);

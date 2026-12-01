@@ -49,20 +49,36 @@
 #define GRACKLE_NPART 1
 #define GRACKLE_RANK 3
 
-gr_float cooling_new_energy(const struct phys_const* phys_const,
-                            const struct unit_system* us,
-                            const struct cosmology* cosmo,
-                            const struct hydro_props* hydro_properties,
-                            const struct cooling_function_data* cooling,
-                            const struct part* p, struct xpart* xp, double dt,
+gr_float cooling_new_energy(const struct phys_const *phys_const,
+                            const struct unit_system *us,
+                            const struct cosmology *cosmo,
+                            const struct hydro_props *hydro_properties,
+                            const struct cooling_function_data *cooling,
+                            const struct part *p, struct xpart *xp, double dt,
                             double dt_therm);
 
-gr_float cooling_time(const struct phys_const* phys_const,
-                      const struct unit_system* us,
-                      const struct hydro_props* hydro_properties,
-                      const struct cosmology* cosmo,
-                      const struct cooling_function_data* cooling,
-                      const struct part* p, struct xpart* xp);
+gr_float cooling_time(const struct phys_const *phys_const,
+                      const struct unit_system *us,
+                      const struct hydro_props *hydro_properties,
+                      const struct cosmology *cosmo,
+                      const struct cooling_function_data *cooling,
+                      const struct part *p, struct xpart *xp);
+
+double cooling_get_physical_density(
+    const struct part *p, const struct cosmology *cosmo,
+    const struct cooling_function_data *cooling);
+
+/**
+ * @brief Record the time when cooling was switched off for a particle.
+ *
+ * @param p #part data.
+ * @param xp Pointer to the #xpart data.
+ * @param time The time when the cooling was switched off.
+ */
+INLINE void cooling_set_part_time_cooling_off(struct part *p, struct xpart *xp,
+                                              const double time) {
+  xp->cooling_data.time_last_event = time;
+}
 
 /**
  * @brief Common operations performed on the cooling function at a
@@ -75,10 +91,10 @@ gr_float cooling_time(const struct phys_const* phys_const,
  * @param s The #space containing all the particles.
  * @param time The current system time
  */
-void cooling_update(const struct phys_const* phys_const,
-                    const struct cosmology* cosmo,
-                    const struct pressure_floor_props* pressure_floor,
-                    struct cooling_function_data* cooling, struct space* s,
+void cooling_update(const struct phys_const *phys_const,
+                    const struct cosmology *cosmo,
+                    const struct pressure_floor_props *pressure_floor,
+                    struct cooling_function_data *cooling, struct space *s,
                     const double time) {
   /* set current time */
   if (cooling->redshift == -1)
@@ -92,7 +108,7 @@ void cooling_update(const struct phys_const* phys_const,
  *
  * @param xp The #xpart to print
  */
-void cooling_print_fractions(const struct xpart* restrict xp) {
+void cooling_print_fractions(const struct xpart *restrict xp) {
 
   const struct cooling_xpart_data tmp = xp->cooling_data;
 #if COOLING_GRACKLE_MODE > 0
@@ -135,8 +151,8 @@ void cooling_print_fractions(const struct xpart* restrict xp) {
  * @param old The other #xpart
  * @param limit The difference limit
  */
-int cooling_converged(const struct xpart* restrict xp,
-                      const struct xpart* restrict old, const float limit) {
+int cooling_converged(const struct xpart *restrict xp,
+                      const struct xpart *restrict old, const float limit) {
 
 #if COOLING_GRACKLE_MODE > 0
   cooling_check_field(xp, old, HI_frac, limit);
@@ -172,12 +188,12 @@ int cooling_converged(const struct xpart* restrict xp,
  * @param p Pointer to the particle data.
  * @param xp Pointer to the extended particle data.
  */
-void cooling_compute_equilibrium(const struct phys_const* phys_const,
-                                 const struct unit_system* us,
-                                 const struct hydro_props* hydro_properties,
-                                 const struct cosmology* cosmo,
-                                 const struct cooling_function_data* cooling,
-                                 const struct part* p, struct xpart* xp) {
+void cooling_compute_equilibrium(const struct phys_const *phys_const,
+                                 const struct unit_system *us,
+                                 const struct hydro_props *hydro_properties,
+                                 const struct cosmology *cosmo,
+                                 const struct cooling_function_data *cooling,
+                                 const struct part *p, struct xpart *xp) {
 
   return;
 }
@@ -194,12 +210,12 @@ void cooling_compute_equilibrium(const struct phys_const* phys_const,
  * @param p Pointer to the particle data.
  * @param xp Pointer to the extended particle data.
  */
-void cooling_first_init_part(const struct phys_const* phys_const,
-                             const struct unit_system* us,
-                             const struct hydro_props* hydro_props,
-                             const struct cosmology* cosmo,
-                             const struct cooling_function_data* cooling,
-                             const struct part* p, struct xpart* xp) {
+void cooling_first_init_part(const struct phys_const *phys_const,
+                             const struct unit_system *us,
+                             const struct hydro_props *hydro_props,
+                             const struct cosmology *cosmo,
+                             const struct cooling_function_data *cooling,
+                             const struct part *p, struct xpart *xp) {
 
   xp->cooling_data.radiated_energy = 0.f;
   xp->cooling_data.time_last_event = -cooling->thermal_time;
@@ -207,33 +223,172 @@ void cooling_first_init_part(const struct phys_const* phys_const,
 #if COOLING_GRACKLE_MODE >= 1
   gr_float zero = 1.e-20;
 
-  /* NOTE: at this stage, we assume neutral gas
-   * a better determination will be done in cooling_post_init_part */
+  /* NOTE: if the ratio with respect to hydrogen is given, use it. Instead,
+   * we assume neutral gas.
+   * A better determination of the abundances can be done in
+   * cooling_post_init_part */
+
+  /* Compute nH (formally divided by the gas density and assuming the proton
+   * mass to be one) */
+  double nH = 1.0;
+  if (grackle_data != NULL) {
+    nH = grackle_data->HydrogenFractionByMass;
+  }
+
+  /* Compute nHe (formally divided by the gas density and assuming the proton
+   * mass to be one) */
+  double nHe = 0.0;
+  if (grackle_data != NULL) {
+    nHe = (1.f - grackle_data->HydrogenFractionByMass) / 4.f;
+  }
+
+  /* Electron density */
+  double ne = zero;
+
+  /* Sum of mass fraction (to test its consistency) */
+  double Xtot = 0.f;
 
   /* primordial chemistry >= 1 */
-  /* assume neutral gas */
-  xp->cooling_data.HI_frac = grackle_data->HydrogenFractionByMass;
-  xp->cooling_data.HII_frac = zero;
-  xp->cooling_data.HeI_frac = 1. - grackle_data->HydrogenFractionByMass;
-  xp->cooling_data.HeII_frac = zero;
-  xp->cooling_data.HeIII_frac = zero;
-  xp->cooling_data.e_frac = zero;
+
+  /* Hydrogen I */
+  if (cooling->initial_nHII_to_nH_ratio >= 0.f)
+    xp->cooling_data.HI_frac = nH * (1.f - cooling->initial_nHII_to_nH_ratio);
+  else
+    xp->cooling_data.HI_frac = nH;
+
+  Xtot += xp->cooling_data.HI_frac;
+
+  /* Hydrogen II */
+  if (cooling->initial_nHII_to_nH_ratio >= 0.f) {
+    double nHII = nH * cooling->initial_nHII_to_nH_ratio;
+    xp->cooling_data.HII_frac = nHII;
+    ne += nHII;
+  } else
+    xp->cooling_data.HII_frac = zero;
+
+  Xtot += xp->cooling_data.HII_frac;
+
+  /* Helium I */
+  if (cooling->initial_nHeI_to_nH_ratio >= 0.f) {
+    double nHeI = nH * cooling->initial_nHeI_to_nH_ratio;
+    xp->cooling_data.HeI_frac = nHeI * 4.f;
+  } else
+    xp->cooling_data.HeI_frac = nHe * 4.f;
+
+  Xtot += xp->cooling_data.HeI_frac;
+
+  /* Helium II */
+  if (cooling->initial_nHeII_to_nH_ratio >= 0.f) {
+    double nHeII = nH * cooling->initial_nHeII_to_nH_ratio;
+    xp->cooling_data.HeII_frac = nHeII * 4.f;
+    ne += nHeII;
+  } else
+    xp->cooling_data.HeII_frac = zero;
+
+  Xtot += xp->cooling_data.HeII_frac;
+
+  /* Helium III */
+  if (cooling->initial_nHeIII_to_nH_ratio >= 0.f) {
+    double nHeIII = nH * cooling->initial_nHeIII_to_nH_ratio;
+    xp->cooling_data.HeIII_frac = nHeIII * 4.f;
+    ne += 2.f * nHeIII;
+  } else
+    xp->cooling_data.HeIII_frac = zero;
+
+  Xtot += xp->cooling_data.HeIII_frac;
+
+  /* electron mass fraction (multiplied by the proton mass (Grackle convention)
+   */
+  xp->cooling_data.e_frac = ne;
+
 #endif  // MODE >= 1
 
 #if COOLING_GRACKLE_MODE >= 2
   /* primordial chemistry >= 2 */
-  xp->cooling_data.HM_frac = zero;
-  xp->cooling_data.H2I_frac = zero;
-  xp->cooling_data.H2II_frac = zero;
+
+  /* Hydrogen- */
+  if (cooling->initial_nHM_to_nH_ratio >= 0.f) {
+    double nHM = nH * cooling->initial_nHM_to_nH_ratio;
+    xp->cooling_data.HM_frac = nHM;
+    ne -= nHM;
+  } else
+    xp->cooling_data.HM_frac = zero;
+
+  Xtot += xp->cooling_data.HM_frac;
+
+  /* H2I */
+  if (cooling->initial_nH2I_to_nH_ratio >= 0.f) {
+    double nH2I = nH * cooling->initial_nH2I_to_nH_ratio;
+    xp->cooling_data.H2I_frac = nH2I * 2.f;
+  } else
+    xp->cooling_data.H2I_frac = zero;
+
+  Xtot += xp->cooling_data.H2I_frac;
+
+  /* H2II */
+  if (cooling->initial_nH2II_to_nH_ratio >= 0.f) {
+    double nH2II = nH * cooling->initial_nH2II_to_nH_ratio;
+    xp->cooling_data.H2II_frac = nH2II * 2.f;
+    ne += nH2II;
+  } else
+    xp->cooling_data.H2II_frac = zero;
+
+  Xtot += xp->cooling_data.H2II_frac;
+
+  /* electron mass fraction (multiplied by the proton mass (Grackle convention)
+   */
+  xp->cooling_data.e_frac = ne;
+
 #endif  // MODE >= 2
 
 #if COOLING_GRACKLE_MODE >= 3
   /* primordial chemistry >= 3 */
-  xp->cooling_data.DI_frac = grackle_data->DeuteriumToHydrogenRatio *
-                             grackle_data->HydrogenFractionByMass;
-  xp->cooling_data.DII_frac = zero;
-  xp->cooling_data.HDI_frac = zero;
+
+  /* Deuterium I */
+  if (cooling->initial_nDI_to_nH_ratio >= 0.f) {
+    double nDI = nH * cooling->initial_nDI_to_nH_ratio;
+    xp->cooling_data.DI_frac = nDI * 2.f;
+  } else {
+    if (grackle_data != NULL) {
+      xp->cooling_data.DI_frac = grackle_data->DeuteriumToHydrogenRatio *
+                                 grackle_data->HydrogenFractionByMass;
+    }
+  }
+
+  Xtot += xp->cooling_data.DI_frac;
+
+  /* Deuterium II */
+  if (cooling->initial_nDII_to_nH_ratio >= 0.f) {
+    double nDII = nH * cooling->initial_nDII_to_nH_ratio;
+    xp->cooling_data.DII_frac = nDII * 2.f;
+    ne += nDII;
+  } else
+    xp->cooling_data.DII_frac = zero;
+
+  Xtot += xp->cooling_data.DII_frac;
+
+  /* HD I */
+  if (cooling->initial_nHDI_to_nH_ratio >= 0.f) {
+    double nHDI = nH * cooling->initial_nHDI_to_nH_ratio;
+    xp->cooling_data.HDI_frac = nHDI * 3.f;
+  } else
+    xp->cooling_data.HDI_frac = zero;
+
+  Xtot += xp->cooling_data.HDI_frac;
+
+  /* electron mass fraction (multiplied by the proton mass (Grackle convention)
+   */
+  xp->cooling_data.e_frac = ne;
+
 #endif  // MODE >= 3
+
+#if COOLING_GRACKLE_MODE >= 1
+  /* Consistency check: the species mass fractions accumulated above
+     (whichever tiers are compiled in for this COOLING_GRACKLE_MODE) must
+     sum to the total gas mass fraction. */
+  if (fabs(Xtot - 1.0) > 1e-3)
+    error("Got total mass fraction of gas = %.6g", Xtot);
+#endif  // MODE >= 1
 }
 
 /**
@@ -249,12 +404,12 @@ void cooling_first_init_part(const struct phys_const* phys_const,
  * @param p Pointer to the particle data.
  * @param xp Pointer to the extended particle data.
  */
-void cooling_post_init_part(const struct phys_const* phys_const,
-                            const struct unit_system* us,
-                            const struct hydro_props* hydro_props,
-                            const struct cosmology* cosmo,
-                            const struct cooling_function_data* cooling,
-                            const struct part* p, struct xpart* xp) {
+void cooling_post_init_part(const struct phys_const *phys_const,
+                            const struct unit_system *us,
+                            const struct hydro_props *hydro_props,
+                            const struct cosmology *cosmo,
+                            const struct cooling_function_data *cooling,
+                            const struct part *p, struct xpart *xp) {
 
   // const float rho = hydro_get_physical_density(p, cosmo);
   // const float energy = hydro_get_physical_internal_energy(p, xp, cosmo);
@@ -272,7 +427,7 @@ void cooling_post_init_part(const struct phys_const* phys_const,
  *
  * @param xp The extended particle data
  */
-float cooling_get_radiated_energy(const struct xpart* xp) {
+float cooling_get_radiated_energy(const struct xpart *xp) {
 
   return xp->cooling_data.radiated_energy;
 }
@@ -282,7 +437,11 @@ float cooling_get_radiated_energy(const struct xpart* xp) {
  *
  * @param cooling The properties of the cooling function.
  */
-void cooling_print_backend(const struct cooling_function_data* cooling) {
+void cooling_print_backend(const struct cooling_function_data *cooling) {
+
+  if (engine_rank != 0) {
+    return;
+  }
 
   message("Cooling function is 'Grackle'.");
   message("Using Grackle = %i", cooling->chemistry_data.use_grackle);
@@ -293,6 +452,9 @@ void cooling_print_backend(const struct cooling_function_data* cooling) {
   message("UV background = %d", cooling->with_uv_background);
   message("Metal cooling = %i", cooling->chemistry_data.metal_cooling);
   message("Self Shielding = %i", cooling->self_shielding_method);
+  message("Maximal density = %e", cooling->cooling_density_max);
+  message("AGORA CMB temperature floor = %d",
+          cooling->agora_cmb_temperature_floor);
   if (cooling->self_shielding_method == -1) {
     message("Self Shelding density = %g", cooling->self_shielding_threshold);
   }
@@ -311,7 +473,26 @@ void cooling_print_backend(const struct cooling_function_data* cooling) {
           cooling->RT_HeII_ionization_rate);
   message("grackle_chemistry_data.RT_H2_dissociation_rate = %g",
           cooling->RT_H2_dissociation_rate);
-
+  message("cooling.initial_nHII_to_nH_ratio= %g",
+          cooling->initial_nHII_to_nH_ratio);
+  message("cooling.initial_nHeI_to_nH_ratio= %g",
+          cooling->initial_nHeI_to_nH_ratio);
+  message("cooling.initial_nHeII_to_nH_ratio= %g",
+          cooling->initial_nHeII_to_nH_ratio);
+  message("cooling.initial_nHeIII_to_nH_ratio= %g",
+          cooling->initial_nHeIII_to_nH_ratio);
+  message("cooling.initial_nDI_to_nH_ratio= %g",
+          cooling->initial_nDI_to_nH_ratio);
+  message("cooling.initial_nDII_to_nH_ratio= %g",
+          cooling->initial_nDII_to_nH_ratio);
+  message("cooling.initial_nHM_to_nH_ratio= %g",
+          cooling->initial_nHM_to_nH_ratio);
+  message("cooling.initial_nH2I_to_nH_ratio= %g",
+          cooling->initial_nH2I_to_nH_ratio);
+  message("cooling.initial_nH2II_to_nH_ratio= %g",
+          cooling->initial_nH2II_to_nH_ratio);
+  message("cooling.initial_nHDI_to_nH_ratio= %g",
+          cooling->initial_nHDI_to_nH_ratio);
   message("Units:");
   message("\tComoving = %i", cooling->units.comoving_coordinates);
   message("\tLength = %g", cooling->units.length_units);
@@ -375,8 +556,8 @@ void cooling_print_backend(const struct cooling_function_data* cooling) {
  * @param rho Particle density
  */
 #if COOLING_GRACKLE_MODE > 0
-void cooling_copy_to_grackle1(grackle_field_data* data, const struct part* p,
-                              struct xpart* xp, gr_float rho,
+void cooling_copy_to_grackle1(grackle_field_data *data, const struct part *p,
+                              struct xpart *xp, gr_float rho,
                               gr_float species_densities[12]) {
   /* HI */
   species_densities[0] = xp->cooling_data.HI_frac * rho;
@@ -402,8 +583,8 @@ void cooling_copy_to_grackle1(grackle_field_data* data, const struct part* p,
   data->e_density = &species_densities[5];
 }
 #else
-void cooling_copy_to_grackle1(grackle_field_data* data, const struct part* p,
-                              struct xpart* xp, gr_float rho,
+void cooling_copy_to_grackle1(grackle_field_data *data, const struct part *p,
+                              struct xpart *xp, gr_float rho,
                               gr_float species_densities[12]) {
   data->HI_density = NULL;
   data->HII_density = NULL;
@@ -423,8 +604,8 @@ void cooling_copy_to_grackle1(grackle_field_data* data, const struct part* p,
  * @param rho Particle density
  */
 #if COOLING_GRACKLE_MODE > 1
-void cooling_copy_to_grackle2(grackle_field_data* data, const struct part* p,
-                              struct xpart* xp, gr_float rho,
+void cooling_copy_to_grackle2(grackle_field_data *data, const struct part *p,
+                              struct xpart *xp, gr_float rho,
                               gr_float species_densities[12]) {
   /* HM */
   species_densities[6] = xp->cooling_data.HM_frac * rho;
@@ -439,8 +620,8 @@ void cooling_copy_to_grackle2(grackle_field_data* data, const struct part* p,
   data->H2II_density = &species_densities[8];
 }
 #else
-void cooling_copy_to_grackle2(grackle_field_data* data, const struct part* p,
-                              struct xpart* xp, gr_float rho,
+void cooling_copy_to_grackle2(grackle_field_data *data, const struct part *p,
+                              struct xpart *xp, gr_float rho,
                               gr_float species_densities[12]) {
   data->HM_density = NULL;
   data->H2I_density = NULL;
@@ -457,8 +638,8 @@ void cooling_copy_to_grackle2(grackle_field_data* data, const struct part* p,
  * @param rho Particle density
  */
 #if COOLING_GRACKLE_MODE > 2
-void cooling_copy_to_grackle3(grackle_field_data* data, const struct part* p,
-                              struct xpart* xp, gr_float rho,
+void cooling_copy_to_grackle3(grackle_field_data *data, const struct part *p,
+                              struct xpart *xp, gr_float rho,
                               gr_float species_densities[12]) {
   /* DI */
   species_densities[9] = xp->cooling_data.DI_frac * rho;
@@ -473,8 +654,8 @@ void cooling_copy_to_grackle3(grackle_field_data* data, const struct part* p,
   data->HDI_density = &species_densities[11];
 }
 #else
-void cooling_copy_to_grackle3(grackle_field_data* data, const struct part* p,
-                              struct xpart* xp, gr_float rho,
+void cooling_copy_to_grackle3(grackle_field_data *data, const struct part *p,
+                              struct xpart *xp, gr_float rho,
                               gr_float species_densities[12]) {
   data->DI_density = NULL;
   data->DII_density = NULL;
@@ -491,8 +672,8 @@ void cooling_copy_to_grackle3(grackle_field_data* data, const struct part* p,
  * @param rho The particle density.
  */
 #if COOLING_GRACKLE_MODE > 0
-void cooling_copy_from_grackle1(grackle_field_data* data, const struct part* p,
-                                struct xpart* xp, gr_float rho) {
+void cooling_copy_from_grackle1(grackle_field_data *data, const struct part *p,
+                                struct xpart *xp, gr_float rho) {
 
   /* HI */
   xp->cooling_data.HI_frac = *data->HI_density / rho;
@@ -513,8 +694,8 @@ void cooling_copy_from_grackle1(grackle_field_data* data, const struct part* p,
   xp->cooling_data.e_frac = *data->e_density / rho;
 }
 #else
-void cooling_copy_from_grackle1(grackle_field_data* data, const struct part* p,
-                                struct xpart* xp, gr_float rho) {}
+void cooling_copy_from_grackle1(grackle_field_data *data, const struct part *p,
+                                struct xpart *xp, gr_float rho) {}
 #endif
 
 /**
@@ -526,8 +707,8 @@ void cooling_copy_from_grackle1(grackle_field_data* data, const struct part* p,
  * @param rho The particle density.
  */
 #if COOLING_GRACKLE_MODE > 1
-void cooling_copy_from_grackle2(grackle_field_data* data, const struct part* p,
-                                struct xpart* xp, gr_float rho) {
+void cooling_copy_from_grackle2(grackle_field_data *data, const struct part *p,
+                                struct xpart *xp, gr_float rho) {
   /* HM */
   xp->cooling_data.HM_frac = *data->HM_density / rho;
   /* H2I */
@@ -536,8 +717,8 @@ void cooling_copy_from_grackle2(grackle_field_data* data, const struct part* p,
   xp->cooling_data.H2II_frac = *data->H2II_density / rho;
 }
 #else
-void cooling_copy_from_grackle2(grackle_field_data* data, const struct part* p,
-                                struct xpart* xp, gr_float rho) {}
+void cooling_copy_from_grackle2(grackle_field_data *data, const struct part *p,
+                                struct xpart *xp, gr_float rho) {}
 #endif
 
 /**
@@ -549,8 +730,8 @@ void cooling_copy_from_grackle2(grackle_field_data* data, const struct part* p,
  * @param rho The particle density.
  */
 #if COOLING_GRACKLE_MODE > 2
-void cooling_copy_from_grackle3(grackle_field_data* data, const struct part* p,
-                                struct xpart* xp, gr_float rho) {
+void cooling_copy_from_grackle3(grackle_field_data *data, const struct part *p,
+                                struct xpart *xp, gr_float rho) {
 
   /* DI */
   xp->cooling_data.DI_frac = *data->DI_density / rho;
@@ -562,8 +743,8 @@ void cooling_copy_from_grackle3(grackle_field_data* data, const struct part* p,
   xp->cooling_data.HDI_frac = *data->HDI_density / rho;
 }
 #else
-void cooling_copy_from_grackle3(grackle_field_data* data, const struct part* p,
-                                struct xpart* xp, gr_float rho) {}
+void cooling_copy_from_grackle3(grackle_field_data *data, const struct part *p,
+                                struct xpart *xp, gr_float rho) {}
 #endif
 
 /**
@@ -577,11 +758,11 @@ void cooling_copy_from_grackle3(grackle_field_data* data, const struct part* p,
  * @param xp The #xpart.
  * @param rho The particle density.
  */
-void cooling_copy_to_grackle(grackle_field_data* data, const struct part* p,
-                             struct xpart* xp, gr_float rho,
+void cooling_copy_to_grackle(grackle_field_data *data, const struct part *p,
+                             struct xpart *xp, gr_float rho,
                              gr_float species_densities[12],
-                             const struct cooling_function_data* cooling,
-                             const struct phys_const* phys_const) {
+                             const struct cooling_function_data *cooling,
+                             const struct phys_const *phys_const) {
 
   const float time_units = cooling->units.time_units;
 
@@ -590,13 +771,13 @@ void cooling_copy_to_grackle(grackle_field_data* data, const struct part* p,
   cooling_copy_to_grackle3(data, p, xp, rho, species_densities);
 
   if (cooling->chemistry_data.use_volumetric_heating_rate) {
-    gr_float* volumetric_heating_rate = (gr_float*)malloc(sizeof(gr_float));
+    gr_float *volumetric_heating_rate = (gr_float *)malloc(sizeof(gr_float));
     *volumetric_heating_rate = cooling->volumetric_heating_rates;
     data->volumetric_heating_rate = volumetric_heating_rate;
   }
 
   if (cooling->chemistry_data.use_specific_heating_rate) {
-    gr_float* specific_heating_rate = (gr_float*)malloc(sizeof(gr_float));
+    gr_float *specific_heating_rate = (gr_float *)malloc(sizeof(gr_float));
     *specific_heating_rate = cooling->specific_heating_rates;
     data->specific_heating_rate = specific_heating_rate;
   }
@@ -604,7 +785,7 @@ void cooling_copy_to_grackle(grackle_field_data* data, const struct part* p,
   if (cooling->chemistry_data.use_radiative_transfer) {
 
     /* heating rate */
-    gr_float* RT_heating_rate = (gr_float*)malloc(sizeof(gr_float));
+    gr_float *RT_heating_rate = (gr_float *)malloc(sizeof(gr_float));
     *RT_heating_rate = cooling->RT_heating_rate;
     /* Note to self:
      * If cooling->RT_heating_rate is computed properly, i.e. using
@@ -621,28 +802,28 @@ void cooling_copy_to_grackle(grackle_field_data* data, const struct part* p,
     data->RT_heating_rate = RT_heating_rate;
 
     /* HI ionization rate */
-    gr_float* RT_HI_ionization_rate = (gr_float*)malloc(sizeof(gr_float));
+    gr_float *RT_HI_ionization_rate = (gr_float *)malloc(sizeof(gr_float));
     *RT_HI_ionization_rate = cooling->RT_HI_ionization_rate;
     /* Grackle wants it in 1/internal_time_units */
     *RT_HI_ionization_rate /= (1. / time_units);
     data->RT_HI_ionization_rate = RT_HI_ionization_rate;
 
     /* HeI ionization rate */
-    gr_float* RT_HeI_ionization_rate = (gr_float*)malloc(sizeof(gr_float));
+    gr_float *RT_HeI_ionization_rate = (gr_float *)malloc(sizeof(gr_float));
     *RT_HeI_ionization_rate = cooling->RT_HeI_ionization_rate;
     /* Grackle wants it in 1/internal_time_units */
     *RT_HeI_ionization_rate /= (1. / time_units);
     data->RT_HeI_ionization_rate = RT_HeI_ionization_rate;
 
     /* HeII ionization rate */
-    gr_float* RT_HeII_ionization_rate = (gr_float*)malloc(sizeof(gr_float));
+    gr_float *RT_HeII_ionization_rate = (gr_float *)malloc(sizeof(gr_float));
     *RT_HeII_ionization_rate = cooling->RT_HeII_ionization_rate;
     /* Grackle wants it in 1/internal_time_units */
     *RT_HeII_ionization_rate /= (1. / time_units);
     data->RT_HeII_ionization_rate = RT_HeII_ionization_rate;
 
     /* H2 ionization rate */
-    gr_float* RT_H2_dissociation_rate = (gr_float*)malloc(sizeof(gr_float));
+    gr_float *RT_H2_dissociation_rate = (gr_float *)malloc(sizeof(gr_float));
     *RT_H2_dissociation_rate = cooling->RT_H2_dissociation_rate;
     /* Grackle wants it in 1/internal_time_units */
     *RT_H2_dissociation_rate /= (1. / time_units);
@@ -658,7 +839,7 @@ void cooling_copy_to_grackle(grackle_field_data* data, const struct part* p,
     data->RT_H2_dissociation_rate = NULL;
   }
 
-  gr_float* metal_density = (gr_float*)malloc(sizeof(gr_float));
+  gr_float *metal_density = (gr_float *)malloc(sizeof(gr_float));
   *metal_density = chemistry_get_total_metal_mass_fraction_for_cooling(p) * rho;
   data->metal_density = metal_density;
 }
@@ -674,9 +855,9 @@ void cooling_copy_to_grackle(grackle_field_data* data, const struct part* p,
  * @param xp The #xpart.
  * @param rho The particle density.
  */
-void cooling_copy_from_grackle(grackle_field_data* data, const struct part* p,
-                               struct xpart* xp, gr_float rho,
-                               const struct cooling_function_data* cooling) {
+void cooling_copy_from_grackle(grackle_field_data *data, const struct part *p,
+                               struct xpart *xp, gr_float rho,
+                               const struct cooling_function_data *cooling) {
   cooling_copy_from_grackle1(data, p, xp, rho);
   cooling_copy_from_grackle2(data, p, xp, rho);
   cooling_copy_from_grackle3(data, p, xp, rho);
@@ -707,9 +888,9 @@ void cooling_copy_from_grackle(grackle_field_data* data, const struct part* p,
  * @param cosmo The #cosmology.
  */
 void cooling_apply_self_shielding(
-    const struct cooling_function_data* restrict cooling,
-    chemistry_data* restrict chemistry, const struct part* restrict p,
-    const struct cosmology* cosmo) {
+    const struct cooling_function_data *restrict cooling,
+    chemistry_data *restrict chemistry, const struct part *restrict p,
+    const struct cosmology *cosmo) {
 
   /* Are we using self shielding or UV background? */
   if (!cooling->with_uv_background || cooling->self_shielding_method >= 0) {
@@ -741,12 +922,12 @@ void cooling_apply_self_shielding(
  *
  * @return du / dt
  */
-gr_float cooling_new_energy(const struct phys_const* phys_const,
-                            const struct unit_system* us,
-                            const struct cosmology* cosmo,
-                            const struct hydro_props* hydro_props,
-                            const struct cooling_function_data* cooling,
-                            const struct part* p, struct xpart* xp, double dt,
+gr_float cooling_new_energy(const struct phys_const *phys_const,
+                            const struct unit_system *us,
+                            const struct cosmology *cosmo,
+                            const struct hydro_props *hydro_props,
+                            const struct cooling_function_data *cooling,
+                            const struct part *p, struct xpart *xp, double dt,
                             double dt_therm) {
 
   /* set current time */
@@ -770,7 +951,7 @@ gr_float cooling_new_energy(const struct phys_const* phys_const,
   data.grid_end = grid_end;
 
   /* general particle data */
-  gr_float density = hydro_get_physical_density(p, cosmo);
+  gr_float density = cooling_get_physical_density(p, cosmo, cooling);
   gr_float energy = hydro_get_physical_internal_energy(p, xp, cosmo) +
                     dt_therm * hydro_get_physical_internal_energy_dt(p, cosmo);
   energy = max(energy, hydro_props->minimal_internal_energy);
@@ -821,12 +1002,12 @@ gr_float cooling_new_energy(const struct phys_const* phys_const,
  *
  * @return cooling time
  */
-gr_float cooling_time(const struct phys_const* phys_const,
-                      const struct unit_system* us,
-                      const struct hydro_props* hydro_props,
-                      const struct cosmology* cosmo,
-                      const struct cooling_function_data* cooling,
-                      const struct part* p, struct xpart* xp) {
+gr_float cooling_time(const struct phys_const *phys_const,
+                      const struct unit_system *us,
+                      const struct hydro_props *hydro_props,
+                      const struct cosmology *cosmo,
+                      const struct cooling_function_data *cooling,
+                      const struct part *p, struct xpart *xp) {
 
   /* set current time */
   code_units units = cooling->units;
@@ -848,7 +1029,7 @@ gr_float cooling_time(const struct phys_const* phys_const,
   data.grid_end = grid_end;
 
   /* general particle data */
-  gr_float density = hydro_get_physical_density(p, cosmo);
+  gr_float density = cooling_get_physical_density(p, cosmo, cooling);
   gr_float energy = hydro_get_physical_internal_energy(p, xp, cosmo);
   energy = max(energy, hydro_props->minimal_internal_energy);
 
@@ -902,14 +1083,14 @@ gr_float cooling_time(const struct phys_const* phys_const,
  * @param time The current time (since the Big Bang or start of the run) in
  * internal units.
  */
-void cooling_cool_part(const struct phys_const* phys_const,
-                       const struct unit_system* us,
-                       const struct cosmology* cosmo,
-                       const struct hydro_props* hydro_props,
-                       const struct entropy_floor_properties* floor_props,
-                       const struct pressure_floor_props* pressure_floor,
-                       const struct cooling_function_data* cooling,
-                       struct part* p, struct xpart* xp, const double dt,
+void cooling_cool_part(const struct phys_const *phys_const,
+                       const struct unit_system *us,
+                       const struct cosmology *cosmo,
+                       const struct hydro_props *hydro_props,
+                       const struct entropy_floor_properties *floor_props,
+                       const struct pressure_floor_props *pressure_floor,
+                       const struct cooling_function_data *cooling,
+                       struct part *p, struct xpart *xp, const double dt,
                        const double dt_therm, const double time) {
 
   /* Nothing to do here? */
@@ -921,6 +1102,18 @@ void cooling_cool_part(const struct phys_const* phys_const,
   /* Energy after the adiabatic cooling */
   float u_ad_before =
       u_old + dt_therm * hydro_get_physical_internal_energy_dt(p, cosmo);
+
+  double u_CMB_agora = 0.0;
+  if (cooling->agora_cmb_temperature_floor) {
+    u_CMB_agora = cooling_agora_cmb_floor_internal_energy(
+        phys_const, us, cosmo, hydro_props, cooling, p, xp);
+
+    if (u_ad_before < u_CMB_agora) {
+      u_ad_before = u_CMB_agora;
+      const float du_dt = (u_ad_before - u_old) / dt_therm;
+      hydro_set_physical_internal_energy_dt(p, cosmo, du_dt);
+    }
+  }
 
   /* We now need to check that we are not going to go below any of the limits */
   const double u_minimal = hydro_props->minimal_internal_energy;
@@ -939,16 +1132,30 @@ void cooling_cool_part(const struct phys_const* phys_const,
   } else {
     u_new = cooling_new_energy(phys_const, us, cosmo, hydro_props, cooling, p,
                                xp, dt, dt_therm);
+
+    /* Grackle's solve evolves the ion/molecule fractions that set mu;
+       recompute the floor from the post-solve composition. */
+    if (cooling->agora_cmb_temperature_floor) {
+      u_CMB_agora = cooling_agora_cmb_floor_internal_energy(
+          phys_const, us, cosmo, hydro_props, cooling, p, xp);
+    }
   }
 
   /* Get the change in internal energy due to hydro forces */
   float hydro_du_dt = hydro_get_physical_internal_energy_dt(p, cosmo);
 
-  /* We now need to check that we are not going to go below any of the limits */
-  u_new = max(u_new, u_minimal);
+  /* We now need to check that we are not going to go below any of the limits.
+     Any energy this adds is a floor, not radiative cooling/heating: fold it
+     into hydro_du_dt (excluded from radiated_energy below) instead of
+     cool_du_dt, matching the pre-solve floor clamp above, so both book the
+     floor the same way regardless of when it triggers. */
+  const gr_float u_new_solved = u_new;
+  u_new = max3(u_new, u_minimal, u_CMB_agora);
+  const float floor_injection = u_new - u_new_solved;
+  if (floor_injection > 0.f) hydro_du_dt += floor_injection / dt_therm;
 
   /* Calculate the cooling rate */
-  float cool_du_dt = (u_new - u_ad_before) / dt_therm;
+  float cool_du_dt = (u_new_solved - u_ad_before) / dt_therm;
   float du_dt = cool_du_dt + hydro_du_dt;
 
   /* Update the internal energy time derivative */
@@ -969,27 +1176,20 @@ void cooling_cool_part(const struct phys_const* phys_const,
  * @param p #part data.
  * @param xp Pointer to the #xpart data.
  */
-float cooling_get_temperature(const struct phys_const* phys_const,
-                              const struct hydro_props* hydro_props,
-                              const struct unit_system* us,
-                              const struct cosmology* cosmo,
-                              const struct cooling_function_data* cooling,
-                              const struct part* p, const struct xpart* xp) {
-  // TODO use the grackle library
-
-  /* Physical constants */
-  const double m_H = phys_const->const_proton_mass;
-  const double k_B = phys_const->const_boltzmann_k;
-
-  /* Gas properties */
-  const double T_transition = hydro_props->hydrogen_ionization_temperature;
-  const double mu_neutral = hydro_props->mu_neutral;
-  const double mu_ionised = hydro_props->mu_ionised;
-
-  /* Particle temperature */
+float cooling_get_temperature(const struct phys_const *phys_const,
+                              const struct hydro_props *hydro_props,
+                              const struct unit_system *us,
+                              const struct cosmology *cosmo,
+                              const struct cooling_function_data *cooling,
+                              const struct part *p, const struct xpart *xp) {
   const double u = hydro_get_drifted_physical_internal_energy(p, cosmo);
 
-  /* Temperature over mean molecular weight */
+#if COOLING_GRACKLE_MODE == 0
+  const double m_H = phys_const->const_proton_mass;
+  const double k_B = phys_const->const_boltzmann_k;
+  const double mu_neutral = hydro_props->mu_neutral;
+  const double mu_ionised = hydro_props->mu_ionised;
+  const double T_transition = hydro_props->hydrogen_ionization_temperature;
   const double T_over_mu = hydro_gamma_minus_one * u * m_H / k_B;
 
   /* Are we above or below the HII -> HI transition? */
@@ -999,6 +1199,18 @@ float cooling_get_temperature(const struct phys_const* phys_const,
     return T_over_mu * mu_neutral;
   else
     return T_transition;
+
+#elif COOLING_GRACKLE_MODE == 1
+  const double m_H = phys_const->const_proton_mass;
+  const double k_B = phys_const->const_boltzmann_k;
+  const double mu = cooling_get_mean_molecular_weight(
+      phys_const, us, cosmo, hydro_props, cooling, p, xp);
+  return cooling_temperature_from_internal_energy(u, mu, k_B, m_H);
+
+#else /* COOLING_GRACKLE_MODE >= 2 */
+  return cooling_get_temperature_h2_gamma_corrected(phys_const, cosmo, p, xp,
+                                                    u);
+#endif
 }
 
 /**
@@ -1015,12 +1227,12 @@ float cooling_get_temperature(const struct phys_const* phys_const,
  * @param p #part data.
  * @param xp Pointer to the #xpart data.
  */
-double Cooling_get_ycompton(const struct phys_const* phys_const,
-                            const struct hydro_props* hydro_props,
-                            const struct unit_system* us,
-                            const struct cosmology* cosmo,
-                            const struct cooling_function_data* cooling,
-                            const struct part* p, const struct xpart* xp) {
+double Cooling_get_ycompton(const struct phys_const *phys_const,
+                            const struct hydro_props *hydro_props,
+                            const struct unit_system *us,
+                            const struct cosmology *cosmo,
+                            const struct cooling_function_data *cooling,
+                            const struct part *p, const struct xpart *xp) {
 
   return 0.;
 }
@@ -1038,12 +1250,12 @@ double Cooling_get_ycompton(const struct phys_const* phys_const,
  * @param p Pointer to the particle data.
  * @param xp Pointer to the particle extra data
  */
-float cooling_timestep(const struct cooling_function_data* cooling,
-                       const struct phys_const* phys_const,
-                       const struct cosmology* cosmo,
-                       const struct unit_system* us,
-                       const struct hydro_props* hydro_props,
-                       const struct part* p, const struct xpart* xp) {
+float cooling_timestep(const struct cooling_function_data *cooling,
+                       const struct phys_const *phys_const,
+                       const struct cosmology *cosmo,
+                       const struct unit_system *us,
+                       const struct hydro_props *hydro_props,
+                       const struct part *p, const struct xpart *xp) {
 
   return FLT_MAX;
 }
@@ -1055,7 +1267,7 @@ float cooling_timestep(const struct cooling_function_data* cooling,
  * @param xp The #xpart.
  * @param n The number of pieces to split into.
  */
-void cooling_split_part(struct part* p, struct xpart* xp, double n) {
+void cooling_split_part(struct part *p, struct xpart *xp, double n) {
 
   error("Loic: to be implemented");
 }
@@ -1067,9 +1279,9 @@ void cooling_split_part(struct part* p, struct xpart* xp, double n) {
  * @param phys_const The #phys_const.
  * @param cooling The cooling properties to initialize
  */
-void cooling_init_units(const struct unit_system* us,
-                        const struct phys_const* phys_const,
-                        struct cooling_function_data* cooling) {
+void cooling_init_units(const struct unit_system *us,
+                        const struct phys_const *phys_const,
+                        struct cooling_function_data *cooling) {
 
   /* These are conversions from code units to cgs. */
 
@@ -1103,14 +1315,16 @@ void cooling_init_units(const struct unit_system* us,
  *
  * @param cooling The cooling properties to initialize
  */
-void cooling_init_grackle(struct cooling_function_data* cooling) {
+void cooling_init_grackle(struct cooling_function_data *cooling) {
 
 #ifdef SWIFT_DEBUG_CHECKS
-  /* enable verbose for grackle */
-  grackle_verbose = 1;
+  /* Enable verbose for grackle for rank 0 only. */
+  if (engine_rank == 0) {
+    grackle_verbose = 1;
+  }
 #endif
 
-  chemistry_data* chemistry = &cooling->chemistry_data;
+  chemistry_data *chemistry = &cooling->chemistry_data;
 
   /* Create a chemistry object for parameters and rate data. */
   if (set_default_chemistry_parameters(chemistry) == 0) {
@@ -1135,7 +1349,7 @@ void cooling_init_grackle(struct cooling_function_data* cooling) {
   if (cooling->local_dust_to_gas_ratio > 0)
     chemistry->local_dust_to_gas_ratio = cooling->local_dust_to_gas_ratio;
 
-    /* radiative transfer */
+  /* radiative transfer */
 #if COOLING_GRACKLE_MODE == 0
   if (cooling->use_radiative_transfer)
     error(
@@ -1185,17 +1399,17 @@ void cooling_init_grackle(struct cooling_function_data* cooling) {
  * @param hydro_props The properties of the hydro scheme.
  * @param cooling The cooling properties to initialize
  */
-void cooling_init_backend(struct swift_params* parameter_file,
-                          const struct unit_system* us,
-                          const struct phys_const* phys_const,
-                          const struct hydro_props* hydro_props,
-                          struct cooling_function_data* cooling) {
+void cooling_init_backend(struct swift_params *parameter_file,
+                          const struct unit_system *us,
+                          const struct phys_const *phys_const,
+                          const struct hydro_props *hydro_props,
+                          struct cooling_function_data *cooling) {
 
   if (GRACKLE_NPART != 1)
     error("Grackle with multiple particles not implemented");
 
   /* read parameters */
-  cooling_read_parameters(parameter_file, cooling, phys_const);
+  cooling_read_parameters(parameter_file, cooling, phys_const, us);
 
   /* Set up the units system. */
   cooling_init_units(us, phys_const, cooling);
@@ -1209,7 +1423,7 @@ void cooling_init_backend(struct swift_params* parameter_file,
  *
  * @param cooling the cooling data structure.
  */
-void cooling_clean(struct cooling_function_data* cooling) {
+void cooling_clean(struct cooling_function_data *cooling) {
   /* Clean up grackle data. This is a call to a grackle function */
   local_free_chemistry_data(&cooling->chemistry_data,
                             &cooling->chemistry_rates);
@@ -1223,9 +1437,9 @@ void cooling_clean(struct cooling_function_data* cooling) {
  * @param cooling the struct
  * @param stream the file stream
  */
-void cooling_struct_dump(const struct cooling_function_data* cooling,
-                         FILE* stream) {
-  restart_write_blocks((void*)cooling, sizeof(struct cooling_function_data), 1,
+void cooling_struct_dump(const struct cooling_function_data *cooling,
+                         FILE *stream) {
+  restart_write_blocks((void *)cooling, sizeof(struct cooling_function_data), 1,
                        stream, "cooling", "cooling function");
 }
 
@@ -1239,11 +1453,49 @@ void cooling_struct_dump(const struct cooling_function_data* cooling,
  * @param stream the file stream
  * @param cosmo #cosmology structure
  */
-void cooling_struct_restore(struct cooling_function_data* cooling, FILE* stream,
-                            const struct cosmology* cosmo) {
-  restart_read_blocks((void*)cooling, sizeof(struct cooling_function_data), 1,
+void cooling_struct_restore(struct cooling_function_data *cooling, FILE *stream,
+                            const struct cosmology *cosmo) {
+  restart_read_blocks((void *)cooling, sizeof(struct cooling_function_data), 1,
                       stream, NULL, "cooling function");
 
   /* Set up grackle */
   cooling_init_grackle(cooling);
+}
+
+/**
+ * @brief Get the density of the #part. If the density is bigger than
+ * cooling_density_max, then we floor the density to this value.
+ *
+ * This function ensures that we pass to grackle a density value that is not
+ * to big to ensure good working of grackle.
+ *
+ * Note: This function is called in cooling_time() and cooling_new_energy().
+ *
+ * @param p #part data.
+ * @param cosmo #cosmology data structure.
+ * @param cooling #cooling_function_data struct.
+ */
+double cooling_get_physical_density(
+    const struct part *p, const struct cosmology *cosmo,
+    const struct cooling_function_data *cooling) {
+
+  const double part_density = hydro_get_physical_density(p, cosmo);
+  const double cooling_max_density = cooling->cooling_density_max;
+
+#ifdef SWIFT_DEBUG_CHECKS
+  if (cooling_max_density > 0.0 && part_density > cooling_max_density) {
+    warning(
+        "Gas particle %lld physical density (%e) is higher than the maximal "
+        "physical density set in the parameter files (%e).",
+        p->id, part_density, cooling_max_density);
+  }
+#endif
+  /* Maximal density cooling is defined */
+  if (cooling_max_density > 0.0) {
+    return fminf(part_density, cooling_max_density);
+  }
+  /* else ( if cooling_max_density <= 0) we do not want to use a density
+     threshold, then return the part density. */
+
+  return part_density;
 }

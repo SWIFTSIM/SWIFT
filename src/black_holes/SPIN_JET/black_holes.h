@@ -47,8 +47,8 @@
  * @param constants The physical constants (in internal units).
  */
 __attribute__((always_inline)) INLINE static float black_holes_compute_timestep(
-    const struct bpart* const bp, const struct black_holes_props* props,
-    const struct phys_const* constants, const struct cosmology* cosmo) {
+    const struct bpart *const bp, const struct black_holes_props *props,
+    const struct phys_const *constants, const struct cosmology *cosmo) {
 
   /* Do something if and only if the accretion rate is non-zero */
   if (bp->accretion_rate > 0.f) {
@@ -109,7 +109,7 @@ __attribute__((always_inline)) INLINE static float black_holes_compute_timestep(
  * @param props The properties of the black holes model.
  */
 __attribute__((always_inline)) INLINE static void black_holes_first_init_bpart(
-    struct bpart* bp, const struct black_holes_props* props) {
+    struct bpart *bp, const struct black_holes_props *props) {
 
   bp->time_bin = 0;
   if (props->use_subgrid_mass_from_ics == 0) {
@@ -189,7 +189,7 @@ __attribute__((always_inline)) INLINE static void black_holes_first_init_bpart(
  * @param bp The particle to act upon
  */
 __attribute__((always_inline)) INLINE static void black_holes_init_bpart(
-    struct bpart* bp) {
+    struct bpart *bp) {
 
 #ifdef DEBUG_INTERACTIONS_BLACK_HOLES
   for (int i = 0; i < MAX_NUM_OF_NEIGHBOURS_STARS; ++i)
@@ -203,6 +203,7 @@ __attribute__((always_inline)) INLINE static void black_holes_init_bpart(
   bp->rho_gas_hot = 0.f;
   bp->sound_speed_gas = 0.f;
   bp->sound_speed_gas_hot = 0.f;
+  bp->internal_energy_gas = 0.f;
   bp->velocity_gas[0] = 0.f;
   bp->velocity_gas[1] = 0.f;
   bp->velocity_gas[2] = 0.f;
@@ -242,7 +243,7 @@ __attribute__((always_inline)) INLINE static void black_holes_init_bpart(
  * @param dt_drift The drift time-step for positions.
  */
 __attribute__((always_inline)) INLINE static void black_holes_predict_extra(
-    struct bpart* restrict bp, float dt_drift) {
+    struct bpart *restrict bp, float dt_drift) {
 
   /* Are we doing some repositioning? */
   if (bp->reposition.min_potential != FLT_MAX) {
@@ -295,7 +296,7 @@ __attribute__((always_inline)) INLINE static void black_holes_predict_extra(
  * @param bp The particle.
  */
 __attribute__((always_inline)) INLINE static void
-black_holes_reset_predicted_values(struct bpart* bp) {}
+black_holes_reset_predicted_values(struct bpart *bp) {}
 
 /**
  * @brief Kick the additional variables
@@ -304,7 +305,7 @@ black_holes_reset_predicted_values(struct bpart* bp) {}
  * @param dt The time-step for this kick
  */
 __attribute__((always_inline)) INLINE static void black_holes_kick_extra(
-    struct bpart* bp, float dt) {}
+    struct bpart *bp, float dt) {}
 
 /**
  * @brief Finishes the calculation of density on black holes
@@ -313,7 +314,7 @@ __attribute__((always_inline)) INLINE static void black_holes_kick_extra(
  * @param cosmo The current cosmological model.
  */
 __attribute__((always_inline)) INLINE static void black_holes_end_density(
-    struct bpart* bp, const struct cosmology* cosmo) {
+    struct bpart *bp, const struct cosmology *cosmo) {
 
   /* Some smoothing length multiples. */
   const float h = bp->h;
@@ -332,6 +333,7 @@ __attribute__((always_inline)) INLINE static void black_holes_end_density(
    * (N.B.: bp->velocity_gas is in BH frame, in internal units). */
   if (bp->rho_gas_hot > 0.)
     bp->sound_speed_gas_hot *= h_inv_dim / bp->rho_gas_hot;
+  bp->internal_energy_gas *= h_inv_dim * rho_inv;
   bp->sound_speed_gas *= h_inv_dim * rho_inv;
   if (bp->rho_gas_hot > 0.) {
     bp->sound_speed_gas_hot *= h_inv_dim / bp->rho_gas_hot;
@@ -373,8 +375,8 @@ __attribute__((always_inline)) INLINE static void black_holes_end_density(
  * @param cosmo The current cosmological model.
  */
 __attribute__((always_inline)) INLINE static void
-black_holes_bpart_has_no_neighbours(struct bpart* bp,
-                                    const struct cosmology* cosmo) {
+black_holes_bpart_has_no_neighbours(struct bpart *bp,
+                                    const struct cosmology *cosmo) {
 
   /* Some smoothing length multiples. */
   const float h = bp->h;
@@ -394,6 +396,8 @@ black_holes_bpart_has_no_neighbours(struct bpart* bp,
   bp->curl_v_gas[0] = FLT_MAX;
   bp->curl_v_gas[1] = FLT_MAX;
   bp->curl_v_gas[2] = FLT_MAX;
+
+  bp->internal_energy_gas = -FLT_MAX;
 }
 
 /**
@@ -402,7 +406,7 @@ black_holes_bpart_has_no_neighbours(struct bpart* bp,
  * @param bp the #bpart.
  */
 __attribute__((always_inline)) INLINE static double
-black_holes_get_accretion_rate(const struct bpart* bp) {
+black_holes_get_accretion_rate(const struct bpart *bp) {
   return bp->accretion_rate;
 }
 
@@ -412,7 +416,7 @@ black_holes_get_accretion_rate(const struct bpart* bp) {
  * @param bp the #bpart.
  */
 __attribute__((always_inline)) INLINE static double
-black_holes_get_accreted_mass(const struct bpart* bp) {
+black_holes_get_accreted_mass(const struct bpart *bp) {
   return bp->total_accreted_mass;
 }
 
@@ -422,7 +426,7 @@ black_holes_get_accreted_mass(const struct bpart* bp) {
  * @param bp the #bpart.
  */
 __attribute__((always_inline)) INLINE static double
-black_holes_get_subgrid_mass(const struct bpart* bp) {
+black_holes_get_subgrid_mass(const struct bpart *bp) {
   return bp->subgrid_mass;
 }
 
@@ -432,8 +436,8 @@ black_holes_get_subgrid_mass(const struct bpart* bp) {
  * @param bp the #bpart.
  */
 __attribute__((always_inline)) INLINE static double
-black_holes_get_bolometric_luminosity(const struct bpart* bp,
-                                      const struct phys_const* constants) {
+black_holes_get_bolometric_luminosity(const struct bpart *bp,
+                                      const struct phys_const *constants) {
   const double c = constants->const_speed_light_c;
   return bp->accretion_rate * bp->radiative_efficiency * c * c;
 }
@@ -444,7 +448,7 @@ black_holes_get_bolometric_luminosity(const struct bpart* bp,
  * @param bp the #bpart.
  */
 __attribute__((always_inline)) INLINE static double black_holes_get_jet_power(
-    const struct bpart* bp, const struct phys_const* constants) {
+    const struct bpart *bp, const struct phys_const *constants) {
   const double c = constants->const_speed_light_c;
   return bp->accretion_rate * bp->jet_efficiency * c * c;
 }
@@ -459,8 +463,8 @@ __attribute__((always_inline)) INLINE static double black_holes_get_jet_power(
  * @param cosmo The current cosmological model.
  */
 __attribute__((always_inline)) INLINE static void black_holes_swallow_part(
-    struct bpart* bp, const struct part* p, const struct xpart* xp,
-    const struct cosmology* cosmo) {
+    struct bpart *bp, const struct part *p, const struct xpart *xp,
+    const struct cosmology *cosmo) {
 
   /* Get the current dynamical masses */
   const float gas_mass = hydro_get_mass(p);
@@ -510,8 +514,8 @@ __attribute__((always_inline)) INLINE static void black_holes_swallow_part(
       (dv[0] * dx[0] + dv[1] * dx[1] + dv[2] * dx[2]) / dr);
 
   /* Update the BH metal masses */
-  struct chemistry_bpart_data* bp_chem = &bp->chemistry_data;
-  const struct chemistry_part_data* p_chem = &p->chemistry_data;
+  struct chemistry_bpart_data *bp_chem = &bp->chemistry_data;
+  const struct chemistry_part_data *p_chem = &p->chemistry_data;
   chemistry_add_part_to_bpart(bp_chem, p_chem, gas_mass);
 
   /* This BH swallowed a gas particle */
@@ -540,9 +544,9 @@ __attribute__((always_inline)) INLINE static void black_holes_swallow_part(
  * @param props The properties of the black hole scheme.
  */
 __attribute__((always_inline)) INLINE static void black_holes_swallow_bpart(
-    struct bpart* bpi, const struct bpart* bpj, const struct cosmology* cosmo,
+    struct bpart *bpi, const struct bpart *bpj, const struct cosmology *cosmo,
     const double time, const int with_cosmology,
-    const struct black_holes_props* props, const struct phys_const* constants) {
+    const struct black_holes_props *props, const struct phys_const *constants) {
 
   /* Get the current dynamical masses */
   const float bpi_dyn_mass = bpi->mass;
@@ -616,16 +620,19 @@ __attribute__((always_inline)) INLINE static void black_holes_swallow_bpart(
                            bpi_dyn_mass * bpi->v[1] + bpj_dyn_mass * bpj->v[1],
                            bpi_dyn_mass * bpi->v[2] + bpj_dyn_mass * bpj->v[2]};
 
-  bpi->v[0] = BH_mom[0] / bpi->mass;
-  bpi->v[1] = BH_mom[1] / bpi->mass;
-  bpi->v[2] = BH_mom[2] / bpi->mass;
+  /* Divide by the pre-merger total dynamical mass so that the remnant
+   * moves with the centre-of-mass velocity */
+  const float total_dyn_mass = bpi_dyn_mass + bpj_dyn_mass;
+  bpi->v[0] = BH_mom[0] / total_dyn_mass;
+  bpi->v[1] = BH_mom[1] / total_dyn_mass;
+  bpi->v[2] = BH_mom[2] / total_dyn_mass;
   bpi->gpart->v_full[0] = bpi->v[0];
   bpi->gpart->v_full[1] = bpi->v[1];
   bpi->gpart->v_full[2] = bpi->v[2];
 
   /* Update the BH metal masses */
-  struct chemistry_bpart_data* bpi_chem = &bpi->chemistry_data;
-  const struct chemistry_bpart_data* bpj_chem = &bpj->chemistry_data;
+  struct chemistry_bpart_data *bpi_chem = &bpi->chemistry_data;
+  const struct chemistry_bpart_data *bpj_chem = &bpj->chemistry_data;
   chemistry_add_bpart_to_bpart(bpi_chem, bpj_chem);
 
   /* Update the energy reservoir */
@@ -665,10 +672,10 @@ __attribute__((always_inline)) INLINE static void black_holes_swallow_bpart(
  * @param ti_begin Integer time value at the beginning of timestep
  */
 __attribute__((always_inline)) INLINE static void black_holes_prepare_feedback(
-    struct bpart* restrict bp, const struct black_holes_props* props,
-    const struct phys_const* constants, const struct cosmology* cosmo,
-    const struct cooling_function_data* cooling,
-    const struct entropy_floor_properties* floor_props, const double time,
+    struct bpart *restrict bp, const struct black_holes_props *props,
+    const struct phys_const *constants, const struct cosmology *cosmo,
+    const struct cooling_function_data *cooling,
+    const struct entropy_floor_properties *floor_props, const double time,
     const int with_cosmology, const double dt, const integertime_t ti_begin) {
 
   /* Record that the black hole has another active time step */
@@ -801,10 +808,19 @@ __attribute__((always_inline)) INLINE static void black_holes_prepare_feedback(
     const double gas_rho_phys = bp->rho_gas * cosmo->a3_inv;
     const double n_H = gas_rho_phys * 0.75 / proton_mass;
     const double boost_ratio = n_H / props->boost_n_h_star;
-    const double boost_factor =
-        max(pow(boost_ratio, props->boost_beta), props->boost_alpha);
+    double boost_factor;
+    if (boost_ratio > 1.0) {
+      boost_factor = props->boost_alpha * pow(boost_ratio, props->boost_beta);
+    } else {
+      boost_factor = props->boost_alpha;
+    }
+
     accr_rate *= boost_factor;
+    bp->accretion_boost_factor = boost_factor;
+  } else {
+    bp->accretion_boost_factor = 1.;
   }
+
   /* Compute the reduction factor from Rosas-Guevara et al. (2015) */
   if (props->with_angmom_limiter) {
     const double Bondi_radius = G * BH_mass / gas_c_phys2;
@@ -1429,8 +1445,8 @@ __attribute__((always_inline)) INLINE static void black_holes_prepare_feedback(
  * @param ti_begin The time at the start of the step
  */
 __attribute__((always_inline)) INLINE static void black_holes_end_reposition(
-    struct bpart* restrict bp, const struct black_holes_props* props,
-    const struct phys_const* constants, const struct cosmology* cosmo,
+    struct bpart *restrict bp, const struct black_holes_props *props,
+    const struct phys_const *constants, const struct cosmology *cosmo,
     const double dt, const integertime_t ti_begin) {
 
   /* First check: did we find any eligible neighbour particle to jump to? */
@@ -1481,6 +1497,7 @@ __attribute__((always_inline)) INLINE static void black_holes_end_reposition(
          * actual potential minimum. */
         if (repos_frac > 1) repos_frac = 1.;
 
+        bp->last_repos_vel = (float)repos_vel;
         bp->reposition.delta_x[0] *= repos_frac;
         bp->reposition.delta_x[1] *= repos_frac;
         bp->reposition.delta_x[2] *= repos_frac;
@@ -1532,7 +1549,7 @@ __attribute__((always_inline)) INLINE static void black_holes_end_reposition(
  * @param bp The particle to act upon
  */
 __attribute__((always_inline)) INLINE static void black_holes_reset_feedback(
-    struct bpart* restrict bp) {
+    struct bpart *restrict bp) {
 
   bp->to_distribute.AGN_delta_u = 0.f;
   bp->to_distribute.AGN_number_of_energy_injections = 0;
@@ -1552,7 +1569,7 @@ __attribute__((always_inline)) INLINE static void black_holes_reset_feedback(
  * @param gp The black hole's #gpart.
  */
 __attribute__((always_inline)) INLINE static void
-black_holes_store_potential_in_bpart(struct bpart* bp, const struct gpart* gp) {
+black_holes_store_potential_in_bpart(struct bpart *bp, const struct gpart *gp) {
 
 #ifdef SWIFT_DEBUG_CHECKS
   if (bp->gpart != gp) error("Copying potential to the wrong black hole!");
@@ -1569,8 +1586,8 @@ black_holes_store_potential_in_bpart(struct bpart* bp, const struct gpart* gp) {
  * @param gp The black hole's #gpart.
  */
 __attribute__((always_inline)) INLINE static void
-black_holes_store_potential_in_part(struct black_holes_part_data* p_data,
-                                    const struct gpart* gp) {
+black_holes_store_potential_in_part(struct black_holes_part_data *p_data,
+                                    const struct gpart *gp) {
   p_data->potential = gp->potential;
 }
 
@@ -1585,9 +1602,9 @@ black_holes_store_potential_in_part(struct black_holes_part_data* p_data,
  * @param xp The #xpart that became a black hole.
  */
 INLINE static void black_holes_create_from_gas(
-    struct bpart* bp, const struct black_holes_props* props,
-    const struct phys_const* constants, const struct cosmology* cosmo,
-    const struct part* p, const struct xpart* xp,
+    struct bpart *bp, const struct black_holes_props *props,
+    const struct phys_const *constants, const struct cosmology *cosmo,
+    const struct part *p, const struct xpart *xp,
     const integertime_t ti_current) {
 
   /* All the non-basic properties of the black hole have been zeroed
@@ -1667,8 +1684,8 @@ INLINE static void black_holes_create_from_gas(
 
   /* Initial metal masses */
   const float gas_mass = hydro_get_mass(p);
-  struct chemistry_bpart_data* bp_chem = &bp->chemistry_data;
-  const struct chemistry_part_data* p_chem = &p->chemistry_data;
+  struct chemistry_bpart_data *bp_chem = &bp->chemistry_data;
+  const struct chemistry_part_data *p_chem = &p->chemistry_data;
   chemistry_bpart_from_part(bp_chem, p_chem, gas_mass);
 
   /* No swallowed angular momentum */

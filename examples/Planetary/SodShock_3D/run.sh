@@ -1,7 +1,9 @@
 #!/bin/bash
 
+set -eo pipefail
+
 # Generate the initial conditions if they are not present.
-if [ ! -e glassCube_64.hdf5 ]
+if [ ! -e glassCube_64.hdf5 ] || [ ! -e glassCube_32.hdf5 ]
 then
     echo "Fetching initial glass file for the Sod shock example..."
     ../../HydroTests/SodShock_3D/getGlass.sh
@@ -15,4 +17,4 @@ fi
 # Run SWIFT
 ../../../swift --hydro --threads=4 sodShock.yml 2>&1 | tee output.log
 
-python3 ../../HydroTests/SodShock_3D/plotSolution.py 1
+python3 ./plotSolution.py 1

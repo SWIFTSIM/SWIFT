@@ -5,6 +5,7 @@
 Makefile
 Makefile.in
 INSTALL
+config.cache
 config.guess
 config.h
 config.status
@@ -27,6 +28,7 @@ doc/latex/
 doc/man/
 doc/Doxyfile
 doc/RTD/source/SubgridModels/*/*.png
+doc/RTD/source/TimeStepping/figures/*.png
 doc/RTD/source/RadiativeTransfer/full_dependency_graph_RT.png
 
 examples/*/*/*.xmf
@@ -39,12 +41,14 @@ examples/*/*/*.rst
 examples/*/*/*.hdf5
 examples/*/*/*.csv
 examples/*/*/*.dot
-examples/*/*/cell_hierarchy.html
+examples/**/cell_hierarchy.html
 examples/*/*/energy.txt
-examples/*/*/task_level.txt
+examples/**/task_level.txt
 examples/*/*/timesteps_*.txt
-examples/*/*/SFR.txt
-examples/*/*/partition_fixed_costs.h
+examples/**/timesteps.txt
+examples/**/SFR.txt
+examples/**/statistics.txt
+examples/**/partition_fixed_costs.h
 examples/*/*/memuse_report-step*.dat
 examples/*/*/memuse_report-step*.log
 examples/*/*/restart/*
@@ -56,7 +60,6 @@ examples/*/*/used_parameters.yml
 examples/*/*/unused_parameters.yml
 examples/*/*/fof_used_parameters.yml
 examples/*/*/fof_unused_parameters.yml
-examples/*/*/partition_fixed_costs.h
 examples/*/*.mpg
 examples/*/*/gravity_checks_*.dat
 examples/*/*/coolingtables.tar.gz
@@ -65,6 +68,9 @@ examples/*/*/yieldtables.tar.gz
 examples/*/*/yieldtables
 examples/*/*/photometry.tar.gz
 examples/*/*/photometry
+examples/*/*/plots
+examples/*/*/snapshots
+examples/*/*/restart
 examples/Cooling/CoolingRates/cooling_rates
 examples/Cooling/CoolingRates/cooling_element_*.dat
 examples/Cooling/CoolingRates/cooling_output.dat
@@ -73,19 +79,21 @@ examples/SubgridTests/CosmologicalStellarEvolution/StellarEvolutionSolution*
 examples/SmallCosmoVolume/SmallCosmoVolume_DM/power_spectra
 examples/SmallCosmoVolume/SmallCosmoVolume_cooling/snapshots/
 examples/SmallCosmoVolume/SmallCosmoVolume_hydro/snapshots/
-examples/SmallCosmoVolume/SmallCosmoVolume_cooling/CloudyData_UVB=HM2012.h5
-examples/SmallCosmoVolume/SmallCosmoVolume_cooling/CloudyData_UVB=HM2012_shielded.h5
-examples/GEAR/AgoraDisk/CloudyData_UVB=HM2012.h5
-examples/GEAR/AgoraDisk/CloudyData_UVB=HM2012_shielded.h5
-examples/GEAR/AgoraDisk/chemistry-AGB+OMgSFeZnSrYBaEu-16072013.h5
-examples/GEAR/AgoraCosmo/CloudyData_UVB=HM2012_shielded.h5
-examples/GEAR/AgoraCosmo/POPIIsw.h5
-examples/GEAR/ZoomIn/CloudyData_UVB=HM2012.h5
-examples/GEAR/ZoomIn/POPIIsw.h5
-examples/GEAR/ZoomIn/snap/
+examples/**/CloudyData_UVB=HM2012.h5
+examples/**/CloudyData_UVB=HM2012_shielded.h5
+examples/**/CloudyData_UVB=HM2012_high_density.h5
+examples/**/POPII.hdf5
+examples/**/POPIII_PISNe.hdf5
+examples/**/POPIIsw.h5
+examples/**/GRACKLE_INFO
+examples/**/snap/
+examples/SinkParticles/HomogeneousBox/snapshot_0003restart.hdf5
+
 
 tests/testActivePair
 tests/testActivePair.sh
+tests/testCustomMPI
+tests/testCustomMPI.sh
 tests/brute_force_periodic_BC_standard.dat
 tests/swift_periodic_BC_standard.dat
 tests/brute_force_periodic_BC_pertrubed.dat
@@ -127,6 +135,9 @@ tests/test_nonsym_force_2_vec.dat
 tests/potential.dat
 tests/testGreetings
 tests/testSelectOutput
+tests/testCompression
+tests/testCompression.hdf5
+tests/testSortShiftBound
 tests/testReading
 tests/testSingle
 tests/testTimeIntegration
@@ -134,6 +145,7 @@ tests/testSPHStep
 tests/testExp
 tests/testErfc
 tests/testKernel
+tests/testKernelAccuracy
 tests/testKernelGrav
 tests/testKernelLongGrav
 tests/testFFT
@@ -167,6 +179,7 @@ tests/testSelectOutput.sh
 tests/unused_parser_output.yml
 tests/used_parser_output.yml
 tests/output_list_params.yml
+tests/selectOutputParameters.yml
 tests/testAdiabaticIndex
 tests/testRiemannExact
 tests/testRiemannTRRS
@@ -186,7 +199,7 @@ tests/testEOS
 tests/testEOS*.txt
 tests/testEOS*.png
 tests/testUtilities
-tests/testCosmology
+tests/testCosmologyAccuracy
 tests/testOutputList
 tests/testCbrt
 tests/testFormat.sh
@@ -197,6 +210,7 @@ tests/testNeutrinoCosmology
 tests/testNeutrinoFermiDirac
 tests/testLog
 tests/testTimeline
+tests/testMeshGravityRebuildCheck
 tests/*.png
 tests/*.txt
 
@@ -334,6 +348,10 @@ acs-*.bib
 *.snm
 *.vrb
 
+# clang tools
+.clang-tidy
+.clangd
+
 # glossaries
 *.acn
 *.acr
@@ -400,9 +418,14 @@ sympy-plots-for-*.tex/
 
 # vim
 *.swp
+.local.vimrc
 
 # black formatting
 black_formatting_env
 
 # vscode
 *.json
+
+# YouCompleteMe
+.ycm_extra_conf.py
+
