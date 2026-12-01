@@ -1537,12 +1537,8 @@ static void zoom_mesh_compute_potential_distributed(struct zoom_pm_mesh *mesh,
      output. The last dimension of the real input is padded to 2*(M[2]/2+1).
      The first two dimensions of the output are transposed, so the Fourier
      transform is stored in slices along the y axis. */
-  /* TODO: The mesh is always split into slices along the x axis. For a zoom
-   * region that is short along x this gives few, thick slices and can leave
-   * ranks without any. Splitting along the longest axis instead would balance
-   * the slices better, but requires permuting the axes of the mesh
-   * consistently in the mass assignment, the kernel and the force
-   * interpolation. */
+  /* TODO: The slices are always along x. Slicing along the longest axis of
+   * the mesh would balance elongated regions better. */
   ptrdiff_t local_n0, local_0_start, local_n1, local_1_start;
   ptrdiff_t nalloc = fftw_mpi_local_size_3d_transposed(
       M[0], M[1], M[2] / 2 + 1, MPI_COMM_WORLD, &local_n0, &local_0_start,
