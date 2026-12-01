@@ -69,6 +69,18 @@
    energy and the mean photon energy would leave the band. */
 #define RADIATION_PACKET_MIN_PHOTONS 1e-35f
 
+/*! Clip of the difference of the log H2 transmission of a neighbour from that
+    of the particle in the log-mean transmission input
+    (#radiation_dissociating_input_log_mean_transmission). A neighbour more
+    than a factor exp(3) = 20 away in transmission counts as exactly that far.
+ */
+#define RADIATION_PACKET_LN_TRANSMISSION_CLIP 3.f
+
+/*! Natural log stored for an H2 transmission of 0 (#LW_ln_transmission). Above
+    the log of the smallest normal double, so that its exponential is a double
+    that does not flush. */
+#define RADIATION_PACKET_LN_TRANSMISSION_FLOOR (-700.)
+
 /*! Relative cut of both radii of the reach of a sender for narrow cell frames
    (#radiation_packet_in_reach). About 100 float ulp of the square distance. A
    wider frame adds the rounding of its positions
@@ -252,6 +264,8 @@ void radiation_packet_end_gradient(
     struct part *p, const float a, const float speed_of_light, const float dt,
     const float tau, const struct radiation_packet_constants *constants);
 void radiation_packet_end_force(struct part *p);
+void radiation_packet_gather_ln_transmission(const float w, struct part *pi,
+                                             const struct part *pj);
 void radiation_packet_line_refit(struct part *p, const float old_alpha,
                                  const float old_b5);
 int radiation_packet_octant(const float frame[9], const float direction[3]);
@@ -677,12 +691,12 @@ radiation_packet_add_saturated(const float sum, const double x) {
  * bin: the part in `[E, last]` keeps its times and the early part follows it at
  * the same rate. With a steady star the windows of successive steps then tile
  * with no gap and no overlap, and the light arrives at a steady rate, for a
- * star step up to about 16 steps of the receiver and a fixed receiver step.
- * Beyond that the moved window reaches past the near bins and the two base far
- * cells, so the far cells of the receiver stay widened to about the star step
- * while the star shines, and the far-share warning can fire. Without a speed
- * limit the reservoir does the same by releasing the light over the next step
- * of the star.
+ * star step up to 16 steps of the receiver and a fixed receiver step. From 32
+ * steps the moved window reaches past the near bins and the two base far cells,
+ * so the far cells widen again at each booking. A widened cell holds its light
+ * until its end or a change of its lattice, so the field pulses once per star
+ * step. Without a speed limit the reservoir releases the light over the next
+ * step of the star instead.
  *
  * Nothing changes for a receiver that has no step yet, nor when the light
  * arrives after `E` or all at once.
@@ -960,8 +974,8 @@ __attribute__((always_inline)) INLINE static void radiation_packet_deliver(
  * @param receiver The receiver.
  * @param constants The #radiation_packet_constants.
  * @param sender_column_per_length H2 column per unit of internal length of the
- * sender's gas, in cm^-2. A star passes that of the receiver, so the whole
- * path holds the receiver's gas.
+ * sender's gas, in cm^-2. A star carries no H2 and passes 0, so only the
+ * receiver's half of the path is booked.
  * @param transmission Line transmission of the share before the hop, times its
  * dissociation factor.
  * @param column Column in cm^-2 of the share before the hop.
@@ -1191,6 +1205,8 @@ radiation_packet_reset_field_mean(struct part *p) {
   struct feedback_isrf_packet_data *pk = &p->feedback_data.isrf_packet;
   pk->ngb_field_weight_sum = 0.f;
   pk->ngb_mean_field_dissociating_energy = 0.;
+  p->feedback_data.ngb_ln_transmission_sum = 0.f;
+  p->feedback_data.ngb_ln_transmission_weight = 0.f;
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
     pk->band[b].ngb_mean_field_energy = 0.f;
     pk->band[b].ngb_mean_field_photons = 0.f;
@@ -1224,6 +1240,9 @@ __attribute__((always_inline)) INLINE static void radiation_packet_gather_field(
     pk->ngb_mean_field_dissociating_energy +=
         (double)w *
         (double)pj->feedback_data.isrf_packet.field_dissociating_energy;
+
+  if (pi->feedback_data.ISRF_log_mean_transmission_input)
+    radiation_packet_gather_ln_transmission(w, pi, pj);
 
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
     pk->band[b].ngb_mean_field_energy +=
@@ -1410,9 +1429,9 @@ radiation_packet_star_emit_body(
   double line_energy_over_factor =
       (double)f_star / radiation_h2_shielding_factor_at_zero();
   if (with_lines && energy[ISRF_OPERATOR_LW] > 0.)
-    radiation_packet_line_hop(
-        pj, constants, pj->feedback_data.H2_column_per_length, f_star, 0.f, 0.f,
-        0., a * r, &line_transmission, &line_shift, &line_energy_over_factor);
+    radiation_packet_line_hop(pj, constants, /*sender_column_per_length=*/0.f,
+                              f_star, 0.f, 0.f, 0., a * r, &line_transmission,
+                              &line_shift, &line_energy_over_factor);
 
   /* Without a limit the reservoir spreads the light over the star's next
      step; with one, the arrival times below are used, and the part that

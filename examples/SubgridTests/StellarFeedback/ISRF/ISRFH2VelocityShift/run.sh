@@ -17,7 +17,8 @@ run_name=${run_name:=$leg}
 ic_file=ICs_isrf_h2_velocity_shift.hdf5
 params=params.yml
 extra_ic_args="${widths:+--widths $widths}"
-extra_swift_args=""
+n_steps=${n_steps:=16}   # Steps of the run, keep at 16 or below; swift -n N runs N+1 steps and writes no final snapshot
+extra_swift_args="-n $((n_steps - 1))"
 stale_key_arg=""
 
 case "$leg" in
@@ -30,7 +31,7 @@ esac
 glass_file="glassCube_$((2**level)).hdf5"
 if [ ! -e "$glass_file" ]; then
     echo "Fetching the glass file ($glass_file)..."
-    ./getGlass.sh $((2**level))
+    "$scripts_location"/getGlass.sh $((2**level))
 fi
 if [ ! -e CloudyData_UVB=HM2012.h5 ]; then
     "$scripts_location"/getGrackleCoolingTable.sh
@@ -58,7 +59,7 @@ swift_status=${PIPESTATUS[0]}
 set -e
 
 if [ "$leg" = "stale_key" ]; then
-    python3 ../ISRFH2StarLit/checkH2Attenuation.py stale_key --log output.log --exit-status $swift_status
+    python3 "$scripts_location"/checkH2Attenuation.py stale_key --log output.log --exit-status $swift_status
     exit $?
 fi
 [ $swift_status -eq 0 ] || { echo "swift stopped with status $swift_status"; exit $swift_status; }
@@ -66,7 +67,7 @@ fi
 mkdir -p "$run_name"
 cp used_parameters.yml output.log timesteps.txt fixture.json "$run_name"/
 mv snap "$run_name"/
-python3 ../ISRFH2StarLit/checkH2Attenuation.py velocity \
+python3 "$scripts_location"/checkH2Attenuation.py velocity \
     --first "$run_name"/snap/snapshot_0001.hdf5 \
     --last "$(ls "$run_name"/snap/snapshot_*.hdf5 | tail -n 1)" \
     --fixture "$run_name"/fixture.json --params "$run_name"/used_parameters.yml --startup-log "$run_name"/output.log

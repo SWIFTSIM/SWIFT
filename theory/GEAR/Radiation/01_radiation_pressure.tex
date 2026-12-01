@@ -17,8 +17,8 @@ document; written up here for the first time.
 
 \paragraph{Implementation.} The channel is the policy bit
 \code{radiation\_policy\_radiation\_pressure}
-(\code{src/feedback/GEAR\_thermal/feedback\_properties.h:58}), set at
-\code{feedback\_properties.h:773} and tested in \code{radiation\_pressure\_apply}, called by the apply loop, at
+(\code{src/feedback/GEAR\_thermal/feedback\_properties.h:59}), set at
+\code{feedback\_properties.h:811} and tested in \code{radiation\_pressure\_apply}, called by the apply loop, at
 \code{src/feedback/GEAR/radiation\_iact.h:214}.
 
 \subsection{Physical distinction from photoionization}
@@ -140,8 +140,8 @@ much of the coupling volume around a star can be diffuse.
 A temperature-weighted single opacity (blending
 \citet{Hopkins2020}'s $\kappa_{\rm FUV}/\kappa_{\rm NUV}/\kappa_{\rm opt}$
 via the star's own blackbody fit) was considered and rejected: the
-blackbody fit is known (pychem validation) to be measurably wrong, up to
-35\%, for \code{single\_star}-type particles at this codebase's mass
+blackbody fit is known (pychem validation) to be measurably wrong
+for \code{single\_star}-type particles at this codebase's mass
 range, making a blackbody-weighted opacity indefensible for the actual
 spectral model in use. Implemented instead: a single fixed
 $\kappa_{\rm NUV}=1800\,{\rm cm^2\,g^{-1}}\,(Z/Z_\odot)$
@@ -188,8 +188,10 @@ for a star with no gas neighbours this step, since
 Equation~(\ref{eq:rp-tauIR}) is \code{radiation\_get\_physical\_optical\_depth}
 (\code{radiation\_pressure.c:94-103}) with \code{radiation\_get\_physical\_opacity}
 (\code{radiation\_pressure.c:72-81}). The efficiency scales $L_{\rm bol}$ in
-\code{feedback\_will\_do\_feedback}
-(\code{src/feedback/GEAR/feedback\_common.c:270-407}, lines 389-392). $Z_\star$ is
+\code{feedback\_apply\_radiation\_pressure\_efficiency}
+(\code{src/feedback/GEAR/feedback\_common.c:250-262}), which
+\code{feedback\_will\_do\_feedback} calls at the end of a step (:408) and for a
+star at its birth (:345), where $L_{\rm bol}$ is the value of age $0$. $Z_\star$ is
 accumulated in \code{radiation\_iact\_nonsym\_feedback\_density}
 (\code{src/feedback/GEAR/radiation\_iact.h:63-104}, lines 101-103) and normalized in
 \code{feedback\_prepare\_radiation\_feedback} (\code{radiation\_iact.h:161-186},
@@ -289,8 +291,8 @@ momentum is applied only to flagged particles.
 \code{radiation\_pressure\_apply}
 (\code{src/feedback/GEAR/radiation\_iact.h:204-235}), called by
 \code{radiation\_iact\_nonsym\_feedback\_apply} (\code{radiation\_iact.h:406-432}). The two
-momentum fields are \code{src/feedback/GEAR\_thermal/feedback\_struct.h:745}
-(supernova and wind) and \code{:805} (radiation). The radiation kick is applied
+momentum fields are \code{src/feedback/GEAR\_thermal/feedback\_struct.h:970}
+(supernova and wind) and \code{:1000} (radiation). The radiation kick is applied
 in \code{feedback\_update\_part\_radiation} (\code{radiation\_iact.h:454-469}). The
 flag \code{hit\_by\_radiation} is set at \code{radiation\_iact.h:233}.
 

@@ -11,7 +11,7 @@ in words. Section~\ref{sec:isrf-discrete} maps each term of the equation to a
 step of the scheme and gives the discrete equations; it ends with two short
 summaries, how light merges and how it is absorbed.
 Section~\ref{sec:isrf-numerics} gives the numerics: the speed of the light,
-conservation, rounding, the measured accuracy and the known limits.
+conservation, rounding, the accuracy of the transport and the known limits.
 Section~\ref{sec:isrf-traphic} compares the scheme with TRAPHIC, the method it
 is closest to. Section~\ref{sec:isrf-code} gives the code locations. Only that
 last section names files, functions, run-time parameters and build options.
@@ -96,11 +96,19 @@ mass). Grackle receives two numbers from it:
 with $\rho$ the physical gas density and
 $\sigma_{\rm H_2}/\bar E_{\rm LW}=1.4425\times10^{-7}$\,cm$^2$\,erg$^{-1}$,
 derived below for the Draine field (section~\ref{sec:isrf-lw-coefficient}).
-Grackle computes the photoelectric heating from $G_0$, with the efficiency law
-chosen in its parameters. SWIFT is built with one of four Grackle chemical
-networks, the Grackle build modes 0 to 3. Only build modes 2 and 3 track
-H$_2$, and only they receive $k_{\rm diss}$. In build modes 0 and 1,
-$k_{\rm diss}$ is zero: the LW band still heats through $G_0$, but it
+The code holds this value as a compile-time constant, not read from the yields
+table. A table with the dissociating LW luminosity must carry the attribute
+\code{h2\_dissociation\_reference}, and the code stops if it differs from the
+constant by more than $10^{-6}$ in relative terms
+(\code{src/feedback/GEAR/radiation\_table\_io.c:1150-1182}).
+The cooling library computes the photoelectric heating from $G_0$, with the
+efficiency law chosen in its parameters. The library is Grackle or geajay, and
+SWIFT is built with one chemical network of it. The networks are numbered 0
+(tabulated cooling), 1 (H and He), 2 (with H$_2$), 3 (with HD) and, in geajay
+only, 4. Grackle has the build modes \code{grackle\_0} to \code{grackle\_3},
+geajay the builds \code{geajay\_0} to \code{geajay\_4}. Only the networks 2 and
+above track H$_2$, and only they receive $k_{\rm diss}$. In the networks 0 and
+1, $k_{\rm diss}$ is zero: the LW band still heats through $G_0$, but it
 dissociates nothing. The light that dust absorbs on the
 way is not added to the gas as heat; the gas is heated only through $G_0$.
 The scheme also carries the photon number of each band. The LW photon number
@@ -192,7 +200,15 @@ range as the uncertainty:
   \label{eq:isrf-c-result}
 \end{equation}
 At $\bar E_{\rm LW}=12.2$\,eV $=1.9546\times10^{-11}$\,erg this is
-$\sigma_{\rm H_2}=2.82\times10^{-18}$\,cm$^2$. Two more
+$\sigma_{\rm H_2}=2.82\times10^{-18}$\,cm$^2$. The constant is
+\code{RADIATION\_SIGMA\_H2\_OVER\_E\_LW\_CGS}, $1.4425206587\times10^{-7}$ in
+cm$^2$\,erg$^{-1}$ (\code{src/feedback/GEAR/radiation.h:115}); the mean of the
+three computations above is $1.44253\times10^{-7}$, which agrees with the
+constant within the rounding of the printed values. The energy $12.2$\,eV is
+\code{RADIATION\_LW\_PHOTON\_ENERGY\_EV} (:119, from \citealt{Kim2023},
+Table~3), which the rate does not read. The mean LW photon energy of the
+yields table sets the LW photon number of the light, not the rate
+(Section~\ref{sec:packet-state}). Two more
 errors are not in the half range. The rate of \citet{Sternberg2014} has two
 significant figures ($\pm0.9$ per cent). The line list assumes a $300$\,K
 population of the rotational levels; the rows of Table~2 of
@@ -253,7 +269,11 @@ power-law fits of the luminosity and the radius. $\bar E_b$ is $L_b$ over the
 band photon rate of the same spectrum.
 
 A particle that stands for one star reads $L_b$ and $\bar E_b$ at its mass, and also at its
-metallicity if the table has a metallicity axis. The table has no age axis, so
+metallicity if the table has a metallicity axis. A star outside the table on
+one axis, such as a star of zero metallicity below the first row, reads that
+axis at its edge node. Where the table's edge policy for that field says
+zero, the value is zero instead. Otherwise the other axis is still
+interpolated; no axis is extrapolated. The table has no age axis, so
 the light of a single star is constant while it emits. A particle that stands
 for a stellar population integrates the table over the initial mass function,
 from its lowest mass to the largest mass still alive in the step, and
@@ -266,6 +286,25 @@ $\bar E_b$ is the band luminosity over the band photon rate of the same stars.
 Both quantities are set at each feedback step of the
 star and are constant over it. The mean photon energy fixes the photon number
 that the star emits (Section~\ref{sec:packet-state}).
+
+\paragraph{Light at birth.} A star that has just formed has the age $0$ at the
+start and at the end of its first feedback call, so that call is a step of zero
+length. It ejects nothing: no supernova, wind or enrichment. It sets the
+radiation of the star all the same, with the values of age $0$, and these
+values give the light of the first step of the star. At age $0$ no star of the
+particle has left the main sequence. A particle that stands for one star reads
+$L_b$, $\bar E_b$ and the ionising photon rate at its mass and metallicity. A
+population integrates the table over the initial mass function up to the
+largest mass of the function, or up to the mass that splits the function for a
+population of its continuous part, with no cap by the main-sequence lifetime.
+The bolometric luminosity is then multiplied by the radiation pressure
+efficiency, as at every later step
+(Section~\ref{sec:rp-momentum}). The same call marks the star for the HII
+channel when photoionisation is on. Code:
+\code{stellar\_evolution\_compute\_radiation\_at\_birth}
+(\code{src/feedback/GEAR/stellar\_evolution.c:1842-1865}), called from the
+zero-length branch of \code{feedback\_will\_do\_feedback}
+(\code{src/feedback/GEAR/feedback\_common.c:341-354}).
 
 \paragraph{The population value of the dissociation rate.}
 \label{sec:isrf-lw-population}
@@ -509,7 +548,7 @@ $e^{-\lambda_E(b)H\ell/c}$, and PE gains part of what LW loses.
 no diffusion limit. In gas with $\kappa_b\ell\gg1$ the light is absorbed
 within a few $1/\kappa_b$ of where it enters, and the field behind falls as
 $e^{-\tau_b}$ along each ray. A dense cloud casts a sharp shadow.
-Section~\ref{sec:isrf-accuracy} shows both limits in a run of the scheme.
+Section~\ref{sec:isrf-accuracy} describes both limits in a run of the scheme.
 
 \paragraph{Time dependence.} A front of real light moves at $c$. It crosses
 $100$\,pc in $330$\,yr, which is short against the dynamical times of the
@@ -527,15 +566,20 @@ the light at a reduced speed, set by the time step of the gas and by a limit
 speed $v\le c$ (Section~\ref{sec:isrf-speed}); with the default settings it is
 far below $c$. The field that the gas sees is still formed with the true $c$
 (Section~\ref{sec:packet-field}): the scheme carries the flux of the light and
-converts it to the energy density that light of that flux has at $c$. A slow
-front therefore delays the field but does not scale it. Behind the front the
-measured field is 0.90 to 0.95 of the thin limit. Where the light of several
-sources shares a slot, $G_0$ of a single particle can differ by up to 13 per
-cent from the sum of the sources
+converts it to the energy density that light of that flux has at $c$. This
+conversion therefore does not scale the field with the speed: a slow front
+delays it. The H$_2$ line absorption is an exception, stated below. Behind the front the
+field is close to the thin limit. Where the light of several
+sources shares a slot, $G_0$ of a single particle can differ from the sum of the
+sources
 (Sections~\ref{sec:isrf-accuracy}, \ref{sec:packet-superposition}). The
 approach to the steady field is slower than for real light. The dust
 absorption and the redshift are booked per unit of path, not per unit of
-time, so a slow front does not change them.
+time, so a slow front does not change them. The H$_2$ line absorption is
+different: the column that the light carries is the H$_2$ of the path at the
+hop, and the H$_2$ changes while the light is on its way. A slow front can
+therefore also change the strength of the Lyman--Werner light that destroys
+H$_2$ (Section~\ref{sec:packet-h2-limits}).
 
 \begin{table}[htbp]
 \centering
@@ -653,7 +697,9 @@ frame of this partition is the same for all particles and all steps. Each slot
 holds one packet: the light that travels in its range of directions. Twelve
 slots are the angular resolution of the scheme. Two directions in one slot are
 at most $90^\circ$ apart, so light from opposite sides of a particle never
-shares a slot there.
+shares a slot there. Twelve is the default of the build option
+\code{--with-isrf-packet-slots}; Section~\ref{sec:packet-state} gives the
+other counts.
 
 \paragraph{Emission by a star.} At each of its feedback steps, a star hands
 the light of that step, $L_b\Delta t_\star$ per band, to the gas particles in
@@ -689,7 +735,7 @@ energy and the photon number add. The new direction and origin distance are
 the energy-weighted mean of the origins of the arrivals. Here the scheme loses
 the spread of directions inside a slot. The hop cone, the far arrival cells
 and the kernel mean of the field below also smooth the light;
-Section~\ref{sec:isrf-accuracy} gives the measured sizes.
+Section~\ref{sec:isrf-accuracy} states the limits.
 
 \paragraph{Time.} Particles have different time steps, and light has a finite
 speed. Each share therefore carries an arrival time: the time at which its
@@ -707,6 +753,9 @@ The hop speed is the advance of the light in one hop over the step of the
 particle.
 The particle sums this over its slots, takes a kernel mean with its
 neighbours, and passes the result to Grackle as $G_0$ and $k_{\rm diss}$.
+After a cut step, the next cooling solve of most gas also covers the missed
+time, with the present field. The HII theory document states the rule and its
+exceptions (section ``Cooling After a Cut Step'').
 
 \paragraph{Nothing is lost unaccounted.} Every unit of energy that a star emits
 is at any time in one of a few places. It is in flight, absorbed by dust,
@@ -866,7 +915,8 @@ of its spectrum in the band, clamped to the band,
 
 \paragraph{The slot function.} Let $\boldsymbol{y}=R\,\boldsymbol{x}$ be a
 direction $\boldsymbol{x}$ in the frame, $R$ a rotation matrix. The slot of
-a direction depends on the number $K$ of slots, a compile-time option.
+a direction depends on the number $K$ of slots, a compile-time option
+(8, 12, 16, 24 or 48; default 12; Sec.~\ref{sec:isrf-code}).
 \begin{align}
   K=8:&\quad k=\sum_{m=0}^{2} 2^m\,[\,y_m\ge 0\,], \label{eq:packet-slot8}\\
   K=12:&\quad k=4m+2\,[\,y_{m_1}\ge0\,]+[\,y_{m_2}\ge0\,], \quad
@@ -917,9 +967,9 @@ Right: 8 and 16 slots (octants, halved octants).}
 \end{equation}
 with $\theta_x,\theta_y,\theta_z$ three run-time angles, default
 $(24^\circ,36^\circ,66^\circ)$. The default keeps every cell border at least
-$10^\circ$ from the six box axes for $K=12$ ($19^\circ$ for $K=8$, $6^\circ$
+$10^\circ$ from the six box axes for $K=12$ ($18.9^\circ$ for $K=8$, $5.9^\circ$
 for $K=16$, $24$ and $48$). Box diagonals can lie on a border: the $(1,1,1)$ directions are
-$0.01^\circ$ from one at $K=12$. A source or beam exactly along a box diagonal
+$0.01^\circ$ from one at $K=12$, $24$ and $48$, $0.13^\circ$ at $K=16$ and $5.8^\circ$ at $K=8$. A source or beam exactly along a box diagonal
 then gets an arbitrary but deterministic slot; rotate the frame for such a
 setup. A positive run-time seed offset multiplies $R$ on the left by a rotation drawn uniformly from that seed
 \citep{Shoemake1992}, so that repeats of a run use independent frames. The
@@ -1122,7 +1172,7 @@ $\boldsymbol{n}_k$ is in the cell of its slot, apart from the case $d_k=0$.
 \caption{(a) The merge: three shares in one slot (width $\propto$ energy)
 become one packet with the energy-weighted mean origin (open circle), and a
 direction away from it. (b) Two beams at $60^\circ$. The hop cone spreads
-each fan beam (lobes); the hatched part of beam 2 ($8.4$ per cent, measured)
+each fan beam (lobes); the hatched part of beam 2
 merges into the slot of beam 1.}
 \label{fig:isrf-merge}
 \end{figure}
@@ -1199,6 +1249,31 @@ of the origin at the star, and it is absorbed along the distance
 $r=|\boldsymbol{o}|$ (Section~\ref{sec:packet-absorption}). The cell sums
 $S_c$ and the shares use the same weights, so the shares and the escaped
 fractions sum to one.
+
+\paragraph{The modes of delivery.} Four settings decide how the light of a
+star reaches the gas. The shares and the escaped fractions above belong to the
+transport and do not depend on how fast the light moves.
+\begin{itemize}
+  \item With \code{GEARFeedback:ISRF\_propagation} $=0$ there is no transport
+    and the emission cells are not used. The star gives the light of its step
+    to each receiver in the feedback loop, with the kernel weight of the pair
+    times $e^{-\kappa_b\ell}$, as described above under ``Without transport''
+    (\code{src/feedback/GEAR/radiation\_iact.h:280-300}). The shares
+    $\varphi_j$ and the escaped fraction of Eq.~\eqref{eq:packet-escape} do
+    not apply, and no light escapes.
+  \item With the transport and \code{ISRF\_packet\_light\_speed} $=$
+    \code{cap} (the default), the share waits in the near bins and far cells
+    of the receiver, with the delay of Section~\ref{sec:packet-lightspeed}.
+  \item With \code{fixed}, the same bins serve a fixed speed that bounds the
+    time step.
+  \item With \code{unlimited}, the no-delay test mode, the share goes to the
+    inbox of the receiver slot or, from a star of a coarser time bin, to the
+    reservoir of Section~\ref{sec:packet-reservoir}. The reservoir spreads the
+    share in equal parts over the step of the star.
+\end{itemize}
+A star books the light of its step at the end of the step. With a limited
+speed, the window in which the light arrives is set in
+Section~\ref{sec:packet-lightspeed} (paragraph ``Arrival bins and cells'').
 
 \subsubsection{Redshift and band-edge transfer}
 \label{sec:packet-transfer}
@@ -1717,16 +1792,15 @@ $n_{{\rm H}_2,s}$ otherwise:
     $n_{{\rm H}_2,s}=0$. The sender's gas moves with the sender, so it belongs
     to the line frame that the reset leaves, and the jump in velocity lies
     between the two halves;
-  \item a star share has no sender gas, so $n_{{\rm H}_2,s}=n_{{\rm H}_2,r}$:
-    the gas of the receiver stands for the gas between the star and the
-    receiver, which keeps the column exact in uniform gas;
+  \item a star share has no sender gas, so $n_{{\rm H}_2,s}=0$: the first hop
+    books only the receiver's half of the path;
   \item a test beam enters the slot of a gas particle with $\Sigma=0$ and no
     hop, and its first hop has that particle as the sender.
 \end{itemize}
 The value $n_{{\rm H}_2,s}$ is read from the sender, which the pair task only
 reads; under MPI it is the copy of the home rank's value of the same drift,
-as for the slot. Both factors use the fit of the receiver, so a hop costs two
-evaluations of $\mathcal S$ and no inverse. Since $\mathcal S$ falls with
+as for the slot. Both factors use the fit of the receiver, and a hop needs no
+inverse (``Numerics of the hop'' gives the cost). Since $\mathcal S$ falls with
 $\Sigma$, the ratio is at most 1, and the $\min\{1,\cdot\}$ removes only a
 rounding excess. The ratio is the one of ``The factor along a ray''
 (Section~\ref{sec:packet-h2-physics}), with the fit of the receiver standing in
@@ -1738,6 +1812,28 @@ it. The error at a density step is in ``Gas of the hop''
 with no H$_2$ and a sender with H$_2$ still gain the sender's half, provided the
 receiver has a line width ($T>0$); without one the hop returns early and adds
 nothing.
+
+\paragraph{Numerics of the hop.} Write $x=\Sigma/\Sigma_0$ and $r=\sqrt{1+x}$
+for the column before the hop, and $x'$, $r'$ after it. The two terms of
+Eq.~\eqref{eq:h2-factor} after the hop are the terms before it times two
+ratios,
+\begin{equation}
+  (1+\delta)^{-\alpha}, \quad \delta=\frac{x'-x}{b_5+x}, \qquad
+  \frac{r}{r'}\,\exp\!\big[-8.5\times10^{-4}(r'-r)\big], \quad
+  r'-r=\frac{x'-x}{r+r'}.
+  \label{eq:h2-hop-ratios}
+\end{equation}
+Both are exact. For $\delta\le1/8$ the hop takes $\mathcal S(\Sigma')$ from
+them, with $\ln(1+\delta)=2\,{\rm artanh}\,z$, $z=\delta/(2+\delta)\le1/17$,
+summed to $z^{13}$: the relative truncation is below $10^{-18}$. A larger
+$\delta$ evaluates $\mathcal S(\Sigma')$ directly. Every exponential
+$e^{-y}$ of the factor, here and in every other evaluation of
+Eq.~\eqref{eq:h2-factor}, is its Taylor series to $y^{12}$ for
+$|y|\le1/4$ (relative truncation below $5\times10^{-18}$) and the library
+exponential otherwise. Both truncations are far below the rounding of a
+double, so the factor equals the direct evaluation to rounding. A hop thus
+evaluates the factor before it in full, and the factor after it with no
+logarithm and, for small arguments, no exponential.
 
 \paragraph{The sums of a slot.} Let share $s$ land in slot $k$ of the receiver
 with the values $(\mathcal T_s,\Sigma_s,\Delta v_s)$ of Eq.~\eqref{eq:h2-hop}.
@@ -1810,11 +1906,20 @@ the factor is constant, so a further hop lowers the dissociation rate no
 further, while any true column below the cap would lower it. The two guards that set
 $\Sigma_{\rm cap}$ therefore err towards too little further absorption.
 
-\paragraph{Numerics of the merge.} The inverse is found by bisection of
-$\ln\Sigma$ between $\Sigma_{\rm floor}=10^{2}$\,cm$^{-2}$ and
-$\Sigma_{\rm cap}$. The tolerance of the inverse is $10^{-7}$, the width in
-$\ln\Sigma$ at which the bisection stops. The inverse returns the middle of that
-interval, so its column error is at most $5\times10^{-8}$ of the column. A ratio at or above the factor at
+\paragraph{Numerics of the merge.} The inverse solves
+$g(u)=\ln\mathcal S(e^u)-\ln\mathcal S_k=0$ for $u=\ln\Sigma$ by Newton steps
+$u\to u-g/g'$, with the slope $g'=\mathrm d\ln\mathcal S/\mathrm d\ln\Sigma$
+of Eq.~\eqref{eq:h2-factor} in closed form. The root stays bracketed between
+$\Sigma_{\rm floor}=10^{2}$\,cm$^{-2}$ and $\Sigma_{\rm cap}$: every
+evaluation moves one end of the bracket, and a step that leaves the bracket,
+or is more than half the step before it, is replaced by a bisection. The first
+guess is the column of the held light before the merge. Without one, it is the
+column at which the power term of Eq.~\eqref{eq:h2-factor} alone equals the
+ratio. The search stops at a step below $2^{-26}$ in $\ln\Sigma$, a quarter of
+the float rounding $2^{-24}$ of the stored column. Near the root the error
+after a Newton step is of the order of the square of the step, so the column
+error of the inverse is far below the rounding of its storage. At most 64
+evaluations are made; bisection alone reaches the tolerance in 32. A ratio at or above the factor at
 $\Sigma_{\rm floor}$ gives $\Sigma_k=0$, and one at or below the factor at
 $\Sigma_{\rm cap}$ gives $\Sigma_{\rm cap}$. A ratio within $10^{-6}$ of
 $\mathcal S_0$ also gives $\Sigma_k=0$ without the inverse: clear light keeps
@@ -1871,7 +1976,8 @@ The running mean averages a field in time (Eq.~\eqref{eq:packet-runmean}), and
 the kernel mean averages it over the neighbours
 (Eq.~\eqref{eq:packet-kernelmean}). Let $\mathcal F_k=a\,l_k/(m\,c\,\Delta t)$
 (1/mass) be the field factor of Eq.~\eqref{eq:packet-field}, with $l_k$ the
-advance of slot $k$, $m$ the particle mass and $\Delta t$ the physical step.
+advance of slot $k$, $m$ the particle mass and $\Delta t$ the time since the
+last merge.
 With $E_{k,{\rm LW}}$ the LW energy of the held packet of slot $k$,
 \begin{equation}
   u_{\rm LW}^{\rm own}=\sum_k E_{k,{\rm LW}}\,\mathcal F_k, \qquad
@@ -1900,6 +2006,142 @@ $u_{\rm diss}^{\rm own}/u_{\rm LW}^{\rm own}$ is the fraction of the
 dissociation rate that the lines let through, for the light that crosses the
 particle. It is not the fraction of the LW energy that crosses the lines.
 
+\paragraph{The dissociating energy that the cooling reads.}
+The rate $k_{\rm diss}$ of Eq.~\eqref{eq:isrf-kdiss} reads, in place of $\tilde u_{\rm LW}$, a specific
+dissociating energy $d_i$ of the particle. It is the LW energy weighted by the
+fraction of the dissociation rate that the lines let through (Eq.~\eqref{eq:h2-own}).
+The parameter \code{GEARFeedback:ISRF\_cooling\_dissociating\_input} and
+\code{GEARFeedback:ISRF\_cooling\_reads\_own\_field} choose how $d_i$ is formed.
+Let $w_{ij}=m_jW(|\boldsymbol{x}_i-\boldsymbol{x}_j|/h_i)$ be the kernel weights of
+Eq.~\eqref{eq:packet-kernelmean}, with $W$ the Wendland C2 kernel of support radius
+$\gamma h_i$ ($\gamma=1.936$) and the sum over the neighbours and over $i$ itself.
+Let $u_j=u_{{\rm LW},j}^{\rm own}$ and $d_j^{\rm own}=u_{{\rm diss},j}^{\rm own}$ be the own
+fields of Eq.~\eqref{eq:h2-own}, $t_j=d_j^{\rm own}/u_j$ the transmission of the
+own light of particle $j$, and
+$\bar u_i=\sum_jw_{ij}u_j/\sum_jw_{ij}$ the kernel mean of the LW energy.
+The five forms are as follows.
+\begin{enumerate}
+\item \emph{Kernel mean} (\code{kernel\_mean}, the default):
+  \begin{equation}
+    d_i=\frac{\sum_jw_{ij}\,d_j^{\rm own}}{\sum_jw_{ij}}
+    =\bar u_i\,\frac{\sum_jw_{ij}\,u_j\,t_j}{\sum_jw_{ij}\,u_j}.
+    \label{eq:h2-input-kernel-mean}
+  \end{equation}
+  It is the mean of the transmission $t_j$ with the weights $w_{ij}u_j$, times the mean energy.
+\item \emph{Own value} (\code{ISRF\_cooling\_reads\_own\_field} 1):
+  $d_i=d_i^{\rm own}=u_it_i$. The moments of the heating (PE, LW and the LW photon
+  number) then read the own values too, in particular $u_i$ in place of $\bar u_i$,
+  and the cap below uses $u_i$.
+\item \emph{Own transmission} (\code{own\_transmission}):
+  \begin{equation}
+    d_i=\bar u_i\,t_i,
+    \label{eq:h2-input-own-transmission}
+  \end{equation}
+  and $d_i$ of Eq.~\eqref{eq:h2-input-kernel-mean} if $u_i=0$, because a particle
+  with no own light has no transmission. The heating moments stay kernel means.
+\item \emph{Log-mean transmission} (\code{log\_mean\_transmission}). Let $\mathcal L_i$ be
+  the particle and its neighbours with $u_j>0$, and $c_{\rm clip}=3$. Then
+  \begin{equation}
+    d_i=\bar u_i\,\exp\!\left[\ln t_i+\frac{\sum_{j\in\mathcal L_i}w_{ij}\,
+    \mathrm{clip}\big(\ln t_j-\ln t_i,\,-c_{\rm clip},\,+c_{\rm clip}\big)}
+    {\sum_{j\in\mathcal L_i}w_{ij}}\right],
+    \label{eq:h2-input-transmission}
+  \end{equation}
+  with $\mathrm{clip}(y,-c_{\rm clip},c_{\rm clip})=\min(\max(y,-c_{\rm clip}),c_{\rm clip})$.
+  Optical depths add, so the weighted mean of $\ln t_j$ is the transmission at the
+  mean optical depth of the kernel. The expression gives it exactly when $\ln t$ is
+  linear across the kernel, for any $c_{\rm clip}$. With $c_{\rm clip}=0$ it is
+  Eq.~\eqref{eq:h2-input-own-transmission}, and for a large $c_{\rm clip}$ it is the plain
+  mean of $\ln t_j$. The clip bounds the effect of one neighbour: a neighbour with
+  weight fraction $f$ moves the exponent by at most $c_{\rm clip}f$, however dark it is.
+  Both $\ln t_i$ and $\ln t_j$ are formed from the double sums of the step,
+  $\ln d_j^{\rm own}-\ln u_j$, so that they do not depend on the underflow of the stored
+  single-precision dissociating energy. A transmission of $0$ is stored as $\ln t=-700$.
+  For a neighbour, the clip limits its difference from $\ln t_i$ to $-c_{\rm clip}$. For
+  the particle $i$ itself, every difference is measured from its own $-700$, so $d_i$ is
+  zero in practice whatever its neighbours are.
+  A particle with $u_i=0$ takes $d_i$ of Eq.~\eqref{eq:h2-input-kernel-mean}.
+  This form needs \code{GEARFeedback:ISRF\_packet\_read\_mean\_time\_Myr} 0, and the code
+  refuses a running mean of the field (Eq.~\eqref{eq:packet-runmean}) with it: a running
+  mean can keep $u_i$ above 0 in a step in which the particle holds no light, where the
+  sums of the step give no transmission. The heating moments stay kernel means.
+\item \emph{Length of the kernel radius} (a candidate that is not a choice of the code;
+  its tests are not finished). The H$_2$ column of the particle is the gas that
+  the kernel radius crosses, and the transmission is the shielding factor of
+  Eq.~\eqref{eq:h2-factor} at that column,
+  \begin{equation}
+    N_i=n_{{\rm H}_2,i}\,L_i,\quad L_i=\gamma h_i,\quad
+    n_{{\rm H}_2,i}=x_{{\rm H}_2,i}\,\frac{X_{\rm H}\rho_i}{m_{\rm H}},\quad
+    t_i=\mathcal S(N_i;\alpha_i,b_{5,i}),\quad d_i=\bar u_i\,t_i,
+    \label{eq:h2-input-length}
+  \end{equation}
+  with $x_{{\rm H}_2,i}$ the number of H$_2$ molecules per hydrogen nucleus, $X_{\rm H}$
+  the hydrogen mass fraction, $\rho_i$ the gas density and $b_{5,i}$ the line width of the
+  particle. The energy that $t_i$ multiplies is the kernel mean $\bar u_i$. The column
+  that the packets carry is not used. With \code{GeajayCooling:h2\_shielding\_path}
+  \code{sobolev} the length is the Sobolev length of the gas, between the particle spacing
+  $\Delta_i=h_i/\eta$ and the kernel radius,
+  \begin{equation}
+    L_i=\max\!\left[\Delta_i,\,\min\!\left(\frac{\rho_i}{|\nabla\rho_i|},\,\gamma h_i\right)\right],\quad
+    \nabla\rho_i=\sum_j m_j\left(1-\frac{\rho_i}{\rho_j}\right)\nabla_i W(r_{ij},h_i),
+    \label{eq:h2-input-sobolev}
+  \end{equation}
+  with the sum over the neighbours $j$ in the gradient loop. The difference form vanishes
+  in uniform gas, where $L_i=\gamma h_i$ exactly. Both lengths are comoving; the library
+  receives $a\,L_i$. The floor $\Delta_i$ is the scale below which the SPH gradient does not
+  resolve a density change; with $\eta$ the resolution eta of the hydro scheme, it is
+  the fraction $1/(\eta\gamma)$ of the kernel radius, 0.42 for $\eta=1.2348$ with the Wendland C2 kernel. The same length sets the dust column of the backgrounds
+  with \code{per\_band} dust attenuation. The kernel smoothing of the gradient makes the unfloored
+  ratio shorter than $\rho/|\nabla\rho|$ when the density changes over less than a kernel radius.
+  The factor $1/2$ of Richings and Schaye (2016) is not applied.
+\end{enumerate}
+The two transmission forms need \code{GEARFeedback:ISRF\_H2\_line\_absorption} 1, because
+without it there is no $t_j$, and \code{GEARFeedback:ISRF\_cooling\_reads\_own\_field} 0; the code
+refuses the other combinations.
+For all forms the dissociating energy is capped at the LW energy that the
+cooling reads, $d_i\le f_{\rm max}\bar u_i$ ($f_{\rm max}\,u_i$ with the own value), and
+the rate is $k_{\rm diss}=(\sigma_{\rm H_2}/\bar E_{\rm LW})\,c\,\rho_i\,d_i$
+(Eq.~\eqref{eq:isrf-kdiss}). The kernel mean of a field is a gather: it smooths the
+field but does not conserve its sum exactly, because the weights $w_{ij}$ of
+the gatherer $i$ are not those of the gatherer $j$. The transported
+energy and its ledger do not change.
+
+\paragraph{The limits of the model.}
+The kernel mean, the own transmission and the log-mean transmission differ in which part
+of the error of the kernel mean they remove. The mechanism is the following.
+\begin{itemize}
+\item \emph{Shift of the kernel mean at a front.} Across the front of an H$_2$ region the
+  dissociating light falls like $\exp(-x/\ell)$, with $x$ the distance along the
+  gradient and $\ell$ the distance over which it falls by a factor $e$. A linear
+  mean of a falling exponential lies above its value at the centre. Let
+  $M(s)$, $s=h/\ell$, be the kernel average of $\exp(-x/\ell)$ at a point of the kernel
+  of width $h$. The front of $d_i$ lies outward of the true one by
+  $\Delta=\ell\ln M(h/\ell)$. For $h\ll\ell$ it is $\Delta=h^2/(8\ell)$, because
+  the Wendland C2 kernel has the second moment $h^2/4$ along each axis. For
+  $h\gg\ell$ it grows in proportion to $h$ and approaches the kernel radius.
+  The form of Eq.~\eqref{eq:h2-input-kernel-mean} therefore keeps the front within a
+  fraction of $h$ only if $h$ is not large against $\ell$.
+\item \emph{Error of the mean energy.} Eqs.~\eqref{eq:h2-input-own-transmission} and
+  \eqref{eq:h2-input-transmission} remove the exponential factor but keep
+  $\bar u_i$. For light of a point source at distance $r$ that falls like
+  $e^{-\tau}/r^2$, with $\tau$ the dust optical depth to the particle, the kernel mean is higher than
+  the central value by the factor $1+(h^2/8r^2)(\tau^2+2\tau+2)$, to second order in $h/r$.
+  The error is algebraic in $h/r$, not exponential.
+\item \emph{A star inside the kernel.} The star enters the kernel of the particle when
+  $h_i>r/\gamma$. $\bar u_i$ is then set by the few nearest neighbours of the star, so it
+  varies from particle to particle, and the error of the light factor above is no
+  longer small.
+\item \emph{The clipped log mean.} The neighbours whose $\ln t$ differs by more than $c_{\rm clip}$
+  from that of the particle move the exponent by at most $c_{\rm clip}$ times their weight fraction.
+  It counts a neighbour with $u_j>0$ in full, however small $u_j$ is relative to $u_i$. In the
+  faintest gas, whether $u_j>0$ depends on where the single-precision energies of the packets
+  underflow, and so on the internal units.
+\item \emph{Light at the edge of a shadow.} The mean energy $\bar u_i$ of
+  Eqs.~\eqref{eq:h2-input-own-transmission} and \eqref{eq:h2-input-transmission} leaks across a
+  shadow face, and a particle with no own light takes the kernel mean of Eq.~\eqref{eq:h2-input-kernel-mean},
+  which is larger than $\bar u_it$ with the small $t$ of a faintly lit neighbour.
+\end{itemize}
+
 \subsubsection{A finite speed of light}
 \label{sec:packet-lightspeed}
 
@@ -1907,10 +2149,18 @@ This step solves the time derivative of Eq.~\eqref{eq:isrf-rte-solved} with a
 limit speed $v$ in place of $c$.
 
 \paragraph{Modes.} The default capped mode limits the speed of the light to
-$v=fc$ (default $f=0.99$) and sets no bound on the time step. The
-step-bounding mode also bounds the step of every gas particle
-(Section~\ref{sec:isrf-speed}). The no-delay test mode is the limit
+$v=fc$ (default $f=0.99$) and, by default, sets no bound on the time step. An
+optional minimum hop speed $v_{\min}$ bounds the step of every gas particle by
+$a\,h/v_{\min}$ (Section~\ref{sec:isrf-speed}). The
+step-bounding mode bounds the step of every gas particle by a margin times
+$a\,h/v$ (Section~\ref{sec:isrf-speed}). The no-delay test mode is the limit
 $v\to\infty$ (Section~\ref{sec:packet-reservoir}).
+
+\paragraph{Limit on the star step.} In the capped and the step-bounding modes the
+light of a star arrives smoothly, within the sensitivity of the test, for a star step up to
+$16$ steps of the receiver. At $32$ and $64$ steps it arrives with a field ripple, once per
+star step, so the ripple sets in between $16$ and $32$ steps. The no-delay mode has no
+ripple.
 
 \paragraph{Arrival time.} Let $t_{{\rm d},i}$ be the departure time of sender
 $i$: the merge time at which it formed its held packet. A share to a
@@ -1939,19 +2189,20 @@ $\Delta t$, and spreads the light of the step from $t-\Delta t+\delta$ to
 $t+\delta$, with $\delta=a\,r_{\star j}/v$ the light time to the receiver.
 If the star has a longer step than the receiver and the window starts before the end $t_0$ of
 bin $0$ of the receiver, the part of the light that arrives by $t_0$ would leave
-whole at the next merge, once per star step, and the field would pulse at the
+whole at the next merge, once per star step, and the field would ripple at the
 period of the star step. The window is then moved to run from $t_0$ to
 $t_0+\Delta t$: the light after $t_0$ keeps its times and the early part follows
 it at the same rate. The windows of the successive steps of a star tile with no
 gap and no overlap, so a steady star gives a steady arrival rate, for a star step
-up to about $16$ steps of the receiver and a fixed step of the receiver. The light that
+up to $16$ steps of the receiver and a fixed step of the receiver. The light that
 arrives by $t_0$ is delayed by at most one star step plus one step of the receiver. The
 moved window always reaches $t_0+\Delta t$, but the $8$ near bins and the two base far
-cells reach only about $t_0+16$ steps of the receiver. For a star step of $32$ steps of the
-receiver or more, the moved light therefore lies partly beyond them and widens the far cells
-to about the star step for as long as the star shines. This costs the widening described
-below, and the far-share warning can fire. Only a star step of $16$ steps of the receiver
-and one star were measured. A star step not longer than
+cells end $16$ to $23$ steps of the receiver after $t_0$. For a star step of $32$ steps of
+the receiver or more, the moved light therefore lies partly beyond them and widens the far
+cells again at each booking. A widened cell holds its light until its end or until its
+lattice changes (below), so most of the light of a star step leaves in one merge and the
+field peaks at many times its mean. The field ripple thus sets in between $16$ and $32$
+steps of the receiver, in the capped and the step-bounding modes alike. A star step not longer than
 that of the receiver, a window that starts after $t_0$, and a receiver with no
 step yet keep the window as it is. A
 receiver keeps the waiting light of each slot in $N_{\rm n}$ near bins and two far
@@ -1993,9 +2244,13 @@ waiting light fits, and a far cell that holds one share keeps the interval of
 that share and releases the part that has arrived.
 
 A near bin leaves whole at the first merge at or after its end, so its light
-waits less than one step after it has arrived. A far cell leaves at the end of
-each sub-step by its shape, and at the end of the cell at the latest, so its
-light waits less than $W$ steps, $W$ the width of the cells.
+waits less than one step after it has arrived. A far cell with a shape leaves
+whole at its stored latest time. Its shape counts only when its light is placed
+again, at a change of the lattice (below). At the base width the far lattice
+slides by one cell as the cell falls due, and its light goes into the near bins
+as one pulse per sub-step of one step. Its light then waits less than $W$ steps,
+$W$ the width of the cells. A widened cell waits for the next change of its
+lattice, and the light due by then leaves in one merge.
 When the step or the width changes, the light of a cell is placed again as
 pulses, one at the end of each sub-step that holds light, each in the cell that
 holds that time, and a cell that has no shape as a pulse at its end. Each pulse but the last is
@@ -2048,7 +2303,7 @@ memory against the delays held exactly: up to $N_{\rm n}$ receiver steps
 (Section~\ref{sec:isrf-far-limit}). $N_{\rm n}$ is the compile-time constant
 \code{RADIATION\_PACKET\_BINS}, 8 by default and set with
 \code{CFLAGS="-DRADIATION\_PACKET\_BINS=<n>"} from 1 to 31. Each bin costs 20
-bytes in every slot, so $20\,N_{\rm slots}$ bytes in every gas particle. The
+bytes in every slot, so $20K$ bytes in every gas particle. The
 light of a hop of length $r$ arrives $r/(v\,\Delta t_r)+s$ receiver steps after
 the departure of the sender, with $s$ the ratio of the step of the sender to
 that of the receiver. With $q=v\,\Delta t_r/h_r$ and $r_h$ the smoothing length
@@ -2079,8 +2334,8 @@ $t$ (drawn with four near bins): $N_{\rm n}$ near bins one step wide, then two f
 once the step is known; the drawing uses $n=2$). A share
 from a sender with twice the step is spread over three bins.
 (b) A far share is cut at the cell ends. A far cell of a receiver with a step
-keeps its light as a shape of $8$ sub-steps and leaves by the end of each
-sub-step (black), never ahead of the arrived light (orange), except for faint
+keeps its light as a shape of $8$ sub-steps and, at the base width, leaves by the
+end of each sub-step (black), never ahead of the arrived light (orange), except for faint
 light, which leaves at the end of the last cell. A cell with no shape leaves
 whole at its end.}
 \label{fig:isrf-bins}
@@ -2100,8 +2355,10 @@ instead, with the same origin sum. The slot records the time $T_{\rm end}$:
 the time of the booking plus one step of the current time bin of the source,
 the latest over all shares of the slot. The reservoir is released in equal
 parts over the step of the sender. At each merge of the receiver, at time $t$
-and after a step of length $\Delta t$ (the step that ends now, which began at
-$t-\Delta t$), the fraction
+and a time $\Delta t$ after its last merge at $t-\Delta t$ (the step that ends
+now, except after a synchronisation or a cut by the time-step limiter, which
+start the time bin after the last merge; before the first merge the interval
+counts from the start of the time bin), the fraction
 \begin{equation}
   f_{{\rm rel},k} = \begin{cases}
     \Delta t/(T_{\rm end}-t+\Delta t), & T_{\rm end}>t,\\
@@ -2134,9 +2391,15 @@ the particle sees is the sum over its slots,
   \tilde u_{b} = \sum_{k:\,S_k>0} \frac{E_{k,b}}{m}\,\frac{a\,l_k}{c\,\Delta t},
   \label{eq:packet-field}
 \end{equation}
-with $m$ the particle mass, $\Delta t$ the physical length of the step that
-ends now and $c$ the speed of light; the photon number $N_{k,b}$ gives the
-field of the photon number in the same way. The factor $a\,l_k/(c\Delta t)$ is
+with $m$ the particle mass, $\Delta t$ the physical time since the last merge
+of the particle and $c$ the speed of light. This is the length of the step that
+ends now, except after a synchronisation or a cut by the time-step limiter:
+either one cuts the step of an inactive particle without a merge, and the held
+light then arrived over both parts.
+In the unlimited mode the release of the reservoir,
+Eq.~\eqref{eq:packet-release}, counts from the same last merge.
+The photon number $N_{k,b}$ gives the field of the photon number in the same
+way. The factor $a\,l_k/(c\Delta t)$ is
 the hop speed over $c$ (Section~\ref{sec:packet-frame}). It is set to zero for
 $\Delta t\le0$ or $m\le0$.
 
@@ -2322,7 +2585,9 @@ transported LW rate out of its own H$_2$ shielding. With the switch off, the
 transport has no H$_2$ line absorption. When the H$_2$ self-shielding option of Grackle is on
 (Section~\ref{sec:isrf-problem}), Grackle multiplies $k_{\rm diss}$ by a
 factor \citep{WolcottGreenHaiman2019} from a local H$_2$ column: $n_{\rm H_2}$
-times a multiple of the kernel support radius, or times the Jeans length.
+times a multiple of the kernel support radius, or times the Jeans length. In
+geajay the corresponding key is \code{GeajayCooling:h2\_shielding\_length\_method},
+off (\code{none}) by default.
 
 % ---------------------------------------------------------------------------
 \subsection{Numerics: speed, conservation, rounding, accuracy and limits}
@@ -2339,9 +2604,14 @@ $a\,l/\Delta t$, with $\Delta t$ the step of the sender. In the capped and the
 step-bounding modes it is also never faster than $v=fc$ in the frame of the
 gas. The front thus moves at about $\min(v,\,a\,l/\Delta t)$. For an advance of
 $1$\,pc and a step of $1$\,kyr this is $980$\,km\,s$^{-1}$, or
-$3\times10^{-3}c$; Section~\ref{sec:isrf-accuracy} gives the measured value in
-a test. The default capped mode and the no-delay mode set no bound on the time
-step, so the light moves at the hop speed, far below $c$. The step-bounding
+$3\times10^{-3}c$. The default capped mode and the no-delay mode set no bound on the time
+step, so the light moves at the hop speed, far below $c$. The parameter
+\code{GEARFeedback:ISRF\_packet\_minimum\_hop\_speed\_km\_s} sets a minimum hop
+speed $v_{\min}$ in km\,s$^{-1}$ (default 0, which is off). With $v_{\min}>0$,
+the capped mode bounds the step of every gas particle by $a\,h/v_{\min}$, with
+no margin. The light then moves at about $v_{\min}$,
+because the hop length is the separation of the neighbour, about $h$.
+It is meant for tests and validation, not for production. The step-bounding
 mode bounds the step of every gas particle by
 \begin{equation}
   \Delta t \le f_{\Delta t}\,\frac{a\,h}{v},
@@ -2350,16 +2620,14 @@ mode bounds the step of every gas particle by
 with the margin $f_{\Delta t}$ (default 0.5), so that a hop is fast enough for
 the light to move at $v$. Above $f_{\Delta t}$ of about 0.8 the bulk of the
 light lags behind $v$, while its front, carried by the neighbours near the
-kernel edge, keeps the speed. The bulk lags also below that value: in a beam
-test with a step of $0.43\,h/v$ the centre of a light pulse moved at 0.64 to
-$0.66\,v$ (Section~\ref{sec:isrf-accuracy}). The lag has two causes. A hop delays the light by its full length, but the
+kernel edge, keeps the speed. The bulk lags also below that value. The lag has
+two causes. A hop delays the light by its full length, but the
 pulse gains only the part of the hop along its axis (a factor of about 0.83),
 and a hop leaves at the end of a step of the receiver (a factor of about 0.78).
-Together these give 0.645 at $0.43\,h/v$. A model built on these two factors
-reproduces the speed measured at four step sizes to 0.013 of $v$. The bound costs many steps: at $v=0.99c$ and $h=0.2$\,pc it is $0.33$\,yr,
-about $3\times10^4$ times shorter than the step of the test of
-Section~\ref{sec:isrf-accuracy}. This mode is therefore affordable only with a
-limit speed far below $c$.
+Together these give a pulse centre at $0.645\,v$ for a step of $0.43\,h/v$. The
+bound costs many steps: at $v=0.99c$ and $h=0.2$\,pc it is $0.33$\,yr, far
+shorter than the step that the default modes allow.
+This mode is therefore affordable only with a limit speed far below $c$.
 
 A sender that moves towards the receiver between its merge and its booking, or
 a receiver that speeds up after it, can make the front move at up to $v+u$ in
@@ -2475,8 +2743,7 @@ merge adds; the redshift moves the lost part to $Y$; the absorption moves the
 absorbed part to $A$. The cell fractions of a star sum to one only if the
 pass that sums $S_c$ and the later pass that delivers the shares see the same
 receivers and the same $h_\star$. The balance holds up to the rounding of float
-arithmetic; in the beam tests of Section~\ref{sec:isrf-accuracy} the energy of
-the light is kept to $2\times10^{-7}$ of the beam energy or better. The term
+arithmetic. The term
 ``left'' of Eq.~\eqref{eq:packet-balance} is the ledger of the gas that left a
 non-periodic box ($X_\star=0$ there). Test beams, light placed directly into
 the gas at the start of a run without a star, are in no ledger and are not part
@@ -2513,82 +2780,44 @@ not associative, and the rounding of each addition depends on its operands.
 Two runs with the same input can therefore differ in the last bits of a slot,
 and the difference is then carried along the transport. This noise is unbiased: it
 does not change the balance of Eq.~\eqref{eq:packet-balance} beyond the
-rounding of each addition. At the default speed it stays small: in a beam
-test two runs on four threads differ by $6\times10^{-6}$ of the beam energy
-(Section~\ref{sec:isrf-accuracy}). At a slow limit speed in the step-bounding
-mode the difference grows, from $10^{-6}$ to $4\times10^{-2}$ over the same
-test, by a mechanism not yet identified; one-thread runs are bit-identical.
+rounding of each addition. At the default speed it stays small. At a slow limit
+speed in the step-bounding mode the difference between two runs grows by a
+mechanism not yet identified; one-thread runs are bit-identical. The sizes are
+in the logbook section on the accuracy of the packet transport.
 
-\subsubsection{Measured accuracy}
+\subsubsection{Accuracy of the transport}
 \label{sec:isrf-accuracy}
 
-Three tests measure the accuracy of the transport: one star in uniform gas, the
-sideways spread of a beam, and two crossing beams. Each was run with 12
-slots, $p=4$ and at one resolution unless stated.
+The transport is checked against three cases: one star in uniform gas, the
+sideways spread of a beam, and two crossing beams. The sizes are in the logbook.
 
-\paragraph{One star: the thin limit and a shadow.} Figure~\ref{fig:isrf-thin}
-shows one star in a static box, $10$\,pc wide and not periodic, in the default
-capped mode at $0.99\,c$. The box holds uniform gas of
-$n_{\rm H}\approx720$\,cm$^{-3}$ and metallicity $Z=2\times10^{-4}$ in
-$262\,144$ particles, so $\tau_{\rm PE}=0.03$ per pc. The steps of the gas are
-at most $9.2$\,kyr. Panel (a) plots $c\rho\tilde u_{\rm PE}$, the median in
-shells around the star. Inside the front it is 0.90 to 0.95 times
-$L_{\rm PE}e^{-\kappa_{\rm PE}r}/(4\pi r^2)$; the cause of the deficit of 5 to
-10 per cent is not known. The front reaches about $2.5$\,pc at $0.15$\,Myr and
-$5$\,pc at $0.29$\,Myr. It moves by $0.16$\,pc, one particle spacing, in each
-step of $9.2$\,kyr: $17$\,km\,s$^{-1}$ or $6\times10^{-5}c$. Real light
-crosses $2.8$\,kpc in one such step, and $90$\,kpc in $0.29$\,Myr. Behind the front the field is close to the
-steady field; ahead of it the gas sees none of the light. In this test a new
-star lights the gas at $5$\,pc after $0.29$\,Myr, not after $16$\,yr.
-Panel (b) adds a clump of radius $1$\,pc on the line of sight, at the same
-density and $165$ times the metallicity, so that $\tau_{\rm PE}=10$ through its
-centre. The ratio of the fields with and without the clump, the median in a
-thin cylinder around the axis, follows $e^{-\kappa_{\rm c}\ell}$ over four
-decades, with $\kappa_{\rm c}$ the absorption rate of the clump and $\ell$ the
-depth into it.
-
-\begin{figure}[htbp]
-\centering
-\includegraphics{figures/isrf_thin.pdf}
-\caption{One star in a run of the scheme. (a) The field that Grackle
-receives, at two times, against the thin limit of Eq.~\eqref{eq:isrf-thin}.
-Inside the front they agree to 10 per cent; the front is far slower than
-light. (b) The field with a dusty clump over the field without it falls as
-$e^{-\kappa_{\rm c}\ell}$: a sharp shadow.}
-\label{fig:isrf-thin}
-\end{figure}
+\paragraph{One star: the thin limit and a shadow.} In the default capped mode
+the front of the light moves at the hop speed, far below $c$, so a new star
+lights the gas at a distance only after many steps. Behind the front the field
+is close to the thin limit of Eq.~\eqref{eq:isrf-thin}, up to about a tenth below
+it; the cause of that deficit is not known. Ahead of the front the gas sees
+none of the light. A dusty clump on the line of sight casts a sharp shadow: the
+field behind it falls as $e^{-\kappa_{\rm c}\ell}$ with $\kappa_{\rm c}$ the
+absorption rate of the clump and $\ell$ the depth into it.
 
 \paragraph{Sideways spread of a beam.} The hop cone spreads a beam sideways.
-The spread was measured in a periodic glass of $98\,304$ particles without
-absorption, on a cube of light, $10\,h$ wide, that moves along one axis with
-its origin far behind (a collimated beam). The variance of the light across
-the beam, per axis, grows linearly with the distance $s$ travelled:
-$\sigma^2-\sigma_0^2=A\,s$. The spread is diffusive: the width grows as
-$\sqrt s$, not in proportion to $s$. The coefficient is $A=0.261\,h$,
-$0.168\,h$ and $0.116\,h$ for $p=2$, 4 and 8. After $100\,h$ the rms
-sideways shift per axis is $5.1$, $4.1$ and $3.4\,h$. A larger $p$ narrows
-the beam at no memory cost; its other costs are not measured, and at $p=8$ the
-spread already follows the structure of the glass more. Two orientations of the
-slot frame, with the beam $10.7^\circ$ and $29.1^\circ$ from a slot border,
-give the same $A$ to four digits. A test beam whose origin lies one smoothing
-length behind each particle instead fans out like many point sources, with a
-spread angle of $12.6^\circ$; at $27\,h$ its variance is seven times that of
-the collimated beam. This spread comes from the setup of such a beam, not from
-the hop.
+The variance of the light across a collimated beam grows linearly with the
+distance $s$ travelled, $\sigma^2-\sigma_0^2=A\,s$, so the spread is diffusive
+and the width grows as $\sqrt s$. A larger $p$ gives a smaller $A$ and narrows
+the beam at no memory cost; its other costs are not measured, and at a large
+$p$ the spread follows the structure of the glass more. Two orientations of the
+slot frame gave the same $A$. A test beam whose origin lies one smoothing
+length behind each particle fans out like many point sources; this spread comes
+from the setup of such a beam, not from the hop.
 
 \paragraph{Crossing beams.} Free streaming is linear, so two beams that cross
-must give the sum of the two single-beam fields. The test measures the
-summed absolute difference between the two, over the summed energy; exact
-transport gives 0. Two pulses crossed head-on in a glass of $884\,736$
-particles without absorption. In the default capped mode the difference after
-the crossing is at most $5.1\times10^{-5}$ (fan beams, $d=1$), three to nine times the
-difference between two identical runs. In the step-bounding mode at
-$v=3\times10^{-5}c$ ($9$\,km\,s$^{-1}$), with one thread, it is
-$2.0\times10^{-2}$ to $3.1\times10^{-2}$. At a slow limit speed the transport
-is therefore not linear even for opposite beams; the mechanism is not known. In
-that run, with a step of $0.43\,h/v$, the centre of a pulse moves at
-$0.64\,v$, and at $0.66\,v$ with eight times more particles. Beams at
-$60^\circ$ share slots; that limit follows.
+must give the sum of the two single-beam fields; exact transport gives a
+difference of 0. In the default capped mode the difference after a head-on
+crossing is a few times the difference between two identical runs. In the
+step-bounding mode at a slow limit speed it is larger by orders of magnitude,
+so the transport is not linear there even for opposite beams; the mechanism is
+not known. In that mode the centre of a pulse moves slower than $v$.
+Beams at $60^\circ$ share slots; that limit follows.
 
 \paragraph{What is not established.} No accuracy test of the transport ran in
 an expanding box: the redshift and the band-edge transfer have only the
@@ -2613,26 +2842,16 @@ that each source gives alone. Two cases fall under this limit:
   \item the spread of the transmission cone, which carries a part of a beam
     into the neighbouring slots.
 \end{itemize}
-The size of the effect was measured with 12 slots in a gas box crossed by two
-fan test beams (origin distance $d=1$). For two fan beams at $60^\circ$
-(Fig.~\ref{fig:isrf-merge}b), $87.6\,\%$ of the light of the first beam
-arrives in one slot of the receivers, and $8.4\,\%$ of the light of the second
-beam arrives in the same slot. After 24 steps of the two beams together, the
-field differs from the sum of the fields of the two single-beam runs by a
-fraction $5.4\times10^{-2}$. With the collimated default ($d=1000$) the same
-crossing gives $2.2\times10^{-8}$ after 20 steps, where the fan gives
-$9.7\times10^{-2}$ in the same setup: a collimated beam keeps to its own slots.
-Two collimated beams $30^\circ$ apart, which fall in one slot, still give
-$1.07$, so the limit remains. For fan beams at $180^\circ$ the fraction is
-$3.7\times10^{-6}$, close to the rounding of the single precision sums,
-because the beams then use opposite slots. Opposite beams are not always
-additive: the crossing test of Section~\ref{sec:isrf-accuracy} gives up to
-$5.1\times10^{-5}$ at the default speed and $2\times10^{-2}$ at a slow limit
-speed. For two stars in a
-low-resolution box, the total light summed over all gas particles after 64
-steps differs from the sum of the two single-star runs by a fraction
-$1.3\times10^{-4}$. The light of a single gas particle, and so its $G_0$, can
-differ by up to $13\,\%$. The scheme conserves the energy of each band exactly
+The error depends on how close the directions are. Two fan beams at $60^\circ$
+share a slot (Fig.~\ref{fig:isrf-merge}b), and the field then differs clearly
+from the sum of the two single-beam fields. A collimated beam keeps to its own
+slots and is additive to the rounding of the sums. Two collimated beams that
+fall in one slot still break the additivity. Beams at $180^\circ$ use opposite slots
+and are additive to within a few times the noise between two identical runs,
+except in the slow step-bounding mode (Section~\ref{sec:isrf-accuracy}). The light
+of a single gas particle, and so its $G_0$, can differ from the sum of the
+sources by a sizeable fraction where several stars share slots. The measured
+sizes are in the logbook. The scheme conserves the energy of each band exactly
 in every case (Section~\ref{sec:packet-merge}); what it loses is the exact
 additivity of the directions.
 
@@ -2657,10 +2876,9 @@ and at most the ceiling $W-1$ beyond, with $W=8$ as long as no light is beyond t
 cell of $8$ steps. A sender farther than that cell widens the cells to $W>8$
 steps, and the ceiling is then $W-1$ with the widened $W$. It grows with the part
 of the light beyond the $N_{\rm n}$ near bins: for $N_{\rm n}=4$, a sender 2 or 4 times coarser than the receiver gives 0 when its
-whole window lies in the near bins, between 0.15 and 6.1 when part of it does
-not. At a delay of 10 receiver steps the ceiling is 7, and the shape leaves a
-largest deviation of 0.008 in the test of this case, against a bound of
-$1+2W/1000=1.016$ at $W=8$ from the shape. The mean over a window of $n$ merges is
+whole window lies in the near bins, and a nonzero value when part of it does
+not. At a delay of 10 receiver steps the ceiling is 7, and the shape bounds the
+deviation by $1+2W/1000=1.016$ at $W=8$. The mean over a window of $n$ merges is
 off by at most one cell content, $W/n$ of the mean. It does not occur at the
 default $v=0.99c$, nor in the step-bounding mode with $f_{\Delta t}=0.5$,
 except for the outermost neighbours: a hop to the kernel edge is 3.9 receiver
@@ -2671,36 +2889,11 @@ it fits for a sender up to 4 times coarser than the receiver, and lumps only
 for a coarser sender, which the time-step limiter does not allow at the choice
 of a step but can occur after a drop of the receiver step.
 
-\paragraph{Lateness of the far light at 8 near bins.} The lateness $L$ of a
-run is the sum over its first $N$ snapshots, one per step, of
-$(C_{24}-C_X)/C_{24}(T)$, in steps. $C$ is the cumulative light held by the gas.
-$C_{24}$ is that of a run with $24$ near bins and no far cells, the
-reference. The control is the run with $24$ near bins at $0.965$ of the speed of
-light in the capped mode. Its lateness is the bar: the lateness that the
-speed limit alone allows. The test box is a gas box heated by one star, with a
-small time step (sw3), of $190$ steps. Its far share is $0.74$ to $0.82$ at $8$ near bins, so
-it is the fixture most sensitive to the far cells. Table~\ref{tab:isrf-far-lateness}
-gives $L$ at $N=33$, $65$, $97$ and $192$ snapshots. With the shape, the far
-light leaves at its sub-step, and not in lumps at the end of the cell. It never
-leaves before it has arrived, up to the float rounding of the weights. The
-$L$ of $8$ near bins falls below the bar at all four windows, at $0.26$ to
-$0.71$ times the bar. Without a shape the cell leaves whole at its end, and $L$ is $6$ to $11$ times the bar.
-
-\begin{table}[htbp]
-\centering
-\caption{Lateness $L$ (steps) of the test box sw3 at $8$ near bins, against the
-bar of the control ($24$ near bins at $0.965$ of the speed of light), at $N$ snapshots.}
-\label{tab:isrf-far-lateness}
-\begin{tabular}{lrrrr}
-\toprule
-$N$ & 33 & 65 & 97 & 192 \\
-\midrule
-bar of the control & 0.456 & 0.638 & 0.735 & 0.843 \\
-far cells with the shape & 0.117 & 0.451 & 0.463 & 0.451 \\
-far cells released whole at their end & 2.727 & 4.904 & 6.709 & 8.978 \\
-\bottomrule
-\end{tabular}
-\end{table}
+\paragraph{Lateness of the far light.} With the shape, the far light never
+leaves before it has arrived, up to the float rounding of the weights. Without
+the shape a far cell leaves whole at its end, and the light reaches the gas
+later than the speed limit alone allows. The measured lateness of both
+variants is in the logbook.
 
 \subsubsection{Limit: the carried column, its sign, its bound and its accuracy}
 \label{sec:packet-h2-limits}
@@ -2714,11 +2907,30 @@ statements of this section compare the scheme with its own share-by-share
 reference, and do not cover the accuracy of the fit itself
 (Section~\ref{sec:packet-h2-physics}). The merge of Eq.~\eqref{eq:h2-merge}
 replaces the columns of several shares by one column and one transmission.
-This section states what that replacement keeps and what it loses, in three
-parts. The first is exact statements with their proof. The second is the
+A first paragraph states the limit that the speed of the light puts on the
+carried column. Then this section states what that replacement keeps and what
+it loses, in three parts. The first is exact statements with their proof. The second is the
 numerical accuracy against the reference on the tested coverage, mostly
 random inputs, in the paragraphs whose titles begin with ``Numerical accuracy''. The
 third is the float rounding.
+
+\paragraph{Limit: the carried column is retarded early on.} In the capped mode
+the light makes one hop per step of the gas, about $h$ long
+(Section~\ref{sec:isrf-speed}), and each hop books the H$_2$ of the path as it
+is at that hop. Near a young star
+the gas loses its H$_2$ while the light is still on its way outward, so the
+light at a larger radius keeps the column of the earlier, H$_2$-rich gas. Early
+on, the carried column is then larger than the present column of the gas, and
+the light is shielded too much. The effect fades once the H$_2$ profile stops
+changing. A shorter gas step can reduce it, because the light then hops faster
+than the H$_2$ changes. This is not general: a shorter step can leave an early
+excess unchanged, and where this happens is not established. The step-bounding mode with $v\ll c$ needs
+steps of $f_{\Delta t}\,a\,h/v$ (Eq.~\eqref{eq:isrf-dt}), which can be far shorter than the
+steps of a production run. The optional minimum hop speed $v_{\min}$ of the
+capped mode bounds the step by $a\,h/v_{\min}$, for tests that need faster
+light. A production run without it keeps the retarded column as a limit. A galaxy
+in which H$_2$ forms along the light paths has the opposite sign, and
+it is not measured here.
 
 \paragraph{The merge in brief.} The statements below use the merge of
 Section~\ref{sec:packet-h2}, restated here without its guards and for a full release of the waiting light. Share $s$
@@ -3343,28 +3555,32 @@ transport needs the HEALPix C library (\code{--with-chealpix}).
 
 \paragraph{Coupling to Grackle (Sec.~\ref{sec:isrf-problem}).} $G_0$,
 Eq.~\eqref{eq:isrf-G0}, is \code{radiation\_get\_part\_isrf\_habing}
-(\code{src/feedback/GEAR/radiation\_gas.c:726-745}), and $k_{\rm diss}$,
+(\code{src/feedback/GEAR/radiation\_gas.c:792-811}), and $k_{\rm diss}$,
 Eq.~\eqref{eq:isrf-kdiss}, is
-\code{radiation\_get\_part\_LW\_dissociation\_rate\_internal} (:763-784). Each
+\code{radiation\_get\_part\_LW\_dissociation\_rate\_internal} (:829-850). Each
 band is clamped to zero by \code{radiation\_get\_band\_u\_nonnegative}
-(:694-709). The constants $F_{\rm H}$ and $\sigma_{\rm H_2}/\bar E_{\rm LW}$ are
+(:760-776). The constants $F_{\rm H}$ and $\sigma_{\rm H_2}/\bar E_{\rm LW}$ are
 \code{RADIATION\_HABING\_FLUX\_CGS} and
 \code{RADIATION\_SIGMA\_H2\_OVER\_E\_LW\_CGS}
-(\code{src/feedback/GEAR/radiation.h:104}, :113). Grackle reads the two rates
+(\code{src/feedback/GEAR/radiation.h:106}, :115). Grackle reads the two rates
 through \code{cooling\_get\_isrf\_habing\_subgrid} and
 \code{cooling\_get\_LW\_dissociation\_rate\_subgrid}
 (\code{src/cooling/radiation\_rates\_to\_chemistry.h:289-339}). The second
-returns zero for the build modes \code{grackle\_0} and \code{grackle\_1}
+returns zero for the networks 0 and 1 of either library
 (\code{COOLING\_NETWORK} below 2, set by \code{--with-cooling}), whose
-chemical network has no H$_2$. Both are called in
-\code{cooling\_copy\_to\_grackle} (\code{src/cooling/grackle/cooling.c:893-923}). \code{dust\_chemistry},
+chemical network has no H$_2$. For Grackle, both are called in
+\code{cooling\_copy\_to\_grackle} (\code{src/cooling/grackle/cooling.c:899-929}).
+For geajay, the local $G_0$ is read when the particle field is used and the
+LW rate is resolved for a particle with extra data, in the preparation of the
+library inputs (\code{src/cooling/geajay/cooling.c:1272-1300}). The Grackle
+switches \code{dust\_chemistry},
 \code{photoelectric\_heating} and \code{use\_isrf\_field} are switched on at
-\code{cooling.c:1830-1835}. The H$_2$ self-shielding option of
+\code{src/cooling/grackle/cooling.c:1847-1852}. The H$_2$ self-shielding option of
 Sec.~\ref{sec:packet-absorb-summary} is \code{GrackleCooling:H2\_self\_shielding}
 (\code{src/cooling/grackle/cooling\_io.h:400-413}). Its values, not to be
 confused with the build modes, are 0 (off, the default), 2 (the kernel-support
 length) and 3 (the Jeans length). The length for the value 2 is set at
-\code{cooling.c:925-937}. The option is read in every
+\code{src/cooling/grackle/cooling.c:931-943}. The option is read in every
 build mode, but it acts on $k_{\rm diss}$, which is zero below
 \code{grackle\_2}, so it has an effect only in \code{grackle\_2} and
 \code{grackle\_3}. The LW photon
@@ -3373,14 +3589,18 @@ number is output only
 
 \paragraph{The light of a star (Sec.~\ref{sec:isrf-problem}).} A single star
 sets $L_{\rm PE}$, $L_{\rm LW}$ and its photon fractions in
-\code{stellar\_evolution\_compute\_preSN\_feedback\_individual\_star}
-(\code{src/feedback/GEAR/stellar\_evolution.c:1393-1418}), from the table
+\code{stellar\_evolution\_compute\_radiation\_individual\_star}
+(\code{src/feedback/GEAR/stellar\_evolution.c:1323-1431}, the bands at
+:1367-1395), from the table
 datasets \code{L\_PE}, \code{L\_LW}, \code{MeanPhotonEnergyPE} and
 \code{MeanPhotonEnergyLW}. A population does it in
-\code{stellar\_evolution\_compute\_preSN\_feedback\_spart} (:1665-1713), from
+\code{stellar\_evolution\_compute\_radiation\_spart} (:1565-1705), from
 \code{Integrated\_L\_PE}, \code{Integrated\_L\_LW} and the
 \code{Integrated\_MeanPhotonEnergy*} datasets, up to the mass
-\code{m\_sup\_capped} (:1638 for a table with a metallicity axis). The tables
+\code{m\_sup\_capped} (:1638 for a table with a metallicity axis). Both
+functions are called at each feedback step
+(\code{stellar\_evolution\_compute\_preSN\_feedback\_individual\_star}, :1470, and
+\code{stellar\_evolution\_compute\_preSN\_feedback\_spart}, :1806) and at birth (:1850, :1863). The tables
 are read by \code{radiation\_read\_data}
 (\code{src/feedback/GEAR/radiation\_table\_io.c:1457-1694}), which walks the
 descriptor table \code{radiation\_table\_datasets} (:1054-1101), one entry per
@@ -3393,16 +3613,16 @@ deposit with $e^{-\kappa_b\ell}$ is in \code{radiation\_iact.h}
 \code{radiation\_get\_part\_ISRF\_extinction\_factors}
 (\code{src/feedback/GEAR/radiation\_isrf\_extinction.h:68-111}, :206-222). The switch
 \code{GEARFeedback:ISRF\_propagation} (0 off, 1 the transport) is parsed at
-\code{src/feedback/GEAR\_thermal/feedback\_properties.h:832-833}, and the
+\code{src/feedback/GEAR\_thermal/feedback\_properties.h:881-882}, and the
 choice of the length $\ell$, \code{GEARFeedback:ISRF\_extinction\_path}, at
-:784-785.
+:820-822.
 
 \paragraph{Dust absorption rate (Sec.~\ref{sec:isrf-rte-static}).}
 Eq.~\eqref{eq:isrf-kappa} is \code{radiation\_get\_part\_linear\_absorption\_rate}
 (\code{radiation\_isrf\_extinction.h:181-188}), through
 \code{radiation\_get\_dust\_mass\_opacity} (:140-146) and
-\code{radiation\_get\_dust\_to\_gas\_ratio\_relative\_to\_MW} (\code{radiation.h:95-101}). The
-constants are at \code{radiation.h:68-81}.
+\code{radiation\_get\_dust\_to\_gas\_ratio\_relative\_to\_MW} (\code{radiation.h:97-103}). The
+constants are at \code{radiation.h:70-83}.
 
 \paragraph{Band-edge weights (Sec.~\ref{sec:isrf-rte-comoving}).}
 $\lambda_E({\rm PE})$, $\lambda_E({\rm LW})$ and $\lambda_N({\rm LW})$ are
@@ -3411,27 +3631,28 @@ computed from the integrated table by
 (\code{src/feedback/GEAR/radiation.c:55-180}). They fall back to \code{RADIATION\_BAND\_EDGE\_WEIGHT\_PE\_DEFAULT} (2.154),
 \code{RADIATION\_BAND\_EDGE\_WEIGHT\_LW\_DEFAULT} (6.508) and
 \code{RADIATION\_BAND\_EDGE\_PHOTON\_WEIGHT\_LW\_DEFAULT} (6.0)
-(\code{radiation.h:167-169}) when radiation is inactive or a luminosity
+(\code{radiation.h:169-171}) when radiation is inactive or a luminosity
 vanishes. They are stored as \code{band\_edge\_weight\_pe},
 \code{band\_edge\_weight\_lw} and \code{band\_edge\_photon\_weight\_lw}
-(\code{src/feedback/GEAR\_thermal/feedback\_properties.h:186-188}).
+(\code{src/feedback/GEAR\_thermal/feedback\_properties.h:189-191}).
 
 \paragraph{The packet and its slots (Sec.~\ref{sec:packet-state}).} The slot
 count is \code{RADIATION\_PACKET\_SLOTS}, set by
-\code{--with-isrf-packet-slots=<N>} (\code{configure.ac:3048-3056}, default 12;
+\code{--with-isrf-packet-slots=<N>} (\code{configure.ac:3113-3121}, default 12;
 \code{N} other than 8, 12, 16, 24 or 48 is an error; the default and the check are
-repeated at \code{src/feedback/GEAR\_thermal/feedback\_struct.h:168-218}). The
+repeated at \code{src/feedback/GEAR\_thermal/feedback\_struct.h:229-231} and
+:266-270). The
 slot struct is \code{feedback\_isrf\_packet\_slot\_data}
-(\code{feedback\_struct.h:376-468}); the packet is
-\code{feedback\_isrf\_packet\_data} (\code{feedback\_struct.h:474-526}).
+(\code{feedback\_struct.h:443-539}); the packet is
+\code{feedback\_isrf\_packet\_data} (\code{feedback\_struct.h:541-597}).
 Eq.~\eqref{eq:packet-meanE} is the definition in the comment of
-\code{feedback\_isrf\_packet\_band\_data} (\code{feedback\_struct.h:282-289}).
+\code{feedback\_isrf\_packet\_band\_data} (\code{feedback\_struct.h:352-359}).
 Eq.~\eqref{eq:packet-photonfrac} is
 \code{radiation\_set\_star\_packet\_photon\_fraction}
-(\code{src/feedback/GEAR/radiation.h:463-484}, the ratio at :484). The
+(\code{src/feedback/GEAR/radiation.h:552-573}, the ratio at :573). The
 transport stops at start-up if a yields table lacks \code{MeanPhotonEnergyPE}
 or \code{Integrated\_MeanPhotonEnergyPE}
-(\code{src/feedback/GEAR\_thermal/feedback\_properties.h:973-981}).
+(\code{src/feedback/GEAR\_thermal/feedback\_properties.h:1102-1108}).
 Eq.~\eqref{eq:packet-slot8} is \code{radiation\_packet\_octant}
 (\code{src/feedback/GEAR/radiation\_packet.c:1302-1313}), and
 Eqs.~\eqref{eq:packet-slot8}--\eqref{eq:packet-slot48} are
@@ -3440,10 +3661,10 @@ Eq.~\eqref{eq:packet-frame} is \code{radiation\_packet\_build\_octant\_frame}
 (\code{radiation\_packet.c:1436-1488}). Its angles are
 \code{GEARFeedback:ISRF\_packet\_octant\_frame\_angles\_deg} and its seed offset
 \code{GEARFeedback:ISRF\_packet\_octant\_frame\_seed\_offset}
-(\code{feedback\_properties.h:889-893}). The frame, the cone power and the
+(\code{feedback\_properties.h:1048-1061}). The frame, the cone power and the
 light speed switch are run constants in \code{struct radiation\_packet\_constants}
-(\code{feedback\_struct.h:137-148}), the member \code{ISRF\_packet\_constants} of
-\code{feedback\_props} (\code{feedback\_properties.h:218}). They are set when the
+(\code{feedback\_struct.h:180-191}), the member \code{ISRF\_packet\_constants} of
+\code{feedback\_props} (\code{feedback\_properties.h:225}). They are set when the
 parameters are read and come back with \code{feedback\_props} after a restart.
 The pair loops pass a pointer to them to the hop
 (\code{feedback\_get\_radiation\_packet\_constants},
@@ -3466,9 +3687,9 @@ border distance of the debug check is
 \code{radiation\_packet\_slot\_border\_distance} (\code{radiation\_packet.c:1395-1423}).
 \code{tests/testRadiationPacketSlotGeometry.c} checks these properties for the
 slot count of the build against the nearest of $K$ generator directions.
-Every gas particle holds the $K$ slots (\code{feedback\_struct.h:480}), so
+Every gas particle holds the $K$ slots (\code{feedback\_struct.h:551}), so
 its size grows by 304 bytes per slot (paragraph on memory below). The gradient and the force loops visit
-every non-empty slot of the sender (\code{radiation\_packet.h:544}, :1039), so
+every non-empty slot of the sender (\code{radiation\_packet.h:558}, :1053), so
 the work of a hop grows with the number of lit slots, at most $K$. More slots
 narrow the limit of Sec.~\ref{sec:packet-superposition}: two directions share a
 slot only if they are at most the largest angle inside a cell apart, $90^\circ$
@@ -3491,66 +3712,66 @@ the Wendland C2 block is at :341-430), evaluated by \code{kernel\_eval}
 (\code{kernel\_hydro.h:662-674}). The gradient loop sums $S_{i,k}$ and the
 numerator of Eq.~\eqref{eq:packet-advance} in
 \code{radiation\_packet\_gradient\_accumulate}
-(\code{radiation\_packet.h:528-558}). It is called from
+(\code{radiation\_packet.h:542-572}). It is called from
 \code{runner\_iact\_isrf\_gradient} and its non-symmetric twin
-(\code{src/feedback/GEAR/radiation\_propagation\_iact.h:89-91}, :121-128); the
+(\code{src/feedback/GEAR/radiation\_propagation\_iact.h:126-128}, :163-170); the
 twin also adds the part of the reach of an active receiver. The division by
 $S_{i,k}$ in Eq.~\eqref{eq:packet-advance} is at
-\code{radiation\_packet.c:4217}.
+\code{radiation\_packet.c:4288}.
 
 The share $\phi_{ij,k}$ is \code{fraction} in
-\code{radiation\_packet\_book\_share} (\code{radiation\_packet.h:1020-1135},
-\code{fraction} at :1055), and Eq.~\eqref{eq:packet-offset} is its
-\code{offset} (:1058-1060). The receiving slot is chosen in
+\code{radiation\_packet\_book\_share} (\code{radiation\_packet.h:1034-1149},
+\code{fraction} at :1069), and Eq.~\eqref{eq:packet-offset} is its
+\code{offset} (:1072-1074). The receiving slot is chosen in
 \code{radiation\_packet\_deliver} from the vector \code{from\_origin}
-(\code{radiation\_packet.h:756-866}, \code{from\_origin} at :772). The force
+(\code{radiation\_packet.h:770-880}, \code{from\_origin} at :786). The force
 loop calls \code{radiation\_packet\_book\_share} from
 \code{runner\_iact\_isrf\_packet\_hop} and its non-symmetric twin
-(\code{radiation\_propagation\_iact.h:161-164}, :199-213); the twin also books,
+(\code{radiation\_propagation\_iact.h:203-206}, :241-255); the twin also books,
 in the visit of the receiver, the outer part of the reach of each active
 sender, local or foreign. The vector \code{dx\_ij}
 passed to it points from sender to receiver. The held energy of the sender is
 set to zero at the end of the force loop (\code{radiation\_packet\_end\_force},
-\code{radiation\_packet.c:4271-4300}). The escape of a slot with $S_{i,k}=0$ is
-at \code{radiation\_packet.c:4237-4244}. The parameter $p$ is
-\code{radiation\_packet\_constants.cone\_power} (read at \code{radiation\_packet.h:507}, in
-\code{radiation\_packet\_slot\_weight}, which the gradient and the force loop share), and \code{GEARFeedback:ISRF\_packet\_cone\_power} is parsed at \code{src/feedback/GEAR\_thermal/feedback\_properties.h:908-910}
-and checked at :970-972.
+\code{radiation\_packet.c:4345-4377}). The escape of a slot with $S_{i,k}=0$ is
+at \code{radiation\_packet.c:4308-4315}. The parameter $p$ is
+\code{radiation\_packet\_constants.cone\_power} (read at \code{radiation\_packet.h:521}, in
+\code{radiation\_packet\_slot\_weight}, which the gradient and the force loop share), and \code{GEARFeedback:ISRF\_packet\_cone\_power} is parsed at \code{src/feedback/GEAR\_thermal/feedback\_properties.h:1027-1029}
+and checked at :1090-1092.
 
 \paragraph{The reach (Sec.~\ref{sec:isrf-reach}).} The membership test is
 \code{radiation\_packet\_in\_reach} (\code{radiation\_packet.c:1192-1206}) and the
 cut $\delta_{\rm r}$ is \code{radiation\_packet\_reach\_guard}
 (\code{radiation\_packet.c:1161-1170}), with the floor
-\code{RADIATION\_PACKET\_REACH\_GUARD} (\code{radiation\_packet.h:76}). The
+\code{RADIATION\_PACKET\_REACH\_GUARD} (\code{radiation\_packet.h:88}). The
 width $W$ is set by \code{radiation\_packet\_set\_frame\_width}
 (\code{radiation\_packet.c:288-293}), called at startup and at every rebuild.
 
 \paragraph{The merge (Secs.~\ref{sec:packet-merge}, \ref{sec:packet-merge-summary}).} The merge of one slot
 without a speed limit is \code{radiation\_packet\_merge\_slot\_unlimited}
-(\code{radiation\_packet.c:3714-3794}). It is called for every slot by
-\code{radiation\_packet\_merge} (:4061-4131), which
+(\code{radiation\_packet.c:3718-3798}). It is called for every slot by
+\code{radiation\_packet\_merge} (:4066-4142), which
 \code{radiation\_snapshot\_part\_propagation} calls for active particles
-(\code{radiation\_isrf.c:183-269}, the call at :255).
-Eq.~\eqref{eq:packet-merge-E} is at \code{radiation\_packet.c:3761-3769}. The
+(\code{radiation\_isrf.c:194-290}, the call at :276).
+Eq.~\eqref{eq:packet-merge-E} is at \code{radiation\_packet.c:3765-3773}. The
 sums of Eq.~\eqref{eq:packet-merge-origin} are formed in
 \code{radiation\_packet\_deliver\_share} as \code{inbox\_origin\_offset}
-(\code{radiation\_packet.h:837} and :860). Their weight is
+(\code{radiation\_packet.h:851} and :874). Their weight is
 \code{delivered\_energy}, summed over the bands inside
-\code{radiation\_packet\_absorb\_in\_dust} (:614-652). The division by
+\code{radiation\_packet\_absorb\_in\_dust} (:628-666). The division by
 $\sum_s e_s$ is at \code{radiation\_packet.c:3422} in
 \code{radiation\_packet\_set\_origin} (:3419-3439), $d_k$ at :3424-3427,
 $\boldsymbol{n}_k$ at :3430, and the fallback direction at :3435-3437. The
 merge returns before any change of origin when the slot received no energy
-(:3792). The fields of Eq.~\eqref{eq:packet-merge-origin} are
+(:3796). The fields of Eq.~\eqref{eq:packet-merge-origin} are
 \code{origin\_distance}, \code{direction} and \code{inbox\_origin\_offset} in
-\code{feedback\_isrf\_packet\_slot\_data} (\code{feedback\_struct.h:376-468}).
+\code{feedback\_isrf\_packet\_slot\_data} (\code{feedback\_struct.h:443-539}).
 
 \paragraph{Emission by a star (Sec.~\ref{sec:packet-emission}).} The density
 loop of the star calls \code{radiation\_packet\_star\_density}
-(\code{radiation\_packet.h:1313-1332}, called at
+(\code{radiation\_packet.h:1332-1351}, called at
 \code{src/feedback/GEAR\_thermal/feedback\_iact.h:75}), which adds the weight
-to \code{cone\_weight[c]} (\code{radiation\_packet.h:1322}). The feedback loop
-calls \code{radiation\_packet\_star\_emit} (\code{radiation\_packet.h:1349-1427},
+to \code{cone\_weight[c]} (\code{radiation\_packet.h:1341}). The feedback loop
+calls \code{radiation\_packet\_star\_emit} (\code{radiation\_packet.h:1368-1446},
 called at \code{src/feedback/GEAR/radiation\_iact.h:281}). Both loops take $c$,
 $q$ and $w_j$ from \code{radiation\_packet\_star\_gas\_weight}
 (\code{radiation\_packet.c:1677-1698}). The cell is
@@ -3566,12 +3787,12 @@ Eq.~\eqref{eq:packet-emit-share} is \code{star\_gas\_global\_share}
 \code{star\_gas\_escape\_fraction} (:102-108), the sum over the cells of
 Eq.~\eqref{eq:packet-escape}, \code{star\_gas\_cone\_escape} (:87-91). It is
 called in \code{radiation\_packet\_star\_emit}
-(\code{radiation\_packet.h:1381-1383}) with the 12 cell sums and the floor
-(\code{radiation\_packet\_cone\_floor}, :1276-1280). The energy and the photon
-number follow from the fraction (:1389-1392), then the delivery (:1417-1426). The
+(\code{radiation\_packet.h:1400-1402}) with the 12 cell sums and the floor
+(\code{radiation\_packet\_cone\_floor}, :1295-1299). The energy and the photon
+number follow from the fraction (:1408-1411), then the delivery (:1436-1445). The
 star zeroes its cone sums before the density loop
-(\code{radiation\_packet\_init\_star\_cones}, \code{radiation\_packet.h:1250-1268},
-called at \code{src/feedback/GEAR\_thermal/feedback.c:538}).
+(\code{radiation\_packet\_init\_star\_cones}, \code{radiation\_packet.h:1269-1287},
+called at \code{src/feedback/GEAR\_thermal/feedback.c:546}).
 
 \paragraph{Redshift and band-edge transfer (Sec.~\ref{sec:packet-transfer}).}
 The constants are set at start-up by \code{radiation\_packet\_startup}
@@ -3582,29 +3803,29 @@ Eqs.~\eqref{eq:packet-zeta}--\eqref{eq:packet-redshift-N} are
 \code{radiation\_packet\_redshift\_share} (\code{radiation\_packet.c:1096-1145}).
 \code{radiation\_packet\_deliver\_share} calls it when $H>0$ and adds the terms to
 \code{redshifted\_energy} and \code{redshifted\_photons}
-(\code{radiation\_packet.h:793-795}; fields at \code{feedback\_struct.h:319-326}).
-The path is multiplied by $a$ by the callers (\code{radiation\_packet.h:1130}
-for a hop, :1421 for a star). $H$ comes from \code{runner\_iact\_isrf\_packet\_hop}
-(\code{radiation\_propagation\_iact.h:161-165}, :199-213) and from
+(\code{radiation\_packet.h:807-809}; fields at \code{feedback\_struct.h:389-393}).
+The path is multiplied by $a$ by the callers (\code{radiation\_packet.h:1144}
+for a hop, :1440 for a star). $H$ comes from \code{runner\_iact\_isrf\_packet\_hop}
+(\code{radiation\_propagation\_iact.h:203-207}, :241-255) and from
 \code{radiation\_iact.h:281}.
 
 \paragraph{Dust absorption (Secs.~\ref{sec:packet-absorption}, \ref{sec:packet-absorb-summary}).} All of it is
-in \code{radiation\_packet\_deliver\_share} (\code{radiation\_packet.h:756-866}), with
-the redshift at :793-795, before the dust. The dust is
-\code{radiation\_packet\_absorb\_in\_dust} (:614-652, called at :808).
-Eq.~\eqref{eq:packet-tau} is at :627 and Eq.~\eqref{eq:packet-alpha} at
-:629-631; \code{RADIATION\_PACKET\_MAX\_OPTICAL\_DEPTH} is :65, and the
-exponential is \code{expm1}, in double. The photon cutoff is at :636
-(\code{RADIATION\_PACKET\_MIN\_PHOTONS}, :70), and the ledger at :647. The rate
+in \code{radiation\_packet\_deliver\_share} (\code{radiation\_packet.h:770-880}), with
+the redshift at :807-809, before the dust. The dust is
+\code{radiation\_packet\_absorb\_in\_dust} (:628-666, called at :822).
+Eq.~\eqref{eq:packet-tau} is at :641 and Eq.~\eqref{eq:packet-alpha} at
+:643-645; \code{RADIATION\_PACKET\_MAX\_OPTICAL\_DEPTH} is :65, and the
+exponential is \code{expm1}, in double. The photon cutoff is at :650
+(\code{RADIATION\_PACKET\_MIN\_PHOTONS}, :70), and the ledger at :661. The rate
 $\kappa_b$ is \code{isrf\_operator[b].kappa} of the receiver
 (\code{feedback\_struct.h:113-116}), set by
-\code{radiation\_snapshot\_part\_propagation} (\code{radiation\_isrf.c:206-220}).
+\code{radiation\_snapshot\_part\_propagation} (\code{radiation\_isrf.c:217-231}).
 That function runs at each drift of the particle, through
-\code{feedback\_reset\_part} (\code{src/feedback/GEAR\_thermal/feedback.c:420-424},
+\code{feedback\_reset\_part} (\code{src/feedback/GEAR\_thermal/feedback.c:426-432},
 called at \code{src/cell\_drift.c:381}).
 The hop path, Eq.~\eqref{eq:packet-path} first line, is at
-\code{radiation\_packet.h:1064}, with $a$ applied at the call, :1130; the star
-path is :1400-1401 (call at :1417-1426).
+\code{radiation\_packet.h:1078}, with $a$ applied at the call, :1144; the star
+path is :1419-1420 (call at :1436-1445).
 
 \paragraph{Population dissociation factor (Sec.~\ref{sec:isrf-lw-population}).}
 The switch is \code{GEARFeedback:ISRF\_LW\_population\_dissociation}, read in
@@ -3629,151 +3850,165 @@ The reset that keeps $f_\star$ is
 
 \paragraph{H$_2$ line absorption (Secs.~\ref{sec:packet-h2}, \ref{sec:packet-h2-limits}).}
 The switch is \code{GEARFeedback:ISRF\_H2\_line\_absorption}. Its start-up
-checks are at \code{src/feedback/GEAR\_thermal/feedback\_properties.h:860-888}.
+checks are at \code{src/feedback/GEAR\_thermal/feedback\_properties.h:921-926} and :969-978.
 It needs \code{GEARFeedback:ISRF\_propagation}, the ISRF and a cooling network
 that tracks H$_2$ (level 2 or above), checked by
 \code{radiation\_selection\_refuse\_H2\_line\_absorption}
-(\code{src/feedback/GEAR/radiation\_selection.h:106-127}). The cooling library
+(\code{src/feedback/GEAR/radiation\_selection.h:133-154}). The cooling library
 that supplies $X_{{\rm H}_2}$, $T$ and $\mu$ is then geajay. A Grackle build
 compiles the line absorption but refuses the switch at start-up
 (\code{src/cooling/grackle/cooling\_io.h:289-292}), because Grackle shields the
 transported LW rate with its own factor. The switch also stops a build whose
-\code{struct part} is 4096 bytes (\code{feedback\_properties.h:847-854}). In a one-thread timing of a short
-packet run, the same code with its particle padded to a stride of exactly 4096
-bytes took about 7 per cent more CPU time than without the padding. That timing
-had no line absorption, so the cost with the switch on is not measured.
+\code{struct part} is 4096 bytes (\code{feedback\_properties.h:984-991}). A particle padded to a stride of exactly 4096
+bytes costs more CPU time than one without that padding. The cost with H$_2$ line
+absorption on is not measured.
 
 The fit and the hop are in \code{src/feedback/GEAR/radiation\_h2\_shielding.h}.
-The constants of the fit are at :38-64: the clamps of $T$ and $n$, $\Sigma_0$,
+The constants of the fit are at :38-76: the clamps of $T$ and $n$, $\Sigma_0$,
 $\Sigma_{\rm cap}$, $\Sigma_{\rm floor}$, the factor 3 of $\Delta v_{\max}$, in
-Doppler parameters, and the tolerance $10^{-7}$ of the inverse in $\ln\Sigma$.
+Doppler parameters, the tolerance $2^{-26}$ of the inverse in $\ln\Sigma$, its
+largest number of iterations, 64, and the limits $1/8$ and $1/4$ of the series
+of ``Numerics of the hop''.
 Eq.~\eqref{eq:h2-exponent} is \code{radiation\_h2\_shielding\_exponent}
-(:78-92). Its density factor is the natural exponential (:90), and $T$ is
+(:90-104). Its density factor is the natural exponential (:102), and $T$ is
 clamped to $100$ to $8000$\,K and $n$ to at most $10^7$\,cm$^{-3}$, as in
-Grackle (\code{solve\_rate\_cool\_g.F}) and geajay (\code{src/h2.h}). Eq.~\eqref{eq:h2-factor} is \code{radiation\_h2\_shielding\_factor}
-(:108-119, the cap on the column at :112-113). $\mathcal S_0$ is
-\code{radiation\_h2\_shielding\_factor\_at\_zero} (:128-130). The inverse is
-\code{radiation\_h2\_shielding\_inverse} (:147-163), with the two limits at
-:149-154 and the bisection at :155-162. The hop of Eq.~\eqref{eq:h2-hop} is
-\code{radiation\_h2\_shielding\_hop\_factor} (:183-198). For a receiver with no
+Grackle (\code{solve\_rate\_cool\_g.F}) and geajay (\code{src/h2.h}). The series
+of $\ln(1+\delta)$ is \code{radiation\_h2\_shielding\_log1p\_small} (:115-123),
+and that of $e^{-y}$ is \code{radiation\_h2\_shielding\_exp\_neg} (:134-149, the
+library exponential at :135). Eq.~\eqref{eq:h2-factor} is \code{radiation\_h2\_shielding\_factor}
+(:193-199), with its two terms in \code{radiation\_h2\_shielding\_factor\_terms}
+(:169-180, the cap on the column at :174-175). $\mathcal S_0$ is
+\code{radiation\_h2\_shielding\_factor\_at\_zero} (:232-234). The inverse is
+\code{radiation\_h2\_shielding\_inverse\_from} (:258-309), with the two limits at
+:260-266, the first guess at :272-284 and the Newton steps at :286-308. The
+logarithm of the factor and its slope are
+\code{radiation\_h2\_shielding\_log\_factor\_slope} (:213-223). The hop of Eq.~\eqref{eq:h2-hop} is
+\code{radiation\_h2\_shielding\_hop\_factor} (:344-385). For a receiver with no
 line width, or when both $\Sigma$ and $\Delta\Sigma$ are 0, it leaves the share
-as it is and returns $\mathcal S_0$ (:185-186). For $\Delta\Sigma\le0$ it
-returns $\mathcal S(\Sigma)$ (:187). Otherwise it clamps the ratio at 1
-(:194-195) and returns the factor of the new column, which $\mathcal B_k$
-divides by.
+as it is and returns $\mathcal S_0$ (:346-347). For $\Delta\Sigma\le0$ it
+returns $\mathcal S(\Sigma)$ (:348). Otherwise it takes the factor after the hop
+from the ratios of Eq.~\eqref{eq:h2-hop-ratios} for $\delta\le1/8$ (:369-377),
+with both columns clamped at 0 as in the factor (:364-365),
+and directly otherwise (:378-380), clamps the ratio at 1 (:381-382) and
+returns the factor of the new column, which $\mathcal B_k$ divides by.
 
 The velocity step and the reset of Eq.~\eqref{eq:h2-shift} are
-\code{radiation\_h2\_shielding\_shift} (:231-243). The gas of a receiver gives
+\code{radiation\_h2\_shielding\_shift} (:418-430). The gas of a receiver gives
 $\Delta\Sigma$ per unit of path, $\alpha$, $b_5$ and $\Delta v_{\max}$ through
-\code{radiation\_h2\_shielding\_receiver\_cache} (:269-290). There $n_{{\rm H}_2}$
-is at :277, the exponent at :281, $b_5$ at :286 and the velocity limit at
-:287-288.
+\code{radiation\_h2\_shielding\_receiver\_cache} (:497-518). There $n_{{\rm H}_2}$
+is at :505, the exponent at :509, $b_5$ at :514 and the velocity limit at
+:515-516.
 
 The fit of a particle is cached by \code{radiation\_cache\_H2\_line\_absorption}
-(\code{radiation\_isrf.c:134-170}). The column per length is written at every
-drift (:165). The fit is written only if \code{set\_fit} is true (:166-169).
+(\code{radiation\_isrf.c:145-181}). The column per length is written at every
+drift (:172). The fit is written only if \code{set\_fit} is true (:173-176).
 Only then is the cooling library asked for the temperature and the mean
-molecular weight (:142-149). The function
-\code{radiation\_snapshot\_part\_propagation} (:183-269) sets the fit before the merge only for a particle with no line width yet
-(\code{first\_fit}, :217-219). It then merges (:255). For an active particle
-that is not in its first fit, it sets the new fit (:263). If $\alpha$ or $b_5$
+molecular weight (:149-156). The function
+\code{radiation\_snapshot\_part\_propagation} (:190-276) sets the fit before the merge only for a particle with no line width yet
+(\code{first\_fit}, :224-226). It then merges (:262). For an active particle
+that is not in its first fit, it sets the new fit (:270). If $\alpha$ or $b_5$
 changed, it moves the waiting sums with \code{radiation\_packet\_line\_refit}
-(:264-266).
+(:271-273).
 
 The hop of a share is \code{radiation\_packet\_line\_hop}
-(\code{radiation\_packet.h:976-1001}). The value returned in \code{q\_out} is
-$\mathcal T'/\mathcal S_r(\Sigma')$ (:1000). A gas sender calls it in
-\code{radiation\_packet\_book\_share} (:1123, with the shift of
-Eq.~\eqref{eq:h2-shift} at :1117-1122). A star share calls it in
-\code{radiation\_packet\_star\_emit} (:1413), from $\mathcal T=1$, $\Sigma=0$ and
+(\code{radiation\_packet.h:990-1015}). The value returned in \code{q\_out} is
+$\mathcal T'/\mathcal S_r(\Sigma')$ (:1014). A gas sender calls it in
+\code{radiation\_packet\_book\_share} (:1137, with the shift of
+Eq.~\eqref{eq:h2-shift} at :1131-1136). A star share calls it in
+\code{radiation\_packet\_star\_emit} (:1432), from $\mathcal T=1$, $\Sigma=0$ and
 $\Delta v=0$, with no velocity step. The sums of Eq.~\eqref{eq:h2-sums} are
-formed in \code{radiation\_packet\_deliver\_share} (:815-822).
+formed in \code{radiation\_packet\_deliver\_share} (:829-836).
 $\mathcal B_k$ is a float that saturates at the largest float
-(\code{radiation\_packet\_add\_saturated}, :663-666). $\mathcal A_k$ and
+(\code{radiation\_packet\_add\_saturated}, :677-680). $\mathcal A_k$ and
 $\mathcal V_k$ are doubles. The slot fields are \code{H2\_transmission},
 \code{H2\_column} and \code{H2\_velocity\_shift}. The three sums are
 \code{H2\_waiting\_energy\_over\_factor} ($\mathcal B_k$),
 \code{H2\_waiting\_dissociating\_energy} ($\mathcal A_k$) and
 \code{H2\_waiting\_velocity\_sum} ($\mathcal V_k$). All six are declared at
-\code{feedback\_struct.h:401-425}. The fit and the cached column of a particle
+\code{feedback\_struct.h:472-496}. The fit and the cached column of a particle
 are \code{H2\_column\_per\_length}, \code{H2\_shielding\_exponent},
 \code{H2\_line\_width\_km\_s} and \code{H2\_velocity\_limit}
-(\code{feedback\_struct.h:672-687}).
+(\code{feedback\_struct.h:745-760}).
 
 The merge of Eq.~\eqref{eq:h2-merge} is split around the merge of the slot.
 Before it, \code{radiation\_packet\_line\_begin}
-(\code{radiation\_packet.c:3550-3574}) records the sums of the light that
+(\code{radiation\_packet.c:3552-3576}) records the sums of the light that
 stayed. It takes the column of that light in the fit of the merging particle.
 It stores the sums in \code{struct radiation\_packet\_line\_state}
-(:3450-3484). After it, \code{radiation\_packet\_line\_end} (:3595-3657) forms
-$\mathcal T_k$ (:3636-3639). It applies the guards (:3640-3647) and forms
-$\Delta v_k$ (:3643) and the column (:3649-3651). The waiting sums that stay in
-the slot are set at :3619-3630.
-\code{radiation\_packet\_merge} (:4061-4131) calls both around the merge of each
-slot, at :4087 and :4097 without a speed limit and at :4112 and :4122 with one.
+(:3450-3484). After it, \code{radiation\_packet\_line\_end} (:3597-3659) forms
+$\mathcal T_k$ (:3638-3641). It applies the guards (:3642-3649) and forms
+$\Delta v_k$ (:3645) and the column (:3651-3653). The waiting sums that stay in
+the slot are set at :3621-3632.
+\code{radiation\_packet\_merge} (:4066-4142) calls both around the merge of each
+slot, at :4098 and :4108 without a speed limit and at :4123 and :4133 with one.
 
 The column of Eq.~\eqref{eq:h2-harmonic} is
-\code{radiation\_packet\_line\_harmonic\_column} (:3459-3471). The clear
-tolerance $10^{-6}$ is at :3375, and the rule for a merging particle with no
-line width is at :3463. A sum over the factor of exactly 0, which the
+\code{radiation\_packet\_line\_harmonic\_column} (:3529-3542). The clear
+tolerance $10^{-6}$ is at :3444, and the rule for a merging particle with no
+line width is at :3534. A sum over the factor of exactly 0, which the
 float sum gives when it flushes, cannot be inverted and is read as the smallest normal
-float (:3464-3465): the column is then not 0. One flushed share gets a column at least its own; several
+float (:3535-3536): the column is then not 0. One flushed share gets a column at least its own; several
 flushed shares in one slot get less, because the sum stays 0 while the dissociating
 energy adds up. The substitute is not a bound on the true column: a column of 0
 would put the next hop on the steep part of the shielding curve and shield more downstream, and
 a column too large shields less. The size of the error is bounded by the
 light it acts on. The sum stays 0 only while every term
-$e_s\mathcal T_s/\mathcal S_r(\Sigma_s)$ added to it (\code{radiation\_packet.h:820-821}) is below the
+$e_s\mathcal T_s/\mathcal S_r(\Sigma_s)$ added to it (\code{radiation\_packet.h:834-835}) is below the
 smallest normal float, $1.2\times10^{-38}$ in internal energy units. Since
 $\mathcal S_r<1$, the dissociating energy $e_s\mathcal T_s$ of each such share
 is below that value too. The move of Eq.~\eqref{eq:h2-refit} is
-\code{radiation\_packet\_line\_refit} (\code{radiation\_packet.c:3672-3691}). The snapshot stores
+\code{radiation\_packet\_line\_refit} (\code{radiation\_packet.c:3674-3693}). The snapshot stores
 $\Sigma^{\rm own}$ of Eq.~\eqref{eq:h2-own} as \code{LWLineH2ColumnDensities}
-(\code{src/feedback/GEAR\_thermal/feedback\_io.h:533-538}), with the unit
+(\code{src/feedback/GEAR\_thermal/feedback\_io.h:546-551}), with the unit
 attribute of an inverse area, which gives cm$^{-2}$ in cgs units.
 
 The own fields of Eq.~\eqref{eq:h2-own} are formed at the end of the gradient
-loop by \code{radiation\_packet\_end\_gradient} (:4048-4127). The field factor
-is at :4085, and the weights and sums are at :4091-4097. The running mean of
-the dissociating field is at :4121-4122. $\Sigma^{\rm own}$ is at :4123-4125,
-stored in \code{LW\_line\_H2\_column} (\code{feedback\_struct.h:728}). The
+loop by \code{radiation\_packet\_end\_gradient} (:4256-4337). The field factor
+is at :4292, and the weights and sums are at :4298-4303. The running mean of
+the dissociating field is at :4328-4329. $\Sigma^{\rm own}$ is at :4330-4332,
+stored in \code{LW\_line\_H2\_column} (\code{feedback\_struct.h:816}). The
 snapshot field \code{LWLineH2ColumnDensities} is declared at
-\code{feedback\_io.h:531-535}. Its converter (:400-407) multiplies by the square
+\code{feedback\_io.h:546-551}. Its converter (:400-407) multiplies by the square
 of the length unit, so that the inverse-area unit attribute gives cm$^{-2}$.
 Only the snapshot reads it.
 
 \paragraph{Time bins without a speed limit (Sec.~\ref{sec:packet-reservoir}).}
 The choice between the inbox and the reservoir is the argument
 \code{to\_reservoir} of \code{radiation\_packet\_deliver\_share}
-(\code{radiation\_packet.h:756-866}). For a hop it is
-\code{s->time\_bin > r->time\_bin} at :1131. For a star it is
-\code{si->time\_bin > pj->time\_bin} at :1422. With a speed limit the same
-test, together with the star flag of the call at :1417-1426, gates the move of the
+(\code{radiation\_packet.h:770-880}). For a hop it is
+\code{s->time\_bin > r->time\_bin} at :1145. For a star it is
+\code{si->time\_bin > pj->time\_bin} at :1441. With a speed limit the same
+test, together with the star flag of the call at :1436-1445, gates the move of the
 arrival window (Section~\ref{sec:packet-lightspeed}). \code{source\_step\_end\_ti}
-(:763) is the end of the step of the sender. For a particle it is
+(:777) is the end of the step of the sender. For a particle it is
 \code{step\_end\_ti}, set as \code{ti\_current + ti\_step} at
-\code{radiation\_packet.c:4081} and :4126. For a star it is
-\code{ti\_current + ti\_step} at \code{radiation\_packet.h:1422}.
+\code{radiation\_packet.c:4092} and :4137. For a star it is
+\code{ti\_current + ti\_step} at \code{radiation\_packet.h:1441}.
 Eq.~\eqref{eq:packet-release} is \code{radiation\_packet\_merge\_slot\_unlimited}
-(\code{radiation\_packet.c:3714-3794}). The release fraction is at :3719-3733,
-the cutoff rule at :3735-3743, and the release of the energy, the photon number
-and the origin sum at :3745-3790.
+(\code{radiation\_packet.c:3718-3798}). The release fraction is at :3723-3737,
+the cutoff rule at :3739-3747, and the release of the energy, the photon number
+and the origin sum at :3749-3794.
 
 \paragraph{Finite speed of light (Sec.~\ref{sec:packet-lightspeed}).} The mode
 is \code{GEARFeedback:ISRF\_packet\_light\_speed}: \code{cap} is the capped
 mode (the default with the transport), \code{fixed} the step-bounding mode and
 \code{unlimited} the no-delay mode, which warns at start-up. The fraction $f$
 is \code{GEARFeedback:ISRF\_packet\_light\_speed\_fraction\_of\_c}. Both are
-parsed at \code{src/feedback/GEAR\_thermal/feedback\_properties.h:496-568}.
+parsed at \code{src/feedback/GEAR\_thermal/feedback\_properties.h:554-613}.
 The margin $f_{\Delta t}$ is
 \code{GEARFeedback:ISRF\_packet\_light\_speed\_time\_step\_margin}
-(:865-891); the code accepts values in $(0,\sqrt{2/0.70}]$, about $(0,1.69]$,
-a range check that the packet transport does not derive. The cap 100 on
+(:986-995); the code accepts values in $(0,\sqrt{2/0.70}]$, about $(0,1.69]$,
+a range check that the packet transport does not derive. The minimum hop speed
+$v_{\min}$ is \code{GEARFeedback:ISRF\_packet\_minimum\_hop\_speed\_km\_s},
+parsed at \code{src/feedback/GEAR\_thermal/feedback\_properties.h:1011-1025}.
+\code{radiation\_isrf\_part\_timestep}
+(\code{src/feedback/GEAR/radiation\_isrf.c:320-322}) applies the bound
+$a\,h/v_{\min}$. The cap 100 on
 $v/(v-u_j)$ is \code{RADIATION\_PACKET\_RECEDING\_MAX\_FACTOR}
 (\code{radiation\_packet.h:62}). The near bins and the two far cells are
 \code{RADIATION\_PACKET\_BINS} and \code{RADIATION\_PACKET\_FAR\_CELLS}
-(\code{feedback\_struct.h:186}, :192); the fixed far width $2^3$ is
-\code{RADIATION\_PACKET\_FAR\_SCALE} (:201).
+(\code{feedback\_struct.h:257}, :263); the fixed far width $2^3$ is
+\code{RADIATION\_PACKET\_FAR\_SCALE} (:263).
 
 The delay is
 \code{radiation\_packet\_arrival\_delay} and
@@ -3781,22 +4016,22 @@ The delay is
 (\code{radiation\_packet.c:555-597}), set up by
 \code{radiation\_packet\_set\_light\_speed} (:529-536). The arrival time of a
 hop is formed in \code{radiation\_packet\_book\_share}
-(\code{radiation\_packet.h:1080-1102}). The near bins and far cells are
+(\code{radiation\_packet.h:1094-1116}). The near bins and far cells are
 \code{radiation\_packet\_deposit} (\code{radiation\_packet.c:3317}),
 \code{radiation\_packet\_place} (:2985), \code{radiation\_packet\_regrid}
-(:3176), \code{radiation\_packet\_release\_far\_cell} (:3814) and
-\code{radiation\_packet\_merge\_slot\_limited} (:3927). The time at which the
+(:3176), \code{radiation\_packet\_release\_far\_cell} (:3818) and
+\code{radiation\_packet\_merge\_slot\_limited} (:3931). The time at which the
 light of a bin or a cell leaves, and the faint-light rule, are
 \code{radiation\_packet\_add\_to\_bin}, \code{radiation\_packet\_add\_to\_far}
 and \code{radiation\_packet\_join\_below\_end}. In that merge the origin
 sum of the waiting light is released in proportion to the energy at
-:3970-3987. Bins and far cells below the photon cutoff are booked as absorbed
-at :3938-3950 (\code{radiation\_packet\_absorb\_below\_cutoff}, :3370-3381).
+:3974-3991. Bins and far cells below the photon cutoff are booked as absorbed
+at :3942-3954 (\code{radiation\_packet\_absorb\_below\_cutoff}, :3370-3381).
 The departure time is not stored: it is the end of the step of the sender minus its step. The rest of a far cell below the cutoff is
-booked at :3854-3861. A stored stamp is capped at the end of its bin or cell
+booked at :3858-3865. A stored stamp is capped at the end of its bin or cell
 by \code{radiation\_packet\_time\_below\_end} (:2644-2648). The time-step bound of
 Eq.~\eqref{eq:isrf-dt} is \code{radiation\_isrf\_part\_timestep}
-(\code{radiation\_isrf.c:288-301}).
+(\code{radiation\_isrf.c:312-330}).
 
 \paragraph{The demand of near bins and the far share (Sec.~\ref{sec:packet-lightspeed}).}
 The start-up demand is \code{radiation\_packet\_bin\_demand}
@@ -3812,61 +4047,71 @@ of the whole run is printed by \code{radiation\_packet\_far\_share\_final}
 
 \paragraph{The field (Sec.~\ref{sec:packet-field}).}
 Eq.~\eqref{eq:packet-field} is \code{radiation\_packet\_end\_gradient}
-(\code{radiation\_packet.c:4185-4263}, the sum over slots at :4214-4248, the
-factor at :4221). It is called from \code{radiation\_end\_gradient\_propagation}
-(\code{radiation\_isrf.c:326-339}, the call at :335), which passes the true
+(\code{radiation\_packet.c:4256-4337}, the sum over slots at :4285-4319, the
+factor at :4292). It is called from \code{radiation\_end\_gradient\_propagation}
+(\code{radiation\_isrf.c:357-372}, the call at :367), which passes the true
 speed of light. Eq.~\eqref{eq:packet-runmean} is
-\code{radiation\_packet\_read\_mean} (\code{radiation\_packet.h:385-390}),
-applied at \code{radiation\_packet.c:4250-4254}; $\tau_{\rm m}$ is
+\code{radiation\_packet\_read\_mean} (\code{radiation\_packet.h:399-404}),
+applied at \code{radiation\_packet.c:4321-4325}; $\tau_{\rm m}$ is
 \code{GEARFeedback:ISRF\_packet\_read\_mean\_time\_Myr}
-(\code{feedback\_properties.h:876-883}). The sums of
+(\code{feedback\_properties.h:1030-1032}). The sums of
 Eq.~\eqref{eq:packet-kernelmean} are \code{radiation\_packet\_gather\_field}
-(\code{radiation\_packet.h:1205-1230}, called at
-\code{radiation\_propagation\_iact.h:166-167}, :200). The self term and the
+(\code{radiation\_packet.h:1221-1249}, called at
+\code{radiation\_propagation\_iact.h:208-209}, :242). The self term and the
 division are \code{radiation\_packet\_end\_force}
-(\code{radiation\_packet.c:4271-4300}), called at \code{radiation\_isrf.c:315}.
+(\code{radiation\_packet.c:4345-4377}), called at \code{radiation\_isrf.c:345}.
 The write into the band values is \code{radiation\_packet\_couple\_field}
-(\code{radiation\_packet.c:4314-4335}, called at \code{radiation\_isrf.c:316}).
+(\code{radiation\_packet.c:4431-4462}, called at \code{radiation\_isrf.c:346}).
 The kernel mean of the dissociating energy is capped at $f_{\rm max}$ times the
-kernel mean of the LW energy (\code{radiation\_packet.c:4326-4334}; $f_{\rm max}=1$
+kernel mean of the LW energy (\code{radiation\_packet.c:4452-4460}; $f_{\rm max}=1$
 without the population factor), so that a float LW sum flushed to 0 never lies
-below the double dissociating sum.
+below the double dissociating sum. With \code{GEARFeedback:ISRF\_cooling\_reads\_own\_field} 1
+the own fields replace the kernel means in all of these values, and the cap uses the own LW energy.
+\code{GEARFeedback:ISRF\_cooling\_dissociating\_input} replaces only the dissociating value, before the cap, with
+Eq.~\eqref{eq:h2-input-own-transmission} or Eq.~\eqref{eq:h2-input-transmission}. The function is
+\code{radiation\_packet\_dissociating\_from\_transmission} (\code{radiation\_packet.c:4397-4415}),
+called at :4458. For the log-mean form,
+\code{radiation\_packet\_set\_ln\_transmission} (:4195-4205) stores $\ln t_i$ at the end of the gradient loop
+(call at :4333), and \code{radiation\_packet\_gather\_ln\_transmission} (:4222-4235) adds one neighbour to
+the clipped sum in the force loop, with the self term at :4367. The constants
+are \code{RADIATION\_PACKET\_LN\_TRANSMISSION\_CLIP} and \code{RADIATION\_PACKET\_LN\_TRANSMISSION\_FLOOR}
+(\code{radiation\_packet.h:72-82}).
 
 \paragraph{The frame of the light (Sec.~\ref{sec:packet-frame}).} The merged
 origin is set in \code{radiation\_packet\_set\_origin}
 (\code{radiation\_packet.c:3419-3439}), called by the merge at the drift,
-\code{radiation\_snapshot\_part\_propagation} (\code{radiation\_isrf.c:183-269}).
+\code{radiation\_snapshot\_part\_propagation} (\code{radiation\_isrf.c:194-280}).
 The hop reads it in \code{radiation\_packet\_book\_share}
-(\code{radiation\_packet.h:1062-1071}). An empty slot keeps its old origin
-(\code{radiation\_packet.c:3792}), but the gradient and the hop skip empty
-slots (\code{radiation\_packet.h:544, :1039}). The inbox and reservoir sums are
-booked at \code{radiation\_packet.h:840-860}.
+(\code{radiation\_packet.h:1076-1085}). An empty slot keeps its old origin
+(\code{radiation\_packet.c:3796}), but the gradient and the hop skip empty
+slots (\code{radiation\_packet.h:558, :1053}). The inbox and reservoir sums are
+booked at \code{radiation\_packet.h:854-874}.
 
 \paragraph{Ledgers (Sec.~\ref{sec:packet-ledger}).} The ledgers are compiled
 only with \code{SWIFT\_DEBUG\_CHECKS\_ISRF}, set by
-\code{--enable-isrf-debugging-checks} (\code{configure.ac:3058-3070}), the
+\code{--enable-isrf-debugging-checks} (\code{configure.ac:3126-3135}), the
 diagnostic build. The per-band ledger of a gas
 particle is \code{feedback\_isrf\_packet\_band\_data}
-(\code{feedback\_struct.h:289-328}: \code{absorbed\_energy},
+(\code{feedback\_struct.h:360-399}: \code{absorbed\_energy},
 \code{absorbed\_photons}, \code{escaped\_energy}, \code{escaped\_photons},
 \code{redshifted\_energy}, \code{redshifted\_photons}). The ledger of a star or
 a sink is \code{feedback\_isrf\_packet\_removed\_data}
-(\code{feedback\_struct.h:536-550}). The emission and escape of a star are
+(\code{feedback\_struct.h:607-621}). The emission and escape of a star are
 \code{emitted\_energy}, \code{emitted\_photons}, \code{escaped\_energy} and
 \code{escaped\_photons} in the \code{packet} struct of the star
-(\code{feedback\_struct.h:1013-1058}). The emission is booked by
+(\code{feedback\_struct.h:1172-1217}). The emission is booked by
 \code{radiation\_packet\_star\_book\_emission}
-(\code{radiation\_packet.c:4347-4378}), called at
-\code{src/feedback/GEAR\_thermal/feedback.c:606}. The removal is
+(\code{radiation\_packet.c:4475-4506}), called at
+\code{src/feedback/GEAR\_thermal/feedback.c:614}. The removal is
 \code{radiation\_packet\_book\_removed\_gas} (\code{radiation\_packet.c:1762-1800},
 the inherited sum with the redshift ledger at :1795-1798). It is reached from
 \code{feedback\_book\_removed\_gas\_to\_spart},
 \code{feedback\_book\_removed\_gas\_to\_sink} and
 \code{feedback\_book\_sink\_merger}
-(\code{src/feedback/GEAR/feedback\_common.c:1472-1505}). Gas that leaves a
+(\code{src/feedback/GEAR/feedback\_common.c:1609-1634}). Gas that leaves a
 non-periodic box is booked by \code{radiation\_packet\_book\_gas\_left\_box}
 (\code{radiation\_packet.c:1833-1835}) through
-\code{feedback\_book\_removed\_gas\_left\_box} (\code{feedback\_common.c:1507-1515},
+\code{feedback\_book\_removed\_gas\_left\_box} (\code{feedback\_common.c:1642-1644},
 called at \code{src/cell\_drift.c:340}). The sum over the ranks is
 \code{radiation\_packet\_reduce\_left\_box} (\code{radiation\_packet.c:1891-1915}),
 and \code{feedback\_write\_flavour}
@@ -3882,7 +4127,7 @@ ledger \code{feedback\_isrf\_packet\_box\_data}. The same reduction sums it over
 the ranks, and \code{feedback\_write\_flavour} writes it as the snapshot
 attributes \code{PacketStarsLeftBox*}, \code{PacketSinksLeftBox*} and
 \code{PacketSwallowedByBlackHoles*}. The escape of a slot
-with no downstream neighbour is at \code{radiation\_packet.c:4237-4244}.
+with no downstream neighbour is at \code{radiation\_packet.c:4308-4315}.
 
 \paragraph{Test beams (Sec.~\ref{sec:packet-ledger}).} The keys are
 \code{GEARFeedback:ISRF\_packet\_test\_beam\_1} and \code{\_2}. They are read
@@ -3894,20 +4139,20 @@ particle, with $d$ the key \code{GEARFeedback:ISRF\_packet\_test\_beam\_origin\_
 fan beam, opening $63^\circ$).
 
 \paragraph{Rounding (Sec.~\ref{sec:isrf-rounding}).} Stochastic rounding is
-\code{radiation\_packet\_add\_stochastic} (\code{radiation\_packet.h:289-312}),
-with the salt of a share from \code{radiation\_packet\_share\_salt} (:363). It
-is used for the weight sum (:551) and for the inbox and the reservoir
-(:840-855).
+\code{radiation\_packet\_add\_stochastic} (\code{radiation\_packet.h:303-326}),
+with the salt of a share from \code{radiation\_packet\_share\_salt} (:377). It
+is used for the weight sum (:565) and for the inbox and the reservoir
+(:854-869).
 
 \paragraph{Memory and restart.} At the default of 8 near bins a slot takes
 304 bytes. The H$_2$ line fields take $3\times4$ bytes for $\mathcal T$,
 $\Sigma$ and $\Delta v$, 4 bytes for $\mathcal B$ and $2\times8$ bytes for
 $\mathcal A$ and $\mathcal V$. Without
 \code{--enable-isrf-debugging-checks} the gas particle is 4256 bytes with 12
-slots (the default) and 10 chemistry elements. The particle holds the 4 bytes
+slots and 10 chemistry elements. The particle holds the 4 bytes
 of the weighted column $\Sigma^{\rm own}$ and 28 bytes of padding
-(\code{ISRF\_packet\_stride\_padding}). A particle of 4096 bytes was measured to
-run 7 per cent slower. With H$_2$ line absorption on, the start-up stops a build
+(\code{ISRF\_packet\_stride\_padding}). A particle of exactly 4096 bytes
+runs slower, which the padding avoids. With H$_2$ line absorption on, the start-up stops a build
 whose particle is 4096 bytes. With the option the ledger makes the particle 96
 bytes larger. The fields of the two light speed modes
 share their bytes. The box ledger and the ledger of the gas that left the box

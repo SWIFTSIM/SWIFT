@@ -85,7 +85,10 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ISRFH2StarLit")
+    0,
+    os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "../../../../GEAR_ICs_and_SCRIPTS"
+    ),
 )
 import checkH2Attenuation as attenuation  # noqa: E402
 

@@ -113,6 +113,10 @@ struct feedback_props {
    * Read only when #ISRF_packet_light_speed is not unlimited. */
   float ISRF_packet_light_speed_fraction_of_c;
 
+  /*! Minimum speed of the packet hops with the cap light speed, internal
+   * units. The gas time step is bounded by `a h_i / v`. 0 is off. */
+  float ISRF_packet_minimum_hop_speed;
+
   /*! Time constant of the running mean of the packet field, internal units. 0
    * is off. */
   float ISRF_packet_read_mean_time;
@@ -153,6 +157,10 @@ struct feedback_props {
 
   /*! Floor on the interval the photon budget is integrated over. */
   float HII_rebuild_floor_Myr;
+
+  /*! Keep the photons of a pass stopped at the tree coverage for the next
+   * pass (1), or count them as escaped (0). */
+  char HII_carry_photons_at_coverage_stop;
 
   /* ------------- Stellar winds properties ------------- */
 
@@ -404,7 +412,7 @@ __attribute__((always_inline)) INLINE static void feedback_props_init(
         "single_star's death.",
         fp->event_dt_floor_Myr, dt_min);
 
-  feedback_props_init_radiation(fp, phys_const, us, params);
+  feedback_props_init_radiation(fp, phys_const, us, params, hydro_props);
 
   /* -------------------------------------------- */
   /* Print the stellar properties */

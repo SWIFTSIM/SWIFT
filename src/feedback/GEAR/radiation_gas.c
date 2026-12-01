@@ -36,6 +36,7 @@
 #include "radiation.h"
 #include "units.h"
 
+#include <float.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -310,7 +311,8 @@ __attribute__((always_inline)) INLINE void radiation_set_ionizing_photon_rate(
 
 /**
  * @brief Open this #spart's ionizing photon budget for one HII rebuild pass:
- * the photons emitted over dt_back. Nothing carries over from the last pass.
+ * the photons emitted over dt_back, plus the unspent photons of the last pass
+ * if it stopped at the edge of the gas the tree covered.
  *
  * The rate is integrated with the trapezoid rule, because a declining SSP rate
  * makes the rectangle rule under-issue photons.
@@ -321,9 +323,17 @@ __attribute__((always_inline)) INLINE void radiation_set_ionizing_photon_rate(
 __attribute__((always_inline)) INLINE void
 radiation_open_ionizing_photon_budget(struct spart *sp, double dt_back) {
 
+  /* The carry is used once; its tree reach stays, with the release sign, for
+     the next coverage stop. */
+  const int with_carry = sp->feedback_data.radiation.HII_carry_tree_reach > 0.f;
+  if (with_carry)
+    sp->feedback_data.radiation.HII_carry_tree_reach =
+        -sp->feedback_data.radiation.HII_carry_tree_reach;
+
 #ifdef SWIFT_DEBUG_CHECKS_VERBOSE
   /* All pixels share one rate, so log once per star. */
   double issued_total = 0.;
+  double carried_total = 0.;
   double rate_prev_dbg = 0.;
   double rate_now_dbg = 0.;
   double rate_used_dbg = 0.;
@@ -331,9 +341,10 @@ radiation_open_ionizing_photon_budget(struct spart *sp, double dt_back) {
 
   for (int pixel = 0; pixel < sp->feedback_data.radiation.n_HII_pixels;
        pixel++) {
-    /* Unspent photons escaped. A pixel never ends a pass below zero: a won
-       roll on a candidate costing more than the budget takes what is left,
-       and the roll's p = budget / cost keeps the spend unbiased. */
+    /* Without a carry the unspent photons escaped. A pixel never ends a pass
+       below zero: a won roll on a candidate costing more than the budget
+       takes what is left, and the roll's p = budget / cost keeps the spend
+       unbiased. */
     const double rate_now = sp->feedback_data.radiation.dot_N_ion_pix[pixel];
     const double rate_prev =
         sp->feedback_data.radiation.dot_N_ion_pix_prev[pixel];
@@ -341,12 +352,15 @@ radiation_open_ionizing_photon_budget(struct spart *sp, double dt_back) {
     const double rate_used =
         rate_prev < 0. ? rate_now : 0.5 * (rate_prev + rate_now);
     const double issued = rate_used * dt_back;
+    const double carried =
+        with_carry ? sp->feedback_data.radiation.N_ion_budget_pix[pixel] : 0.;
 
-    sp->feedback_data.radiation.N_ion_budget_pix[pixel] = issued;
+    sp->feedback_data.radiation.N_ion_budget_pix[pixel] = issued + carried;
     sp->feedback_data.radiation.dot_N_ion_pix_prev[pixel] = rate_now;
 
 #ifdef SWIFT_DEBUG_CHECKS_VERBOSE
     issued_total += issued;
+    carried_total += carried;
     rate_prev_dbg = rate_prev;
     rate_now_dbg = rate_now;
     rate_used_dbg = rate_used;
@@ -356,9 +370,9 @@ radiation_open_ionizing_photon_budget(struct spart *sp, double dt_back) {
 #ifdef SWIFT_DEBUG_CHECKS_VERBOSE
   message(
       "HII budget open: star %lld dt_back=%e rate_prev=%e rate_now=%e "
-      "rate_used=%e issued_total=%.17g",
-      sp->id, dt_back, rate_prev_dbg, rate_now_dbg, rate_used_dbg,
-      issued_total);
+      "rate_used=%e issued_total=%.17g carried_total=%.17g",
+      sp->id, dt_back, rate_prev_dbg, rate_now_dbg, rate_used_dbg, issued_total,
+      carried_total);
 #endif
 }
 
@@ -461,6 +475,58 @@ __attribute__((always_inline)) INLINE void radiation_reset_part_ionized_tag(
 __attribute__((always_inline)) INLINE char radiation_is_part_tagged_as_ionized(
     const struct part *p, const struct xpart *xp) {
   return p->feedback_data.is_ionized;
+}
+
+/**
+ * @brief Mark a #part as freshly claimed by an HII pass, so that its next
+ * time step is bounded by its tag (#radiation_hii_claim_part_timestep).
+ *
+ * A renewal does not mark: bounding every held particle would pull the whole
+ * region down to the time bin of its star.
+ *
+ * @param p The particle.
+ */
+void radiation_mark_part_claimed_since_drift(struct part *p) {
+  p->feedback_data.HII_claimed_since_drift = 1;
+}
+
+/**
+ * @brief Clear the fresh-claim mark of a #part. Called at every drift, which
+ * comes after the time step of the claim step, and at first initialisation.
+ *
+ * @param p The particle.
+ */
+void radiation_clear_part_claimed_since_drift(struct part *p) {
+  p->feedback_data.HII_claimed_since_drift = 0;
+}
+
+/**
+ * @brief Time-step bound of a #part freshly claimed by an HII pass: the
+ * remaining life of its tag.
+ *
+ * A particle active in the claim step cannot act on the time-step
+ * synchronization the claim asks for. Without this bound it keeps its long
+ * step and stays cold until that step ends. Cooling heats tagged gas at its
+ * next call, also after the end time, so the floors only delay the heating.
+ *
+ * @param p The particle.
+ * @param e The #engine.
+ * @return The bound (before the cosmology factor), or FLT_MAX for a particle
+ * not claimed since its last drift or whose tag has ended.
+ */
+float radiation_hii_claim_part_timestep(const struct part *p,
+                                        const struct engine *e) {
+  if (!p->feedback_data.HII_claimed_since_drift || !p->feedback_data.is_ionized)
+    return FLT_MAX;
+
+  const double remaining = p->feedback_data.end_time - e->time;
+  if (remaining <= 0.) return FLT_MAX;
+
+  /* The shortest tag the scheme intends, and a factor 2 above dt_min after
+     the cosmology factor against rounding under -ffast-math. */
+  const double floor_tag = 2. * e->feedback_props->HII_rebuild_floor_Myr;
+  const double floor_dt_min = 2. * e->dt_min / e->cosmology->time_step_factor;
+  return (float)max3(remaining, floor_tag, floor_dt_min);
 }
 
 /**

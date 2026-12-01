@@ -47,6 +47,7 @@
 #define default_HII_random_cone_frame_per_star 1
 #define default_HII_cone_frame_redraw_period 0
 #define default_HII_rebuild_floor_Myr 1e-4
+#define default_HII_carry_photons_at_coverage_stop 1
 /* One kernel support radius: the largest path with the star inside the
  * receiver's kernel. */
 #define default_ISRF_extinction_path_in_kernel_radii 1.0
@@ -213,6 +214,8 @@ feedback_props_print_radiation(const struct feedback_props *feedback_props) {
             feedback_props->HII_rebuild_time);
     message("HII rebuild floor (internal units)                         = %g",
             feedback_props->HII_rebuild_floor_Myr);
+    message("HII carry photons at the coverage stop                     = %s",
+            feedback_props->HII_carry_photons_at_coverage_stop ? "on" : "off");
   }
 
   /* ISRF */
@@ -228,6 +231,14 @@ feedback_props_print_radiation(const struct feedback_props *feedback_props) {
                                                                       : "OFF");
     message("ISRF LW dissociation factor bound                          = %.6g",
             feedback_props->ISRF_packet_constants.LW_dissociating_factor_max);
+    message("ISRF cooling reads                                         = %s",
+            feedback_props->ISRF_packet_constants.cooling_reads_own_field
+                ? "own field"
+                : "kernel mean");
+    message(
+        "ISRF cooling dissociating input                            = %s",
+        radiation_dissociating_input_name(
+            feedback_props->ISRF_packet_constants.cooling_dissociating_input));
     if (feedback_props->ISRF_propagation) {
       message(
           "ISRF transport                                             = packet "
@@ -252,6 +263,10 @@ feedback_props_print_radiation(const struct feedback_props *feedback_props) {
         message(
             "ISRF packet light speed time step margin                   = %g",
             feedback_props->ISRF_packet_light_speed_time_step_margin);
+      if (feedback_props->ISRF_packet_minimum_hop_speed > 0.f)
+        message(
+            "ISRF packet minimum hop speed (internal units)             = %g",
+            feedback_props->ISRF_packet_minimum_hop_speed);
       message("ISRF packet field read mean time (internal units, 0 = off) = %g",
               feedback_props->ISRF_packet_read_mean_time);
       message("ISRF H2 line absorption along the packet path              = %s",
@@ -481,10 +496,12 @@ feedback_props_init_radiation_switches(struct feedback_props *fp,
  * @param phys_const The physical constants in the internal unit system.
  * @param us The internal unit system.
  * @param params The parsed parameters.
+ * @param hydro_props The hydro properties, for the Sobolev length floor.
  */
 __attribute__((always_inline)) INLINE static void feedback_props_init_radiation(
     struct feedback_props *fp, const struct phys_const *phys_const,
-    const struct unit_system *us, struct swift_params *params) {
+    const struct unit_system *us, struct swift_params *params,
+    const struct hydro_props *hydro_props) {
 
   const double Myr_internal_units = 1e6 * phys_const->const_year;
 
@@ -539,6 +556,18 @@ __attribute__((always_inline)) INLINE static void feedback_props_init_radiation(
       &fp->ISRF_packet_constants;
   packet_constants->LW_population_track = 0;
   packet_constants->LW_dissociating_factor_max = 1.f;
+  packet_constants->cooling_reads_own_field = 0;
+  packet_constants->cooling_dissociating_input =
+      radiation_dissociating_input_kernel_mean;
+  packet_constants->density_gradient =
+      radiation_selection_wants_density_gradient(params);
+  packet_constants->sobolev_floor_over_h = 1.f / hydro_props->eta_neighbours;
+  if (packet_constants->density_gradient &&
+      packet_constants->sobolev_floor_over_h > kernel_gamma)
+    error(
+        "SPH:resolution_eta = %g is below 1 / kernel_gamma: the floor h / eta "
+        "of the Sobolev length would exceed its cap kernel_gamma h.",
+        hydro_props->eta_neighbours);
 
   if (fp->radiation_policy & radiation_policy_isrf) {
     fp->ISRF_propagation = (char)parser_get_opt_param_int(
@@ -569,12 +598,66 @@ __attribute__((always_inline)) INLINE static void feedback_props_init_radiation(
       error("The LW dissociation factor bound is %g without the factor.",
             packet_constants->LW_dissociating_factor_max);
 
+    const int own_field = parser_get_opt_param_int(
+        params, "GEARFeedback:ISRF_cooling_reads_own_field", 0);
+    if (own_field != 0 && own_field != 1)
+      error(
+          "GEARFeedback:ISRF_cooling_reads_own_field must be 0 or 1 (got %d).",
+          own_field);
+    if (own_field && !fp->ISRF_propagation)
+      error(
+          "GEARFeedback:ISRF_cooling_reads_own_field: 1 acts on the "
+          "transported light, which needs GEARFeedback:ISRF_propagation: 1.");
+    packet_constants->cooling_reads_own_field = own_field;
+
     const int H2_line_absorption = parser_get_opt_param_int(
         params, "GEARFeedback:ISRF_H2_line_absorption", 0);
     if (H2_line_absorption != 0 && H2_line_absorption != 1)
       error("GEARFeedback:ISRF_H2_line_absorption must be 0 or 1 (got %d).",
             H2_line_absorption);
     fp->ISRF_H2_line_absorption = (char)H2_line_absorption;
+
+    char dissociating_input[PARSER_MAX_LINE_SIZE];
+    parser_get_opt_param_string(
+        params, "GEARFeedback:ISRF_cooling_dissociating_input",
+        dissociating_input, radiation_dissociating_input_name_kernel_mean);
+    if (strcmp(dissociating_input,
+               radiation_dissociating_input_name_kernel_mean) == 0)
+      packet_constants->cooling_dissociating_input =
+          radiation_dissociating_input_kernel_mean;
+    else if (strcmp(dissociating_input,
+                    radiation_dissociating_input_name_own_transmission) == 0)
+      packet_constants->cooling_dissociating_input =
+          radiation_dissociating_input_own_transmission;
+    else if (strcmp(dissociating_input,
+                    radiation_dissociating_input_name_log_mean_transmission) ==
+             0)
+      packet_constants->cooling_dissociating_input =
+          radiation_dissociating_input_log_mean_transmission;
+    else
+      error(
+          "GEARFeedback:ISRF_cooling_dissociating_input must be %s, %s or "
+          "%s, got '%s'.",
+          radiation_dissociating_input_name_kernel_mean,
+          radiation_dissociating_input_name_own_transmission,
+          radiation_dissociating_input_name_log_mean_transmission,
+          dissociating_input);
+    if (packet_constants->cooling_dissociating_input !=
+            radiation_dissociating_input_kernel_mean &&
+        packet_constants->cooling_reads_own_field)
+      error(
+          "GEARFeedback:ISRF_cooling_dissociating_input '%s' acts on the "
+          "kernel mean field: it needs "
+          "GEARFeedback:ISRF_cooling_reads_own_field 0.",
+          dissociating_input);
+    if (packet_constants->cooling_dissociating_input !=
+            radiation_dissociating_input_kernel_mean &&
+        !H2_line_absorption)
+      error(
+          "GEARFeedback:ISRF_cooling_dissociating_input '%s' needs "
+          "GEARFeedback:ISRF_H2_line_absorption 1.",
+          dissociating_input);
+
     if (fp->ISRF_H2_line_absorption && !fp->ISRF_propagation)
       error(
           "GEARFeedback:ISRF_H2_line_absorption: 1 acts on the transported "
@@ -595,9 +678,8 @@ __attribute__((always_inline)) INLINE static void feedback_props_init_radiation(
           "sizeof(struct part) is 4096 B in this build (%d chemistry "
           "elements). A particle of exactly 4096 bytes costs about 7 per cent "
           "more CPU time in a test without H2 line absorption; the cost with "
-          "it on was not measured. Change the size of "
-          "feedback_part_data.ISRF_packet_stride_padding or the number of "
-          "chemistry elements.",
+          "it on was not measured. Pad feedback_part_data or change the "
+          "number of chemistry elements.",
           n_elements);
 
     /* Parsed even with ISRF_propagation off. */
@@ -618,6 +700,22 @@ __attribute__((always_inline)) INLINE static void feedback_props_init_radiation(
 
     feedback_props_read_packet_light_speed(params, fp);
 
+    const float minimum_hop_speed_km_s = parser_get_opt_param_float(
+        params, "GEARFeedback:ISRF_packet_minimum_hop_speed_km_s", 0.f);
+    if (!(minimum_hop_speed_km_s >= 0.f))
+      error(
+          "GEARFeedback:ISRF_packet_minimum_hop_speed_km_s must be >= 0 (got "
+          "%g).",
+          minimum_hop_speed_km_s);
+    if (minimum_hop_speed_km_s > 0.f &&
+        fp->ISRF_packet_light_speed != isrf_packet_light_speed_cap)
+      error(
+          "GEARFeedback:ISRF_packet_minimum_hop_speed_km_s acts only with "
+          "GEARFeedback:ISRF_packet_light_speed: cap.");
+    fp->ISRF_packet_minimum_hop_speed =
+        1e5 * minimum_hop_speed_km_s /
+        units_cgs_conversion_factor(us, UNIT_CONV_SPEED);
+
     fp->ISRF_packet_constants.cone_power = parser_get_opt_param_float(
         params, "GEARFeedback:ISRF_packet_cone_power",
         default_ISRF_packet_cone_power);
@@ -628,6 +726,15 @@ __attribute__((always_inline)) INLINE static void feedback_props_init_radiation(
       error(
           "GEARFeedback:ISRF_packet_read_mean_time_Myr must be >= 0 (got %g).",
           fp->ISRF_packet_read_mean_time);
+    /* A running mean can keep the LW energy above 0 in a step with no light,
+       where the log of the transmission comes from sums of 0. */
+    if (packet_constants->cooling_dissociating_input ==
+            radiation_dissociating_input_log_mean_transmission &&
+        fp->ISRF_packet_read_mean_time > 0.f)
+      error(
+          "GEARFeedback:ISRF_cooling_dissociating_input '%s' needs "
+          "GEARFeedback:ISRF_packet_read_mean_time_Myr 0.",
+          radiation_dissociating_input_name_log_mean_transmission);
     fp->ISRF_packet_read_mean_time *= Myr_internal_units;
 
     float frame_angles_deg[3] = {default_ISRF_packet_octant_frame_angle_x_deg,
@@ -761,6 +868,16 @@ __attribute__((always_inline)) INLINE static void feedback_props_init_radiation(
           "(above twice the rebuild time, photons are lost).",
           fp->HII_rebuild_floor_Myr, fp->HII_rebuild_time);
 
+    const int carry_photons = parser_get_opt_param_int(
+        params, "GEARFeedback:HII_carry_photons_at_coverage_stop",
+        default_HII_carry_photons_at_coverage_stop);
+    if (carry_photons != 0 && carry_photons != 1)
+      error(
+          "GEARFeedback:HII_carry_photons_at_coverage_stop must be 0 or 1, "
+          "got %d.",
+          carry_photons);
+    fp->HII_carry_photons_at_coverage_stop = (char)carry_photons;
+
     /* Convert to internal units */
     const double m_p_cgs = phys_const->const_proton_mass *
                            units_cgs_conversion_factor(us, UNIT_CONV_MASS);
@@ -771,6 +888,18 @@ __attribute__((always_inline)) INLINE static void feedback_props_init_radiation(
     fp->HII_rebuild_time *= Myr_internal_units;
     fp->HII_rebuild_floor_Myr *= Myr_internal_units;
   }
+}
+
+/**
+ * @brief Shortest interval between two HII passes of a star
+ * (GEARFeedback:HII_rebuild_floor_Myr), in internal units.
+ *
+ * @param feedback_props The #feedback_props.
+ * @return The floor of the HII rebuild interval.
+ */
+__attribute__((always_inline)) INLINE static float
+feedback_get_HII_rebuild_floor(const struct feedback_props *feedback_props) {
+  return feedback_props->HII_rebuild_floor_Myr;
 }
 
 #endif /* SWIFT_FEEDBACK_GEAR_RADIATION_PROPERTIES_H */

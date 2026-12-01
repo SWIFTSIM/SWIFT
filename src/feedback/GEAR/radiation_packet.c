@@ -3523,12 +3523,14 @@ static double radiation_packet_waiting_LW_energy(
  * flushed share gets a column at least its own, several in one slot get less.
  * @param alpha Exponent of the fit.
  * @param b5 Thermal line width of H2 of the fit in km/s.
+ * @param N_guess First guess of the column in cm^-2, or 0 for none.
  * @return The column in cm^-2.
  */
 static double radiation_packet_line_harmonic_column(const double dissociating,
                                                     double over_factor,
                                                     const double alpha,
-                                                    const double b5) {
+                                                    const double b5,
+                                                    const double N_guess) {
   if (!(b5 > 0.)) return 0.;
   /* A sum of 0 means a flushed float sum: the column cannot be recovered. */
   if (!(over_factor > 0.)) over_factor = FLT_MIN;
@@ -3536,7 +3538,7 @@ static double radiation_packet_line_harmonic_column(const double dissociating,
   if (f >= radiation_h2_shielding_factor_at_zero() *
                (1. - RADIATION_PACKET_LINE_CLEAR_TOLERANCE))
     return 0.;
-  return radiation_h2_shielding_inverse(f, alpha, b5);
+  return radiation_h2_shielding_inverse_from(f, alpha, b5, N_guess);
 }
 
 /**
@@ -3648,7 +3650,7 @@ static void radiation_packet_line_end(
       else
         N = radiation_packet_line_harmonic_column(
             released_dissociating, released_over_factor,
-            fd->H2_shielding_exponent, fd->H2_line_width_km_s);
+            fd->H2_shielding_exponent, fd->H2_line_width_km_s, st->held_column);
     }
   }
   sl->H2_transmission = (float)t;
@@ -3681,7 +3683,7 @@ void radiation_packet_line_refit(struct part *p, const float old_alpha,
     const double B = sl->H2_waiting_energy_over_factor;
     if (!(A > 0.) || !(B > 0.) || !(B < (double)FLT_MAX)) continue;
     const double N =
-        radiation_packet_line_harmonic_column(A, B, old_alpha, old_b5);
+        radiation_packet_line_harmonic_column(A, B, old_alpha, old_b5, 0.);
     if (!(N > 0.)) continue;
     const double f = b5 > 0. ? radiation_h2_shielding_factor(N, alpha, b5)
                              : radiation_h2_shielding_factor_at_zero();
@@ -3696,8 +3698,10 @@ void radiation_packet_line_refit(struct part *p, const float old_alpha,
  *
  * The origin is the energy-weighted mean of the arriving origins and the
  * direction points from it to the particle. The reservoir releases the part due
- * in the step that ends now, `dt / t_rem`, with `dt` and `t_rem` measured from
- * the start of that step, and all of it once `t_rem <= dt`. A share with `n dt`
+ * since the last merge, `dt / t_rem`, with `dt` and `t_rem` measured from that
+ * merge, and all of it once `t_rem <= dt`. A synchronisation or the time-step
+ * limiter can cut the step of an inactive particle without a merge, so the last
+ * merge can lie before the start of the time bin. A share with `n dt`
  * to run is met by `n` merges that release `1/n`, `1/(n-1)` of the rest, ...,
  * so each takes `1/n` of it. Same with proper-time steps.
  *
@@ -3705,7 +3709,7 @@ void radiation_packet_line_refit(struct part *p, const float old_alpha,
  *
  * @param sl The slot.
  * @param ti_current Time of the merge, the end of the particle's last step.
- * @param ti_step Length of that last step.
+ * @param ti_begin Time of the previous merge, the start of the light held now.
  * @param time_base Physical length of one integer time step. Under cosmology
  * it is a step in `ln a`, so @p cosmo is used instead.
  * @param cosmo The cosmological model, or NULL in a static box.
@@ -3713,12 +3717,12 @@ void radiation_packet_line_refit(struct part *p, const float old_alpha,
  */
 static void radiation_packet_merge_slot_unlimited(
     struct feedback_isrf_packet_slot_data *sl, const integertime_t ti_current,
-    const integertime_t ti_step, const double time_base,
+    const integertime_t ti_begin, const double time_base,
     const struct cosmology *cosmo, const uint32_t salt) {
 
   float release = 1.f;
   if (sl->reservoir_end_ti > ti_current) {
-    const integertime_t ti_begin = ti_current - ti_step;
+    const integertime_t ti_since_merge = ti_current - ti_begin;
     double t_rem;
     double dt;
     if (cosmo != NULL) {
@@ -3726,7 +3730,7 @@ static void radiation_packet_merge_slot_unlimited(
       dt = cosmology_get_delta_time(cosmo, ti_begin, ti_current);
     } else {
       t_rem = (double)(sl->reservoir_end_ti - ti_begin) * time_base;
-      dt = (double)ti_step * time_base;
+      dt = (double)ti_since_merge * time_base;
     }
 
     if (t_rem > dt) release = (float)(dt / t_rem);
@@ -4051,8 +4055,9 @@ INLINE static void radiation_packet_diag_waiting(
  *
  * @param p The particle, active.
  * @param ti_current Time of the merge, the end of the particle's last step.
- * @param ti_step Length of the particle's last step. It sets the release of
- * the reservoir and stands in for the next step in `step_end_ti`.
+ * @param ti_step Length of the particle's last step. It stands in for the next
+ * step in `step_end_ti`. The release of the reservoir counts from the previous
+ * merge, which is earlier than `ti_current - ti_step` after a cut step.
  * @param time_base Physical length of one integer time step. Under cosmology
  * it is a step in `ln a`, so @p cosmo is used instead.
  * @param cosmo The cosmological model, or NULL in a static box.
@@ -4072,6 +4077,12 @@ void radiation_packet_merge(
     error("Particle %lld still holds a packet at its merge.", p->id);
 #endif
 
+  /* The last merge, read before the step fields are overwritten. It lies
+     before the start of the time bin when a cut shortened the step. */
+  integertime_t ti_last_merge = ti_current - ti_step;
+  if (pk->has_merged_step)
+    ti_last_merge = min(ti_last_merge, pk->step_end_ti - pk->step_ti);
+
   if (ti_step > 0) pk->has_merged_step = 1;
 
   const int with_dissociating =
@@ -4088,7 +4099,7 @@ void radiation_packet_merge(
                                     &line);
 
       radiation_packet_merge_slot_unlimited(
-          &pk->slot[s], ti_current, ti_step, time_base, cosmo,
+          &pk->slot[s], ti_current, ti_last_merge, time_base, cosmo,
           radiation_packet_salt_index(salt, (uint32_t)s));
       radiation_packet_check_slot_direction(&pk->slot[s], s,
                                             constants->octant_frame);
@@ -4164,6 +4175,66 @@ void radiation_packet_set_first_step(
 }
 
 /**
+ * @brief Store the natural log of the H2 transmission of the own light of this
+ * step: the dissociating over the LW energy, from the double sums.
+ *
+ * The double sums do not read the stored single-precision dissociating energy,
+ * whose flush to zero depends on the units. The LW sum adds float products,
+ * which can flush in a slot where the double dissociating product does not.
+ * A transmission of 0 is stored as #RADIATION_PACKET_LN_TRANSMISSION_FLOOR.
+ * The two logs are subtracted, so that the ratio is never formed. A particle
+ * with no LW light stores the floor too.
+ *
+ * Kept out of line so that the code of the default kernel mean is the one
+ * compiled without the log-mean transmission input.
+ *
+ * @param p The particle.
+ * @param dissociating Dissociating energy of the own light, double sum.
+ * @param lw LW energy of the own light, double sum.
+ */
+__attribute__((noinline)) static void radiation_packet_set_ln_transmission(
+    struct part *p, const double dissociating, const double lw) {
+
+  double ln_transmission = RADIATION_PACKET_LN_TRANSMISSION_FLOOR;
+  if (dissociating > 0. && lw > 0.) {
+    ln_transmission = log(dissociating) - log(lw);
+    if (ln_transmission < RADIATION_PACKET_LN_TRANSMISSION_FLOOR)
+      ln_transmission = RADIATION_PACKET_LN_TRANSMISSION_FLOOR;
+  }
+  p->feedback_data.LW_ln_transmission = (float)ln_transmission;
+}
+
+/**
+ * @brief Force loop, log-mean transmission input: add a neighbour with own LW
+ * light to the weighted sum of the clipped difference of its log transmission
+ * from that of the particle updated in this visit.
+ *
+ * The difference is clipped to +-#RADIATION_PACKET_LN_TRANSMISSION_CLIP, so
+ * that a neighbour in the shadow or with almost no light cannot move the mean
+ * by more than its weight times the clip.
+ *
+ * Out of line for the reason given at #radiation_packet_set_ln_transmission.
+ *
+ * @param w Kernel weight times neighbour mass.
+ * @param pi The updated particle.
+ * @param pj The neighbour.
+ */
+__attribute__((noinline)) void radiation_packet_gather_ln_transmission(
+    const float w, struct part *pi, const struct part *pj) {
+
+  if (pj->feedback_data.isrf_packet.band[ISRF_OPERATOR_LW].field_energy > 0.f) {
+    float difference = pj->feedback_data.LW_ln_transmission -
+                       pi->feedback_data.LW_ln_transmission;
+    if (difference > RADIATION_PACKET_LN_TRANSMISSION_CLIP)
+      difference = RADIATION_PACKET_LN_TRANSMISSION_CLIP;
+    else if (difference < -RADIATION_PACKET_LN_TRANSMISSION_CLIP)
+      difference = -RADIATION_PACKET_LN_TRANSMISSION_CLIP;
+    pi->feedback_data.ngb_ln_transmission_sum += w * difference;
+    pi->feedback_data.ngb_ln_transmission_weight += w;
+  }
+}
+
+/**
  * @brief End of the gradient loop: normalise the forward advance of each slot
  * and read the own field off the held packets, or let a slot with no
  * downstream neighbour escape into the ledger.
@@ -4178,7 +4249,7 @@ void radiation_packet_set_first_step(
  * @param p The particle.
  * @param a Current scale factor.
  * @param speed_of_light Speed of light.
- * @param dt Physical length of the particle's step.
+ * @param dt Physical time since the last merge of the particle.
  * @param tau Time constant of the running mean. 0 or less is off.
  * @param constants The #radiation_packet_constants.
  */
@@ -4259,6 +4330,9 @@ void radiation_packet_end_gradient(
     p->feedback_data.LW_line_H2_column =
         field_dissociating > 0. ? (float)(field_column_sum / field_dissociating)
                                 : 0.f;
+    if (p->feedback_data.ISRF_log_mean_transmission_input)
+      radiation_packet_set_ln_transmission(p, field_dissociating,
+                                           field_energy[ISRF_OPERATOR_LW]);
   }
 }
 
@@ -4290,6 +4364,9 @@ void radiation_packet_end_force(struct part *p) {
        (double)mw * (double)pk->field_dissociating_energy) *
       (double)norm;
 
+  if (p->feedback_data.ISRF_log_mean_transmission_input)
+    radiation_packet_gather_ln_transmission(mw, p, p);
+
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
     struct feedback_isrf_packet_band_data *band = &pk->band[b];
     band->ngb_mean_field_energy =
@@ -4300,10 +4377,50 @@ void radiation_packet_end_force(struct part *p) {
 }
 
 /**
+ * @brief The H2-dissociating energy of the two inputs that multiply the kernel
+ * mean of the LW energy with a transmission. Out of line, like
+ * #radiation_packet_set_ln_transmission.
+ *
+ * With #radiation_dissociating_input_own_transmission the transmission is
+ * that of the particle's own light. With
+ * #radiation_dissociating_input_log_mean_transmission it is the clipped log
+ * mean over the neighbours and the particle with own LW light. With either, a
+ * particle with no own LW light keeps the kernel mean of the dissociating
+ * energy.
+ *
+ * @param p The particle, after the force loop and #radiation_packet_end_force.
+ * @param input The #radiation_dissociating_input.
+ * @param lw_mean Kernel mean of the LW energy.
+ * @param kernel_mean Kernel mean of the dissociating energy.
+ * @return The dissociating energy, before the cap.
+ */
+__attribute__((noinline)) static double
+radiation_packet_dissociating_from_transmission(const struct part *p,
+                                                const int input,
+                                                const double lw_mean,
+                                                const double kernel_mean) {
+
+  const struct feedback_part_data *fd = &p->feedback_data;
+  const float lw_own = fd->isrf_packet.band[ISRF_OPERATOR_LW].field_energy;
+  if (!(lw_own > 0.f)) return kernel_mean;
+
+  if (input == radiation_dissociating_input_own_transmission)
+    return lw_mean *
+           ((double)fd->isrf_packet.field_dissociating_energy / (double)lw_own);
+
+  if (!(fd->ngb_ln_transmission_weight > 0.f)) return kernel_mean;
+  return lw_mean * exp((double)fd->LW_ln_transmission +
+                       (double)fd->ngb_ln_transmission_sum /
+                           (double)fd->ngb_ln_transmission_weight);
+}
+
+/**
  * @brief Write the kernel mean of the own field into the band moments: PE to
  * PE and LW to LW, which the cooling reads, and the LW photon number
  * (`N E_lo`) to LW_PHOTON, which only the snapshot output reads. Also set the
- * LW energy that dissociates H2.
+ * LW energy that dissociates H2. With
+ * #radiation_packet_constants.cooling_reads_own_field the particle's own field
+ * replaces the kernel mean in all of them.
  *
  * Overwrites the moments, including any value from the initial conditions. Call
  * after #radiation_packet_end_force.
@@ -4315,21 +4432,31 @@ void radiation_packet_couple_field(
     struct part *p, const struct radiation_packet_constants *constants) {
 
   const struct feedback_isrf_packet_data *pk = &p->feedback_data.isrf_packet;
+  const int own = constants->cooling_reads_own_field;
 
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++)
     p->feedback_data.isrf_moment[radiation_isrf_operator_owner[b]].u =
-        (double)pk->band[b].ngb_mean_field_energy;
+        own ? (double)pk->band[b].field_energy
+            : (double)pk->band[b].ngb_mean_field_energy;
 
   p->feedback_data.isrf_moment[ISRF_MOMENT_LW_PHOTON].u =
-      (double)pk->band[ISRF_OPERATOR_LW].ngb_mean_field_photons;
+      own ? (double)pk->band[ISRF_OPERATOR_LW].field_photons
+          : (double)pk->band[ISRF_OPERATOR_LW].ngb_mean_field_photons;
 
   /* The LW sum is in float and can flush to 0 where the double sum does not:
      the lines remove light, they never add it, and no star has a factor above
      the bound. */
-  const double lw = (double)pk->band[ISRF_OPERATOR_LW].ngb_mean_field_energy;
+  const double lw =
+      own ? (double)pk->band[ISRF_OPERATOR_LW].field_energy
+          : (double)pk->band[ISRF_OPERATOR_LW].ngb_mean_field_energy;
   const double dissociating_max =
       (double)constants->LW_dissociating_factor_max * lw;
-  double dissociating = pk->ngb_mean_field_dissociating_energy;
+  double dissociating = own ? (double)pk->field_dissociating_energy
+                            : pk->ngb_mean_field_dissociating_energy;
+  if (constants->cooling_dissociating_input !=
+      radiation_dissociating_input_kernel_mean)
+    dissociating = radiation_packet_dissociating_from_transmission(
+        p, constants->cooling_dissociating_input, lw, dissociating);
   if (dissociating > dissociating_max) dissociating = dissociating_max;
   p->feedback_data.LW_dissociating_u = dissociating;
 }
