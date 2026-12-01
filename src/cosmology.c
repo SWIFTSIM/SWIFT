@@ -576,9 +576,24 @@ double neutrino_density_integrate(gsl_integration_workspace *space, double y) {
 #endif
 
 #ifdef HAVE_LIBGSL
-/* The right-hand side of the ODE */
-int dcdm_func(double log_a, const double y[], double f[], void *params) {
-  struct cosmology *c = (struct cosmology *)params;
+/**
+ * @brief Right-hand side of the ODE system for the decaying dark matter (dcdm)
+ * and dark radiation (dr) densities, integrated in log(a).
+ *
+ * The state vector is y = {rho_dcdm(a), rho_dr(a)} / rho_crit,0. In terms of
+ * the effective present-day density parameters Omega_dcdm(a) = y[0] * a^3 and
+ * Omega_dr(a) = y[1] * a^4, the Hubble rate is self-consistent and includes
+ * both species.
+ *
+ * @param log_a Natural log of the scale-factor.
+ * @param y The current state vector.
+ * @param f (return) The derivatives d y / d log(a).
+ * @param params The #cosmology.
+ * @return GSL_SUCCESS.
+ */
+static int dcdm_func(double log_a, const double y[], double f[],
+                     void *params) {
+  const struct cosmology *c = (const struct cosmology *)params;
   const double a = exp(log_a);
   const double Omega_nu = cosmology_get_neutrino_density(c, a);
   const double Omega_dcdm = y[0] * (a * a * a);
@@ -604,43 +619,50 @@ int dcdm_func(double log_a, const double y[], double f[], void *params) {
   return GSL_SUCCESS;
 }
 
-int integrate_Omega_dcdmdr(double Omega_dcdm_ini, double a_end,
-                           double Omega_dcdm_dr[2], struct cosmology *c) {
+/**
+ * @brief Integrate the dcdm and dr densities from the start of the dcdm tables
+ * (where there is no dark radiation yet) to a given scale-factor.
+ *
+ * @param Omega_dcdm_ini The effective dcdm density parameter at the start.
+ * @param a_end The scale-factor to integrate to.
+ * @param Omega_dcdm_dr (return) {rho_dcdm, rho_dr} / rho_crit,0 at a_end.
+ * @param c The #cosmology.
+ */
+static void integrate_Omega_dcdmdr(const double Omega_dcdm_ini,
+                                   const double a_end, double Omega_dcdm_dr[2],
+                                   const struct cosmology *c) {
 
   /* GSL ODE integrator */
-  gsl_odeiv2_system sys = {dcdm_func, NULL, 2, c};
-  gsl_odeiv2_driver *d;
+  gsl_odeiv2_system sys = {dcdm_func, NULL, 2, (void *)c};
+  gsl_odeiv2_driver *d = gsl_odeiv2_driver_alloc_y_new(
+      &sys, gsl_odeiv2_step_rk8pd, 1e-13, 1e-13, 1e-13);
 
-  /* Allocate GSL ODE driver */
-  d = gsl_odeiv2_driver_alloc_y_new(&sys, gsl_odeiv2_step_rk8pd, 1e-13, 1e-13,
-                                    1e-13);
-
-  /* Reset the integration to the start of the tables (no dark radiation) */
+  /* Initial conditions: no dark radiation yet */
   const double a_start = exp(c->log_a_dcdm_begin);
   Omega_dcdm_dr[0] = Omega_dcdm_ini / (a_start * a_start * a_start);
-  Omega_dcdm_dr[1] = 0;
-
-  /* Integrate the ODE from the start to the requested scale-factor */
-  double log_a = c->log_a_dcdm_begin;
-  double log_a_final = log(a_end);
+  Omega_dcdm_dr[1] = 0.;
 
   /* Integrate */
-  int status = gsl_odeiv2_driver_apply(d, &log_a, log_a_final, Omega_dcdm_dr);
+  double log_a = c->log_a_dcdm_begin;
+  const int status =
+      gsl_odeiv2_driver_apply(d, &log_a, log(a_end), Omega_dcdm_dr);
 
-  /* Catch errors */
-  if (status != GSL_SUCCESS) {
-    error("ERROR: GSL ODE driver returned error code %d.\n", status);
-    return status;
-  }
-
-  /* Free the GSL ODE drive */
   gsl_odeiv2_driver_free(d);
 
-  return GSL_SUCCESS;
+  if (status != GSL_SUCCESS)
+    error("GSL ODE driver returned error code %d.", status);
 }
 
-double shoot_Omega_dcdm(double Omega_dcdm_ini, void *params) {
-  struct cosmology *c = (struct cosmology *)params;
+/**
+ * @brief Function whose root is the initial dcdm density: the difference
+ * between the present-day dcdm + dr density obtained from a given initial
+ * value and the target Omega_dcdmdr_0.
+ *
+ * @param Omega_dcdm_ini The trial initial dcdm density parameter.
+ * @param params The #cosmology.
+ */
+static double shoot_Omega_dcdm(double Omega_dcdm_ini, void *params) {
+  const struct cosmology *c = (const struct cosmology *)params;
 
   /* Integrate the dcdm and dr densities up to z = 0 */
   double Omega_dcdm_dr[2];
@@ -793,7 +815,7 @@ static void cosmology_dcdm_table_range(struct cosmology *c) {
 void cosmology_init_dcdmdr_tables(struct cosmology *c) {
 
   /* Skip if we have no decaying dark matter and dark radiation */
-  if (c->Omega_dcdmdr_0 == 0) return;
+  if (c->Omega_dcdmdr_0 == 0.) return;
 
 #ifdef HAVE_LIBGSL
 
@@ -1729,8 +1751,8 @@ double cosmology_get_neutrino_density(const struct cosmology *c, double a) {
 }
 
 /**
- * @brief Compute decaying dark matter density parameter Omega_cdm at the given
- * scale-factor. This is the effective present day value, i.e. must be
+ * @brief Compute the decaying dark matter density parameter Omega_dcdm at the
+ * given scale-factor. This is the effective present day value, i.e. must be
  * multiplied by (1+z)^3
  *
  * @param c The current #cosmology.
@@ -1739,7 +1761,7 @@ double cosmology_get_neutrino_density(const struct cosmology *c, double a) {
  */
 double cosmology_get_dcdm_density(const struct cosmology *c, double a) {
 
-  if (c->Omega_dcdmdr_0 == 0) return 0.;
+  if (c->Omega_dcdmdr_0 == 0.) return 0.;
 
   const double log_a = log(a);
 
@@ -1758,7 +1780,7 @@ double cosmology_get_dcdm_density(const struct cosmology *c, double a) {
 }
 
 /**
- * @brief Compute dark radiation density parameter Omega_cdm at the given
+ * @brief Compute the dark radiation density parameter Omega_dr at the given
  * scale-factor. This is the effective present day value, i.e. must be
  * multiplied by (1+z)^4
  *
@@ -1768,7 +1790,7 @@ double cosmology_get_dcdm_density(const struct cosmology *c, double a) {
  */
 double cosmology_get_dr_density(const struct cosmology *c, double a) {
 
-  if (c->Omega_dcdmdr_0 == 0) return 0.;
+  if (c->Omega_dcdmdr_0 == 0.) return 0.;
 
   const double log_a = log(a);
 
