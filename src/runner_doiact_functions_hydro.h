@@ -2087,6 +2087,12 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
 
     const float hi = pi->h;
 
+    /* All the pairs of pi have h above the range of this level */
+    if (hi >= h_hi) continue;
+
+    /* Smallest h of pj that puts the pair in the range of this level */
+    const float hj_lo = (hi >= h_lo) ? 0.f : h_lo;
+
     /* Is there anything we need to interact with (for this specific hi) ? */
     const double di = sort_i[pid].d + hi * kernel_gamma + dx_max - rshift;
     if (di < dj_min) continue;
@@ -2150,6 +2156,10 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
         if (part_is_inhibited(pj, e)) continue;
 
         const float hj = pj->h;
+
+        /* Skip pairs outside the range of h of this level */
+        if (hj < hj_lo) continue;
+
         const float h_pair = max(hi, hj);
 
         /* Get the position of pj in the right frame */
@@ -2392,6 +2402,10 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
         if (part_is_inhibited(pj, e)) continue;
 
         const float hj = pj->h;
+
+        /* Skip pairs outside the range of h of this level */
+        if (hj < hj_lo || hj >= h_hi) continue;
+
         const float h_pair = max(hi, hj);
 
         /* Get the position of pj in the right frame */
@@ -2701,6 +2715,9 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
       }
     }
 #endif
+
+    /* The pairs met here have hi < hj, so hj is their key */
+    if (hj < h_lo || hj >= h_hi) continue;
 
     /* Do we need to only check active parts in ci
        (i.e. pj does not need updating) ? */
@@ -3685,6 +3702,12 @@ void DOSELF2(struct runner *r, const struct cell *c, const float h_lo,
     const float hi = pi->h;
     const float hig2 = hi * hi * kernel_gamma2;
 
+    /* All the pairs of pi have h above the range of this level */
+    if (hi >= h_hi) continue;
+
+    /* Smallest h of pj that puts the pair in the range of this level */
+    const float hj_lo = (hi >= h_lo) ? 0.f : h_lo;
+
     /* Is the ith particle active and in the range of h we care about? */
     const int update_i = PART_IS_ACTIVE(pi, e) && (hi < h_hi);
 
@@ -3699,6 +3722,10 @@ void DOSELF2(struct runner *r, const struct cell *c, const float h_lo,
 
         /* This particle's (square of) search radius. */
         const float hj = pj->h;
+
+        /* Skip pairs outside the range of h of this level */
+        if (hj < hj_lo) continue;
+
         const float hjg2 = hj * hj * kernel_gamma2;
         const float h_pair = max(hi, hj);
 
@@ -3779,6 +3806,10 @@ void DOSELF2(struct runner *r, const struct cell *c, const float h_lo,
 
         /* This particle's (square of) search radius. */
         const float hj = pj->h;
+
+        /* Skip pairs outside the range of h of this level */
+        if (hj < hj_lo || hj >= h_hi) continue;
+
         const float hjg2 = hj * hj * kernel_gamma2;
         const float h_pair = max(hi, hj);
 
