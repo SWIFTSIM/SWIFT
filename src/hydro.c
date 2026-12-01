@@ -382,9 +382,9 @@ void hydro_exact_density_check(struct space *s, const struct engine *e,
         wrong_gradient++;
       }
 #endif
-      if (check_force && !found_inhibited &&
-          (fabsf(pi->n_force / pi->n_force_exact - 1.f) > 10. * rel_tol ||
-           fabsf(pi->n_force_exact / pi->n_force - 1.f) > 10. * rel_tol)) {
+      if (check_force && !found_inhibited && pi->N_force != pi->N_force_exact &&
+          (fabsf(pi->n_force / pi->n_force_exact - 1.f) > 2e-6f ||
+           fabsf(pi->n_force_exact / pi->n_force - 1.f) > 2e-6f)) {
         message("N_FORCE: id=%lld swift=%e exact=%e", id, pi->n_force,
                 pi->n_force_exact);
         wrong_n_force++;
@@ -444,7 +444,7 @@ void hydro_exact_density_check(struct space *s, const struct engine *e,
         wrong_gradient);
 
   if (wrong_n_force)
-    message(
+    error(
         "N_force difference larger than the allowed tolerance for %d "
         "particles!",
         wrong_n_force);
