@@ -83,6 +83,40 @@ static INLINE double interp_table(const double *table, const double x,
 }
 
 /**
+ * @brief Returns the interpolated value from a table of a quantity that does
+ * not vanish at the start of the table (e.g. a density).
+ *
+ * Uses linear interpolation. Unlike interp_table(), the first bin interpolates
+ * between the value at x_min and the first entry of the table.
+ *
+ * @param table The table of value to interpolate from (should be of length
+ * cosmology_table_length).
+ * @param value_at_start The value of the quantity at x_min.
+ * @param x The value to interpolate at.
+ * @param x_min The mininum of the range of x.
+ * @param x_max The maximum of the range of x.
+ */
+static INLINE double interp_density_table(const double *table,
+                                          const double value_at_start,
+                                          const double x, const double x_min,
+                                          const double x_max) {
+
+  const double xx =
+      ((x - x_min) / (x_max - x_min)) * ((double)cosmology_table_length);
+
+  const int i = (int)xx;
+  const int ii = min(cosmology_table_length - 1, i);
+
+  /* Indicate that the whole array is aligned on boundaries */
+  swift_align_information(double, table, SWIFT_STRUCT_ALIGNMENT);
+
+  if (ii < 1)
+    return value_at_start + (table[0] - value_at_start) * xx;
+  else
+    return table[ii - 1] + (table[ii] - table[ii - 1]) * (xx - ii);
+}
+
+/**
  * @brief Invert a function y(a) which is tabulated at intervals in log(a)
  *
  * The function to invert must be monotonically increasing and is
@@ -748,6 +782,15 @@ void cosmology_init_dcdmdr_tables(struct cosmology *c) {
   const double delta_a =
       (c->log_a_end - c->log_a_begin) / cosmology_table_length;
 
+  /* Densities at the start of the table, used to interpolate in the first bin
+   * (the tables themselves start one bin after a_begin) */
+  double Omega_begin[2];
+  const double a_begin = exp(c->log_a_begin);
+  integrate_Omega_dcdmdr(c->Omega_dcdm_ini, 1e-5, a_begin, Omega_begin, c);
+  c->dcdm_density_begin = Omega_begin[0] * (a_begin * a_begin * a_begin);
+  c->dr_density_begin =
+      Omega_begin[1] * (a_begin * a_begin * a_begin * a_begin);
+
   /* Fill the density interpolation table between (a_begin, a_end) */
   for (int i = 0; i < cosmology_table_length; i++) {
     double Omega_dcdm_dr[2];
@@ -884,7 +927,7 @@ void cosmology_init_tables(struct cosmology *c) {
   c->time_interp_table_max = result;
 
   /* Integrate the time \int_{0}^{1} dt */
-  gsl_integration_qag(&F, 0., 1, 0, 1.0e-13, GSL_workspace_size,
+  gsl_integration_qag(&F, 0., 1, 0, 1.0e-10, GSL_workspace_size,
                       GSL_INTEG_GAUSS61, space, &result, &abserr);
   c->universe_age_at_present_day = result;
 
@@ -1222,6 +1265,8 @@ void cosmology_init(struct swift_params *params, const struct unit_system *us,
     c->Omega_dcdm_ini = 0.;
     c->dcdm_density_table = NULL;
     c->dr_density_table = NULL;
+    c->dcdm_density_begin = 0.;
+    c->dr_density_begin = 0.;
   }
 
   /* Initialise the interpolation tables */
@@ -1332,6 +1377,8 @@ void cosmology_init_no_cosmo(struct cosmology *c) {
   c->neutrino_density_late_table = NULL;
   c->dcdm_density_table = NULL;
   c->dr_density_table = NULL;
+  c->dcdm_density_begin = 0.;
+  c->dr_density_begin = 0.;
   c->time_interp_table_offset = 0.;
   c->scale_factor_interp_table = NULL;
   c->comoving_distance_interp_table = NULL;
@@ -1597,10 +1644,10 @@ double cosmology_get_dcdm_density(const struct cosmology *c, double a) {
   const double log_a = log(a);
 
   if (log_a <= c->log_a_begin)
-    return c->dcdm_density_table[0];
+    return c->dcdm_density_begin;
   else if (log_a < c->log_a_end)
-    return interp_table(c->dcdm_density_table, log_a, c->log_a_begin,
-                        c->log_a_end);
+    return interp_density_table(c->dcdm_density_table, c->dcdm_density_begin,
+                                log_a, c->log_a_begin, c->log_a_end);
   else
     return c->dcdm_density_table[cosmology_table_length - 1];
 }
@@ -1620,11 +1667,11 @@ double cosmology_get_dr_density(const struct cosmology *c, double a) {
 
   const double log_a = log(a);
 
-  if (log_a < c->log_a_begin)
-    return c->dr_density_table[0];
+  if (log_a <= c->log_a_begin)
+    return c->dr_density_begin;
   else if (log_a < c->log_a_end)
-    return interp_table(c->dr_density_table, log_a, c->log_a_begin,
-                        c->log_a_end);
+    return interp_density_table(c->dr_density_table, c->dr_density_begin,
+                                log_a, c->log_a_begin, c->log_a_end);
   else
     return c->dr_density_table[cosmology_table_length - 1];
 }

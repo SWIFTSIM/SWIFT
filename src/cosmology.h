@@ -283,6 +283,12 @@ struct cosmology {
   /*! Dark radiation density interpolation table */
   double *dr_density_table;
 
+  /*! Decaying cold dark matter density at the start of the table (a_begin) */
+  double dcdm_density_begin;
+
+  /*! Dark radiation density at the start of the table (a_begin) */
+  double dr_density_begin;
+
   /*! Time between Big Bang and first entry in the table */
   double time_interp_table_offset;
 
