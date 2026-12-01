@@ -98,6 +98,17 @@ int main(int argc, char *argv[]) {
   const int expected_zoom_cdim = argc > 3 ? atoi(argv[3]) : -1;
   const int expected_zoom_depth = argc > 4 ? atoi(argv[4]) : -1;
 
+  /* Optional trailing <axis> <width> <cdim> triples stretch the high
+   * resolution particles along an axis to give a non-cubic zoom region. */
+  double width[3] = {zoom_width, zoom_width, zoom_width};
+  int expected_cdim[3] = {expected_zoom_cdim, expected_zoom_cdim,
+                          expected_zoom_cdim};
+  for (int a = 5; a + 2 < argc; a += 3) {
+    const int axis = atoi(argv[a]);
+    width[axis] = atof(argv[a + 1]);
+    expected_cdim[axis] = atoi(argv[a + 2]);
+  }
+
   /* Create a structure to read file into. */
   struct swift_params param_file;
 
@@ -109,6 +120,14 @@ int main(int argc, char *argv[]) {
   bzero(s, sizeof(struct space));
   make_mock_space(s, zoom_width);
 
+  /* Stretch the zoom particles (the last 8) along any requested axes. */
+  for (size_t i = 10; i < s->nr_gparts; i++) {
+    for (int k = 0; k < 3; k++) {
+      s->gparts[i].x[k] =
+          500 + (s->gparts[i].x[k] - 500) * width[k] / zoom_width;
+    }
+  }
+
   /* Flag that we are running a zoom. */
   s->with_zoom_region = 1;
 
@@ -119,17 +138,17 @@ int main(int argc, char *argv[]) {
   /* Test what we've calculated and ensure the centre is in the centre of the
    * box. This ensures the dimensions, bounds and cdims have all been
    * calculated correctly. */
-  assert(s->zoom_props->region_lower_bounds[0] + (s->zoom_props->dim[0] / 2) ==
-         500);
-  assert(s->zoom_props->region_lower_bounds[1] + (s->zoom_props->dim[1] / 2) ==
-         500);
-  assert(s->zoom_props->region_lower_bounds[2] + (s->zoom_props->dim[2] / 2) ==
-         500);
+  for (int i = 0; i < 3; i++) {
+    /* The bounds are whole numbers of background cells, so only expect the
+     * centre to round-off. */
+    assert(fabs(s->zoom_props->region_lower_bounds[i] +
+                (s->zoom_props->dim[i] / 2) - 500) < 1e-10);
+  }
 
   if (expected_zoom_cdim > 0) {
-    assert(s->zoom_props->cdim[0] == expected_zoom_cdim);
-    assert(s->zoom_props->cdim[1] == expected_zoom_cdim);
-    assert(s->zoom_props->cdim[2] == expected_zoom_cdim);
+    assert(s->zoom_props->cdim[0] == expected_cdim[0]);
+    assert(s->zoom_props->cdim[1] == expected_cdim[1]);
+    assert(s->zoom_props->cdim[2] == expected_cdim[2]);
   }
 
   if (expected_zoom_depth >= 0) {

@@ -567,21 +567,25 @@ void zoom_apply_zoom_shift_to_particles(struct space *s, const int verbose) {
  * This function will derive the bounds of the void region and return how many
  * zoom regions tesselate the void region.
  *
- * @param s The space
- * @param ini_max_dim The dim of the zoom region before tesselating the
- * volume.
+ * The region is handled independently along each axis, so the void region
+ * need not be cubic.
  *
- * @return The number of zoom regions that tesselate the void region.
+ * @param s The space
+ * @param region_dim The dim of the zoom region along each axis before
+ * tesselating the volume.
+ *
+ * @return The number of zoom regions that tesselate the void region along the
+ * longest axis of the zoom region.
  */
-int zoom_get_void_geometry(struct space *s, const double region_dim) {
+int zoom_get_void_geometry(struct space *s, const double region_dim[3]) {
 
   /* Get the lower and upper bounds of the zoom region based on the initial
    * dimensions and the padding factor. */
   double lower_bounds[3];
   double upper_bounds[3];
   for (int i = 0; i < 3; i++) {
-    lower_bounds[i] = (s->dim[i] / 2) - (region_dim / 2.0);
-    upper_bounds[i] = (s->dim[i] / 2) + (region_dim / 2.0);
+    lower_bounds[i] = (s->dim[i] / 2) - (region_dim[i] / 2.0);
+    upper_bounds[i] = (s->dim[i] / 2) + (region_dim[i] / 2.0);
   }
 
   /* Assign these temporary bounds to the zoom region bounds, we'll overwrite
@@ -597,6 +601,28 @@ int zoom_get_void_geometry(struct space *s, const double region_dim) {
   for (int i = 0; i < 3; i++) {
     int lower = (int)floor(lower_bounds[i] * s->iwidth[i]);
     int upper = (int)floor(upper_bounds[i] * s->iwidth[i]);
+
+    /* The zoom region can never extend beyond the box because of padding. */
+    if (lower < 0 || upper >= s->cdim[i]) {
+      error(
+          "The zoom region would larger than the box along axis %d (region "
+          "bounds: [%f, %f], box size: %f). Decrease "
+          "ZoomRegion:region_pad_factor.",
+          i, lower_bounds[i], upper_bounds[i], s->dim[i]);
+    }
+
+    /* Nor can it reach the edge of a periodic box (for now). The zoom cell grid
+     * is not considered periodic anywhere in the code so we always need at
+     * least one set of background cells around the zoom region */
+    /* TODO: Relax this... shouldn't be too hard! */
+    if (s->periodic && (lower == 0 || upper == s->cdim[i] - 1)) {
+      error(
+          "The zoom region spans the box along axis %d (region bounds: [%f, "
+          "%f], box size: %f). This is not supported (for now) since the zoom "
+          "cell grid is not periodic. Decrease ZoomRegion:region_pad_factor or "
+          "increase ZoomRegion:bkg_top_level_cells.",
+          i, lower_bounds[i], upper_bounds[i], s->dim[i]);
+    }
     void_lower_bounds[i] = lower * s->width[i];
     void_upper_bounds[i] = (upper + 1) * s->width[i];
   }
@@ -612,8 +638,14 @@ int zoom_get_void_geometry(struct space *s, const double region_dim) {
     s->zoom_props->void_dim[i] = void_upper_bounds[i] - void_lower_bounds[i];
   }
 
-  /* Compute the number of zoom regions that tesselate the void region. */
-  int nr_zoom_regions = ceil(s->zoom_props->void_dim[0] / region_dim);
+  /* Compute the number of zoom regions that tessellate the longest axis of the
+   * void region.  */
+  int longest = 0;
+  for (int i = 1; i < 3; i++) {
+    if (region_dim[i] > region_dim[longest]) longest = i;
+  }
+  int nr_zoom_regions =
+      ceil(s->zoom_props->void_dim[longest] / region_dim[longest]);
 
   return nr_zoom_regions;
 }
@@ -726,20 +758,27 @@ static void zoom_get_geometry(struct space *s) {
                             s->zoom_props->region_lower_bounds[i];
   }
 
-  /* Derive the zoom depth from the requested cdim if supplied. */
+  /* Derive the zoom depth from the requested cdim (if supplied). The depth is
+   * shared by all axes, so the axis spanning the fewest background cells sets
+   * it to ensure every axis reaches the requested minimum. */
   if (s->zoom_props->zoom_cell_min_cdim > 0) {
-    s->zoom_props->zoom_cell_depth =
-        zoom_get_depth_for_cdim(s->zoom_props->dim[0], s->width[0],
-                                s->zoom_props->zoom_cell_min_cdim, NULL);
+    int shortest = 0;
+    for (int i = 1; i < 3; i++) {
+      if (zoom_get_void_cdim(s->zoom_props->dim[i], s->width[i]) <
+          zoom_get_void_cdim(s->zoom_props->dim[shortest],
+                             s->width[shortest])) {
+        shortest = i;
+      }
+    }
+    s->zoom_props->zoom_cell_depth = zoom_get_depth_for_cdim(
+        s->zoom_props->dim[shortest], s->width[shortest],
+        s->zoom_props->zoom_cell_min_cdim, NULL);
   }
-
-  /* Compute the number of zoom cells in the void region. */
-  int cdim = zoom_get_cdim_at_depth(s->zoom_props->dim[0], s->width[0],
-                                    s->zoom_props->zoom_cell_depth);
 
   /* Compute the zoom cdim and cell width. */
   for (int i = 0; i < 3; i++) {
-    s->zoom_props->cdim[i] = cdim;
+    s->zoom_props->cdim[i] = zoom_get_cdim_at_depth(
+        s->zoom_props->dim[i], s->width[i], s->zoom_props->zoom_cell_depth);
     s->zoom_props->width[i] =
         s->dim[i] /
         (s->cdim[i] * integer_pow(2, s->zoom_props->zoom_cell_depth));
@@ -1004,18 +1043,30 @@ void zoom_region_init(struct space *s, const int regridding,
   /* Apply the zoom shift to the particles. */
   zoom_apply_zoom_shift_to_particles(s, verbose);
 
-  /* The maximal particle extent is the initial dimensions of
-   * the zoom region. */
-  const double ini_dim =
-      max3(s->zoom_props->part_dim[0], s->zoom_props->part_dim[1],
-           s->zoom_props->part_dim[2]);
+  /* Which axis of the particle distribution is the longest? */
+  int longest = 0;
+  for (int i = 1; i < 3; i++) {
+    if (s->zoom_props->part_dim[i] > s->zoom_props->part_dim[longest]) {
+      longest = i;
+    }
+  }
 
-  /* Include the requested padding around the high resolution particles. */
-  double max_dim = ini_dim * s->zoom_props->user_region_pad_factor;
+  /* The particle extent along each axis is the initial dimensions of the zoom
+   * region, to which we add the requested padding around the high resolution
+   * particles. Each axis is treated independently, so the zoom region is only
+   * as large as it needs to be along each one. */
+  double max_dim[3];
+  for (int i = 0; i < 3; i++) {
+    max_dim[i] =
+        s->zoom_props->part_dim[i] * s->zoom_props->user_region_pad_factor;
+  }
 
-  /* If bkg_cdim is -1, auto-optimize to find the best value. */
+  /* If bkg_cdim is -1, auto-optimize to find the best value. This uses the
+   * longest axis, the shorter axes then cover as many of the resulting
+   * background cells as they need. */
   if (s->zoom_props->bkg_cdim[0] == -1) {
-    zoom_optimise_bkg_cells(s, ini_dim, max_dim);
+    zoom_optimise_bkg_cells(s, s->zoom_props->part_dim[longest],
+                            max_dim[longest]);
   }
 
   /* Define the background grid (we'll treat this as gospel). */
@@ -1051,23 +1102,28 @@ void zoom_region_init(struct space *s, const int regridding,
         "Initial geometry gives %d zoom regions in the void region "
         "(void_dim=[%f, %f, %f], initial_zoom_dim=[%f, %f, %f])",
         nr_zoom_regions, s->zoom_props->void_dim[0], s->zoom_props->void_dim[1],
-        s->zoom_props->void_dim[2], max_dim, max_dim, max_dim);
+        s->zoom_props->void_dim[2], max_dim[0], max_dim[1], max_dim[2]);
   }
 
   /* Construct the zoom region geometry. */
   zoom_get_geometry(s);
 
-  /* Store what the true boost factor ended up being */
-  s->zoom_props->region_pad_factor = s->zoom_props->dim[0] / ini_dim;
+  /* Store what the true boost factor ended up being. This is measured along
+   * the longest axis of the particle distribution, the shorter axes can be
+   * padded by more since each axis is rounded up to whole background cells. */
+  s->zoom_props->region_pad_factor =
+      s->zoom_props->dim[longest] / s->zoom_props->part_dim[longest];
 
   /* Ensure we haven't got a zoom region smaller than the high resolution
-   * particle distribution. */
-  if (s->zoom_props->dim[0] < ini_dim) {
-    error(
-        "Found a zoom region smaller than the high resolution particle "
-        "distribution! Adjust the cell structure "
-        "(ZoomRegion:bkg_top_level_cells, ZoomRegion:zoom_top_level_depth, "
-        "ZoomRegion:zoom_min_top_level_cells)");
+   * particle distribution along any axis. */
+  for (int i = 0; i < 3; i++) {
+    if (s->zoom_props->dim[i] < s->zoom_props->part_dim[i]) {
+      error(
+          "Found a zoom region smaller than the high resolution particle "
+          "distribution! Adjust the cell structure "
+          "(ZoomRegion:bkg_top_level_cells, ZoomRegion:zoom_top_level_depth, "
+          "ZoomRegion:zoom_min_top_level_cells)");
+    }
   }
 
   /* Let's be safe and warn if we have drastically changed the size of the
@@ -1099,9 +1155,9 @@ void zoom_region_init(struct space *s, const int regridding,
   }
 
   /* Set the minimum allowed zoom cell width. */
-  const double zoom_dmax =
-      max3(s->zoom_props->dim[0], s->zoom_props->dim[1], s->zoom_props->dim[2]);
-  s->zoom_props->cell_min = 0.99 * zoom_dmax / s->zoom_props->cdim[0];
+  s->zoom_props->cell_min =
+      0.99 * min3(s->zoom_props->width[0], s->zoom_props->width[1],
+                  s->zoom_props->width[2]);
 
   /* Set the minimum background cell size. */
   const double dmax = max3(s->dim[0], s->dim[1], s->dim[2]);
