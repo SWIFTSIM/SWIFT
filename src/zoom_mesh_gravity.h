@@ -23,6 +23,7 @@
 #include <config.h>
 
 /* Local headers. */
+#include "cell.h"
 #include "inline.h"
 
 /* Standard headers. */
@@ -30,7 +31,6 @@
 #include <stdio.h>
 
 /* Forward declarations. */
-struct cell;
 struct gravity_props;
 struct space;
 struct swift_params;
@@ -122,6 +122,44 @@ __attribute__((always_inline)) INLINE static size_t zoom_mesh_padded_id(
   return (i_wrap * M[1] + j_wrap) * M[2] + k_wrap;
 }
 
+/**
+ * @brief Is a cell fully inside the zoom mesh bounds?
+ *
+ * @param mesh The #zoom_pm_mesh.
+ * @param c The #cell.
+ * @return 1 if the full cell is inside the mesh, 0 otherwise.
+ */
+__attribute__((always_inline, nonnull)) INLINE static int
+zoom_mesh_cell_is_inside(const struct zoom_pm_mesh *mesh,
+                         const struct cell *c) {
+
+  for (int i = 0; i < 3; ++i) {
+    if (c->loc[i] < mesh->active_min[i]) return 0;
+    if (c->loc[i] + c->width[i] > mesh->active_max[i]) return 0;
+  }
+
+  return 1;
+}
+
+/**
+ * @brief Is a cell fully covered by the high-resolution zoom mesh?
+ *
+ * @param mesh The #zoom_pm_mesh (can be NULL).
+ * @param c The #cell.
+ * @return 1 if the cell is fully covered by the zoom mesh, 0 otherwise.
+ */
+__attribute__((always_inline)) INLINE static int zoom_mesh_cell_is_covered(
+    const struct zoom_pm_mesh *mesh, const struct cell *c) {
+
+  /* Disabled or absent meshes cannot cover any cell. */
+  if (mesh == NULL || !mesh->enabled) return 0;
+
+  /* Long-range gravity can interact at the top level, so the cell's top-level
+   * cell has to be inside the zoom mesh too. */
+  return zoom_mesh_cell_is_inside(mesh, c->top) &&
+         zoom_mesh_cell_is_inside(mesh, c);
+}
+
 /* Prototypes. */
 void zoom_mesh_init(struct zoom_pm_mesh *mesh, struct swift_params *params,
                     const struct gravity_props *props, const struct space *s,
@@ -136,8 +174,6 @@ double zoom_mesh_check_softening(struct zoom_pm_mesh *mesh,
 void zoom_mesh_compute_potential(struct zoom_pm_mesh *mesh,
                                  const struct space *s, struct threadpool *tp,
                                  int verbose);
-int zoom_mesh_cell_is_covered(const struct zoom_pm_mesh *mesh,
-                              const struct cell *c);
 double zoom_mesh_CIC_deconvolution(const int kx, const int ky, const int kz,
                                    const int N[3]);
 void zoom_mesh_struct_dump(const struct zoom_pm_mesh *mesh, FILE *stream);
