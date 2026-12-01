@@ -645,8 +645,13 @@ static int check_timestep(const struct hydro_props *hp,
 
 int main(int argc, char *argv[]) {
 
-  /* Trap the usual floating-point errors */
+  /* Trap the usual floating-point errors. Not with the clang-based compilers
+   * (clang, icx): under their fast floating-point model they pack scalar
+   * divisions into SIMD lanes with undefined contents, which raises
+   * exceptions the code does not. */
+#if defined(HAVE_FE_ENABLE_EXCEPT) && !defined(__clang__)
   feenableexcept(FE_DIVBYZERO | FE_INVALID | FE_OVERFLOW);
+#endif
 
   struct hydro_props hp;
   hydro_props_init_no_hydro(&hp);
