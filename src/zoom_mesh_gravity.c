@@ -126,23 +126,15 @@ static void zoom_mesh_set_geometry(struct zoom_pm_mesh *mesh,
     if (covered_dim[i] > covered_dim[longest]) longest = i;
   }
 
-  /* The mesh spacing is the same along all axes and is set by the longest
-   * covered axis, which the requested side length refers to. The mesh extends
-   * beyond the covered region by the margin needed by the force
-   * interpolation. The five-point force stencil needs two cells on the low
-   * side for i-2 and three on the high side because the i+2 stencil point is
-   * CIC-interpolated and therefore also reads i+3. The remaining
-   * side_length - 5 cells span the longest covered axis, so that the
-   * background shells can use the mesh. */
+  /* The mesh spacing is set by the longest covered axis. Five cells are kept
+   * as a margin for the force interpolation (2 below and 3 above, as the
+   * 5-point stencil is itself CIC-interpolated). */
   const double cell_width = covered_dim[longest] / (mesh->side_length - 5);
 
   for (int i = 0; i < 3; ++i) {
 
-    /* The other axes get as many cells as they need at this spacing, rounding
-     * up. The tolerance stops roundoff from adding a cell when the covered
-     * axis is a whole number of cells long, as the longest one always is.
-     * The number of cells is then rounded up to a size the FFTs are efficient
-     * for, without exceeding the requested side length. */
+    /* Each axis gets the cells it needs at this spacing (the tolerance stops
+     * roundoff adding one), rounded up to an FFT-friendly size. */
     const int needed_cells = (int)ceil(covered_dim[i] / cell_width - 1e-6) + 5;
     mesh->N[i] =
         min(zoom_mesh_fft_friendly_size(needed_cells), mesh->side_length);
@@ -295,10 +287,8 @@ void zoom_mesh_init(struct zoom_pm_mesh *mesh, struct swift_params *params,
         (int)(2. * props->a_smooth * r_cut_max_ratio) + 1, side_length);
   }
 
-  /* By default the mesh covers the zoom region only. Each extra shell of
-   * background cells lets more neighbour cells use the zoom split, but for a
-   * fixed side length it coarsens the mesh and pulls in heavier (more softened)
-   * background particles. */
+  /* How many shells of background cells does the mesh cover around the zoom
+   * region? */
   const int buffer_cells =
       parser_get_opt_param_int(params, "Gravity:zoom_mesh_bkg_buffer_cells", 0);
   if (buffer_cells < 0) {
@@ -756,8 +746,7 @@ static void zoom_mesh_deposit_cells_mapper(void *map_data, int num,
     /* Skip empty cells */
     if (c->grav.count == 0) continue;
 
-    /* Particles in cells the zoom mesh does not cover keep the global PM
-     * split. This is the same predicate as used for the tree split. */
+    /* Skip cells not covered by the zoom mesh */
     if (!zoom_mesh_cell_is_covered(data->mesh, c)) continue;
 
     if (data->mesh->use_local_patches) {
@@ -1364,7 +1353,7 @@ static void zoom_mesh_compute_potential_global(struct zoom_pm_mesh *mesh,
   data.potential = NULL;
   data.const_G = 0.f;
 
-  /* Match the global PM mesh's delta-f neutrino mass weighting. */
+  /* Gather some neutrino constants if using delta-f weighting on the mesh */
   struct neutrino_model nu_model;
   bzero(&nu_model, sizeof(struct neutrino_model));
   if (s->e->neutrino_properties->use_delta_f_mesh_only) {
@@ -1372,8 +1361,7 @@ static void zoom_mesh_compute_potential_global(struct zoom_pm_mesh *mesh,
   }
   data.nu_model = &nu_model;
 
-  /* Assign the local covered cells to the active zoom mesh. This mirrors the
-   * cell predicate used to select the zoom split in the tree. */
+  /* Do a parallel CIC mesh assignment of the covered local cells */
   zoom_mesh_deposit_cells(s, tp, &data);
 
   if (verbose) {
@@ -1403,7 +1391,6 @@ static void zoom_mesh_compute_potential_global(struct zoom_pm_mesh *mesh,
       (fftw_complex *)fftw_malloc(complex_size * sizeof(fftw_complex));
   if (frho == NULL) error("Error allocating zoom mesh FFT work arrays.");
 
-  /* Record the temporary allocations in the memory-use logger. */
   memuse_log_allocation("fftw_zoom_mesh.frho", frho, 1,
                         complex_size * sizeof(fftw_complex));
 
@@ -1456,11 +1443,9 @@ static void zoom_mesh_compute_potential_global(struct zoom_pm_mesh *mesh,
   /* Transform back to real space; rho now stores the potential correction. */
   fftw_execute(inverse);
 
-  /* Destroy the plans before releasing the temporary arrays. */
+  /* Clean-up the mess */
   fftw_destroy_plan(rho_forward);
   fftw_destroy_plan(inverse);
-
-  /* Release all temporary FFT storage. */
   memuse_log_allocation("fftw_zoom_mesh.frho", frho, 0, 0);
   fftw_free(frho);
 
@@ -1471,8 +1456,7 @@ static void zoom_mesh_compute_potential_global(struct zoom_pm_mesh *mesh,
 
   tic = getticks();
 
-  /* Reuse the mapper data to interpolate the potential correction back to the
-   * particles as accelerations and potentials. */
+  /* Gather the mesh shared information to be used by the threads */
   data.rho = NULL;
   data.potential = rho;
   data.const_G = s->e->physical_constants->const_newton_G;
@@ -1774,10 +1758,8 @@ double zoom_mesh_check_softening(struct zoom_pm_mesh *mesh,
                 MPI_COMM_WORLD);
 #endif
 
-  /* Particles softened beyond r_s still get finite forces, but the mesh part
-   * of their mutual force is unsoftened, so for r_s < r < h their softening is
-   * effectively ~r_s rather than h. Warn (once per geometry, and again if it
-   * gets worse) rather than abort, and say by how much. */
+  /* The mesh force is not softened beyond r_s. Warn once per geometry, and
+   * again if it gets worse. */
   if (max_softening > mesh->r_s &&
       max_softening > mesh->max_softening_reported) {
     if (engine_rank == 0) {

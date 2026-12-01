@@ -91,7 +91,7 @@ Gravity:
   distributed_mesh:              0         # (Optional) Are we using a distributed mesh when running over MPI (necessary for meshes > 1290^3)
   mesh_uses_local_patches:       1         # (Optional) Are we using thread-local patches (1) or direct atomic writes to the global mesh (0) in the non-MPI case?
   zoom_mesh:                     0         # (Optional) Enable the high-resolution zoom gravity mesh correction. Requires a zoom region.
-  zoom_mesh_side_length:         128       # Number of cells along the longest axis of the active zoom gravity mesh. Five of these cells lie outside the covered region as a margin for the force interpolation. If the zoom region is not cubic the shorter axes use the same cell size and hence fewer cells, rounded up to a size with only 2, 3 and 5 as prime factors. The zero-padded Hockney-Eastwood FFT uses twice as many cells along each axis.
+  zoom_mesh_side_length:         128       # Number of cells along the longest axis of the zoom gravity mesh (5 of them are a margin around the covered region). Shorter axes use the same cell size.
   zoom_r_cut_max:                4.5       # (Optional) Cut-off in zoom mesh smoothing scales beyond which FMM forces fully covered by the zoom mesh are replaced by the zoom mesh correction (default: Gravity:r_cut_max).
   zoom_r_cut_min:                0.1       # (Optional) Cut-off in zoom mesh smoothing scales below which no truncation of FMM forces is performed for zoom mesh-covered interactions.
   zoom_mesh_bkg_buffer_cells:    0         # (Optional) Number of background top-level cell shells added around the zoom region for the zoom gravity mesh (default: 0, the zoom region only).
