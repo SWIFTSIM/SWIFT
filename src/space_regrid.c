@@ -714,16 +714,13 @@ void space_regrid(struct space *s, int verbose) {
    * space before we can make this check without breaking the initialisation
    * order, or passing around extra information. Although annoying this just
    * means this error could be triggered after everything is set up instead of
-   * during set up at the beginning of a run. */
+   * during set up at the beginning of a run.
+   * With a zoom mesh, it is that mesh which has to resolve the zoom cells (see
+   * zoom_mesh_set_geometry). */
   if (s->periodic && s->with_zoom_region && s->e != NULL &&
-      s->e->zoom_mesh != NULL && s->e->zoom_mesh->enabled) {
-
-    /* The zoom mesh, not the background mesh, has to resolve the zoom cells */
-    zoom_mesh_check_geometry(s->e->zoom_mesh, s);
-
-  } else if (s->periodic && s->with_zoom_region && s->e != NULL &&
-             s->dim[0] / s->e->gravity_properties->mesh_size >
-                 s->zoom_props->width[0]) {
+      !(s->e->zoom_mesh != NULL && s->e->zoom_mesh->enabled) &&
+      s->dim[0] / s->e->gravity_properties->mesh_size >
+          s->zoom_props->width[0]) {
     error(
         "Mesh too small given the size of top-level zoom cells (width= "
         "%.2f). Should be at least %d cells wide (Currently: %d).",

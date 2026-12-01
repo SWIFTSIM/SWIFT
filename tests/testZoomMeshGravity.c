@@ -477,6 +477,7 @@ int main(int argc, char *argv[]) {
     bkg_cell.width[axis] = 10.;
     zoom_props.dim[axis] = 12.;
     zoom_props.region_lower_bounds[axis] = 21.;
+    zoom_props.width[axis] = 4.;
   }
   zoom_props.bkg_cells_top = &bkg_cell;
   props.a_smooth = zoom_mesh.r_s * zoom_mesh.cell_fac;

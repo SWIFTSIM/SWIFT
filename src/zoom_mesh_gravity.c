@@ -195,6 +195,22 @@ static void zoom_mesh_set_geometry(struct zoom_pm_mesh *mesh,
   /* A new geometry means a new r_s, so report any softening excess afresh. */
   mesh->max_softening_reported = 0.;
 
+  /* The zoom mesh, not the global mesh, supplies the long-range forces of
+   * the zoom cells, so it has to resolve them (as required of the global mesh
+   * for the background cells in gravity_props_init). */
+  for (int i = 0; i < 3; ++i) {
+    if (cell_width > z->width[i]) {
+      error(
+          "Zoom mesh too coarse given the size of top-level zoom cells "
+          "(zoom cell width= %.4f, zoom mesh cell width= %.4f along axis %d). "
+          "Gravity:zoom_mesh_side_length should be at least %d (currently: "
+          "%d).",
+          z->width[i], cell_width, i,
+          (int)ceil((mesh->side_length - 5) * cell_width / z->width[i]) + 5,
+          mesh->side_length);
+    }
+  }
+
   /* The zoom mesh must be higher resolution than the global mesh, otherwise
    * we'd be making more gravity tasks in the zoom region, not fewer. */
   if (mesh->r_s >= props->r_s) {
@@ -1819,59 +1835,6 @@ void zoom_mesh_compute_potential(struct zoom_pm_mesh *mesh,
     zoom_mesh_compute_potential_distributed(mesh, s, tp, verbose);
   } else {
     zoom_mesh_compute_potential_global(mesh, s, tp, verbose);
-  }
-}
-
-/**
- * @brief Check the zoom mesh geometry against the zoom region it must cover.
- *
- * The zoom mesh, not the global mesh, supplies the long-range forces inside
- * the zoom region. It therefore has to resolve the top-level zoom cells and
- * its active region has to contain all of them, as required of the global
- * mesh for the background cells in gravity_props_init().
- *
- * @param mesh The #zoom_pm_mesh.
- * @param s The #space.
- */
-void zoom_mesh_check_geometry(const struct zoom_pm_mesh *mesh,
-                              const struct space *s) {
-
-  /* A disabled or absent mesh covers nothing and constrains nothing. */
-  if (mesh == NULL || !mesh->enabled) return;
-
-  const struct zoom_region_properties *z = s->zoom_props;
-
-  for (int i = 0; i < 3; ++i) {
-
-    const double cell_width = 1. / mesh->cell_fac;
-
-    /* 1. The zoom mesh must resolve the top-level zoom cells. */
-    if (cell_width > z->width[i]) {
-      error(
-          "Zoom mesh too coarse given the size of top-level zoom cells "
-          "(zoom cell width= %.4f, zoom mesh cell width= %.4f along axis %d). "
-          "Gravity:zoom_mesh_side_length should be at least %d (currently: "
-          "%d).",
-          z->width[i], cell_width, i,
-          (int)ceil((mesh->side_length - 5) * cell_width / z->width[i]) + 5,
-          mesh->side_length);
-    }
-
-    /* 2. The active region must contain the whole zoom region. */
-    const double active_min = mesh->active_min[i];
-    const double active_max = mesh->active_max[i];
-
-    if (z->region_lower_bounds[i] < active_min ||
-        z->region_upper_bounds[i] > active_max) {
-      error(
-          "The active zoom mesh region ([%.4f, %.4f] along axis %d) does not "
-          "contain the zoom region ([%.4f, %.4f]), so some zoom cells would "
-          "not be covered by the zoom mesh. Increase "
-          "Gravity:zoom_mesh_side_length or "
-          "Gravity:zoom_mesh_bkg_buffer_cells.",
-          active_min, active_max, i, z->region_lower_bounds[i],
-          z->region_upper_bounds[i]);
-    }
   }
 }
 

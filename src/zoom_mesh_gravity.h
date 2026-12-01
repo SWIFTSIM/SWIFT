@@ -208,8 +208,6 @@ void zoom_mesh_free(struct zoom_pm_mesh *mesh);
 void zoom_mesh_regrid(struct zoom_pm_mesh *mesh, const struct space *s);
 void zoom_mesh_update_gravity_props(struct zoom_pm_mesh *mesh,
                                     const struct gravity_props *props);
-void zoom_mesh_check_geometry(const struct zoom_pm_mesh *mesh,
-                              const struct space *s);
 void zoom_mesh_report_softening_gparts(const struct zoom_pm_mesh *mesh,
                                        const struct space *s);
 double zoom_mesh_check_softening(struct zoom_pm_mesh *mesh,
