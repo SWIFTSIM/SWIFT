@@ -84,18 +84,18 @@ do_make
 do_make check VERBOSE=1
 do_make clean
 
-echo "MAGMA-MI1"
-do_configure --with-parmetis --disable-vec --disable-optimization --with-hydro=magma2-MI1 --with-kernel=quintic-spline
+echo "Fuse-SPH-MI1"
+do_configure --with-parmetis --disable-vec --disable-optimization --with-hydro=fuse-MI1 --with-kernel=quintic-spline
 do_make
 do_make clean
 
-echo "MAGMA-MI2"
-do_configure --with-parmetis --disable-vec --disable-optimization --with-hydro=magma2-MI2 --with-kernel=quintic-spline
+echo "Fuse-SPH-MI2"
+do_configure --with-parmetis --disable-vec --disable-optimization --with-hydro=fuse-MI2 --with-kernel=quintic-spline
 do_make
 do_make clean
 
-echo "MAGMA-MI3"
-do_configure --with-parmetis --disable-vec --disable-optimization --with-hydro=magma2-MI3 --with-kernel=quintic-spline
+echo "Fuse-SPH-MI3"
+do_configure --with-parmetis --disable-vec --disable-optimization --with-hydro=fuse-MI3 --with-kernel=quintic-spline
 do_make
 do_make check
 do_make clean

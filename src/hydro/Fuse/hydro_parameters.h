@@ -54,7 +54,7 @@
 
 /**
  * @file Fuse/hydro_parameters.h
- * @brief Fuse-SPH, based on MAGMA2 (Rosswog 2020)
+ * @brief Fuse-SPH (based on MAGMA2, Rosswog 2020): parameters
  *
  *        This file defines a number of things that are used in
  *        hydro_properties.c as defaults for run-time parameters

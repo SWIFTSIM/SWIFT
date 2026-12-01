@@ -21,8 +21,8 @@
 
 /**
  * @file Fuse/hydro_part.h
- * @brief Fuse-SPH, based on MAGMA2 (Rosswog 2020) (Particle
- * definition)
+ * @brief Fuse-SPH (based on MAGMA2, Rosswog 2020): Particle
+ * definition
  *
  * The thermal variable is the internal energy (u). MI1, MI2 or MI3
  * formulation of the equations of motion (selected at configure time via

@@ -48,7 +48,7 @@ stationary rms Mach number of about 0.35 for SPH, above the 0.33 (Arepo) and
 0.30 (SPH with time-variable viscosity) of the paper. With
 amplitude_factor = 1/sqrt(3/2) = 0.8165, i.e. without the solenoidal-weight
 normalisation, which the 2012 code did not have, SPHENIX (Wendland C2, eta
-1.2348, CFL 0.1) at 32^3 and 64^3 gives 0.30 and Fuse-SPH MI3 (quintic spline,
+1.2348, CFL 0.1) at 32^3 and 64^3 gives 0.30 and Fuse-SPH-MI3 (quintic spline,
 eta 1.5, CFL 0.2) 0.33, matching the paper for the respective class of
 scheme. The parameter file therefore uses 0.8165. The Mach number is
 insensitive to the resolution (as the paper also notes), so a 32^3 run of a

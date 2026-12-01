@@ -21,7 +21,7 @@
 
 /**
  * @file Fuse/hydro_io.h
- * @brief Fuse-SPH, based on MAGMA2 (Rosswog 2020) (i/o routines)
+ * @brief Fuse-SPH (based on MAGMA2, Rosswog 2020): i/o routines
  */
 
 #include "adiabatic_index.h"

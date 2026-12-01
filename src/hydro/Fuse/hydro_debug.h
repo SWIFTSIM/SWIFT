@@ -21,7 +21,7 @@
 
 /**
  * @file Fuse/hydro_debug.h
- * @brief Fuse-SPH, based on MAGMA2 (Rosswog 2020) (debug routine)
+ * @brief Fuse-SPH (based on MAGMA2, Rosswog 2020): debug routine
  */
 
 __attribute__((always_inline)) INLINE static void hydro_debug_particle(

@@ -21,7 +21,7 @@
 
 /**
  * @file Fuse/hydro.h
- * @brief Fuse-SPH, based on MAGMA2 (Rosswog 2020) (Non-neighbour loop equations)
+ * @brief Fuse-SPH (based on MAGMA2, Rosswog 2020): Non-neighbour loop equations
  *
  * Recommended configuration: the quintic spline kernel
  * (--with-kernel=quintic-spline) with SPH:resolution_eta 1.5 (149

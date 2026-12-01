@@ -21,8 +21,8 @@
 
 /**
  * @file Fuse/hydro_iact.h
- * @brief Fuse-SPH, based on MAGMA2 (Rosswog 2020) (Particle
- * interactions)
+ * @brief Fuse-SPH (based on MAGMA2, Rosswog 2020): Particle
+ * interactions
  *
  * Equation numbers in the comments refer to Rosswog (2020). Departures from
  * the paper in these loops: the reconstruction to the pair mid-point is
