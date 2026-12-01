@@ -38,11 +38,11 @@
 #include "restart.h"
 
 #ifdef HAVE_LIBGSL
+#include <gsl/gsl_errno.h>
 #include <gsl/gsl_integration.h>
 #include <gsl/gsl_interp.h>
 #include <gsl/gsl_odeiv2.h>
 #include <gsl/gsl_roots.h>
-#include <gsl/gsl_errno.h>
 #endif
 
 /*! Number of values stored in the cosmological interpolation tables */
@@ -543,74 +543,75 @@ double neutrino_density_integrate(gsl_integration_workspace *space, double y) {
 
 #ifdef HAVE_LIBGSL
 /* The right-hand side of the ODE */
-int dcdm_func (double log_a, const double y[], double f[], void *params) {
-    struct cosmology *c = (struct cosmology *) params;
-    const double a = exp(log_a);
-    const double Omega_nu = cosmology_get_neutrino_density(c, a);
-    const double Omega_dcdm = y[0] * (a * a * a);
-    const double Omega_dr = y[1] * (a * a * a * a);
-    const double Omega_r = c->Omega_r + Omega_nu + Omega_dr;
-    const double Omega_m = c->Omega_cdm + c->Omega_b + Omega_dcdm;
-    const double Omega_k = c->Omega_k;
-    const double Omega_l = c->Omega_lambda;
-    const double w_0 = c->w_0;
-    const double w_a = c->w_a;
-    const double H0 = c->H0;
+int dcdm_func(double log_a, const double y[], double f[], void *params) {
+  struct cosmology *c = (struct cosmology *)params;
+  const double a = exp(log_a);
+  const double Omega_nu = cosmology_get_neutrino_density(c, a);
+  const double Omega_dcdm = y[0] * (a * a * a);
+  const double Omega_dr = y[1] * (a * a * a * a);
+  const double Omega_r = c->Omega_r + Omega_nu + Omega_dr;
+  const double Omega_m = c->Omega_cdm + c->Omega_b + Omega_dcdm;
+  const double Omega_k = c->Omega_k;
+  const double Omega_l = c->Omega_lambda;
+  const double w_0 = c->w_0;
+  const double w_a = c->w_a;
+  const double H0 = c->H0;
 
-    const double E_z = E(Omega_r, Omega_m, Omega_k, Omega_l, w_0, w_a, a);
-    const double H = H0 * E_z;
+  const double E_z = E(Omega_r, Omega_m, Omega_k, Omega_l, w_0, w_a, a);
+  const double H = H0 * E_z;
 
-    const double Gamma_dcdm = c->Gamma_dcdm;
+  const double Gamma_dcdm = c->Gamma_dcdm;
 
-    /* Derivative of the decaying dark matter density */
-    f[0] = -3. * y[0] - Gamma_dcdm / H * y[0];
-    /* Derivative of the dark radiation density */
-    f[1] = -4. * y[1] + Gamma_dcdm / H * y[0];
+  /* Derivative of the decaying dark matter density */
+  f[0] = -3. * y[0] - Gamma_dcdm / H * y[0];
+  /* Derivative of the dark radiation density */
+  f[1] = -4. * y[1] + Gamma_dcdm / H * y[0];
 
-    return GSL_SUCCESS;
+  return GSL_SUCCESS;
 }
 
 int integrate_Omega_dcdmdr(double Omega_dcdm_ini, double a_start, double a_end,
                            double Omega_dcdm_dr[2], struct cosmology *c) {
 
-    /* GSL ODE integrator */
-    gsl_odeiv2_system sys = {dcdm_func, NULL, 2, c};
-    gsl_odeiv2_driver *d;
+  /* GSL ODE integrator */
+  gsl_odeiv2_system sys = {dcdm_func, NULL, 2, c};
+  gsl_odeiv2_driver *d;
 
-    /* Allocate GSL ODE driver */
-    d = gsl_odeiv2_driver_alloc_y_new(&sys, gsl_odeiv2_step_rk8pd, 1e-13, 1e-13, 1e-13);
+  /* Allocate GSL ODE driver */
+  d = gsl_odeiv2_driver_alloc_y_new(&sys, gsl_odeiv2_step_rk8pd, 1e-13, 1e-13,
+                                    1e-13);
 
-    /* Reset the integration to the start */
-    Omega_dcdm_dr[0] = Omega_dcdm_ini / (a_start * a_start * a_start);
-    Omega_dcdm_dr[1] = 0;
+  /* Reset the integration to the start */
+  Omega_dcdm_dr[0] = Omega_dcdm_ini / (a_start * a_start * a_start);
+  Omega_dcdm_dr[1] = 0;
 
-    /* Integrate the ODE from the start to this row of the table */
-    double log_a = log(a_start);
-    double log_a_final = log(a_end);
+  /* Integrate the ODE from the start to this row of the table */
+  double log_a = log(a_start);
+  double log_a_final = log(a_end);
 
-    /* Integrate */
-    int status = gsl_odeiv2_driver_apply(d, &log_a, log_a_final, Omega_dcdm_dr);
+  /* Integrate */
+  int status = gsl_odeiv2_driver_apply(d, &log_a, log_a_final, Omega_dcdm_dr);
 
-    /* Catch errors */
-    if (status != GSL_SUCCESS) {
-        error("ERROR: GSL ODE driver returned error code %d.\n", status);
-        return status;
-    }
+  /* Catch errors */
+  if (status != GSL_SUCCESS) {
+    error("ERROR: GSL ODE driver returned error code %d.\n", status);
+    return status;
+  }
 
-    /* Free the GSL ODE drive */
-    gsl_odeiv2_driver_free(d);
+  /* Free the GSL ODE drive */
+  gsl_odeiv2_driver_free(d);
 
-    return GSL_SUCCESS;
+  return GSL_SUCCESS;
 }
 
 double shoot_Omega_dcdm(double Omega_dcdm_ini, void *params) {
-    struct cosmology *c = (struct cosmology *) params;
+  struct cosmology *c = (struct cosmology *)params;
 
-    /* Integrate the dcdm and dr densities up to z = 0 */
-    double Omega_dcdm_dr[2];
-    integrate_Omega_dcdmdr(Omega_dcdm_ini, 1e-5, 1.0, Omega_dcdm_dr, c);
+  /* Integrate the dcdm and dr densities up to z = 0 */
+  double Omega_dcdm_dr[2];
+  integrate_Omega_dcdmdr(Omega_dcdm_ini, 1e-5, 1.0, Omega_dcdm_dr, c);
 
-    return (Omega_dcdm_dr[0] + Omega_dcdm_dr[1]) - c->Omega_dcdmdr_0;
+  return (Omega_dcdm_dr[0] + Omega_dcdm_dr[1]) - c->Omega_dcdmdr_0;
 }
 
 #endif
@@ -1011,13 +1012,14 @@ void cosmology_init(struct swift_params *params, const struct unit_system *us,
   c->h = parser_get_param_double(params, "Cosmology:h");
 
   /* Decaying dark matter plus dark radiation */
-  c->Omega_dcdmdr_0 = parser_get_opt_param_double(params, "Cosmology:Omega_dcdmdr_0", 0.);
+  c->Omega_dcdmdr_0 =
+      parser_get_opt_param_double(params, "Cosmology:Omega_dcdmdr_0", 0.);
 
   /* Decay constant for dark matter */
   if (c->Omega_dcdmdr_0 > 0.) {
-      c->Gamma_dcdm = parser_get_param_double(params, "Cosmology:Gamma_dcdm");
+    c->Gamma_dcdm = parser_get_param_double(params, "Cosmology:Gamma_dcdm");
   } else {
-      c->Gamma_dcdm = 0.;
+    c->Gamma_dcdm = 0.;
   }
 
   /* Neutrino temperature (inferred from T_CMB_0 if not specified) */
@@ -1165,12 +1167,13 @@ void cosmology_init(struct swift_params *params, const struct unit_system *us,
   }
 
   /* Curvature density (for closure) */
-  c->Omega_k = 1. - (c->Omega_cdm + c->Omega_b + c->Omega_r + c->Omega_lambda + c->Omega_nu_0 + c->Omega_dcdmdr_0);
+  c->Omega_k = 1. - (c->Omega_cdm + c->Omega_b + c->Omega_r + c->Omega_lambda +
+                     c->Omega_nu_0 + c->Omega_dcdmdr_0);
 
   /* Find the initial decaying dark matter density */
   if (c->Omega_dcdmdr_0 > 0.) {
-    /* Find the initial decaying dark matter density */
-    double Omega_dcdm_ini = c->Omega_dcdmdr_0; // initial guess
+#ifdef HAVE_LIBGSL
+    double Omega_dcdm_ini = c->Omega_dcdmdr_0;  // initial guess
     /* The value will be in this range */
     double Omega_dcdm_ini_min = 0.0;
     double Omega_dcdm_ini_max = 1.0;
@@ -1180,8 +1183,8 @@ void cosmology_init(struct swift_params *params, const struct unit_system *us,
 
     /* Set up the GSL root finder */
     const gsl_root_fsolver_type *T = gsl_root_fsolver_brent;
-    gsl_root_fsolver *s = gsl_root_fsolver_alloc (T);
-    gsl_root_fsolver_set (s, &F, Omega_dcdm_ini_min, Omega_dcdm_ini_max);
+    gsl_root_fsolver *s = gsl_root_fsolver_alloc(T);
+    gsl_root_fsolver_set(s, &F, Omega_dcdm_ini_min, Omega_dcdm_ini_max);
 
     int status = 0;
     int iter = 0, max_iter = 100;
@@ -1191,7 +1194,8 @@ void cosmology_init(struct swift_params *params, const struct unit_system *us,
       Omega_dcdm_ini = gsl_root_fsolver_root(s);
       Omega_dcdm_ini_min = gsl_root_fsolver_x_lower(s);
       Omega_dcdm_ini_max = gsl_root_fsolver_x_upper(s);
-      status = gsl_root_test_interval(Omega_dcdm_ini_min, Omega_dcdm_ini_max, 0, 1e-10);
+      status = gsl_root_test_interval(Omega_dcdm_ini_min, Omega_dcdm_ini_max, 0,
+                                      1e-10);
     }
 
     if (status != GSL_SUCCESS) {
@@ -1200,7 +1204,7 @@ void cosmology_init(struct swift_params *params, const struct unit_system *us,
     }
 
     /* Clean up the root finder */
-    gsl_root_fsolver_free (s);
+    gsl_root_fsolver_free(s);
 
     /* Store the initial decaying dark matter density */
     c->Omega_dcdm_ini = Omega_dcdm_ini;
@@ -1209,6 +1213,11 @@ void cosmology_init(struct swift_params *params, const struct unit_system *us,
     c->dcdm_density_table = NULL;
     c->dr_density_table = NULL;
     cosmology_init_dcdmdr_tables(c);
+#else
+    error(
+        "Code not compiled with GSL. Can't compute the decaying dark matter "
+        "density.");
+#endif
   } else {
     c->Omega_dcdm_ini = 0.;
     c->dcdm_density_table = NULL;
@@ -1257,6 +1266,7 @@ void cosmology_init_no_cosmo(struct cosmology *c) {
 
   c->Omega_dcdmdr_0 = 0.;
   c->Gamma_dcdm = 0.;
+  c->Omega_dcdm_ini = 0.;
   c->Omega_dcdm = 0.;
   c->Omega_dr = 0.;
 
@@ -1729,10 +1739,10 @@ void cosmology_print(const struct cosmology *c) {
       "Additional density parameters: [O_nu_0, O_cdm, O_ur, O_g] = [%f, "
       "%f, %f, %f]",
       c->Omega_nu_0, c->Omega_cdm, c->Omega_ur, c->Omega_g);
-  message(
-      "Density parameters: [O_dcdm_ini, O_dcdmdr_0] = [%f, %f]",
-      c->Omega_dcdm_ini, c->Omega_dcdmdr_0);
-  message("Gamma_dcdm / H_0 = %g, Omega_dcdm_ini = %g", c->Gamma_dcdm / c->H0, c->Omega_dcdm_ini);
+  message("Density parameters: [O_dcdm_ini, O_dcdmdr_0] = [%f, %f]",
+          c->Omega_dcdm_ini, c->Omega_dcdmdr_0);
+  message("Gamma_dcdm / H_0 = %g, Omega_dcdm_ini = %g", c->Gamma_dcdm / c->H0,
+          c->Omega_dcdm_ini);
   message("Dark energy equation of state: w_0=%f w_a=%f", c->w_0, c->w_a);
   message("Hubble constant: h = %f, H_0 = %e U_t^(-1)", c->h, c->H0);
   message("Hubble time: 1/H0 = %e U_t", c->Hubble_time);
@@ -1792,7 +1802,8 @@ void cosmology_write_model(hid_t h_grp, const struct cosmology *c) {
   io_write_attribute_d(h_grp, "H0 [internal units]", c->H0);
   io_write_attribute_d(h_grp, "H [internal units]", c->H);
   io_write_attribute_d(h_grp, "Hubble time [internal units]", c->Hubble_time);
-  io_write_attribute_d(h_grp, "Omega_m", c->Omega_cdm + c->Omega_b + c->Omega_dcdm);
+  io_write_attribute_d(h_grp, "Omega_m",
+                       c->Omega_cdm + c->Omega_b + c->Omega_dcdm);
   io_write_attribute_d(h_grp, "Omega_r", c->Omega_r);
   io_write_attribute_d(h_grp, "Omega_b", c->Omega_b);
   io_write_attribute_d(h_grp, "Omega_k", c->Omega_k);
