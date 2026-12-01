@@ -114,7 +114,7 @@ void set_energy_state(struct part *part, enum pressure_field press, float size,
 #elif defined(MINIMAL_SPH) || defined(HOPKINS_PU_SPH) ||                     \
     defined(HOPKINS_PU_SPH_MONAGHAN) || defined(ANARCHY_PU_SPH) ||           \
     defined(SPHENIX_SPH) || defined(PHANTOM_SPH) || defined(GASOLINE_SPH) || \
-    defined(MAGMA_SPH)
+    defined(FUSE_SPH)
   part->u = pressure / (hydro_gamma_minus_one * density);
 #elif defined(PLANETARY_SPH) || defined(REMIX_SPH)
   set_idg_def(&eos.idg_def, 0);
@@ -227,7 +227,7 @@ void reset_particles(struct cell *c, struct hydro_space *hs,
     hydro_first_init_part(p, &c->hydro.xparts[i]);
     p->time_bin = 1;
 #endif
-#if defined(MAGMA_SPH)
+#if defined(FUSE_SPH)
     /* The per-particle coefficients, the previous divergence and the previous
      * gradient of u evolve in hydro_prepare_force(): start both runs from
      * the same state. */
@@ -401,7 +401,7 @@ void dump_particle_fields(char *fileName, struct cell *main_cell,
             0.f,
 #elif defined(ANARCHY_PU_SPH) || defined(SPHENIX_SPH) || defined(PHANTOM_SPH)
             main_cell->hydro.parts[pid].viscosity.div_v,
-#elif defined(MAGMA_SPH)
+#elif defined(FUSE_SPH)
             /* Trace of the matrix velocity gradient */
             main_cell->hydro.parts[pid].div_v,
 #else
@@ -427,7 +427,7 @@ void dump_particle_fields(char *fileName, struct cell *main_cell,
     defined(PHANTOM_SPH) || defined(GASOLINE_SPH)
             main_cell->hydro.parts[pid].viscosity.v_sig, 0.f,
             main_cell->hydro.parts[pid].u_dt
-#elif defined(MAGMA_SPH)
+#elif defined(FUSE_SPH)
             /* Maximal sound speed of the particle and its neighbours (the
              * Courant signal speed) and the conduction + PdV heating */
             main_cell->hydro.parts[pid].force.c_sig, 0.f,

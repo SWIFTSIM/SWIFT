@@ -21,7 +21,7 @@ summary table (steps, wall-clock time, energy conservation, L1 errors w.r.t.
 the analytic or reference solutions; for the feedback tests the fractions of
 the injected energy retained, radiated and turned kinetic, the hot gas mass,
 the blast's radius and momentum, the galaxy's hot fraction and star-formation
-rate). The feedback tests are part of every suite: MAGMA caps its artificial
+rate). The feedback tests are part of every suite: Fuse-SPH caps its artificial
 conduction around feedback-heated gas, and the hydro tests alone would reward
 tuning that cap away. The Balsara-Kim patch takes hours (it runs last).
 
@@ -31,12 +31,12 @@ tuning that cap away. The Balsara-Kim patch takes hours (it runs last).
   ./run_suite.sh -h                             # all options
 
 The schemes are listed in schemes.txt ("<name> <configure flags> [| -P
-overrides]"). The default list compares SPHENIX with the three MAGMA
+overrides]"). The default list compares SPHENIX with the three Fuse-SPH
 formulations: MI2 at three neighbour numbers (eta 1.2348, 1.5 and 1.75) and
-MI1 and MI3 at eta 1.5; magma_mi3_eta15 is the scheme's recommended
-configuration (--with-hydro=magma2 selects MI3) apart from the kernel: the
+MI1 and MI3 at eta 1.5; fuse_mi3_eta15 is the scheme's recommended
+configuration (--with-hydro=fuse selects MI3) apart from the kernel: the
 suite builds every scheme with the Wendland C4 kernel by default (option -k;
-use -k quintic-spline for MAGMA's recommended kernel), in up to seven flavours
+use -k quintic-spline for Fuse-SPH's recommended kernel), in up to seven flavours
 per scheme: 1d (interacting blast waves), 2d, 2drt (Rayleigh-Taylor: constant
 potential, boundary particles, gamma = 7/5), 3d, 3dnfw (NFW potential), 3dfb
 (EAGLE cooling, chemistry, stars, feedback, star formation and entropy floor,
@@ -83,7 +83,7 @@ Outputs:
   plots/<test>.png           comparison figures
   plots/summary.md, .json    summary table
 
-For the MAGMA schemes the summary table also reports, from the last snapshot
+For the Fuse-SPH schemes the summary table also reports, from the last snapshot
 of each run, the fraction of particles that used standard SPH gradients
 (frac_base_SPH_final: FallbackFlags bits 0 or 1), the fraction whose
 correction matrix was regularised (frac_regularised_final) and the mean

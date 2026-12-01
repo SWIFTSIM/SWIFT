@@ -40,7 +40,7 @@ TESTS = testGreetings testMaths testReading.sh testKernel testKernelAccuracy \
         testAtomic testGravitySpeed testMeshGravityRebuildCheck testNeutrinoCosmology.sh \
         testNeutrinoFermiDirac \
         testLog testDistance testTimeline testSymmetricMatrix testHydroLinearGradients \
-        testSymmetry testMagmaConservation testMagmaPrepareForce
+        testSymmetry testFuseConservation testFusePrepareForce
 
 # List of test programs to compile
 check_PROGRAMS = testGreetings testReading testTimeIntegration testKernelLongGrav \
@@ -56,7 +56,7 @@ check_PROGRAMS = testGreetings testReading testTimeIntegration testKernelLongGra
 		 testHashmap testAtomic testHydroMPIrules testGravitySpeed testMeshGravityRebuildCheck \
 		 testNeutrinoCosmology \
 		 testNeutrinoFermiDirac testLog testTimeline testSymmetricMatrix \
-		 testHydroLinearGradients testMagmaConservation testMagmaPrepareForce
+		 testHydroLinearGradients testFuseConservation testFusePrepareForce
 
 # Rebuild tests when SWIFT is updated.
 $(check_PROGRAMS): ../src/.libs/libswiftsim.a
@@ -141,9 +141,9 @@ testSymmetricMatrix_SOURCES = testSymmetricMatrix.c
 
 testHydroLinearGradients_SOURCES = testHydroLinearGradients.c
 
-testMagmaConservation_SOURCES = testMagmaConservation.c
+testFuseConservation_SOURCES = testFuseConservation.c
 
-testMagmaPrepareForce_SOURCES = testMagmaPrepareForce.c
+testFusePrepareForce_SOURCES = testFusePrepareForce.c
 
 testThreadpool_SOURCES = testThreadpool.c
 

@@ -16,12 +16,12 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  ******************************************************************************/
-#ifndef SWIFT_MAGMA_HYDRO_IO_H
-#define SWIFT_MAGMA_HYDRO_IO_H
+#ifndef SWIFT_FUSE_HYDRO_IO_H
+#define SWIFT_FUSE_HYDRO_IO_H
 
 /**
- * @file MAGMA/hydro_io.h
- * @brief MAGMA-2 implementation of SPH following Rosswog+2020 (i/o routines)
+ * @file Fuse/hydro_io.h
+ * @brief Fuse-SPH, based on MAGMA2 (Rosswog 2020) (i/o routines)
  */
 
 #include "adiabatic_index.h"
@@ -333,8 +333,8 @@ INLINE static void hydro_write_particles(const struct part *parts,
 INLINE static void hydro_write_flavour(hid_t h_grpsph) {
 
   /* Viscosity and thermal conduction */
-  io_write_attribute_s(h_grpsph, "Thermal Conductivity Model", "MAGMA-2");
-  io_write_attribute_s(h_grpsph, "Viscosity Model", "MAGMA-2");
+  io_write_attribute_s(h_grpsph, "Thermal Conductivity Model", "Fuse-SPH");
+  io_write_attribute_s(h_grpsph, "Viscosity Model", "Fuse-SPH");
 }
 
 /**
@@ -344,4 +344,4 @@ INLINE static void hydro_write_flavour(hid_t h_grpsph) {
  */
 INLINE static int writeEntropyFlag(void) { return 0; }
 
-#endif /* SWIFT_MAGMA_HYDRO_IO_H */
+#endif /* SWIFT_FUSE_HYDRO_IO_H */

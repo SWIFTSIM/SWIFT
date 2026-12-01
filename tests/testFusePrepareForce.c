@@ -31,8 +31,8 @@
 #include "swift.h"
 
 /**
- * @file testMagmaPrepareForce.c
- * @brief Closed-form checks of the per-particle part of the MAGMA scheme.
+ * @file testFusePrepareForce.c
+ * @brief Closed-form checks of the per-particle part of the Fuse-SPH scheme.
  *
  * No neighbour loop: one particle whose gradient sums are prescribed (an
  * identity C-matrix, so that the accumulated gradient of v is the gradient
@@ -59,10 +59,10 @@
  * Runs in the configured dimension and does nothing for the other schemes.
  */
 
-#if !defined(MAGMA_SPH)
+#if !defined(FUSE_SPH)
 
 int main(int argc, char *argv[]) {
-  message("Not a MAGMA build: nothing to test.");
+  message("Not a Fuse-SPH build: nothing to test.");
   return 0;
 }
 
@@ -116,7 +116,7 @@ static void init_particle(struct part *p, const struct hydro_props *hp) {
   p->h = 1.f;
   p->u = 1.f;
   p->mass = pow_dimension(p->h / eta) * p->rho;
-  p->fallback_flags = magma_fallback_none;
+  p->fallback_flags = fuse_fallback_none;
   p->div_v_previous = 0.f;
   p->alpha_shock =
       fminf(hp->viscosity.alpha_min, hydro_props_default_viscosity_alpha_min);
@@ -377,7 +377,7 @@ static int check_viscosity(const struct hydro_props *hp_default,
 
       /* No derivative on the first valid step after an inversion failure */
       init_particle(&p, &hp);
-      p.fallback_flags = magma_fallback_inversion;
+      p.fallback_flags = fuse_fallback_inversion;
       fill_gradients(&p, V, 0., 0.f, 0.f, 0.f);
       hydro_prepare_force(&p, &xp, cosmo, &hp, floor, dt, dt);
       sprintf(what, "floor %.1f, D %.3f, after a failed inversion: alpha_shock",
@@ -385,7 +385,7 @@ static int check_viscosity(const struct hydro_props *hp_default,
       failed += check_close(p.alpha_shock, cap_floor, 1e-6, what);
       sprintf(what, "floor %.1f, D %.3f, after a failed inversion: flags",
               floors[f], D);
-      failed += check_close(p.fallback_flags, magma_fallback_none, 1e-6, what);
+      failed += check_close(p.fallback_flags, fuse_fallback_none, 1e-6, what);
     }
 
     /* A diverging flow (div v > 0) never triggers */
@@ -672,4 +672,4 @@ int main(int argc, char *argv[]) {
   return 0;
 }
 
-#endif /* MAGMA_SPH */
+#endif /* FUSE_SPH */

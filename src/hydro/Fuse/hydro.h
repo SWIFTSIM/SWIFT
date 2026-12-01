@@ -16,12 +16,12 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  ******************************************************************************/
-#ifndef SWIFT_MAGMA_HYDRO_H
-#define SWIFT_MAGMA_HYDRO_H
+#ifndef SWIFT_FUSE_HYDRO_H
+#define SWIFT_FUSE_HYDRO_H
 
 /**
- * @file MAGMA/hydro.h
- * @brief MAGMA2 implementation of SPH (Non-neighbour loop equations)
+ * @file Fuse/hydro.h
+ * @brief Fuse-SPH, based on MAGMA2 (Rosswog 2020) (Non-neighbour loop equations)
  *
  * Recommended configuration: the quintic spline kernel
  * (--with-kernel=quintic-spline) with SPH:resolution_eta 1.5 (149
@@ -730,7 +730,7 @@ __attribute__((always_inline)) INLINE static void hydro_end_gradient(
    * evaluation, as the neighbours' terms (none if it had no valid gradient,
    * see fallback_flags, or a vanishing divergence: sign(0) = 0), and the
    * factors of h of W, so that the sum compares with the density. */
-  if (!(p->fallback_flags & magma_fallback_inversion) &&
+  if (!(p->fallback_flags & fuse_fallback_inversion) &&
       p->div_v_previous != 0.f)
     p->gradient.shock_indicator +=
         copysignf(p->mass * kernel_root, p->div_v_previous);
@@ -809,8 +809,8 @@ __attribute__((always_inline)) INLINE static void hydro_prepare_force(
    * of the viscosity coefficient needs a divergence to differentiate from),
    * then start this one's record of the fallbacks from scratch. */
   const int previous_gradient_valid =
-      !(p->fallback_flags & magma_fallback_inversion);
-  p->fallback_flags = magma_fallback_none;
+      !(p->fallback_flags & fuse_fallback_inversion);
+  p->fallback_flags = fuse_fallback_none;
 
   /* Local variables to allow for gradient -> force transition. */
   struct sym_matrix c_matrix;
@@ -831,19 +831,19 @@ __attribute__((always_inline)) INLINE static void hydro_prepare_force(
 
   /* Record the regularisation (diagnostic only, the particle keeps using the
    * gradient functions) */
-  if (regularised) p->fallback_flags |= magma_fallback_regularised;
+  if (regularised) p->fallback_flags |= fuse_fallback_regularised;
 
   /* The matrix could not be inverted at all (no neighbours, non-finite
    * sums) --> Revert to base SPH, no reconstruction to the interface. */
   if (res) {
     sym_matrix_identity(&c_matrix);
-    p->fallback_flags |= magma_fallback_inversion;
+    p->fallback_flags |= fuse_fallback_inversion;
   }
 
   /* The particle has h close to h_max
    * --> Revert to base SPH, no reconstruction to the interface. */
   if (p->h > 0.99 * hydro_props->h_max) {
-    p->fallback_flags |= magma_fallback_h_max;
+    p->fallback_flags |= fuse_fallback_h_max;
   }
 
   /* The reasons are recorded in the snapshots ("FallbackFlags"), as are the
@@ -1351,7 +1351,7 @@ __attribute__((always_inline)) INLINE static void hydro_first_init_part(
   /* No gradient yet: the neighbours' shock-presence sums and the trigger of
    * the first force preparation treat the particle as one without a valid
    * C-matrix until that preparation has run. */
-  p->fallback_flags = magma_fallback_inversion;
+  p->fallback_flags = fuse_fallback_inversion;
   p->laplace_u = 0.f;
   for (int i = 0; i < 3; ++i) p->gradient_u_prev[i] = 0.f;
 
@@ -1376,4 +1376,4 @@ hydro_set_init_internal_energy(struct part *p, float u_init) {
   p->u = u_init;
 }
 
-#endif /* SWIFT_MAGMA_HYDRO_H */
+#endif /* SWIFT_FUSE_HYDRO_H */

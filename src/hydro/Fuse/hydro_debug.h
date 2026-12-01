@@ -16,12 +16,12 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  ******************************************************************************/
-#ifndef SWIFT_MAGMA_HYDRO_DEBUG_H
-#define SWIFT_MAGMA_HYDRO_DEBUG_H
+#ifndef SWIFT_FUSE_HYDRO_DEBUG_H
+#define SWIFT_FUSE_HYDRO_DEBUG_H
 
 /**
- * @file MAGMA/hydro_debug.h
- * @brief MAGMA-2 implementation of SPH following Rosswog+2020 (debug routine)
+ * @file Fuse/hydro_debug.h
+ * @brief Fuse-SPH, based on MAGMA2 (Rosswog 2020) (debug routine)
  */
 
 __attribute__((always_inline)) INLINE static void hydro_debug_particle(
@@ -41,7 +41,7 @@ __attribute__((always_inline)) INLINE static void hydro_debug_particle(
       p->density.rho_dh, p->fallback_flags, p->time_bin,
       p->limiter_data.wakeup);
   warning(
-      "[PID%lld] MAGMA: alpha_visc=%.3g, alpha_diff=%.3g, alpha_shock=%.3g, "
+      "[PID%lld] Fuse-SPH: alpha_visc=%.3g, alpha_diff=%.3g, alpha_shock=%.3g, "
       "div_v=%.3g, div_v_previous=%.3g, laplace_u=%.3g, "
       "grad_u_prev=[%.3g, %.3g, %.3g]",
       p->id, p->alpha_visc, p->alpha_diff, p->alpha_shock, p->div_v,
@@ -54,4 +54,4 @@ __attribute__((always_inline)) INLINE static void hydro_debug_particle(
   }
 }
 
-#endif /* SWIFT_MAGMA_HYDRO_DEBUG_H */
+#endif /* SWIFT_FUSE_HYDRO_DEBUG_H */

@@ -119,7 +119,7 @@ INLINE static float sink_get_physical_div_v_from_part(
 
   /* Add the missing term */
   div_v += hydro_dimension * cosmo->H;
-#elif MAGMA_SPH
+#elif FUSE_SPH
   /* Comoving divergence of the peculiar velocity (trace of the gradient) */
   div_v = hydro_get_div_v(p);
 

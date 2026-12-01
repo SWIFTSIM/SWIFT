@@ -16,25 +16,25 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  ******************************************************************************/
-#ifndef SWIFT_MAGMA_HYDRO_PART_H
-#define SWIFT_MAGMA_HYDRO_PART_H
+#ifndef SWIFT_FUSE_HYDRO_PART_H
+#define SWIFT_FUSE_HYDRO_PART_H
 
 /**
- * @file MAGMA/hydro_part.h
- * @brief MAGMA-2 implementation of SPH following Rosswog+2020 (Particle
+ * @file Fuse/hydro_part.h
+ * @brief Fuse-SPH, based on MAGMA2 (Rosswog 2020) (Particle
  * definition)
  *
  * The thermal variable is the internal energy (u). MI1, MI2 or MI3
  * formulation of the equations of motion (selected at configure time via
- * --with-hydro=magma2-MI1 / magma2-MI2 / magma2-MI3; --with-hydro=magma2 is
+ * --with-hydro=fuse-MI1 / fuse-MI2 / fuse-MI3; --with-hydro=fuse is
  * MI3), using only the linear (first-order) reconstruction of v and u at the
  * interface and a diffusion signal velocity compatible with gravity. See
- * doc/RTD/source/HydroSchemes/magma_sph.rst for the scheme and its
+ * doc/RTD/source/HydroSchemes/fuse_sph.rst for the scheme and its
  * departures from the paper.
  */
 
 #ifdef ADAPTIVE_SOFTENING
-#error "Adaptive softening is not implemented for the MAGMA SPH scheme."
+#error "Adaptive softening is not implemented for the Fuse-SPH scheme."
 #endif
 
 #include "black_holes_struct.h"
@@ -57,24 +57,24 @@
  * Bit flags: a particle can fall back for several reasons at once. Stored in
  * part::fallback_flags.
  *
- * magma_fallback_regularised is a diagnostic only: the C-matrix was
+ * fuse_fallback_regularised is a diagnostic only: the C-matrix was
  * ill-conditioned (planar or filamentary neighbourhood) and its inverse was
  * regularised in the degenerate directions; the particle still uses the
  * matrix-inversion gradient functions. Only the bits in
- * magma_fallback_base_sph_mask switch a particle to standard SPH gradients.
+ * fuse_fallback_base_sph_mask switch a particle to standard SPH gradients.
  *
- * magma_fallback_inversion is also the "no valid gradient" bit read by the
+ * fuse_fallback_inversion is also the "no valid gradient" bit read by the
  * neighbours in the next gradient loop (shock-presence sum) and by the next
  * force preparation (trigger derivative); it is set at initialisation, before
  * any gradient has been computed.
  */
-enum magma_fallback_reasons {
-  magma_fallback_none = 0,
-  magma_fallback_inversion = (1 << 0),
-  magma_fallback_h_max = (1 << 1),
-  magma_fallback_regularised = (1 << 2),
-  magma_fallback_base_sph_mask =
-      magma_fallback_inversion | magma_fallback_h_max,
+enum fuse_fallback_reasons {
+  fuse_fallback_none = 0,
+  fuse_fallback_inversion = (1 << 0),
+  fuse_fallback_h_max = (1 << 1),
+  fuse_fallback_regularised = (1 << 2),
+  fuse_fallback_base_sph_mask =
+      fuse_fallback_inversion | fuse_fallback_h_max,
 };
 
 /**
@@ -363,8 +363,8 @@ struct part {
    * force sub-structure does not survive the density and gradient loops. */
   float gradient_u_prev[3];
 
-  /*! Why this particle interacts using base SPH (magma_fallback_none if it
-   * does not, otherwise a combination of the #magma_fallback_reasons), from
+  /*! Why this particle interacts using base SPH (fuse_fallback_none if it
+   * does not, otherwise a combination of the #fuse_fallback_reasons), from
    * its last force preparation (reset there) */
   char fallback_flags;
 
@@ -437,4 +437,4 @@ struct part {
 
 } SWIFT_STRUCT_ALIGN;
 
-#endif /* SWIFT_MAGMA_HYDRO_PART_H */
+#endif /* SWIFT_FUSE_HYDRO_PART_H */

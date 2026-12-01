@@ -250,8 +250,8 @@ void test(void) {
   runner_iact_nonsym_rt_timebin(r2, dx, pj2.h, pi2.h, &pj2, &pi2, a, H);
 
 /* Check that the particles are the same */
-#if defined(GIZMO_MFV_SPH) || defined(MAGMA_SPH)
-  /* MAGMA: the symmetric force function derives particle j's update from
+#if defined(GIZMO_MFV_SPH) || defined(FUSE_SPH)
+  /* Fuse-SPH: the symmetric force function derives particle j's update from
    * the pair terms evaluated in particle i's orientation, which -ffast-math
    * is free to round differently from the reversed non-symmetric call. */
   i_not_ok = 0;

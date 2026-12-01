@@ -122,7 +122,7 @@ struct cell *make_cell(size_t n, double *offset, double size, double h,
 #elif defined(MINIMAL_SPH) || defined(HOPKINS_PU_SPH) ||                     \
     defined(HOPKINS_PU_SPH_MONAGHAN) || defined(ANARCHY_PU_SPH) ||           \
     defined(SPHENIX_SPH) || defined(PHANTOM_SPH) || defined(GASOLINE_SPH) || \
-    defined(MAGMA_SPH)
+    defined(FUSE_SPH)
         part->u = 1.f;
 #elif defined(HOPKINS_PE_SPH)
         part->entropy = 1.f;
@@ -257,7 +257,7 @@ void zero_particle_fields_force(
 #endif /* MINIMAL */
 #endif /* MINIMAL, SPHENIX, PHANTOM, GASOLINE */
 
-#if defined(MAGMA_SPH)
+#if defined(FUSE_SPH)
     p->rho = 1.f;
     p->density.rho_dh = 0.f;
     p->density.wcount = 48.f / (kernel_norm * pow_dimension(p->h));

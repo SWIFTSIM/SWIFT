@@ -139,7 +139,7 @@ log() { echo "[$(date '+%H:%M:%S')] $*"; }
 
 # Scheme names, configure flags and (optional, after a '|') run-time
 # parameter overrides passed to every run of the scheme, e.g.
-#   magma_eta15 --with-hydro=magma2 | -P SPH:resolution_eta:1.5
+#   fuse_eta15 --with-hydro=fuse | -P SPH:resolution_eta:1.5
 SCHEME_NAMES=()
 declare -A SCHEME_FLAGS
 declare -A SCHEME_RUNPARAMS
@@ -229,7 +229,7 @@ test_keplerian() {
   make_ic() { python3 makeIC.py -n "$KEPLERIAN_N"; }
 }
 # The same ring with the 2D code: the particles are put in the z = 0 plane and
-# the point mass with them. In the 3D planar set-up every MAGMA particle has
+# the point mass with them. In the 3D planar set-up every Fuse-SPH particle has
 # a singular correction matrix (no z extent), which exercises the regularised
 # inverse; in 2D the 2x2 matrices are regular, so this is the reference that
 # tests the matrix-inversion gradients themselves on a differentially rotating
@@ -352,7 +352,7 @@ test_fbevent() {
 # The same event injected through the feedback hooks (the Balsara-Kim
 # forcing module sets the central particle to 10^7.5 K at t = 0.5 Myr, as
 # EAGLE's thermal feedback would): the hook raises the heated particle's
-# viscosity coefficient and so switches MAGMA's conduction off around it at
+# viscosity coefficient and so switches Fuse-SPH's conduction off around it at
 # once, where the IC-heated version waits for the shock trigger.
 test_fbevent_hook() {
   DIM=3; BUILD=3dfbforcing; EXAMPLE=Cooling/FeedbackEvent_3D; YML=feedback_hook.yml; IC=feedback_cold.hdf5

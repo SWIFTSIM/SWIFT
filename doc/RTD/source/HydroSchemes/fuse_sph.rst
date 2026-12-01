@@ -1,24 +1,27 @@
-.. MAGMA SPH
+.. Fuse-SPH
    Matthieu Schaller, November 2026
 
-.. _magma_sph:
+.. _fuse_sph:
 
-MAGMA2 SPH
-==========
+Fuse-SPH
+========
 
 .. toctree::
    :maxdepth: 2
    :hidden:
    :caption: Contents:
 
-This is SWIFT's implementation of the SPH scheme of the MAGMA2 code
+Fuse-SPH is a density-energy SPH scheme (the thermal variable is the
+internal energy per unit mass) that fuses the gradient and reconstruction
+machinery of the MAGMA2 code
 (`Rosswog 2020 <https://ui.adsabs.harvard.edu/abs/2020MNRAS.498.4230R>`_,
-MNRAS 498, 4230). It is a density-energy SPH scheme (the thermal variable is
-the internal energy per unit mass) whose gradients are computed by matrix
-inversion instead of kernel gradients, and whose artificial dissipation acts
-on slope-limited reconstructions of the velocity and internal energy at the
-pair mid-point rather than on the raw particle differences. The scheme
-combines:
+MNRAS 498, 4230) with dissipation switches in the style of SPHENIX: its
+gradients are computed by matrix inversion instead of kernel gradients, its
+artificial dissipation acts on slope-limited reconstructions of the velocity
+and internal energy at the pair mid-point rather than on the raw particle
+differences, and its viscosity and conduction coefficients are per-particle
+and time-dependent. It started as an implementation of MAGMA2 and departs
+from the paper in the ways listed below. The scheme combines:
 
 + The standard kernel-sum density and SWIFT's usual smoothing-length
   iteration on the neighbour number (``SPH:resolution_eta``);
@@ -46,12 +49,12 @@ To configure with this scheme, use
 
 .. code-block:: bash
 
-   ./configure --with-hydro=magma2 --with-kernel=quintic-spline
+   ./configure --with-hydro=fuse --with-kernel=quintic-spline
 
-``--with-hydro=magma2`` is the MI3 formulation. ``magma2-MI1``,
-``magma2-MI2`` and ``magma2-MI3`` select a formulation explicitly. The
+``--with-hydro=fuse`` is the MI3 formulation. ``fuse-MI1``,
+``fuse-MI2`` and ``fuse-MI3`` select a formulation explicitly. The
 ``Scheme`` attribute of the ``HydroScheme`` group of the snapshots records
-which one was used (``MAGMA-2-MI1``, ``MAGMA-2-MI2`` or ``MAGMA-2-MI3``).
+which one was used (``Fuse-SPH-MI1``, ``Fuse-SPH-MI2`` or ``Fuse-SPH-MI3``).
 
 The three formulations
 ----------------------
@@ -409,7 +412,7 @@ Parameters
 ----------
 
 Most of the scheme's constants are fixed at compile time in
-``src/hydro/MAGMA/hydro_parameters.h`` (changing one means editing that
+``src/hydro/Fuse/hydro_parameters.h`` (changing one means editing that
 file and recompiling) at the values settled by the
 2026-10 tuning study on the test suite (:math:`\alpha_{\max} = 1`,
 :math:`\beta = 2`, :math:`\epsilon = 0.1`, the cut-off width, the shear

@@ -16,12 +16,12 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  ******************************************************************************/
-#ifndef SWIFT_MAGMA_HYDRO_IACT_H
-#define SWIFT_MAGMA_HYDRO_IACT_H
+#ifndef SWIFT_FUSE_HYDRO_IACT_H
+#define SWIFT_FUSE_HYDRO_IACT_H
 
 /**
- * @file MAGMA/hydro_iact.h
- * @brief MAGMA-2 implementation of SPH following Rosswog+2020 (Particle
+ * @file Fuse/hydro_iact.h
+ * @brief Fuse-SPH, based on MAGMA2 (Rosswog 2020) (Particle
  * interactions)
  *
  * Equation numbers in the comments refer to Rosswog (2020). Departures from
@@ -32,7 +32,7 @@
  * heating and is scaled by each particle's Cullen & Dehnen (2010) limiter;
  * mu uses SWIFT's h (the paper's is half the kernel support); the conduction
  * signal speed carries a pressure-residual term on top of the paper's
- * velocity-based one. See doc/RTD/source/HydroSchemes/magma_sph.rst.
+ * velocity-based one. See doc/RTD/source/HydroSchemes/fuse_sph.rst.
  */
 
 #include "adiabatic_index.h"
@@ -228,7 +228,7 @@ __attribute__((always_inline)) INLINE static void runner_iact_nonsym_gradient(
    * count; nor does a vanishing divergence (sign(0) = 0). */
   const float div_v_j_phys = pj->div_v / (a * a) + hydro_dimension * H;
   pi->gradient.shock_indicator +=
-      (!(pj->fallback_flags & magma_fallback_inversion) && div_v_j_phys != 0.f)
+      (!(pj->fallback_flags & fuse_fallback_inversion) && div_v_j_phys != 0.f)
           ? copysignf(mj * w, div_v_j_phys)
           : 0.f;
 
@@ -370,11 +370,11 @@ __attribute__((always_inline)) INLINE static void runner_iact_gradient(
   const float div_v_i_phys = pi->div_v / (a * a) + hydro_dimension * H;
   const float div_v_j_phys = pj->div_v / (a * a) + hydro_dimension * H;
   pi->gradient.shock_indicator +=
-      (!(pj->fallback_flags & magma_fallback_inversion) && div_v_j_phys != 0.f)
+      (!(pj->fallback_flags & fuse_fallback_inversion) && div_v_j_phys != 0.f)
           ? copysignf(mj * wi, div_v_j_phys)
           : 0.f;
   pj->gradient.shock_indicator +=
-      (!(pi->fallback_flags & magma_fallback_inversion) && div_v_i_phys != 0.f)
+      (!(pi->fallback_flags & fuse_fallback_inversion) && div_v_i_phys != 0.f)
           ? copysignf(mi * wj, div_v_i_phys)
           : 0.f;
 
@@ -500,9 +500,9 @@ __attribute__((always_inline)) INLINE static void runner_iact_nonsym_force(
   const float ci = pi->force.soundspeed;
   const float cj = pj->force.soundspeed;
   const int use_base_SPH_i =
-      (pi->fallback_flags & magma_fallback_base_sph_mask) != 0;
+      (pi->fallback_flags & fuse_fallback_base_sph_mask) != 0;
   const int use_base_SPH_j =
-      (pj->fallback_flags & magma_fallback_base_sph_mask) != 0;
+      (pj->fallback_flags & fuse_fallback_base_sph_mask) != 0;
 
   /* Get the kernel for hi. */
   const float hi_inv = 1.0f / hi;
@@ -755,7 +755,7 @@ __attribute__((always_inline)) INLINE static void runner_iact_nonsym_force(
 
   const float cos_limit = const_gradient_cos_angle_limit;
 
-#if defined(TRADITIONAL_SPH_ACCELERATION_TERM) || defined(MAGMA_MI3_FORMULATION)
+#if defined(TRADITIONAL_SPH_ACCELERATION_TERM) || defined(FUSE_MI3_FORMULATION)
   /* MI1 and MI3 use G_i and G_j individually: test each of them. The averaged G
    * can look fine while one of them is tilted too much or points the wrong way.
    * |G.dx| < cos(limit) |G| r  <=>  angle > limit. */
@@ -839,7 +839,7 @@ __attribute__((always_inline)) INLINE static void runner_iact_nonsym_force(
    * so for shear-dominated pairs v_ij . G can be negative although the pair
    * approaches along dx: Q would then turn internal energy into kinetic
    * energy. Only use Q where its heating term is positive. */
-#if defined(TRADITIONAL_SPH_ACCELERATION_TERM) || defined(MAGMA_MI3_FORMULATION)
+#if defined(TRADITIONAL_SPH_ACCELERATION_TERM) || defined(FUSE_MI3_FORMULATION)
   /* Each particle's Q works through its own gradient function */
   const int Q_dissipative_i =
       (v_ij_Hubble[0] * G_i[0] + v_ij_Hubble[1] * G_i[1] +
@@ -911,7 +911,7 @@ __attribute__((always_inline)) INLINE static void runner_iact_nonsym_force(
   pi->u_dt += mj * (pressurei * v_ij_dot_G_i + Qi * v_ij_Hubble_dot_G_i) /
               (rhoi * rhoi);
 
-#elif defined(MAGMA_MI3_FORMULATION)
+#elif defined(FUSE_MI3_FORMULATION)
 
   /* MI3: the sigma = 1 (Gasoline-like) weighting of MI2, 1 / (rho_i rho_j), but
    * with each pressure acting through its own particle's gradient function
@@ -1089,9 +1089,9 @@ __attribute__((always_inline)) INLINE static void runner_iact_force(
   const float ci = pi->force.soundspeed;
   const float cj = pj->force.soundspeed;
   const int use_base_SPH_i =
-      (pi->fallback_flags & magma_fallback_base_sph_mask) != 0;
+      (pi->fallback_flags & fuse_fallback_base_sph_mask) != 0;
   const int use_base_SPH_j =
-      (pj->fallback_flags & magma_fallback_base_sph_mask) != 0;
+      (pj->fallback_flags & fuse_fallback_base_sph_mask) != 0;
 
   /* Get the kernel for hi. */
   const float hi_inv = 1.0f / hi;
@@ -1344,7 +1344,7 @@ __attribute__((always_inline)) INLINE static void runner_iact_force(
 
   const float cos_limit = const_gradient_cos_angle_limit;
 
-#if defined(TRADITIONAL_SPH_ACCELERATION_TERM) || defined(MAGMA_MI3_FORMULATION)
+#if defined(TRADITIONAL_SPH_ACCELERATION_TERM) || defined(FUSE_MI3_FORMULATION)
   /* MI1 and MI3 use G_i and G_j individually: test each of them. The averaged G
    * can look fine while one of them is tilted too much or points the wrong way.
    * |G.dx| < cos(limit) |G| r  <=>  angle > limit. */
@@ -1430,7 +1430,7 @@ __attribute__((always_inline)) INLINE static void runner_iact_force(
    * so for shear-dominated pairs v_ij . G can be negative although the pair
    * approaches along dx: Q would then turn internal energy into kinetic
    * energy. Only use Q where its heating term is positive. */
-#if defined(TRADITIONAL_SPH_ACCELERATION_TERM) || defined(MAGMA_MI3_FORMULATION)
+#if defined(TRADITIONAL_SPH_ACCELERATION_TERM) || defined(FUSE_MI3_FORMULATION)
   /* Each particle's Q works through its own gradient function */
   const int Q_dissipative_i =
       (v_ij_Hubble[0] * G_i[0] + v_ij_Hubble[1] * G_i[1] +
@@ -1515,7 +1515,7 @@ __attribute__((always_inline)) INLINE static void runner_iact_force(
   pj->u_dt += mi * (pressurej * v_ij_dot_G_j + Qj * v_ij_Hubble_dot_G_j) /
               (rhoj * rhoj);
 
-#elif defined(MAGMA_MI3_FORMULATION)
+#elif defined(FUSE_MI3_FORMULATION)
 
   /* MI3: the sigma = 1 (Gasoline-like) weighting of MI2, 1 / (rho_i rho_j), but
    * with each pressure acting through its own particle's gradient function
@@ -1673,4 +1673,4 @@ __attribute__((always_inline)) INLINE static void runner_iact_force(
 #endif
 }
 
-#endif /* SWIFT_MAGMA_HYDRO_IACT_H */
+#endif /* SWIFT_FUSE_HYDRO_IACT_H */

@@ -31,8 +31,8 @@
 #include "swift.h"
 
 /**
- * @file testMagmaConservation.c
- * @brief Identities of the MAGMA force loop: conservation, symmetry and
+ * @file testFuseConservation.c
+ * @brief Identities of the Fuse-SPH force loop: conservation, symmetry and
  * invariance.
  *
  * Particles on a jittered lattice with random velocities of the order of the
@@ -67,10 +67,10 @@
  * Runs in the configured dimension and does nothing for the other schemes.
  */
 
-#if !defined(MAGMA_SPH)
+#if !defined(FUSE_SPH)
 
 int main(int argc, char *argv[]) {
-  message("Not a MAGMA build: nothing to test.");
+  message("Not a Fuse-SPH build: nothing to test.");
   return 0;
 }
 
@@ -232,7 +232,7 @@ static void run_sequence(struct part *parts, struct xpart *xparts, const int N,
 
   if (forced_fallbacks)
     for (int i = 0; i < N; ++i)
-      if (i % 10 < 3) parts[i].fallback_flags |= magma_fallback_inversion;
+      if (i % 10 < 3) parts[i].fallback_flags |= fuse_fallback_inversion;
 
   /* Force loop: pairs within the larger of the two supports */
   for (int i = 0; i < N; ++i) hydro_reset_acceleration(&parts[i]);
@@ -271,8 +271,8 @@ static void report_coverage(const struct part *parts, const int N,
     const struct part *p = &parts[i];
     if (p->alpha_visc > hp->viscosity.alpha_min + 1e-6f) ++n_alpha_up;
     if (p->force.viscosity_limiter < 0.99f) ++n_limited;
-    if (p->fallback_flags & magma_fallback_regularised) ++n_regularised;
-    if (p->fallback_flags & magma_fallback_base_sph_mask) ++n_base;
+    if (p->fallback_flags & fuse_fallback_regularised) ++n_regularised;
+    if (p->fallback_flags & fuse_fallback_base_sph_mask) ++n_base;
     if (p->alpha_diff < 0.99f) ++n_capped;
     pair_fallbacks += p->force.n_pair_fallbacks;
   }
@@ -529,7 +529,7 @@ static int check_second_law(const int n_pairs) {
   for (int t = 0; t < n_pairs; ++t) {
 
     const char flags =
-        (t % 2 == 0) ? magma_fallback_none : magma_fallback_inversion;
+        (t % 2 == 0) ? fuse_fallback_none : fuse_fallback_inversion;
     const float mi = 0.5f + 1.5f * rand_unit();
     const float mj = 0.5f + 1.5f * rand_unit();
     const float rhoi = 0.5f + 1.5f * rand_unit();
@@ -693,7 +693,7 @@ int main(int argc, char *argv[]) {
   /* (in 1D the C-matrix is a scalar: nothing to regularise) */
   int n_regularised = 0;
   for (int i = 0; i < N; ++i)
-    if (parts[i].fallback_flags & magma_fallback_regularised) ++n_regularised;
+    if (parts[i].fallback_flags & fuse_fallback_regularised) ++n_regularised;
   if (n_regularised < N / 2) {
     message("regularised C-matrices: only %d of %d regularised", n_regularised,
             N);
@@ -775,4 +775,4 @@ int main(int argc, char *argv[]) {
   return 0;
 }
 
-#endif /* MAGMA_SPH */
+#endif /* FUSE_SPH */

@@ -186,7 +186,7 @@ def run_stats(run_dir):
         )
         out["E_kin_end"] = float(data[-1, 13])
         out["E_int_end"] = float(data[-1, 14])
-    # Fallback diagnostics of the MAGMA scheme (final snapshot)
+    # Fallback diagnostics of the Fuse-SPH scheme (final snapshot)
     snaps = sorted(glob.glob(os.path.join(run_dir, "*_[0-9][0-9][0-9][0-9].hdf5")))
     if snaps:
         with h5py.File(snaps[-1], "r") as f:

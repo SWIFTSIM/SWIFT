@@ -15,7 +15,7 @@ then
 fi
 
 # Run SWIFT (configure with --with-hydro-dimension=2 --with-adiabatic-index=7/5).
-# SWIFT_ARGS passes extra arguments, e.g. MAGMA's recommended
+# SWIFT_ARGS passes extra arguments, e.g. Fuse-SPH's recommended
 # SWIFT_ARGS="-P SPH:resolution_eta:1.5 -P SPH:CFL_condition:0.2"
 ../../../swift --hydro --threads=4 $SWIFT_ARGS yeeVortex.yml 2>&1 | tee output.log
 

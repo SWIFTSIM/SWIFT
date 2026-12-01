@@ -46,7 +46,7 @@ The test runs with the 2D code and the softened point-mass potential:
 
     ./configure --with-hydro-dimension=2 --with-ext-potential=point-mass-softened
 
-For MAGMA2 add `--with-hydro=magma2 --with-kernel=quintic-spline` and run with
+For Fuse-SPH add `--with-hydro=fuse --with-kernel=quintic-spline` and run with
 `SWIFT_ARGS="-P SPH:resolution_eta:1.5 -P SPH:CFL_condition:0.2" ./run.sh`
 (the parameter file carries SWIFT's generic eta 1.2348 and CFL 0.1).
 

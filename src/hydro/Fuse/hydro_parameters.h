@@ -17,8 +17,8 @@
  *
  ******************************************************************************/
 
-#ifndef SWIFT_MAGMA_HYDRO_PARAMETERS_H
-#define SWIFT_MAGMA_HYDRO_PARAMETERS_H
+#ifndef SWIFT_FUSE_HYDRO_PARAMETERS_H
+#define SWIFT_FUSE_HYDRO_PARAMETERS_H
 
 /* Configuration file */
 #include <config.h>
@@ -37,12 +37,12 @@
 #include "parser.h"
 
 /* The formulation of the equations of motion is set by configure
- * (--with-hydro=magma2-MI1, -MI2 or -MI3): TRADITIONAL_SPH_ACCELERATION_TERM
- * selects MI1, MAGMA_MI3_FORMULATION selects MI3 (MI2's 1/(rho_a rho_b)
+ * (--with-hydro=fuse-MI1, -MI2 or -MI3): TRADITIONAL_SPH_ACCELERATION_TERM
+ * selects MI1, FUSE_MI3_FORMULATION selects MI3 (MI2's 1/(rho_a rho_b)
  * weights with P_a on G_a and P_b on G_b, so that a vanishing W_ab(h_b) does
  * not halve the operator of particle a), neither selects MI2. */
-#if defined(TRADITIONAL_SPH_ACCELERATION_TERM) && defined(MAGMA_MI3_FORMULATION)
-#error "MAGMA: the MI1 and MI3 formulations are mutually exclusive."
+#if defined(TRADITIONAL_SPH_ACCELERATION_TERM) && defined(FUSE_MI3_FORMULATION)
+#error "Fuse-SPH: the MI1 and MI3 formulations are mutually exclusive."
 #endif
 
 /* Experimental switches (off by default): no reconstruction to the pair
@@ -53,8 +53,8 @@
 // #define USE_STANDARD_KERNEL_GRADIENTS
 
 /**
- * @file MAGMA/hydro_parameters.h
- * @brief MAGMA-2 implementation of SPH (Rosswog. 2020)
+ * @file Fuse/hydro_parameters.h
+ * @brief Fuse-SPH, based on MAGMA2 (Rosswog 2020)
  *
  *        This file defines a number of things that are used in
  *        hydro_properties.c as defaults for run-time parameters
@@ -116,7 +116,7 @@
  * than a few per cent of the velocity jump (gradient noise and the
  * first-order mid-point reconstruction); the residual is damped by the
  * floor, not by alpha_max. The 2026-11 study of the scheme-comparison suite
- * (doc/RTD/source/HydroSchemes/magma_sph.rst): the constant alpha = 1 damps
+ * (doc/RTD/source/HydroSchemes/fuse_sph.rst): the constant alpha = 1 damps
  * a linear sound wave by 4.5 per cent per period at 32 particles per
  * wavelength, a floor of 0.3 by 2 per cent and the floor of 0.5 by 3 per
  * cent, the floor cuts the numerical viscosity of the Taylor-Green vortex
@@ -333,7 +333,7 @@ static INLINE void viscosity_init(struct swift_params *params,
   if (viscosity->max_condition_number < 1.f || viscosity->limiter_floor < 0.f ||
       viscosity->limiter_floor > 1.f || viscosity->alpha_min < 0.f ||
       viscosity->alpha_min > const_viscosity_alpha || viscosity->length <= 0.f)
-    error("Invalid MAGMA viscosity / gradient parameters.");
+    error("Invalid Fuse-SPH viscosity / gradient parameters.");
 }
 
 /**
@@ -433,7 +433,7 @@ static INLINE void diffusion_init(struct swift_params *params,
 
   if (diffusion->beta < 0.f || diffusion->alpha_min < 0.f ||
       diffusion->alpha_min > 1.f)
-    error("Invalid MAGMA diffusion parameters.");
+    error("Invalid Fuse-SPH diffusion parameters.");
 }
 
 /**
@@ -486,4 +486,4 @@ static INLINE void diffusion_print_snapshot(
 }
 #endif
 
-#endif /* SWIFT_MAGMA_HYDRO_PARAMETERS_H */
+#endif /* SWIFT_FUSE_HYDRO_PARAMETERS_H */

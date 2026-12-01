@@ -30,7 +30,7 @@
 
 /**
  * @file testHydroLinearGradients.c
- * @brief Checks that the matrix-inversion gradients of the MAGMA scheme are
+ * @brief Checks that the matrix-inversion gradients of the Fuse-SPH scheme are
  * exact for linear fields.
  *
  * Particles on a lattice and on a jittered lattice carry a linear velocity
@@ -48,7 +48,7 @@
  * test runs in the configured dimension and does nothing for the other hydro
  * schemes.
  *
- * With MAGMA the force loop then runs on the same fields (limiter cut-off
+ * With Fuse-SPH the force loop then runs on the same fields (limiter cut-off
  * off, so that the reconstruction is the full linear one) and is checked
  * against the answer rather than against another implementation: the
  * velocities reconstructed to the pair mid-points agree, so the viscosity
@@ -61,10 +61,10 @@
  * the zeroth-order error of the pressure sum is reported).
  */
 
-#if !defined(MAGMA_SPH) && !defined(SPHENIX_SPH)
+#if !defined(FUSE_SPH) && !defined(SPHENIX_SPH)
 
 int main(int argc, char *argv[]) {
-  message("Neither a MAGMA nor a SPHENIX build: nothing to test.");
+  message("Neither a Fuse-SPH nor a SPHENIX build: nothing to test.");
   return 0;
 }
 
@@ -169,12 +169,12 @@ static int run_configuration(const int n, const double jitter, const double eta,
     hydro_reset_gradient(&parts[i]);
   }
 
-  /* Gradient loop and finishing. With MAGMA twice: its SPH Laplacian of u
+  /* Gradient loop and finishing. With Fuse-SPH twice: its SPH Laplacian of u
    * removes the linear part of the field with the gradient of the previous
    * evaluation (hydro_prepare_force() stores it), so it is only exact from
    * the second pass on; the matrix gradients are exact from the first.
    * SPHENIX resets its Laplacian in the density phase only, so one pass. */
-#if defined(MAGMA_SPH)
+#if defined(FUSE_SPH)
   const int n_passes = 2;
 #else
   const int n_passes = 1;
@@ -202,7 +202,7 @@ static int run_configuration(const int n, const double jitter, const double eta,
     }
   }
 
-#if defined(MAGMA_SPH)
+#if defined(FUSE_SPH)
   /* Force loop: every unordered pair within the kernel support (equal h) */
   for (int i = 0; i < N; ++i) hydro_reset_acceleration(&parts[i]);
   for (int i = 0; i < N; ++i) {
@@ -221,7 +221,7 @@ static int run_configuration(const int n, const double jitter, const double eta,
 
   /* Check the interior particles */
   const double margin = 2.0 * H;
-#if defined(MAGMA_SPH)
+#if defined(FUSE_SPH)
   const double tol_grad = 1e-4; /* relative to the gradient norm */
   const double tol_lap = 1e-3;  /* |laplace u| h / |c| */
 #else
@@ -247,8 +247,8 @@ static int run_configuration(const int n, const double jitter, const double eta,
       if (p->x[k] < margin || p->x[k] > L - margin) interior = 0;
     if (!interior) continue;
     ++checked;
-#if defined(MAGMA_SPH)
-    if (p->fallback_flags & magma_fallback_base_sph_mask) {
+#if defined(FUSE_SPH)
+    if (p->fallback_flags & fuse_fallback_base_sph_mask) {
       ++fallbacks;
       continue;
     }
@@ -308,13 +308,13 @@ static int run_configuration(const int n, const double jitter, const double eta,
     failed += fallbacks;
   }
 
-#if defined(MAGMA_SPH)
+#if defined(FUSE_SPH)
   /* The force loop against the exact answers. The heating is exact on any
    * distribution for MI3 only (MI1 weights the neighbours' terms by 1 /
    * rho_i^2 instead of 1 / (rho_i rho_j), MI2 uses the average gradient
    * function); the acceleration and the smoothing-length rate on the
    * lattice only (the pressure sum has a zeroth-order error off it). */
-#if defined(MAGMA_MI3_FORMULATION)
+#if defined(FUSE_MI3_FORMULATION)
   const int heating_exact = 1;
 #else
   const int heating_exact = (jitter == 0.);
@@ -334,7 +334,7 @@ static int run_configuration(const int n, const double jitter, const double eta,
     int interior = 1;
     for (int k = 0; k < (int)hydro_dimension; ++k)
       if (p->x[k] < margin_force || p->x[k] > L - margin_force) interior = 0;
-    if (!interior || (p->fallback_flags & magma_fallback_base_sph_mask))
+    if (!interior || (p->fallback_flags & fuse_fallback_base_sph_mask))
       continue;
     ++force_checked;
     pair_fallbacks += p->force.n_pair_fallbacks;
@@ -428,7 +428,7 @@ int main(int argc, char *argv[]) {
   /* Initialise the hydro properties, cosmology and floors */
   struct hydro_props hp;
   hydro_props_init_no_hydro(&hp);
-#if defined(MAGMA_SPH)
+#if defined(FUSE_SPH)
   /* No distance cut-off of the slope limiter: the force loop then
    * reconstructs every pair with the full linear term (the gradient checks
    * do not read it) */
@@ -462,4 +462,4 @@ int main(int argc, char *argv[]) {
   return 0;
 }
 
-#endif /* MAGMA_SPH */
+#endif /* FUSE_SPH */
