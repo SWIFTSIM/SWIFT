@@ -204,6 +204,7 @@ tests/testRandom
 tests/testRandomSpacing
 tests/testRandomPoisson
 tests/testRandomCone
+tests/testPartitionSpaceToSpace
 tests/testThreadpool
 tests/testParser
 tests/testFeedback
@@ -251,6 +252,8 @@ tests/testCellDxOutsideCheck
 tests/testFormat.sh
 tests/testCooling
 tests/testCoolingSplit
+tests/testGeajayKeys
+tests/testGeajayCosmicRayRecipe
 tests/testComovingCooling
 tests/testHashmap
 tests/testNeutrinoCosmology

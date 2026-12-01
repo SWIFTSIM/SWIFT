@@ -32,6 +32,7 @@ TESTS = testGreetings testMaths testReading.sh testKernel testKernelAccuracy \
         testActivePair.sh test27cells.sh test27cellsPerturbed.sh testExp \
         testParser.sh test125cells.sh test125cellsPerturbed.sh testFFT \
         testAdiabaticIndex testRandom testRandomSpacing testRandomPoisson testErfc \
+        testPartitionSpaceToSpace \
         testThreadpool testDump testCSDS testInteractions.sh \
         testGravityDerivatives testPeriodicBC.sh testPeriodicBCPerturbed.sh \
         testPotentialSelf testPotentialPair testEOS testUtilities testSelectOutput.sh \
@@ -60,6 +61,7 @@ check_PROGRAMS = testGreetings testReading testTimeIntegration testKernelLongGra
 		 testActivePair test27cells test27cells_subset test125cells testParser \
          testKernel testKernelAccuracy testFFT testInteractions testMaths \
          testRandom testExp \
+         testPartitionSpaceToSpace \
          testSymmetry testDistance testThreadpool testRandomSpacing testErfc \
          testAdiabaticIndex testRiemannExact testRiemannTRRS testRandomPoisson testRandomCone \
          testRiemannHLLC testMatrixInversion testDump testCSDS \
@@ -156,6 +158,7 @@ testTimeIntegration_SOURCES = testTimeIntegration.c
 testActivePair_SOURCES = testActivePair.c
 
 testSortShiftBound_SOURCES = testSortShiftBound.c
+testPartitionSpaceToSpace_SOURCES = testPartitionSpaceToSpace.c
 
 test27cells_SOURCES = test27cells.c
 
@@ -239,6 +242,20 @@ testComovingCooling_SOURCES = testComovingCooling.c
 
 testFeedback_SOURCES = testFeedback.c
 
+# Key arrival test of the geajay cooling module, run by testGeajayKeys.sh. Built
+# on request, not by "make check": it needs the option lists of the geajay
+# sources and Cloudy tables. Use make testGeajayKeys GEAJAY_SRC=<geajay source>.
+EXTRA_PROGRAMS = testGeajayKeys testGeajayCosmicRayRecipe
+testGeajayKeys_SOURCES = testGeajayKeys.c
+testGeajayKeys_CFLAGS = $(AM_CFLAGS) $(GEAJAY_INCS) -I$(GEAJAY_SRC)/src
+testGeajayKeys_LDADD = $(GEAJAY_LIBS)
+
+# Depletion recipe under fast math, run by testGeajayCosmicRayRecipe.sh. The
+# program does not compile without -ffast-math.
+testGeajayCosmicRayRecipe_SOURCES = testGeajayCosmicRayRecipe.c
+testGeajayCosmicRayRecipe_CFLAGS = $(AM_CFLAGS) $(GEAJAY_INCS) -I$(GEAJAY_SRC)/src -ffast-math
+testGeajayCosmicRayRecipe_LDADD = $(GEAJAY_LIBS)
+
 testHashmap_SOURCES = testHashmap.c
 
 testLog_SOURCES = testLog.c
@@ -302,4 +319,8 @@ EXTRA_DIST = testReading.sh makeInput.py testActivePair.sh \
              testZoomInit.sh zoom_params_small.yml zoom_params_large.yml zoom_params_cells.yml zoom_params_cells_exact.yml testGetZoomIJKFunc.sh \
              testZoomRegrid.sh testZoomVoidTree.sh \
              testNeutrinoCosmology.dat testNeutrinoCosmology.sh testCustomMPI.sh \
-             testGeajayPhotoelectricKey.sh testGeajayHeliumStop.sh
+             testGeajayPhotoelectricKey.sh testGeajayHeliumStop.sh testGeajayKeys.sh testGeajayInitialSpecies.sh testGeajayCosmicRays.sh testGeajayKeys.cases \
+             testGeajayCosmicRaysFire2Cosmology.sh testGeajayDustToGasRatios.sh \
+             testGeajayCosmicRayRecipe.c testGeajayCosmicRayRecipe.sh \
+             testGeajayRadiativeCoolingKey.sh \
+             testGeajayKeys.yml testGeajayStatusFlagsAndRestart.sh

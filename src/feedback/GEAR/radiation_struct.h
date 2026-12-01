@@ -121,6 +121,49 @@ struct feedback_isrf_operator_data {
   float kappa;
 };
 
+/*! What the cooling reads as the LW energy that dissociates H2, for the
+    kernel-mean field (#radiation_packet_constants.cooling_reads_own_field 0).
+    Set by GEARFeedback:ISRF_cooling_dissociating_input. */
+enum radiation_dissociating_input {
+
+  /*! Kernel mean of the dissociating energy of the neighbours. */
+  radiation_dissociating_input_kernel_mean = 0,
+
+  /*! Kernel mean of the LW energy times the H2 transmission of the particle's
+      own light. */
+  radiation_dissociating_input_own_transmission,
+
+  /*! Kernel mean of the LW energy times the clipped log mean of the H2
+      transmission of the lit neighbours
+      (#RADIATION_PACKET_LN_TRANSMISSION_CLIP). */
+  radiation_dissociating_input_log_mean_transmission
+};
+
+/*! Values of GEARFeedback:ISRF_cooling_dissociating_input. */
+#define radiation_dissociating_input_name_kernel_mean "kernel_mean"
+#define radiation_dissociating_input_name_own_transmission "own_transmission"
+#define radiation_dissociating_input_name_log_mean_transmission \
+  "log_mean_transmission"
+
+/**
+ * @brief Name of a #radiation_dissociating_input, as in the parameter file.
+ *
+ * @param input The #radiation_dissociating_input.
+ * @return The name. A value outside the enum gives the name of the kernel
+ * mean, the default.
+ */
+__attribute__((always_inline)) static inline const char *
+radiation_dissociating_input_name(const int input) {
+  switch (input) {
+    case radiation_dissociating_input_own_transmission:
+      return radiation_dissociating_input_name_own_transmission;
+    case radiation_dissociating_input_log_mean_transmission:
+      return radiation_dissociating_input_name_log_mean_transmission;
+    default:
+      return radiation_dissociating_input_name_kernel_mean;
+  }
+}
+
 /*! Number of test beams of the packet transport, see
     #radiation_packet_inject_test_beams. */
 #define RADIATION_PACKET_TEST_BEAMS 2
@@ -160,6 +203,24 @@ struct radiation_packet_constants {
       models: the bound of the dissociating over the LW energy of any light.
       Exactly 1 without #LW_population_track. */
   float LW_dissociating_factor_max;
+
+  /*! Does the cooling read the particle's own field, not its kernel mean?
+      Set by GEARFeedback:ISRF_cooling_reads_own_field. */
+  int cooling_reads_own_field;
+
+  /*! The H2-dissociating energy that the cooling reads, as an
+      #radiation_dissociating_input. Set by
+      GEARFeedback:ISRF_cooling_dissociating_input. */
+  int cooling_dissociating_input;
+
+  /*! Does the gradient loop sum the density gradient of the gas, for the
+      Sobolev length rho / |grad rho| of the H2 self-shielding? Set by
+      GeajayCooling:h2_shielding_path: sobolev. */
+  int density_gradient;
+
+  /*! Floor of the Sobolev length in units of h: the particle spacing h / eta,
+      with eta the resolution_eta of the hydro scheme. */
+  float sobolev_floor_over_h;
 };
 
 /*! Reception slots of the packet of a gas particle: one per cell of an
@@ -652,6 +713,12 @@ struct feedback_spart_radiation_data {
   /*! Photon count spendable per pixel this rebuild pass, `dot_N_ion_pix *
       dt_back`, debited by radiation_consume_ionizing_photons. */
   double N_ion_budget_pix[HII_MAX_ANGULAR_PIXELS];
+
+  /*! Tree reach (cell_radiation_tree_reach()) of the last pass stopped
+      because the tree covered no more gas. Positive: its unspent photons
+      wait in N_ion_budget_pix for the next pass. Negative: they were
+      released or already spent. 0: no such stop. */
+  float HII_carry_tree_reach;
 
   /*! Number of active angular pixels this star is currently using
       (1 = spherical/HEALPix disabled) */

@@ -155,8 +155,8 @@ __attribute__((always_inline)) INLINE static void feedback_apply_hii_tag_claim(
  * directly and is not a collision.
  *
  * A fresh claim (an untagged @p p, or a won collision) flags @p p for
- * time-step synchronization, as a claim on a local particle does; a renewal
- * by the holding star does not.
+ * time-step synchronization and marks it as freshly claimed, as a claim on a
+ * local particle does; a renewal by the holding star does neither.
  *
  * @param p The #part to unpack into.
  * @param data The source entry.
@@ -187,6 +187,7 @@ feedback_unpack_hii_tag_report(struct part *restrict p,
       *forfeited_cost = p->feedback_data.cost;
       feedback_apply_hii_tag_claim(p, data);
       timestep_sync_part(p);
+      radiation_mark_part_claimed_since_drift(p);
     } else {
       *forfeited_cost = data->cost;
     }
@@ -195,7 +196,10 @@ feedback_unpack_hii_tag_report(struct part *restrict p,
 
   const int fresh = !p->feedback_data.is_ionized && data->is_ionized;
   feedback_apply_hii_tag_claim(p, data);
-  if (fresh) timestep_sync_part(p);
+  if (fresh) {
+    timestep_sync_part(p);
+    radiation_mark_part_claimed_since_drift(p);
+  }
 #endif
 }
 
