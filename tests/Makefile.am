@@ -38,6 +38,7 @@ TESTS = testGreetings testMaths testReading.sh testKernel testKernelAccuracy \
         testCbrt testCosmologyAccuracy testRandomCone testOutputList testFormat.sh \
         test27cellsStars.sh test27cellsStarsPerturbed.sh testHydroMPIrules \
         testAtomic testGravitySpeed testMeshGravityRebuildCheck testNeutrinoCosmology.sh \
+        testDecayingDMCosmology \
         testNeutrinoFermiDirac \
         testLog testDistance testTimeline testSortShiftBound testCompression  # testMatrixInversion
 
@@ -53,7 +54,7 @@ check_PROGRAMS = testGreetings testReading testTimeIntegration testKernelLongGra
 		 testUtilities testSelectOutput testCbrt testCosmologyAccuracy testOutputList \
 		 test27cellsStars test27cellsStars_subset testCooling testComovingCooling testFeedback \
 		 testHashmap testAtomic testHydroMPIrules testGravitySpeed testMeshGravityRebuildCheck \
-		 testNeutrinoCosmology \
+		 testNeutrinoCosmology testDecayingDMCosmology \
 		 testNeutrinoFermiDirac testLog testTimeline testSortShiftBound testCompression
 
 # Rebuild tests when SWIFT is updated.
@@ -97,6 +98,8 @@ testSymmetry_SOURCES = testSymmetry.c
 testSymmetry_CFLAGS = $(AM_CFLAGS) -fno-builtin-memcmp
 
 testNeutrinoCosmology_SOURCES = testNeutrinoCosmology.c
+
+testDecayingDMCosmology_SOURCES = testDecayingDMCosmology.c
 
 testNeutrinoFermiDirac_SOURCES = testNeutrinoFermiDirac.c
 
