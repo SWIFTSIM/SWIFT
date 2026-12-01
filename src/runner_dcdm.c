@@ -53,34 +53,36 @@ void runner_do_dcdm_weighting(struct runner *r, struct cell *c, int timer) {
 
   /* Is it a hydro run? */
   const int is_hydro = (e->total_nr_parts > 0) ? 1 : 0;
-  
-  /* Compute the decaying + non-decaying (+ baryon if not hydro) matter density */
+
+  /* Compute the decaying + non-decaying (+ baryon if not hydro) matter density
+   */
   const double Omega_cdm = e->cosmology->Omega_cdm;
-  const double Omega_dcdm = cosmology_get_dcdm_density(e->cosmology, e->cosmology->a);
+  const double Omega_dcdm =
+      cosmology_get_dcdm_density(e->cosmology, e->cosmology->a);
   const double Omega_b = e->cosmology->Omega_b;
-  
+
   /* Also compute the matter density at the starting redshift */
-  const double Omega_dcdm_begin = cosmology_get_dcdm_density(e->cosmology, e->cosmology->a_begin);
-  
+  const double Omega_dcdm_begin =
+      cosmology_get_dcdm_density(e->cosmology, e->cosmology->a_begin);
+
   double Omega_dm;
   double Omega_dm_begin;
-  
+
   if (is_hydro) {
-      Omega_dm = Omega_cdm + Omega_dcdm;
-      Omega_dm_begin = Omega_cdm + Omega_dcdm_begin;
+    Omega_dm = Omega_cdm + Omega_dcdm;
+    Omega_dm_begin = Omega_cdm + Omega_dcdm_begin;
   } else {
-      Omega_dm = Omega_cdm + Omega_dcdm + Omega_b;
-      Omega_dm_begin = Omega_cdm + Omega_dcdm_begin + Omega_b;
+    Omega_dm = Omega_cdm + Omega_dcdm + Omega_b;
+    Omega_dm_begin = Omega_cdm + Omega_dcdm_begin + Omega_b;
   }
-  
+
   /* The scaling factor for the particle masses */
   const double mass_scaling_factor = Omega_dm / Omega_dm_begin;
 
   /* Recurse? */
   if (c->split) {
     for (int k = 0; k < 8; k++)
-      if (c->progeny[k] != NULL)
-        runner_do_dcdm_weighting(r, c->progeny[k], 0);
+      if (c->progeny[k] != NULL) runner_do_dcdm_weighting(r, c->progeny[k], 0);
   } else {
     /* Loop over the gparts in this cell. */
     for (int k = 0; k < gcount; k++) {
@@ -96,5 +98,5 @@ void runner_do_dcdm_weighting(struct runner *r, struct cell *c, int timer) {
     }
   }
 
-  if (timer) TIMER_TOC(timer_weight);
+  if (timer) TIMER_TOC(timer_dcdm_weighting);
 }

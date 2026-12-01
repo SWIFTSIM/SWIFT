@@ -175,8 +175,8 @@ const char *task_category_names[task_category_count] = {
     "black holes", "cooling",  "star formation",
     "limiter",     "sync",     "time integration",
     "mpi",         "pack",     "fof",
-    "others",      "neutrino", "sink",
-    "RT",          "CSDS"};
+    "others",      "neutrino", "dcdm",
+    "sink",        "RT",       "CSDS"};
 
 #ifdef WITH_MPI
 /* MPI communicators for the subtypes. */
@@ -192,8 +192,8 @@ MPI_Comm subtaskMPI_comms[task_subtype_count];
  */
 #define TASK_CELL_OVERLAP(TYPE, ARRAY, COUNT)                    \
   __attribute__((always_inline)) INLINE static size_t            \
-      task_cell_overlap_##TYPE(const struct cell *restrict ci,   \
-                               const struct cell *restrict cj) { \
+  task_cell_overlap_##TYPE(const struct cell *restrict ci,       \
+                           const struct cell *restrict cj) {     \
                                                                  \
     if (ci == NULL || cj == NULL) return 0;                      \
                                                                  \
