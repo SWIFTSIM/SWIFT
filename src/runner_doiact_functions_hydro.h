@@ -264,10 +264,7 @@ void DOPAIR2_NAIVE(struct runner *r, const struct cell *restrict ci,
       const int pj_active = PART_IS_ACTIVE(pj, e);
       const float hj = pj->h;
       const float hjg2 = hj * hj * kernel_gamma2;
-
-      /* Is the pair in the range of h we care about? */
-      const float h_key = max(hi, hj);
-      const int key_in = (h_key >= h_lo) && (h_key < h_hi);
+      const float h_pair = max(hi, hj);
 
       /* Compute the pairwise distance. */
       const float pjx[3] = {(float)(pj->x[0] - cj->loc[0]),
@@ -284,14 +281,19 @@ void DOPAIR2_NAIVE(struct runner *r, const struct cell *restrict ci,
         error("Particle pj not drifted to current time");
 #endif
 
-      const int doi = pi_active && key_in && ((r2 < hig2) || (r2 < hjg2));
-      const int doj = pj_active && key_in && ((r2 < hjg2) || (r2 < hig2));
+      /* A pair is handled once, at the level of the one with the larger h. */
+      const int pair_in_window = (h_pair >= h_lo) && (h_pair < h_hi);
+
+      const int doi =
+          pi_active && pair_in_window && ((r2 < hig2) || (r2 < hjg2));
+      const int doj =
+          pj_active && pair_in_window && ((r2 < hjg2) || (r2 < hig2));
 
       /* Hit or miss? */
       if (doi) {
 
 #ifdef SWIFT_DEBUG_CHECKS
-        if (h_key < h_lo || h_key >= h_hi)
+        if (h_pair < h_lo || h_pair >= h_hi)
           error("Inappropriate h for this level!");
 #endif
 
@@ -317,7 +319,7 @@ void DOPAIR2_NAIVE(struct runner *r, const struct cell *restrict ci,
       if (doj) {
 
 #ifdef SWIFT_DEBUG_CHECKS
-        if (h_key < h_lo || h_key >= h_hi)
+        if (h_pair < h_lo || h_pair >= h_hi)
           error("Inappropriate h for this level!");
 #endif
 
@@ -580,10 +582,7 @@ void DOSELF2_NAIVE(struct runner *r, const struct cell *c, const float h_lo,
       const int pj_active = PART_IS_ACTIVE(pj, e);
       const float hj = pj->h;
       const float hjg2 = hj * hj * kernel_gamma2;
-
-      /* Is the pair in the range of h we care about? */
-      const float h_key = max(hi, hj);
-      const int key_in = (h_key >= h_lo) && (h_key < h_hi);
+      const float h_pair = max(hi, hj);
 
       /* Compute the pairwise distance. */
       const float pjx[3] = {(float)(pj->x[0] - c->loc[0]),
@@ -592,8 +591,13 @@ void DOSELF2_NAIVE(struct runner *r, const struct cell *c, const float h_lo,
       float dx[3] = {pix[0] - pjx[0], pix[1] - pjx[1], pix[2] - pjx[2]};
       const float r2 = dx[0] * dx[0] + dx[1] * dx[1] + dx[2] * dx[2];
 
-      const int doi = pi_active && key_in && ((r2 < hig2) || (r2 < hjg2));
-      const int doj = pj_active && key_in && ((r2 < hig2) || (r2 < hjg2));
+      /* A pair is handled once, at the level of the one with the larger h. */
+      const int pair_in_window = (h_pair >= h_lo) && (h_pair < h_hi);
+
+      const int doi =
+          pi_active && pair_in_window && ((r2 < hig2) || (r2 < hjg2));
+      const int doj =
+          pj_active && pair_in_window && ((r2 < hig2) || (r2 < hjg2));
 
 #if defined(SWIFT_DEBUG_CHECKS) && defined(DO_DRIFT_DEBUG_CHECKS)
       /* Check that particles have been drifted to the current time */
@@ -607,7 +611,7 @@ void DOSELF2_NAIVE(struct runner *r, const struct cell *c, const float h_lo,
       if (doi && doj) {
 
 #ifdef SWIFT_DEBUG_CHECKS
-        if (h_key < h_lo || h_key >= h_hi)
+        if (h_pair < h_lo || h_pair >= h_hi)
           error("Inappropriate h for this level!");
 #endif
 
@@ -632,7 +636,7 @@ void DOSELF2_NAIVE(struct runner *r, const struct cell *c, const float h_lo,
       } else if (doi) {
 
 #ifdef SWIFT_DEBUG_CHECKS
-        if (h_key < h_lo || h_key >= h_hi)
+        if (h_pair < h_lo || h_pair >= h_hi)
           error("Inappropriate h for this level!");
 #endif
 
@@ -657,7 +661,7 @@ void DOSELF2_NAIVE(struct runner *r, const struct cell *c, const float h_lo,
       } else if (doj) {
 
 #ifdef SWIFT_DEBUG_CHECKS
-        if (h_key < h_lo || h_key >= h_hi)
+        if (h_pair < h_lo || h_pair >= h_hi)
           error("Inappropriate h for this level!");
 #endif
 
@@ -1631,6 +1635,9 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
     /* Collect the active particles in ci */
     for (int k = 0; k < count_i; k++) {
       const struct part *p = &parts_i[sort_i[k].i];
+
+      /* Note: smaller particles are kept as they may be updated here with a
+       * partner from this level. So we don't check (h >= h_lo). */
       if (PART_IS_ACTIVE(p, e) && (p->h < h_hi)) {
         sort_active_i[count_active_i] = sort_i[k];
         count_active_i++;
@@ -1651,6 +1658,9 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
     /* Collect the active particles in cj */
     for (int k = 0; k < count_j; k++) {
       const struct part *p = &parts_j[sort_j[k].i];
+
+      /* Note: smaller particles are kept as they may be updated here with a
+       * partner from this level. So we don't check (h >= h_lo). */
       if (PART_IS_ACTIVE(p, e) && (p->h < h_hi)) {
         sort_active_j[count_active_j] = sort_j[k];
         count_active_j++;
@@ -1675,9 +1685,6 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
 
     /* The pairs of pi are out of the range of h we care about */
     if (hi >= h_hi) continue;
-
-    /* Smallest h of pj that puts the pair in the range of h */
-    const float hj_lo = (hi >= h_lo) ? 0.f : h_lo;
 
     /* Is there anything we need to interact with (for this specific hi) ? */
     const double di = sort_i[pid].d + hi * kernel_gamma + dx_max - rshift;
@@ -1713,9 +1720,7 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
         if (part_is_inhibited(pj, e)) continue;
 
         const float hj = pj->h;
-
-        /* Skip pairs not in the range of h we care about */
-        if (hj < hj_lo) continue;
+        const float h_pair = max(hi, hj);
 
         /* Get the position of pj in the right frame */
         const float pjx = pj->x[0] - shift_j[0];
@@ -1765,10 +1770,10 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
 
         /* Hit or miss?
            (note that we will do the other condition in the reverse loop) */
-        if (r2 < hig2) {
+        if (r2 < hig2 && h_pair >= h_lo) {
 
 #ifdef SWIFT_DEBUG_CHECKS
-          if (max(hi, hj) < h_lo || max(hi, hj) >= h_hi)
+          if (h_pair < h_lo || h_pair >= h_hi)
             error("Inappropriate h for this level!");
 #endif
 
@@ -1806,9 +1811,7 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
         if (part_is_inhibited(pj, e)) continue;
 
         const float hj = pj->h;
-
-        /* Skip pairs not in the range of h we care about */
-        if (hj < hj_lo || hj >= h_hi) continue;
+        const float h_pair = max(hi, hj);
 
         /* Get the position of pj in the right frame */
         const float pjx = pj->x[0] - shift_j[0];
@@ -1861,13 +1864,19 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
            (note that we will do the other condition in the reverse loop) */
         if (r2 < hig2) {
 
+          /* A pair is handled once, at the level of the one with the larger h.
+           */
+          const int pair_in_window = (h_pair >= h_lo) && (h_pair < h_hi);
+
+          if (!pair_in_window) continue;
+
           const int doj = PART_IS_ACTIVE(pj, e) && local_j;
 
           /* Does pj need to be updated too? */
           if (doj) {
 
 #ifdef SWIFT_DEBUG_CHECKS
-            if (max(hi, hj) < h_lo || max(hi, hj) >= h_hi)
+            if (h_pair < h_lo || h_pair >= h_hi)
               error("Inappropriate h for this level!");
 #endif
 
@@ -1892,7 +1901,7 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
           } else {
 
 #ifdef SWIFT_DEBUG_CHECKS
-            if (max(hi, hj) < h_lo || max(hi, hj) >= h_hi)
+            if (h_pair < h_lo || h_pair >= h_hi)
               error("Inappropriate h for this level!");
 #endif
             IACT_NONSYM(r2, dx, hi, hj, pi, pj, a, H);
@@ -1971,6 +1980,9 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
 
         const float hi = pi->h;
         const float hig2 = hi * hi * kernel_gamma2;
+#ifdef SWIFT_DEBUG_CHECKS
+        const float h_pair = max(hi, hj);
+#endif
 
         /* Get the position of pi in the right frame */
         const float pix = pi->x[0] - shift_i[0];
@@ -2022,7 +2034,8 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
         if (r2 < hjg2 && r2 >= hig2) {
 
 #ifdef SWIFT_DEBUG_CHECKS
-          if (hj < h_lo || hj >= h_hi) error("Inappropriate h for this level!");
+          if (h_pair < h_lo || h_pair >= h_hi)
+            error("Inappropriate h for this level!");
 #endif
 
           IACT_NONSYM(r2, dx, hi, hj, pi, pj, a, H);
@@ -2061,6 +2074,9 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
 
         const float hi = pi->h;
         const float hig2 = hi * hi * kernel_gamma2;
+#ifdef SWIFT_DEBUG_CHECKS
+        const float h_pair = max(hi, hj);
+#endif
 
         /* Get the position of pi in the right frame */
         const float pix = pi->x[0] - shift_i[0];
@@ -2117,7 +2133,7 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
           if (doi) {
 
 #ifdef SWIFT_DEBUG_CHECKS
-            if (hj < h_lo || hj >= h_hi)
+            if (h_pair < h_lo || h_pair >= h_hi)
               error("Inappropriate h for this level!");
 #endif
 
@@ -2142,7 +2158,7 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
           } else {
 
 #ifdef SWIFT_DEBUG_CHECKS
-            if (hj < h_lo || hj >= h_hi)
+            if (h_pair < h_lo || h_pair >= h_hi)
               error("Inappropriate h for this level!");
 #endif
 
@@ -2579,6 +2595,8 @@ void DOSELF2(struct runner *r, const struct cell *c, const float h_lo,
     error("Failed to allocate indt.");
   for (int k = 0; k < count; k++) {
     const struct part *p = &parts[k];
+    /* Note: smaller particles are kept as they may be updated here with a
+     * partner from this level */
     if (PART_IS_ACTIVE(p, e) && (p->h < h_hi)) {
       indt[countdt] = k;
       countdt += 1;
@@ -2610,9 +2628,6 @@ void DOSELF2(struct runner *r, const struct cell *c, const float h_lo,
     /* The pairs of pi are out of the range of h we care about */
     if (hi >= h_hi) continue;
 
-    /* Smallest h of pj that puts the pair in the range of h */
-    const float hj_lo = (hi >= h_lo) ? 0.f : h_lo;
-
     /* Is the ith particle active? */
     const int update_i = PART_IS_ACTIVE(pi, e);
 
@@ -2628,9 +2643,7 @@ void DOSELF2(struct runner *r, const struct cell *c, const float h_lo,
         /* This particle's (square of) search radius. */
         const float hj = pj->h;
         const float hjg2 = hj * hj * kernel_gamma2;
-
-        /* Skip pairs not in the range of h we care about */
-        if (hj < hj_lo) continue;
+        const float h_pair = max(hi, hj);
 
 #if defined(SWIFT_DEBUG_CHECKS) && defined(DO_DRIFT_DEBUG_CHECKS)
         /* Check that particles have been drifted to the current time */
@@ -2646,11 +2659,13 @@ void DOSELF2(struct runner *r, const struct cell *c, const float h_lo,
                              (float)(pjx[2] - pix[2])};
         const float r2 = dx[0] * dx[0] + dx[1] * dx[1] + dx[2] * dx[2];
 
-        /* Hit or miss? */
-        if (r2 < hig2 || r2 < hjg2) {
+        /* Hit or miss?
+         * The pair is handled once, at the level of the one with the larger h.
+         */
+        if ((r2 < hig2 || r2 < hjg2) && h_pair >= h_lo) {
 
 #ifdef SWIFT_DEBUG_CHECKS
-          if (max(hi, hj) < h_lo || max(hi, hj) >= h_hi)
+          if (h_pair < h_lo || h_pair >= h_hi)
             error("Inappropriate h for this level!");
 #endif
 
@@ -2698,9 +2713,7 @@ void DOSELF2(struct runner *r, const struct cell *c, const float h_lo,
         /* This particle's (square of) search radius. */
         const float hj = pj->h;
         const float hjg2 = hj * hj * kernel_gamma2;
-
-        /* Skip pairs not in the range of h we care about */
-        if (hj < hj_lo || hj >= h_hi) continue;
+        const float h_pair = max(hi, hj);
 
 #if defined(SWIFT_DEBUG_CHECKS) && defined(DO_DRIFT_DEBUG_CHECKS)
         /* Check that particles have been drifted to the current time */
@@ -2718,20 +2731,25 @@ void DOSELF2(struct runner *r, const struct cell *c, const float h_lo,
 
         /* Decide which of the two particles to update */
 
-        /* We know pi is active and the pair is in the right range of h
-         * -> Only check the distance to pj */
-        const int doi = (r2 < hig2) || (r2 < hjg2);
+        /* A pair is handled once, at the level of its larger particle.
+         * Both particles are updated there if active. */
+        const int pair_in_window = (h_pair >= h_lo) && (h_pair < h_hi);
+
+        /* We know pi is active
+         * -> Check the h window and the distance to pj */
+        const int doi = pair_in_window && ((r2 < hig2) || (r2 < hjg2));
 
         /* We know nothing about pj
          * -> Check whether it is active
-         * -> Check the distance to pi */
-        const int doj = (PART_IS_ACTIVE(pj, e)) && ((r2 < hjg2) || (r2 < hig2));
+         * -> Check the h window and the distance to pi */
+        const int doj = (PART_IS_ACTIVE(pj, e)) && pair_in_window &&
+                        ((r2 < hjg2) || (r2 < hig2));
 
         /* Hit or miss? */
         if (doi && doj) {
 
 #ifdef SWIFT_DEBUG_CHECKS
-          if (max(hi, hj) < h_lo || max(hi, hj) >= h_hi)
+          if (h_pair < h_lo || h_pair >= h_hi)
             error("Inappropriate h for this level!");
 #endif
 
@@ -2758,7 +2776,7 @@ void DOSELF2(struct runner *r, const struct cell *c, const float h_lo,
         } else if (doi) {
 
 #ifdef SWIFT_DEBUG_CHECKS
-          if (max(hi, hj) < h_lo || max(hi, hj) >= h_hi)
+          if (h_pair < h_lo || h_pair >= h_hi)
             error("Inappropriate h for this level!");
 #endif
 
