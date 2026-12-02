@@ -53,6 +53,8 @@ mechanism above.
 | `ISRFPhotoelectricHeating` | Photoelectric heating in isolation (injection, no propagation), against real Grackle cooling. |
 | `ISRFInjectionConservation` | Injection alone (propagation off), checking the field is conserved. |
 | `ISRFH2Photodissociation` | H2 photodissociation by a star's propagated LW field in cold, zero-metallicity gas, against the shielded rate (Draine & Bertoldi 1996, Eq. 37, with Grackle's Wolcott-Green & Haiman 2019 exponent). Needs `--with-cooling=grackle_2` or above and `--with-chealpix`. |
+| `ISRFH2FrontCoarseBox` | H2 dissociation front of one star in coarse uniform molecular gas (95 Msun particles, n_H 100), with the cooling reading the light that each particle receives from the star itself (`own_transmission`), against a 1D time-dependent solution. Needs `--with-cooling=geajay_3`. |
+| `ISRFH2FrontDenseBoxes` | The same test at n_H 1e4, 1e5 and 1e6 in boxes that resolve the front by the same number of particles. Needs `--with-cooling=geajay_3`. |
 
 Reconfiguring rebuilds `swift` in place, so check before you start a run
 that depends on the current binary.
