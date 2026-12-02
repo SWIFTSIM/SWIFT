@@ -96,5 +96,6 @@ fewer than 50 particles, if a region particle has no light or a rate of zero or 
 light still changes, if the H2 has changed, or if a far periodic image adds light. Exit status 1
 means failed, 2 a missing input or a usage error of `run.sh`, 3 a non-finite value, 7 an
 unexpected error of the reader (not judged), and 8 inputs that disagree (the dust ratio of the
-run and its parameters, or the fixture and the snapshot).
+run and its parameters, the stars or the segment column of the fixture against the snapshot and
+the shared check).
 

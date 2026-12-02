@@ -20,7 +20,7 @@ the particle moves by that distance. With `--rule median_se` (default) the leg p
 
 Exit status: 0 passed, 1 failed, 2 missing input, 3 non-finite value,
 4 not judgeable (light not steady, H2 not frozen, too few particles, far images not dark),
-7 the reader stopped on an unexpected error (not judged).
+7 the reader stopped on an unexpected error (not judged), 8 inputs that disagree.
 """
 
 import argparse
@@ -145,7 +145,7 @@ def stars(s, fix):
         if dist.min() < 1e-5 * fix["box_kpc"]:
             out.append((label, want, float(s["star_L"][int(np.argmin(dist))])))
     if not out:
-        raise State(EXIT_MISSING, "no star of fixture.json in the snapshot")
+        raise State(EXIT_INCONSISTENT, "no star of fixture.json in the snapshot")
     return out
 
 

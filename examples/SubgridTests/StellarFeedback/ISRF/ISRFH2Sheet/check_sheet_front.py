@@ -19,7 +19,7 @@ light of all stars and images.
 Exit status: 0 passed, 1 failed with a front, 2 missing input, 3 non-finite value,
 4 the stored-light reference has no front (not judged), 5 failed: no front in the run,
 6 failed: the gas at the sheet is already molecular, 7 the reader stopped on an unexpected
-error (not judged).
+error (not judged), 8 inputs that disagree.
 """
 
 import argparse
@@ -119,7 +119,7 @@ def light_rows(d, depth_edges, sheet):
     nb = len(depth_edges) - 1
     stored = np.bincount(k[ok], (d["rho"] * d["e_own"])[ok], nb)
     analytic = np.bincount(k[ok], exact[ok], nb)
-    g0 = ref.C_LIGHT * d["rho"] * (d["e_lw"] + d["e_pe"]) / ref.HABING_FLUX
+    g0 = chk.C_LIGHT * d["rho"] * (d["e_lw"] + d["e_pe"]) / ref.HABING_FLUX
     count = np.bincount(k[ok], minlength=nb)
     unlit = np.bincount(k[ok], (d["e_own"] <= 0.0)[ok].astype(float), nb)
     if np.any(count == 0):
@@ -141,7 +141,7 @@ def front(depth_pc, x2, bin_pc, hi_pc):
 
 def stored_light_loss(d, idx):
     """Mean over particles of stored own LW light over the exact image sum of all stars, per shell."""
-    kap = d["dust"] * ref.SIGMA_DUST_LW * d["rho"] / (ref.MU_H * ref.M_PROTON)
+    kap = d["dust"] * chk.SIGMA_DUST_LW * d["rho"] / (chk.MU_H * chk.M_PROTON)
     n = np.ceil(TAU_MAX / kap.min() / d["box"]).astype(int) + 1
     shifts = np.array(
         [
@@ -164,7 +164,7 @@ def stored_light_loss(d, idx):
                 lum[None, :] * np.exp(-kr) / (4 * np.pi * r**2),
                 0.0,
             )
-        u[a : a + 128] = term.sum(axis=1) / ref.C_LIGHT
+        u[a : a + 128] = term.sum(axis=1) / chk.C_LIGHT
     q = finite("stored over exact light", d["rho"][idx] * d["e_own"][idx] / u)
     depth = d["depth"][idx] / ref.PC
     return {
@@ -202,6 +202,10 @@ def judge(a):
     )
     dust = metals / chk.DUST_SCALE_METALS
     finite("dust-to-gas ratio", [dust, np.median(last["dust"])])
+    if dust <= 0:
+        raise State(
+            EXIT_NONFINITE, "dust-to-gas ratio from the parameters is not above 0"
+        )
     if abs(np.median(last["dust"]) / dust - 1.0) > 0.01:
         raise State(
             EXIT_INCONSISTENT,
@@ -210,6 +214,8 @@ def judge(a):
     population = int(params.get("GEARFeedback:ISRF_LW_population_dissociation", "0"))
     factor, lum_table = ref.star_factor(a.table, float(fix["star_mass_msun"]), metals)
     finite("table luminosity and factor", [lum_table, factor])
+    if lum_table <= 0:
+        raise State(EXIT_NONFINITE, "table luminosity is not above 0")
     if abs(np.median(last["lum"]) / lum_table - 1.0) > 1e-3:
         raise State(
             EXIT_INCONSISTENT,
@@ -219,8 +225,8 @@ def judge(a):
 
     area = last["box"][0] * last["box"][1]
     sigma_lw = float(np.sum(last["lum"])) / area
-    rho = fix["n_hydrogen_cm3"] / ref.X_H * ref.M_PROTON
-    n_h = ref.X_H * rho / ref.M_H
+    rho = fix["n_hydrogen_cm3"] / ref.X_H * chk.M_PROTON
+    n_h = ref.X_H * rho / chk.M_H
     t_atomic = float(np.median(s0["temp"]))
     period = last["box"][2]
     with h5py.File(paths[read_index], "r") as f:
