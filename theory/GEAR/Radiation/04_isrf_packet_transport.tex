@@ -68,10 +68,11 @@ The transport of this channel treats the dust. H$_2$ self-shielding is a
 property of the line profile at each place. By default the transport does not
 treat it. The option of H$_2$ line absorption makes the transport
 carry the H$_2$ column of the light (Sections~\ref{sec:packet-h2-physics}
-and~\ref{sec:packet-h2}). Without that option, Grackle can apply the
-shielding locally, from a local estimate of the H$_2$ column. Grackle's local
-shielding is also off by default: by default the LW dissociation is not
-shielded.
+and~\ref{sec:packet-h2}). Without that option, the cooling library applies
+the shielding locally, from a local estimate of the H$_2$ column. The run
+chooses the length of that column. There is no default when the network
+tracks H$_2$: with no shielding, the local LW rate dissociates molecular gas
+that a real cloud keeps.
 
 \paragraph{Why a local transport.} Near a young star the field is many times
 the mean field of the galaxy, and it falls off with distance and behind dense
@@ -2020,7 +2021,7 @@ Let $u_j=u_{{\rm LW},j}^{\rm own}$ and $d_j^{\rm own}=u_{{\rm diss},j}^{\rm own}
 fields of Eq.~\eqref{eq:h2-own}, $t_j=d_j^{\rm own}/u_j$ the transmission of the
 own light of particle $j$, and
 $\bar u_i=\sum_jw_{ij}u_j/\sum_jw_{ij}$ the kernel mean of the LW energy.
-The five forms are as follows.
+The four forms are as follows.
 \begin{enumerate}
 \item \emph{Kernel mean} (\code{kernel\_mean}):
   \begin{equation}
@@ -2066,36 +2067,6 @@ The five forms are as follows.
   refuses a running mean of the field (Eq.~\eqref{eq:packet-runmean}) with it: a running
   mean can keep $u_i$ above 0 in a step in which the particle holds no light, where the
   sums of the step give no transmission. The heating moments stay kernel means.
-\item \emph{Length of the kernel radius} (a candidate that is not a choice of the code;
-  its tests are not finished). The H$_2$ column of the particle is the gas that
-  the kernel radius crosses, and the transmission is the shielding factor of
-  Eq.~\eqref{eq:h2-factor} at that column,
-  \begin{equation}
-    N_i=n_{{\rm H}_2,i}\,L_i,\quad L_i=\gamma h_i,\quad
-    n_{{\rm H}_2,i}=x_{{\rm H}_2,i}\,\frac{X_{\rm H}\rho_i}{m_{\rm H}},\quad
-    t_i=\mathcal S(N_i;\alpha_i,b_{5,i}),\quad d_i=\bar u_i\,t_i,
-    \label{eq:h2-input-length}
-  \end{equation}
-  with $x_{{\rm H}_2,i}$ the number of H$_2$ molecules per hydrogen nucleus, $X_{\rm H}$
-  the hydrogen mass fraction, $\rho_i$ the gas density and $b_{5,i}$ the line width of the
-  particle. The energy that $t_i$ multiplies is the kernel mean $\bar u_i$. The column
-  that the packets carry is not used. With the \code{sobolev} length of
-  \code{GeajayCooling:h2\_self\_shielding} the length is the Sobolev length of the gas,
-  between the particle spacing
-  $\Delta_i=h_i/\eta$ and the kernel radius,
-  \begin{equation}
-    L_i=\max\!\left[\Delta_i,\,\min\!\left(\frac{\rho_i}{|\nabla\rho_i|},\,\gamma h_i\right)\right],\quad
-    \nabla\rho_i=\sum_j m_j\left(1-\frac{\rho_i}{\rho_j}\right)\nabla_i W(r_{ij},h_i),
-    \label{eq:h2-input-sobolev}
-  \end{equation}
-  with the sum over the neighbours $j$ in the gradient loop. The difference form vanishes
-  in uniform gas, where $L_i=\gamma h_i$ exactly. Both lengths are comoving; the library
-  receives $a\,L_i$. The floor $\Delta_i$ is the scale below which the SPH gradient does not
-  resolve a density change; with $\eta$ the resolution eta of the hydro scheme, it is
-  the fraction $1/(\eta\gamma)$ of the kernel radius, 0.42 for $\eta=1.2348$ with the Wendland C2 kernel. The same length sets the dust column of the backgrounds
-  with \code{per\_band} dust attenuation. The kernel smoothing of the gradient makes the unfloored
-  ratio shorter than $\rho/|\nabla\rho|$ when the density changes over less than a kernel radius.
-  The factor $1/2$ of Richings and Schaye (2016) is not applied.
 \end{enumerate}
 The two transmission forms need H$_2$ line absorption, because without it there is no
 $t_j$; the code refuses them otherwise.
@@ -2591,6 +2562,38 @@ geajay one key, \code{GeajayCooling:h2\_self\_shielding}, holds this choice. It 
 a length, which then shields the background and the starlight with one factor, or the
 line absorption together with a length that shields the background alone. It is
 required when the network tracks H$_2$.
+
+\paragraph{The shielding length of the cooling.} The local factor needs an
+H$_2$ column. The cooling takes it as $N_{{\rm H}_2}=n_{{\rm H}_2}L$ with the
+H$_2$ number density $n_{{\rm H}_2}$ of the particle and a length $L$ that the
+run names. The choices are the kernel support radius $L=\gamma h$, twice that
+radius, the local Jeans length, and with geajay two more. The first is the
+Sobolev length of the gas, bounded between the particle spacing
+$\Delta=h/\eta$ and the kernel radius,
+\begin{equation}
+  L=\max\!\left[\Delta,\,\min\!\left(\frac{\rho}{|\nabla\rho|},\,\gamma h\right)\right],\quad
+  \nabla\rho_i=\sum_j m_j\left(1-\frac{\rho_i}{\rho_j}\right)\nabla_i W(r_{ij},h_i),
+  \label{eq:h2-shielding-sobolev}
+\end{equation}
+with the sum over the neighbours $j$ in the gradient loop and $\eta$ the
+resolution eta of the hydro scheme. The difference form vanishes in uniform
+gas, where $L=\gamma h$ exactly. The floor $\Delta$ is the scale below which
+the SPH gradient does not resolve a density change. It is the fraction
+$1/(\eta\gamma)$ of the kernel radius, 0.42 for $\eta=1.2348$ with the
+Wendland C2 kernel. The kernel smoothing of the gradient makes the unfloored
+ratio shorter than $\rho/|\nabla\rho|$ when the density changes over less
+than a kernel radius. The factor $1/2$ of Richings and Schaye (2016) is not
+applied. The second geajay choice, \code{hybrid\_chimes}, takes a length from
+the density and the temperature of the particle, with the parameters listed in
+the user guide. With \code{per\_band} dust attenuation the same length is the
+path of the dust column of the backgrounds. The lengths are comoving in the
+code, and the library receives the physical length $a\,L$.
+One factor then shields the background rate and the light of the stars
+together. With the line absorption, the carried column shields the light of
+the stars, and the named length shields the background alone, because light
+from outside the box has no carried column.
+The choice \code{none} switches the shielding off. SWIFT then prints a warning
+in an ISRF run that tracks H$_2$.
 
 % ---------------------------------------------------------------------------
 \subsection{Numerics: speed, conservation, rounding, accuracy and limits}
@@ -3575,7 +3578,7 @@ chemical network has no H$_2$. For Grackle, both are called in
 \code{cooling\_copy\_to\_grackle} (\code{src/cooling/grackle/cooling.c:899-929}).
 For geajay, the local $G_0$ is read when the particle field is used and the
 LW rate is resolved for a particle with extra data, in the preparation of the
-library inputs (\code{src/cooling/geajay/cooling.c:1272-1300}). The Grackle
+library inputs (\code{src/cooling/geajay/cooling.c:1272-1302}). The Grackle
 switches \code{dust\_chemistry},
 \code{photoelectric\_heating} and \code{use\_isrf\_field} are switched on at
 \code{src/cooling/grackle/cooling.c:1847-1852}. The H$_2$ self-shielding option of
@@ -3583,7 +3586,7 @@ Sec.~\ref{sec:packet-absorb-summary} is \code{GrackleCooling:H2\_self\_shielding
 (\code{src/cooling/grackle/cooling\_io.h:396-422}). Its values are \code{none} (the
 default where it is not required), \code{kernel\_radius}, \code{kernel\_diameter} and
 \code{Jeans}. The length for the two kernel values is set at
-\code{src/cooling/grackle/cooling.c:931-943}. The option is read in every
+\code{src/cooling/grackle/cooling.c:933-943}. The option is read in every
 build mode, but it acts on $k_{\rm diss}$, which is zero below
 \code{grackle\_2}, so it has an effect only in \code{grackle\_2} and
 \code{grackle\_3}. The LW photon
@@ -3859,12 +3862,12 @@ checks are at \code{src/feedback/GEAR\_thermal/feedback\_properties.h:910-913} a
 It needs \code{GEARFeedback:ISRF\_propagation}, the ISRF and a cooling network
 that tracks H$_2$ (level 2 or above), checked by
 \code{radiation\_selection\_refuse\_H2\_line\_absorption}
-(\code{src/feedback/GEAR/radiation\_selection.h:163-183}). The cooling library
+(\code{src/feedback/GEAR/radiation\_selection.h:179-198}). The cooling library
 that supplies $X_{{\rm H}_2}$, $T$ and $\mu$ is then geajay. A Grackle build
 compiles the line absorption but has no value that selects it
 (\code{src/cooling/grackle/cooling\_io.h:396-422}), because Grackle shields the
 transported LW rate with its own factor. Line absorption also stops a build whose
-\code{struct part} is 4096 bytes (\code{feedback\_properties.h:984-991}). A particle padded to a stride of exactly 4096
+\code{struct part} is 4096 bytes (\code{feedback\_properties.h:967-974}). A particle padded to a stride of exactly 4096
 bytes costs more CPU time than one without that padding. The cost with H$_2$ line
 absorption on is not measured.
 
