@@ -87,27 +87,4 @@ __attribute__((always_inline)) INLINE static long long lock_load_acquire_ll(
   return __atomic_load_n(p, __ATOMIC_ACQUIRE);
 }
 
-/**
- * @brief Writes a pointer that other threads may read without blocking the
- * lock that protects it.
- *
- * @param p Pointer to the pointer.
- * @param v The new pointer.
- */
-__attribute__((always_inline)) INLINE static void lock_store_release_ptr(
-    void **p, void *v) {
-  __atomic_store_n(p, v, __ATOMIC_RELEASE);
-}
-
-/**
- * @brief Reads, without blocking the lock that protects it, a pointer written
- * with lock_store_release_ptr().
- *
- * @param p Pointer to the pointer.
- */
-__attribute__((always_inline)) INLINE static void *lock_load_acquire_ptr(
-    void *const *p) {
-  return __atomic_load_n(p, __ATOMIC_ACQUIRE);
-}
-
 #endif /* SWIFT_LOCK_H */
