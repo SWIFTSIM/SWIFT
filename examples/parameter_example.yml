@@ -1067,9 +1067,9 @@ GEARFeedback:
                                                     # needs a lower value. (Default: 1)
   HII_max_age_Myr:        50                        # Age (in Myr) at which stars stop doing HII ionization. This is particularly relevant for the SSP star particles. (Default: 50)
   HII_rebuild_time_Myr:   0.1                             # Time between HII region rebuilds (Myr); also a star timestep
-                                                          # constraint. Negative: every step. A coarse value (0.5)
-                                                          # under-fills the region between rebuilds and shrinks the
-                                                          # front. (Default: 0.1)
+                                                          # constraint. Negative: every step. The region grows only
+                                                          # at a rebuild. A long value (0.5) gave a front that is
+                                                          # too small in a test. (Default: 0.1)
   HII_angular_nside:             0                        # HEALPix nside of the angular budget split: 0 = spherical, N>=1 = 12*N^2 pixels. Needs --with-chealpix and --with-number-of-hii-angular-pixels. (Default: 0)
   HII_random_cone_frame_per_star: 1                       # 1: rotate each star's HEALPix cone frame randomly, set by its ID, 0: cones fixed to the box axes. Ignored for HII_angular_nside 0. (Default: 1)
   HII_cone_frame_redraw_period:   0                       # With HII_random_cone_frame_per_star 1: N > 0 draws a new random frame every N HII passes of each star, 0 keeps the frame for the star's life. (Default: 0)
