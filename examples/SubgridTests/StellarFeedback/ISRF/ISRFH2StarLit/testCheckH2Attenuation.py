@@ -1945,6 +1945,62 @@ def dropped_neighbour_case():
     )
 
 
+def empty_kept_window_case():
+    """Add a row for a lit neighbour whose term lies within its own error of FLT_MIN.
+
+    Particle 0 has one lit neighbour with a term of FLT_MIN (1 - slack / 2), so no term is
+    certainly kept and not all are certainly dropped. The LW sum can be as small as the
+    float allows, so T of the snapshot may sit anywhere from D / E up to F_MAX.
+    """
+    box, c_over_h = 100.0, 17.4
+    centre = np.array([50.0, 50.0, 50.0])
+    pos = np.array([centre, centre + [0.5, 0.0, 0.0]])
+    h = np.array([1.0, 0.01])
+    u, rel = gate.kernel_weight_with_error(np.array([0.5]), c_over_h)
+    slack = rel[0] + 2.0 * gate.FLOAT32_EPS
+    e = np.zeros(2)
+    e[1] = gate.FLOAT32_TINY * (1.0 - 0.5 * slack) / u[0]
+    d = 0.5 * e
+    base = {
+        "Coordinates": pos,
+        "box": box,
+        "SmoothingLengths": h,
+        "Masses": np.ones(2),
+        "cell_width": c_over_h,
+        "LWOwnSpecificEnergies": e,
+        "LWOwnDissociatingSpecificEnergies": d,
+    }
+    weights = {i: (j, w) for i, j, w, _ in gate.kernel_neighbour_weights(base)}
+    j, w = weights[0]
+    terms = w * e[j]
+    e_mean = np.zeros(2)
+    e_mean[0] = terms.sum() / w.sum()
+    jj, ww = weights[1]
+    e_mean[1] = (ww * e[jj]).sum() / ww.sum()
+    base.update(
+        kernel_name=gate.KERNEL_NAME,
+        LWSpecificEnergies=e_mean.astype(np.float32),
+        LWDissociatingSpecificEnergies=(0.5 * e_mean).astype(np.float32),
+        LWLineTransmissions=np.full(2, 0.5),
+    )
+    buf = io.StringIO()
+    rep = gate.Report()
+    with contextlib.redirect_stdout(buf):
+        gate.check_kernel_mean(
+            base, rep, np.array([False, True]), np.full(2, 0.5), np.ones(2)
+        )
+    no_kept = not np.any(terms * (1.0 - slack) >= gate.FLOAT32_TINY)
+    undecided = np.any(terms * (1.0 + slack) >= gate.FLOAT32_TINY)
+    ROWS.append(
+        (
+            "K21 no term certainly kept, T inside [D / E, F_MAX]: tier 1 passes",
+            0,
+            0 if no_kept and undecided and not rep.failed else 1,
+            f"no kept term {no_kept}, undecided {undecided}",
+        )
+    )
+
+
 def merge_cases(work):
     """Run the merge gate on a synthetic in-line world, clean and with each planted error.
 
@@ -2114,6 +2170,7 @@ def main(work):
     velocity_cases(work)
     merge_cases(work)
     dropped_neighbour_case()
+    empty_kept_window_case()
     width = max(len(r[0]) for r in ROWS)
     print(f"{'case':<{width}}  want  got  verdict  line the check printed")
     bad = 0

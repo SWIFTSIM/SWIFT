@@ -1038,10 +1038,9 @@ def check_kernel_mean(
             np.minimum(d_total, np.array(factor_max) * np.array([kept, total]))
             / weight_sum
         )
-        t_win[:, i] = np.minimum(
-            np.array(factor_max),
-            d_total / np.array([total, kept if kept > 0.0 else np.inf]),
-        )
+        # With no term certainly kept the LW sum may be arbitrarily small, so T reaches F_MAX.
+        t_ends = np.array([d_total / total, d_total / kept if kept > 0.0 else np.inf])
+        t_win[:, i] = np.minimum(np.array(factor_max), t_ends)
         share_w = w / weight_sum
         share_d = d_terms / d_total if d_total > 0.0 else np.zeros_like(w)
         # The share of term j in the LW sum is terms_j s with s between 1 / total and 1 / kept, or
