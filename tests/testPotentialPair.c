@@ -122,6 +122,7 @@ int main(int argc, char *argv[]) {
   mesh.r_cut_min = 0.;
   mesh.r_cut_max = FLT_MAX;
   e.mesh = &mesh;
+  e.zoom_mesh = NULL;
 
   struct gravity_props props;
   props.theta_crit = 0.;

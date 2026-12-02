@@ -673,6 +673,11 @@ void space_regrid(struct space *s, int verbose) {
      * their old locations and we need to shift them to their new locations. */
     if (s->with_zoom_region && s->e != NULL) zoom_space_shift_extras(s);
 
+    /* Refresh the isolated mesh after rebuilding the zoom top-level cells. */
+    if (s->with_zoom_region && s->e != NULL) {
+      zoom_mesh_regrid(s->e->zoom_mesh, s);
+    }
+
   } /* re-build upper-level cells? */
   else { /* Otherwise, just clean up the cells. */
 
@@ -709,8 +714,11 @@ void space_regrid(struct space *s, int verbose) {
    * space before we can make this check without breaking the initialisation
    * order, or passing around extra information. Although annoying this just
    * means this error could be triggered after everything is set up instead of
-   * during set up at the beginning of a run. */
+   * during set up at the beginning of a run.
+   * With a zoom mesh, it is that mesh which has to resolve the zoom cells (see
+   * zoom_mesh_set_geometry). */
   if (s->periodic && s->with_zoom_region && s->e != NULL &&
+      !(s->e->zoom_mesh != NULL && s->e->zoom_mesh->enabled) &&
       s->dim[0] / s->e->gravity_properties->mesh_size >
           s->zoom_props->width[0]) {
     error(

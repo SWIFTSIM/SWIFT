@@ -113,6 +113,7 @@ int main(int argc, char *argv[]) {
   mesh.r_s_inv = 0.;
   mesh.r_cut_min = 0.;
   e.mesh = &mesh;
+  e.zoom_mesh = NULL;
 
   struct gravity_props props;
   props.a_smooth = 1.25;

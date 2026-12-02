@@ -24,6 +24,7 @@
 
 /* Local headers. */
 #include "cell.h"
+#include "gravity_properties.h"
 #include "inline.h"
 
 /* Standard headers. */
@@ -31,7 +32,6 @@
 #include <stdio.h>
 
 /* Forward declarations. */
-struct gravity_props;
 struct space;
 struct swift_params;
 struct threadpool;
@@ -46,6 +46,9 @@ struct zoom_pm_mesh {
 
   /*! The number of threads used by the FFTW library */
   int nr_threads;
+
+  /*! Use FFTW-MPI slab decomposition, matching the global mesh option */
+  int distributed_mesh;
 
   /*! Use private cell patches instead of per-particle atomic writes */
   int use_local_patches;
@@ -85,6 +88,9 @@ struct zoom_pm_mesh {
 
   /*! Distance below which tree forces are retained */
   double r_cut_min;
+
+  /*! Gravity properties used by the interactions covered by this mesh */
+  struct gravity_props grav_props;
 
   /*! Largest covered softening already reported as exceeding r_s */
   double max_softening_reported;
@@ -156,6 +162,40 @@ __attribute__((always_inline)) INLINE static int zoom_mesh_cell_is_covered(
   return zoom_mesh_cell_is_inside(mesh, c->top);
 }
 
+/**
+ * @brief Are two cells fully covered by the high-resolution zoom mesh?
+ *
+ * @param mesh The #zoom_pm_mesh (can be NULL).
+ * @param ci The first #cell.
+ * @param cj The second #cell.
+ * @return 1 if both cells are fully covered by the zoom mesh, 0 otherwise.
+ */
+__attribute__((always_inline)) INLINE static int zoom_mesh_cells_are_covered(
+    const struct zoom_pm_mesh *mesh, const struct cell *ci,
+    const struct cell *cj) {
+
+  return zoom_mesh_cell_is_covered(mesh, ci) &&
+         zoom_mesh_cell_is_covered(mesh, cj);
+}
+
+/**
+ * @brief Returns the gravity properties to use for a pair of cells.
+ *
+ * @param mesh The #zoom_pm_mesh (can be NULL).
+ * @param props The global #gravity_props.
+ * @param ci The first #cell.
+ * @param cj The second #cell.
+ * @return The properties with the smoothing scale of the mesh covering the
+ * pair.
+ */
+__attribute__((always_inline)) INLINE static const struct gravity_props *
+zoom_mesh_get_gravity_props(const struct zoom_pm_mesh *mesh,
+                            const struct gravity_props *props,
+                            const struct cell *ci, const struct cell *cj) {
+
+  return zoom_mesh_cells_are_covered(mesh, ci, cj) ? &mesh->grav_props : props;
+}
+
 /* Prototypes. */
 void zoom_mesh_init(struct zoom_pm_mesh *mesh, struct swift_params *params,
                     const struct gravity_props *props, const struct space *s,
@@ -165,6 +205,10 @@ void zoom_mesh_clean(struct zoom_pm_mesh *mesh);
 void zoom_mesh_allocate(struct zoom_pm_mesh *mesh);
 void zoom_mesh_free(struct zoom_pm_mesh *mesh);
 void zoom_mesh_regrid(struct zoom_pm_mesh *mesh, const struct space *s);
+void zoom_mesh_update_gravity_props(struct zoom_pm_mesh *mesh,
+                                    const struct gravity_props *props);
+void zoom_mesh_report_softening_gparts(const struct zoom_pm_mesh *mesh,
+                                       const struct space *s);
 double zoom_mesh_check_softening(struct zoom_pm_mesh *mesh,
                                  const struct space *s);
 void zoom_mesh_compute_potential(struct zoom_pm_mesh *mesh,
