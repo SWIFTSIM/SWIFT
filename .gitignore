@@ -469,6 +469,7 @@ black_formatting_env
 
 # vscode
 *.json
+!examples/SubgridTests/StellarFeedback/ISRF/ISRFH2Front*/ref_*.json
 
 # YouCompleteMe
 .ycm_extra_conf.py
