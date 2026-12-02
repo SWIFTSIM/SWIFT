@@ -138,7 +138,10 @@ def dense_overrides(density):
 
 
 def coarse_overrides(leg):
-    return {"InitialConditions:file_name": COARSE_LEGS[leg][1]}
+    return {
+        "InitialConditions:file_name": COARSE_LEGS[leg][1],
+        "GEARFeedback:ISRF_packet_minimum_hop_speed_km_s": "0",
+    }
 
 
 def check_run_parameters(leg_dir, overrides):

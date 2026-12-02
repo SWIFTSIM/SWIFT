@@ -26,7 +26,8 @@ table whose `Data/Radiation` group carries the stellar LW luminosity; see the RE
 differs from the reference by more than 1e-3.
 
 `params.yml` holds the physics settings. `run.sh` adds, for each leg, the initial conditions file
-(`InitialConditions:file_name`) through `-P`.
+(`InitialConditions:file_name`) through `-P`, and switches the bound on the light hop speed
+(`ISRF_packet_minimum_hop_speed_km_s`) off.
 
 # Run
 ```

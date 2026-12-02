@@ -11,8 +11,8 @@ source in uniform gas of the same density, dust opacity and initial H2 fraction
 (`ref_nH1e4.json`, `ref_nH1e5.json`, `ref_nH1e6.json`). Each box holds 32768 particles. The gas
 particle mass and the box size follow the density, so that the smoothing length h is 0.2 times the
 reference front radius at the end of the run. The box therefore resolves the front by the same
-number of particles at the three densities, and the three runs differ only in density and in the
-dust depth to the front. The run ends when the reference front reaches 90 per cent of its steady
+number of particles at the three densities, and the runs differ in density, in the dust depth to the front
+and in the end time. The run ends when the reference front reaches 90 per cent of its steady
 radius: 0.037, 0.00299 and 0.000241 Myr.
 
 Photoionization, winds and supernovae are off. Radiative cooling is off, so the gas temperature
