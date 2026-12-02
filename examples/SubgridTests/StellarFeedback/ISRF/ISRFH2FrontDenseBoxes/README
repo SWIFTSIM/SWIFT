@@ -1,0 +1,68 @@
+# Intro
+One 29.7 Msun star in a periodic box of molecular gas, as in `ISRFH2FrontCoarseBox`, at three high
+densities: n_H = 1e4, 1e5 and 1e6 cm^-3. The star's Lyman-Werner (LW) light dissociates the H2
+around it. The light is dimmed by dust and by the H2 lines on its way to each gas particle
+(`GeajayCooling:h2_self_shielding: line_absorption_background_Jeans`), and the cooling reads the
+light that each particle receives from the star itself
+(`GEARFeedback:ISRF_cooling_field: own_transmission`).
+
+The check compares the H2 that the run destroys with a 1D time-dependent solution for a point
+source in uniform gas of the same density, dust opacity and initial H2 fraction
+(`ref_nH1e4.json`, `ref_nH1e5.json`, `ref_nH1e6.json`). Each box holds 32768 particles. The gas
+particle mass and the box size follow the density, so that the smoothing length h is 0.2 times the
+reference front radius at the end of the run. The box therefore resolves the front by the same
+number of particles at the three densities, and the three runs differ only in density and in the
+dust depth to the front. The run ends when the reference front reaches 90 per cent of its steady
+radius: 0.037, 0.00299 and 0.000241 Myr.
+
+Photoionization, winds and supernovae are off. Radiative cooling is off, so the gas temperature
+does not change. Only the H2 changes.
+
+# Configure
+```
+./configure --with-chemistry=GEAR_10 --with-feedback=GEAR --with-cooling=geajay_3 --with-stars=GEAR --with-sink=GEAR --with-star-formation=GEAR --with-tracers=GEAR --with-kernel=wendland-C2 --with-geajay=path/to/geajay --with-chealpix=path/to/chealpix
+make -j
+```
+Line absorption works with geajay only, not with Grackle. The packet transport needs a radiation
+table whose `Data/Radiation` group carries the stellar LW luminosity; see the README of
+`ISRFH2Photodissociation` for how to obtain it. The check refuses a run whose star luminosity
+differs from the reference by more than 1e-3.
+
+`params.yml` holds the physics settings. The end time, the time step, the snapshot interval and
+the initial conditions file differ with the density: `run.sh` sets them through `-P`, from the
+table in `GEAR_ICs_and_SCRIPTS/checkH2FrontBox.py`. `dt_max` is T/1000, with T the end time, and
+`ISRF_packet_minimum_hop_speed_km_s: 32` sets the lowest speed at which the light hops.
+
+# Run
+```
+./run.sh                    # the three boxes, then the check of each
+densities=1e5 ./run.sh      # one box
+```
+`run.sh` fetches the glass cube and the tables, builds the initial conditions
+(`makeH2StarLitIC.py --n_hydrogen <n_H> --mass <gas mass>`), runs each box in the directory
+`nH<density>` and calls the check on it. `n_threads` sets the thread count (default 8).
+
+# Reading the output
+The check reads each box at five snapshots, at 0.80, 0.85, 0.90, 0.95 and 1.00 of the end time,
+and prints one line per box:
+
+```
+DENSE n_H=1e4 front_error_h=... mass_ratio=... PASS
+```
+
+- `front_error_h` is the shift of the reference H2 profile that destroys the same H2 mass as the
+  run, in units of the gas smoothing length h (median of the five snapshots). Positive means the
+  run destroys too much H2: its front is too far from the star.
+- `mass_ratio` is the H2 mass that the run destroys over that of the reference, inside three
+  reference front radii. 1 is exact. It is printed and not judged.
+
+A box passes when `|front_error_h| <= 0.5`. The exit status of `run.sh` is the largest of the
+statuses of the check: 0 for a pass, 1 for a failed bar, 2 for a missing snapshot and 3 for an
+invalid run: a value that is not finite, a parameter that differs from the ones above, a luminosity
+or reference that does not match.
+
+Each reference file is checked by its SHA-256 sum. It holds the radial profiles of the H2 fraction
+at 20 times, the k-th at k/20 of the end time.
+
+To try another input of the cooling, change `ISRF_cooling_field` in `params.yml`. The check then
+stops on the parameter line: it only judges `own_transmission`.
