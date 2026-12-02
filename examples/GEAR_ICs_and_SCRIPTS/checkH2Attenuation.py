@@ -1146,8 +1146,9 @@ def check_kernel_mean(
     if cooling_field == "own_transmission":
         rep.info(
             "kernel mean against the kernel mean of f(n_H2 r) (tier 2)",
-            "not applicable for own_transmission: T is the own transmission, not a kernel mean; "
-            "the own transmission is compared with f(n_H2 r) in its own check",
+            "not applicable for own_transmission: a particle with own LW light holds its own "
+            "transmission, compared with f(n_H2 r) in its own check; the others keep the kernel "
+            "mean, which tier 1 tests",
         )
         return
 
