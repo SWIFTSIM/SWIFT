@@ -713,15 +713,14 @@ spherical scheme and severely for the angular one (each pixel's own
 small budget makes the one boundary particle it always ionizes a
 proportionally larger error), with no compensating benefit.
 
-\paragraph{Limit: the update interval against the recombination time.}
+\paragraph{Limit: the update interval.}
 \label{sec:update-interval-limit}
 The model adds ionized gas only at a rebuild pass, and the first pass of a
 new star comes after about one interval of age. Between two passes the
-region does not grow. When \code{HII\_rebuild\_time\_Myr} is much longer
-than the recombination time $t_{\rm rec}$ of the gas, the region reaches
-its equilibrium radius only after several passes, and the front radius
-lags the Str\"omgren radius. The interval should therefore be shorter than
-$t_{\rm rec}$ of the densest gas in which the region must be resolved.
+region does not grow. Eq.~\ref{eq:implicit-growth} does not limit the
+interval: a pass with $\Delta t_{\rm back} \gg t_{\rm rec}$ nearly
+completes the region in one step. The model has no rule that ties the
+interval to $t_{\rm rec}$.
 
 \subsection{Persistence and maintenance}
 \label{sec:persistence}
