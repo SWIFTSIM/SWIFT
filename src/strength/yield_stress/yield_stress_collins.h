@@ -161,12 +161,13 @@ yield_compute_yield_stress_fully_intact(struct strength_state *s,
 }
 
 /**
- * @brief Compute the yield stress of fully damaged material.
+ * @brief Compute the unclamped yield stress envelope of fully damaged material.
  *
  * Pressure-dependent yield stress, iSALE-Dellen manual Eqn. 4.67, capped at
  * the intact yield stress. It is left negative in tension, so that the
  * combined yield stress interpolates smoothly between the intact and damaged
- * profiles. The combined value is then limited to zero or above.
+ * profiles. Only for use in that interpolation, whose result is then limited
+ * to zero or above.
  *
  * Method parameters needed in material parameter file:
  * YieldStressCollins:
@@ -178,8 +179,8 @@ yield_compute_yield_stress_fully_intact(struct strength_state *s,
  * @param mp The material parameters.
  */
 __attribute__((always_inline)) INLINE static float
-yield_compute_yield_stress_fully_damaged(struct strength_state *s,
-                                         const struct mat_params *mp) {
+yield_compute_yield_stress_fully_damaged_unclamped(
+    struct strength_state *s, const struct mat_params *mp) {
 
   /* Method parameters. */
   const float mu_d = mp->yield_stress_collins_mu_d;
@@ -191,9 +192,20 @@ yield_compute_yield_stress_fully_damaged(struct strength_state *s,
   const float yield_stress_fully_intact =
       yield_compute_yield_stress_fully_intact(s, mp);
 
-  return fmaxf(
-      fminf(fminf(Y_0d + mu_d * pressure, Y_Md), yield_stress_fully_intact),
-      0.f);
+  return fminf(fminf(Y_0d + mu_d * pressure, Y_Md), yield_stress_fully_intact);
+}
+
+/**
+ * @brief Compute the yield stress of fully damaged material.
+ *
+ * @param s The strength state of the particle.
+ * @param mp The material parameters.
+ */
+__attribute__((always_inline)) INLINE static float
+yield_compute_yield_stress_fully_damaged(struct strength_state *s,
+                                         const struct mat_params *mp) {
+
+  return fmaxf(yield_compute_yield_stress_fully_damaged_unclamped(s, mp), 0.f);
 }
 
 /**
@@ -213,11 +225,12 @@ __attribute__((always_inline)) INLINE static float yield_compute_yield_stress(
     return 0.f;
   }
 
-  /* Calculate yield stresses of fully intact and fully damaged material. */
+  /* Calculate yield stresses of fully intact and fully damaged material, the
+   * latter unclamped for a smooth interpolation in tension. */
   const float yield_stress_fully_intact =
       yield_compute_yield_stress_fully_intact(s, mp);
   const float yield_stress_fully_damaged =
-      yield_compute_yield_stress_fully_damaged(s, mp);
+      yield_compute_yield_stress_fully_damaged_unclamped(s, mp);
 
   /* Combine yield stresses based on how damaged the material is. */
   float yield_stress =
