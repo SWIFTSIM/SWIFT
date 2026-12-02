@@ -95,5 +95,5 @@ depth shell.
 
 Exit status: 0 passed, 1 failed, 2 missing input, 3 non-finite value, 4 the reference
 has no front, 5 failed because the run has no front, 6 failed because the gas at the
-sheet is already molecular.
+sheet is already molecular, 7 an unexpected error of the reader (not judged).
 
