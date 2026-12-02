@@ -480,12 +480,6 @@ __attribute__((always_inline)) INLINE static float hydro_compute_timestep(
     dt_cfl = hydro_properties->log_max_rho_change / dlog_rho_dt;
   }
 
-  /* Limit change in internal energy */
-  const float dlog_u_dt = fabsf(p->u_dt / p->u);
-  if (dlog_u_dt * dt_cfl > hydro_properties->log_max_u_change) {
-    dt_cfl = hydro_properties->log_max_u_change / dlog_u_dt;
-  }
-
   hydro_compute_timestep_strength(&dt_cfl, p, hydro_properties);
 
   return dt_cfl;

@@ -41,7 +41,6 @@
 #define hydro_props_default_max_iterations 30
 #define hydro_props_default_volume_change 1.4f
 #define hydro_props_default_density_change 1.4f
-#define hydro_props_default_internal_energy_change 1.4f
 #define hydro_props_default_h_max FLT_MAX
 #define hydro_props_default_h_min_ratio 0.f
 #define hydro_props_default_h_tolerance 1e-4
@@ -135,10 +134,6 @@ void hydro_props_init(struct hydro_props *p,
   const float max_density_change = parser_get_opt_param_float(
       params, "SPH:max_density_change", hydro_props_default_density_change);
   p->log_max_rho_change = logf(max_density_change);
-  const float max_internal_energy_change = parser_get_opt_param_float(
-      params, "SPH:max_internal_energy_change",
-      hydro_props_default_internal_energy_change);
-  p->log_max_u_change = logf(max_internal_energy_change);
 #endif
 
   /* Initial temperature */
@@ -265,11 +260,6 @@ void hydro_props_print(const struct hydro_props *p) {
       "Hydrodynamic integration: Max change of density: %.2f "
       "(max|dlog(rho)/dt|=%f).",
       expf(p->log_max_rho_change), p->log_max_rho_change);
-
-  message(
-      "Hydrodynamic integration: Max change of internal energy: %.2f "
-      "(max|dlog(u)/dt|=%f).",
-      expf(p->log_max_u_change), p->log_max_u_change);
 #endif
 
   if (p->use_mass_weighted_num_ngb)
@@ -351,8 +341,6 @@ void hydro_props_print_snapshot(hid_t h_grpsph, const struct hydro_props *p) {
 #ifdef REMIX_SPH
   io_write_attribute_f(h_grpsph, "Density max change time-step",
                        expf(p->log_max_rho_change));
-  io_write_attribute_f(h_grpsph, "Internal energy max change time-step",
-                       expf(p->log_max_u_change));
 #endif
   io_write_attribute_i(h_grpsph, "Max ghost iterations",
                        p->max_smoothing_iterations);
@@ -405,7 +393,6 @@ void hydro_props_init_no_hydro(struct hydro_props *p) {
   p->log_max_h_change = logf(powf(1.4, hydro_dimension_inv));
 #ifdef REMIX_SPH
   p->log_max_rho_change = logf(1.4);
-  p->log_max_u_change = logf(1.4);
 #endif
 
   /* These values are inconsistent and in a production run would probably lead
