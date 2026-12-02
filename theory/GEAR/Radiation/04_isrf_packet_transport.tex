@@ -1793,14 +1793,26 @@ $n_{{\rm H}_2,s}$ otherwise:
     $n_{{\rm H}_2,s}=0$. The sender's gas moves with the sender, so it belongs
     to the line frame that the reset leaves, and the jump in velocity lies
     between the two halves;
-  \item a star share has no sender gas, so $n_{{\rm H}_2,s}=0$: the first hop
-    books only the receiver's half of the path;
+  \item a star holds no H$_2$, but it sits in the gas field. Its end of the
+    first hop takes the SPH estimate of that field at the star,
+    \begin{equation}
+      n_{{\rm H}_2,\star} = \frac{\sum_j V_j\,W(|\boldsymbol x_\star-\boldsymbol x_j|,h_\star)\,n_{{\rm H}_2,j}}
+                                 {\sum_j V_j\,W(|\boldsymbol x_\star-\boldsymbol x_j|,h_\star)},
+      \quad V_j=\frac{m_j}{\rho_j},
+      \label{eq:h2-star-end}
+    \end{equation}
+    summed over the gas neighbours $j$ of the star's density loop, with
+    $h_\star$ the smoothing length of the star. The division by the weight sum
+    makes a uniform field exact, so in uniform gas the first hop books
+    $n_{{\rm H}_2}\,\ell_{\rm phys}$. A star with no gas neighbour takes
+    $n_{{\rm H}_2,\star}=0$;
   \item a test beam enters the slot of a gas particle with $\Sigma=0$ and no
     hop, and its first hop has that particle as the sender.
 \end{itemize}
 The value $n_{{\rm H}_2,s}$ is read from the sender, which the pair task only
 reads; under MPI it is the copy of the home rank's value of the same drift,
-as for the slot. Both factors use the fit of the receiver, and a hop needs no
+as for the slot. The two sums of Eq.~\eqref{eq:h2-star-end} are formed in the
+density loop of the star and travel with the star, as its cone weights do. Both factors use the fit of the receiver, and a hop needs no
 inverse (``Numerics of the hop'' gives the cost). Since $\mathcal S$ falls with
 $\Sigma$, the ratio is at most 1, and the $\min\{1,\cdot\}$ removes only a
 rounding excess. The ratio is the one of ``The factor along a ray''
@@ -3244,6 +3256,28 @@ A velocity reset places the face of a moving cloud at the middle of its
 resetting hop, so the column inside the cloud is within
 $\tfrac12 n_{{\rm H}_2}\ell_{\rm hop}$ of $n_{{\rm H}_2}$ times the depth.
 
+\paragraph{First hop at coarse resolution.} The star's end of the first hop
+(Eq.~\eqref{eq:h2-star-end}) is exact in uniform gas. Around a star whose
+light has made the gas atomic out to a radius $r_{\rm f}$, with molecular gas
+beyond, it books $\tfrac12(\phi+1)\,n_{{\rm H}_2}\,r$ for a receiver at
+$r>r_{\rm f}$, against the true $n_{{\rm H}_2}(r-r_{\rm f})$. Here $\phi$ is
+the kernel-weighted volume fraction of molecular gas round the star: for the
+Wendland C2 kernel of support $H=\gamma h_\star$, $\phi=0.99$, 0.83, 0.31 and
+0.02 for $r_{\rm f}/H=0.10$, 0.25, 0.50 and 0.75. Once the front lies well
+inside the kernel of the receiver, the larger error is in the receiver's half,
+$\tfrac12 n_{{\rm H}_2,r}\ell_{\rm hop}$: $n_{{\rm H}_2,r}$ is the volume mean
+of a particle whose H$_2$ lies behind a thin front, and no rule for the star's
+end removes it. When the star's kernel is about the size of the atomic region
+or larger, the gas round the star stays partly molecular in the estimate,
+$n_{{\rm H}_2,\star}$ is close to $n_{{\rm H}_2,r}$, and the first hop books
+nearly the full $n_{{\rm H}_2,r}\ell_{\rm hop}$. The column is then too large
+and the H$_2$ front lags. In gas of $n_{\rm H}=100$\,cm$^{-3}$ this holds for
+gas particles of several hundred solar masses ($\gamma h\approx15$\,pc at
+760\,M$_\odot$), where the rule gives the same front as the receiver's own
+density at both ends. Where the star's kernel is small against the atomic
+region, $n_{{\rm H}_2,\star}\to0$ and the first hop books only the receiver's
+half.
+
 \paragraph{Numerical accuracy: where the sign is lost.} Each case below breaks
 one condition of the proof. The size of the effect comes from the tested
 coverage.
@@ -3787,10 +3821,14 @@ merge returns before any change of origin when the slot received no energy
 
 \paragraph{Emission by a star (Sec.~\ref{sec:packet-emission}).} The density
 loop of the star calls \code{radiation\_packet\_star\_density}
-(\code{radiation\_packet.h:1332-1351}, called at
+(\code{radiation\_packet.h:1381-1401}, called at
 \code{src/feedback/GEAR\_thermal/feedback\_iact.h:75}), which adds the weight
-to \code{cone\_weight[c]} (\code{radiation\_packet.h:1341}). The feedback loop
-calls \code{radiation\_packet\_star\_emit} (\code{radiation\_packet.h:1368-1446},
+to \code{cone\_weight[c]} (\code{radiation\_packet.h:1390}) and the gas to the sums of
+Eq.~\eqref{eq:h2-star-end} (\code{radiation\_packet\_star\_gather\_H2}, :1338-1350;
+fields at \code{feedback\_struct.h:1179-1184}). The first hop reads their ratio
+from \code{radiation\_packet\_star\_H2\_column\_per\_length}
+(\code{radiation\_packet.h:1362-1369}). The feedback loop
+calls \code{radiation\_packet\_star\_emit} (\code{radiation\_packet.h:1418-1493},
 called at \code{src/feedback/GEAR/radiation\_iact.h:281}). Both loops take $c$,
 $q$ and $w_j$ from \code{radiation\_packet\_star\_gas\_weight}
 (\code{radiation\_packet.c:1677-1698}). The cell is
@@ -3806,11 +3844,11 @@ Eq.~\eqref{eq:packet-emit-share} is \code{star\_gas\_global\_share}
 \code{star\_gas\_escape\_fraction} (:102-108), the sum over the cells of
 Eq.~\eqref{eq:packet-escape}, \code{star\_gas\_cone\_escape} (:87-91). It is
 called in \code{radiation\_packet\_star\_emit}
-(\code{radiation\_packet.h:1400-1402}) with the 12 cell sums and the floor
-(\code{radiation\_packet\_cone\_floor}, :1295-1299). The energy and the photon
-number follow from the fraction (:1408-1411), then the delivery (:1436-1445). The
+(\code{radiation\_packet.h:1450-1452}) with the 12 cell sums and the floor
+(\code{radiation\_packet\_cone\_floor}, :1302-1306). The energy and the photon
+number follow from the fraction (:1456-1461), then the delivery (:1486-1492). The
 star zeroes its cone sums before the density loop
-(\code{radiation\_packet\_init\_star\_cones}, \code{radiation\_packet.h:1269-1287},
+(\code{radiation\_packet\_init\_star\_cones}, \code{radiation\_packet.h:1273-1294},
 called at \code{src/feedback/GEAR\_thermal/feedback.c:546}).
 
 \paragraph{Redshift and band-edge transfer (Sec.~\ref{sec:packet-transfer}).}
@@ -3844,7 +3882,7 @@ That function runs at each drift of the particle, through
 called at \code{src/cell\_drift.c:381}).
 The hop path, Eq.~\eqref{eq:packet-path} first line, is at
 \code{radiation\_packet.h:1078}, with $a$ applied at the call, :1144; the star
-path is :1419-1420 (call at :1436-1445).
+path is :1465-1466 (call at :1486-1492).
 
 \paragraph{Population dissociation factor (Sec.~\ref{sec:isrf-lw-population}).}
 The switch is \code{GEARFeedback:ISRF\_LW\_population\_dissociation}, read in
@@ -3935,7 +3973,7 @@ The hop of a share is \code{radiation\_packet\_line\_hop}
 $\mathcal T'/\mathcal S_r(\Sigma')$ (:1014). A gas sender calls it in
 \code{radiation\_packet\_book\_share} (:1137, with the shift of
 Eq.~\eqref{eq:h2-shift} at :1131-1136). A star share calls it in
-\code{radiation\_packet\_star\_emit} (:1432), from $\mathcal T=1$, $\Sigma=0$ and
+\code{radiation\_packet\_star\_emit} (:1478), from $\mathcal T=1$, $\Sigma=0$ and
 $\Delta v=0$, with no velocity step. The sums of Eq.~\eqref{eq:h2-sums} are
 formed in \code{radiation\_packet\_deliver\_share} (:829-836).
 $\mathcal B_k$ is a float that saturates at the largest float
@@ -3997,13 +4035,13 @@ The choice between the inbox and the reservoir is the argument
 \code{to\_reservoir} of \code{radiation\_packet\_deliver\_share}
 (\code{radiation\_packet.h:770-880}). For a hop it is
 \code{s->time\_bin > r->time\_bin} at :1145. For a star it is
-\code{si->time\_bin > pj->time\_bin} at :1441. With a speed limit the same
-test, together with the star flag of the call at :1436-1445, gates the move of the
+\code{si->time\_bin > pj->time\_bin} at :1488. With a speed limit the same
+test, together with the star flag of the call at :1486-1492, gates the move of the
 arrival window (Section~\ref{sec:packet-lightspeed}). \code{source\_step\_end\_ti}
 (:777) is the end of the step of the sender. For a particle it is
 \code{step\_end\_ti}, set as \code{ti\_current + ti\_step} at
 \code{radiation\_packet.c:4092} and :4137. For a star it is
-\code{ti\_current + ti\_step} at \code{radiation\_packet.h:1441}.
+\code{ti\_current + ti\_step} at \code{radiation\_packet.h:1488}.
 Eq.~\eqref{eq:packet-release} is \code{radiation\_packet\_merge\_slot\_unlimited}
 (\code{radiation\_packet.c:3718-3798}). The release fraction is at :3723-3737,
 the cutoff rule at :3739-3747, and the release of the energy, the photon number
