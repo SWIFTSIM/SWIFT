@@ -40,6 +40,8 @@
 
 #define hydro_props_default_max_iterations 30
 #define hydro_props_default_volume_change 1.4f
+#define hydro_props_default_density_change 1.4f
+#define hydro_props_default_internal_energy_change 1.4f
 #define hydro_props_default_h_max FLT_MAX
 #define hydro_props_default_h_min_ratio 0.f
 #define hydro_props_default_h_tolerance 1e-4
@@ -128,6 +130,16 @@ void hydro_props_init(struct hydro_props *p,
   const float max_volume_change = parser_get_opt_param_float(
       params, "SPH:max_volume_change", hydro_props_default_volume_change);
   p->log_max_h_change = logf(powf(max_volume_change, hydro_dimension_inv));
+
+#ifdef REMIX_SPH
+  const float max_density_change = parser_get_opt_param_float(
+      params, "SPH:max_density_change", hydro_props_default_density_change);
+  p->log_max_rho_change = logf(max_density_change);
+  const float max_internal_energy_change = parser_get_opt_param_float(
+      params, "SPH:max_internal_energy_change",
+      hydro_props_default_internal_energy_change);
+  p->log_max_u_change = logf(max_internal_energy_change);
+#endif
 
   /* Initial temperature */
   p->initial_temperature = parser_get_opt_param_float(
@@ -248,6 +260,18 @@ void hydro_props_print(const struct hydro_props *p) {
       "(max|dlog(h)/dt|=%f).",
       pow_dimension(expf(p->log_max_h_change)), p->log_max_h_change);
 
+#ifdef REMIX_SPH
+  message(
+      "Hydrodynamic integration: Max change of density: %.2f "
+      "(max|dlog(rho)/dt|=%f).",
+      expf(p->log_max_rho_change), p->log_max_rho_change);
+
+  message(
+      "Hydrodynamic integration: Max change of internal energy: %.2f "
+      "(max|dlog(u)/dt|=%f).",
+      expf(p->log_max_u_change), p->log_max_u_change);
+#endif
+
   if (p->use_mass_weighted_num_ngb)
     message("Neighbour number definition: Mass-weighted.");
   else
@@ -324,6 +348,12 @@ void hydro_props_print_snapshot(hid_t h_grpsph, const struct hydro_props *p) {
                        p->log_max_h_change);
   io_write_attribute_f(h_grpsph, "Volume max change time-step",
                        pow_dimension(expf(p->log_max_h_change)));
+#ifdef REMIX_SPH
+  io_write_attribute_f(h_grpsph, "Density max change time-step",
+                       expf(p->log_max_rho_change));
+  io_write_attribute_f(h_grpsph, "Internal energy max change time-step",
+                       expf(p->log_max_u_change));
+#endif
   io_write_attribute_i(h_grpsph, "Max ghost iterations",
                        p->max_smoothing_iterations);
   io_write_attribute_f(h_grpsph, "Minimal temperature", p->minimal_temperature);
@@ -373,6 +403,10 @@ void hydro_props_init_no_hydro(struct hydro_props *p) {
   p->max_smoothing_iterations = hydro_props_default_max_iterations;
   p->CFL_condition = 0.1;
   p->log_max_h_change = logf(powf(1.4, hydro_dimension_inv));
+#ifdef REMIX_SPH
+  p->log_max_rho_change = logf(1.4);
+  p->log_max_u_change = logf(1.4);
+#endif
 
   /* These values are inconsistent and in a production run would probably lead
      to a crash. Again, this function is intended for mocking use in unit tests

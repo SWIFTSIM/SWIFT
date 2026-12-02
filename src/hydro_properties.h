@@ -86,6 +86,14 @@ struct hydro_props {
   /*! Maximal change of h over one time-step */
   float log_max_h_change;
 
+#ifdef REMIX_SPH
+  /*! Maximal change of the evolved density over one time-step */
+  float log_max_rho_change;
+
+  /*! Maximal change of the internal energy over one time-step */
+  float log_max_u_change;
+#endif
+
   /* ------ Temperature parameters ----------------- */
 
   /*! Minimal temperature allowed */
