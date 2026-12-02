@@ -1811,6 +1811,40 @@ double cosmology_get_dr_density(const struct cosmology *c, double a) {
 }
 
 /**
+ * @brief The density parameter represented by the dark matter particles:
+ * stable + decaying dark matter, plus the baryons in runs without hydro.
+ *
+ * @param c The current #cosmology.
+ * @param a The scale factor.
+ * @param baryons_in_dm Are the baryons part of the dark matter particles?
+ */
+static double cosmology_dcdm_particle_density(const struct cosmology *c,
+                                              const double a,
+                                              const int baryons_in_dm) {
+  return c->Omega_cdm + cosmology_get_dcdm_density(c, a) +
+         (baryons_in_dm ? c->Omega_b : 0.);
+}
+
+/**
+ * @brief Factor by which the dark matter particle masses change between two
+ * scale factors due to the decay.
+ *
+ * The particle masses follow the mean dark matter density. Returns exactly 1
+ * when the two scale factors are identical.
+ *
+ * @param c The current #cosmology.
+ * @param a_old The scale factor at which the masses were last evaluated.
+ * @param a_new The scale factor at which to evaluate the masses.
+ * @param baryons_in_dm Are the baryons part of the dark matter particles?
+ */
+double cosmology_get_dcdm_mass_factor(const struct cosmology *c,
+                                      const double a_old, const double a_new,
+                                      const int baryons_in_dm) {
+  return cosmology_dcdm_particle_density(c, a_new, baryons_in_dm) /
+         cosmology_dcdm_particle_density(c, a_old, baryons_in_dm);
+}
+
+/**
  * @brief Compute the cosmic time (in internal units) between two scale factors
  *
  * @param c The current #cosmology.

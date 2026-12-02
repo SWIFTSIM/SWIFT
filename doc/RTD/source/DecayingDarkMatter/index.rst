@@ -66,23 +66,52 @@ Particle masses
 
 The loss of matter is applied statistically: every dark matter particle, of
 ``PartType1`` or ``PartType2``, is treated as the same mixture of stable and
-decaying dark matter. Each particle keeps its initial mass :math:`m_{\rm ini}`
-as read from the initial conditions and, at every step where it is active, is
-given the mass
+decaying dark matter and its mass follows the mean dark matter density,
 
 .. math::
    m(a) = m_{\rm ini}\,\frac{\Omega_{\rm cdm} + \Omega_{\rm dcdm}(a)\;[+\Omega_{\rm b}]}
                          {\Omega_{\rm cdm} + \Omega_{\rm dcdm}(a_{\rm begin})\;[+\Omega_{\rm b}]},
 
-with the baryon term included only in runs without hydrodynamics. This is done
-by the ``dcdm_weight`` task, which runs after the first kick in the same way
-as the ``neutrino_weight`` task of the :math:`\delta f` neutrino method. Only
-the particles starting a time-step are updated, so particles on longer
-time-steps lag behind the background by at most a fraction :math:`\Gamma_{\rm
-dcdm}\,\Delta t\,\Omega_{\rm dcdm}/\Omega_{\rm m}` until their next kick. The
-decay products are assumed to be homogeneous: their perturbations are
-neglected, in the same way as the perturbations of photons and massless
-neutrinos.
+with :math:`m_{\rm ini}` the mass in the initial conditions and the baryon
+term included only in runs without hydrodynamics. The decay products are
+assumed to be homogeneous: their perturbations are neglected, in the same way
+as the perturbations of photons and massless neutrinos.
+
+The masses are updated on the gravity mesh steps. These are global steps, at
+which all the particles are drifted and the tree is rebuilt, so a single pass
+over the particles reaches every one of them exactly once, before the
+multipoles and the mesh potential are constructed from the new masses. The
+masses are held fixed over each mesh step and set to the density at the middle
+of the step, so that the error averages out over the step: the particle masses
+differ from the continuous law by at most half the decay over one mesh step,
+alternating in sign. The length of a mesh step is set by the RMS displacement
+criterion and ``TimeIntegration:dt_max``; for the FLAMINGO runs (decay rates of
+12 and 24 km/s/Mpc with all the dark matter decaying, mesh steps of
+:math:`6.8\times10^{-3}` in :math:`\ln a`) the masses are within
+:math:`5\times10^{-4}` and :math:`10^{-3}` of the law at all times, with a
+mean deviation below :math:`2\times10^{-5}`, which corresponds to a bias of
+less than 0.01% on the decay rate. The jumps are also far above the resolution
+of the single-precision particle masses. The masses written in snapshots are
+those of the mesh step containing the snapshot, i.e. within the same tolerance
+of the law at the snapshot time.
+
+The length of the coming mesh step is not known when the masses are updated
+(it is set after the rebuild); the length of the previous one is used instead.
+As the mesh step only changes by factors of 2 and rarely, this only affects the
+centring of the masses on the few steps where it changes. Since the update
+relies on the mesh steps, decaying dark matter requires periodic self-gravity.
+
+The error is controlled by an additional time-step condition: the mesh step
+(and with it the particle steps) is limited such that half the decay over the
+step stays below ``TimeIntegration:dcdm_max_mass_error`` (default
+:math:`10^{-3}`). The condition only binds where the decay is fast compared to
+the expansion; for the FLAMINGO decay rates and ``dt_max`` the default
+tolerance is met without shortening any step, while a tolerance of
+:math:`5\times10^{-4}` shortens the mesh steps at :math:`z<0.5` for the
+faster decay rate (about 10% more mesh steps). Tolerances of :math:`10^{-4}`
+and below multiply the number of steps at late times by the corresponding
+factor, as most particles sit on the longest step. The limit imposed over the
+run is reported at start-up.
 
 Initial conditions
 ------------------

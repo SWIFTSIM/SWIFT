@@ -111,7 +111,6 @@ const char *taskID_names[task_type_count] = {
     "fof_attach_self",
     "fof_attach_pair",
     "neutrino_weight",
-    "dcdm_weight",
     "sink_in",
     "sink_density_ghost",
     "sink_ghost1",
@@ -175,8 +174,8 @@ const char *task_category_names[task_category_count] = {
     "black holes", "cooling",  "star formation",
     "limiter",     "sync",     "time integration",
     "mpi",         "pack",     "fof",
-    "others",      "neutrino", "dcdm",
-    "sink",        "RT",       "CSDS"};
+    "others",      "neutrino", "sink",
+    "RT",          "CSDS"};
 
 #ifdef WITH_MPI
 /* MPI communicators for the subtypes. */
@@ -1756,8 +1755,7 @@ enum task_categories task_get_category(const struct task *t) {
 
     case task_type_neutrino_weight:
       return task_category_neutrino;
-    case task_type_dcdm_weight:
-      return task_category_dcdm;
+
     case task_type_self:
     case task_type_pair: {
       switch (t->subtype) {

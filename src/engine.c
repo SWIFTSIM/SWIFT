@@ -1833,7 +1833,6 @@ void engine_skip_force_and_kick(struct engine *e) {
         t->type == task_type_bh_out || t->type == task_type_rt_ghost1 ||
         t->type == task_type_rt_ghost2 || t->type == task_type_rt_tchem ||
         t->type == task_type_rt_advance_cell_time ||
-        t->type == task_type_dcdm_weight ||
         t->type == task_type_neutrino_weight || t->type == task_type_csds ||
         t->subtype == task_subtype_force ||
         t->subtype == task_subtype_limiter ||
@@ -2305,6 +2304,11 @@ void engine_init_particles(struct engine *e, int flag_entropy_ICs,
 
     /* Compute mesh time-step length */
     engine_recompute_displacement_constraint(e);
+
+    /* Set the decaying dark matter masses for the first mesh time-step */
+    if (e->cosmology->Omega_dcdmdr_0 > 0.)
+      engine_dcdm_update_masses(
+          e, (e->mesh->ti_beg_mesh_next + e->mesh->ti_end_mesh_next) / 2);
 
     e->step_props |= engine_step_prop_mesh;
   }
@@ -2831,8 +2835,20 @@ int engine_step(struct engine *e) {
 
   /* Trigger a rebuild if we reached a gravity mesh step? */
   if ((e->policy & engine_policy_self_gravity) && e->s->periodic &&
-      e->mesh->ti_end_mesh_next == e->ti_current)
+      e->mesh->ti_end_mesh_next == e->ti_current) {
     e->forcerebuild = 1;
+
+    /* Update the decaying dark matter masses for the coming mesh time-step,
+     * before the rebuild so that the multipoles and the mesh use them. The
+     * length of the coming step is not known yet; assume the same as the
+     * last one (it only changes by factors of 2, rarely). */
+    if (e->cosmology->Omega_dcdmdr_0 > 0.) {
+      const integertime_t ti_mid =
+          e->ti_current +
+          (e->mesh->ti_end_mesh_next - e->mesh->ti_beg_mesh_next) / 2;
+      engine_dcdm_update_masses(e, min(ti_mid, max_nr_timesteps));
+    }
+  }
 
   /* Do we want a snapshot that will trigger a FOF call? */
   if (e->ti_current + (e->ti_current - e->ti_old) > e->ti_next_snapshot &&
@@ -3534,6 +3550,7 @@ void engine_init(
   e->nr_proxies = 0;
   e->ti_old = 0;
   e->ti_current = 0;
+  e->ti_dcdm_mass = 0;
   e->ti_earliest_undrifted = 0;
   e->time_step = 0.;
   e->time_base = 0.;
@@ -3643,6 +3660,11 @@ void engine_init(
   e->physical_constants = physical_constants;
   e->cosmology = cosmo;
   e->hydro_properties = hydro;
+
+  /* The decaying dark matter masses are updated on the mesh steps */
+  if (cosmo->Omega_dcdmdr_0 > 0. &&
+      !((policy & engine_policy_self_gravity) && s->periodic))
+    error("Decaying dark matter requires periodic self-gravity.");
   e->entropy_floor = entropy_floor;
   e->gravity_properties = gravity;
   e->stars_properties = stars;
@@ -3716,6 +3738,11 @@ void engine_init(
     e->time_base = e->cosmology->time_base;
     e->time_base_inv = e->cosmology->time_base_inv;
     e->ti_current = 0;
+
+    /* Time-step limit from the decay of the dark matter */
+    e->dcdm_max_mass_error = parser_get_opt_param_double(
+        params, "TimeIntegration:dcdm_max_mass_error", 1e-3);
+    if (e->cosmology->Omega_dcdmdr_0 > 0.) engine_dcdm_report_timestep_limit(e);
   }
 
   /* Initialise VELOCIraptor output. */
@@ -3829,6 +3856,155 @@ void engine_print_policy(struct engine *e) {
   printf(" ]\n");
   fflush(stdout);
 #endif
+}
+
+/**
+ * @brief Mapper function to rescale the masses of the dark matter particles.
+ *
+ * @param map_data Pointer to the #gpart array.
+ * @param num_elements Number of particles to process.
+ * @param extra_data Pointer to the mass factor (double).
+ */
+void engine_dcdm_update_masses_mapper(void *map_data, int num_elements,
+                                      void *extra_data) {
+
+  struct gpart *restrict gparts = (struct gpart *)map_data;
+  const double factor = *((const double *)extra_data);
+
+  for (int k = 0; k < num_elements; k++) {
+    struct gpart *restrict gp = &gparts[k];
+    if (gp->type == swift_type_dark_matter ||
+        gp->type == swift_type_dark_matter_background)
+      gp->mass *= factor;
+  }
+}
+
+/**
+ * @brief Update the masses of the dark matter particles for the decay of the
+ * dark matter.
+ *
+ * All dark matter particles (regular and background) are treated as the same
+ * mixture of stable and decaying dark matter and their masses follow the
+ * mean dark matter density (which includes the baryons in runs without
+ * hydrodynamics). The masses are held fixed over each mesh time-step and set
+ * to the value of the density at the middle of the step, so that the error
+ * averages out over the step. This is called at every mesh step, when all
+ * the particles are drifted and the tree is rebuilt.
+ *
+ * @param e The #engine.
+ * @param ti_mass The integer time at which to evaluate the masses.
+ */
+void engine_dcdm_update_masses(struct engine *e, const integertime_t ti_mass) {
+
+  const ticks tic = getticks();
+  const struct cosmology *cosmo = e->cosmology;
+
+  if (!(e->policy & engine_policy_cosmology))
+    error("Decaying dark matter without cosmology not implemented.");
+
+  /* Scale-factors at which the masses were and will be evaluated */
+  const double a_old = cosmo->a_begin * exp(e->ti_dcdm_mass * cosmo->time_base);
+  const double a_new = cosmo->a_begin * exp(ti_mass * cosmo->time_base);
+
+  /* Without hydro, the dark matter particles also carry the baryons */
+  double factor = cosmology_get_dcdm_mass_factor(
+      cosmo, a_old, a_new, /*baryons_in_dm=*/!e->s->with_hydro);
+
+  if (factor != 1.)
+    threadpool_map(&e->threadpool, engine_dcdm_update_masses_mapper,
+                   e->s->gparts, e->s->nr_gparts, sizeof(struct gpart),
+                   threadpool_auto_chunk_size, &factor);
+
+  e->ti_dcdm_mass = ti_mass;
+
+  if (e->verbose)
+    message("Dark matter masses rescaled by %.8f (took %.3f %s).", factor,
+            clocks_from_ticks(getticks() - tic), clocks_getunit());
+}
+
+/**
+ * @brief Maximal time-step (in ln(a)) allowed by the decay of the dark matter
+ * at a given scale-factor.
+ *
+ * The particle masses are held fixed at their mid-step value over each mesh
+ * time-step, so the error on the masses is half the decay over the step. This
+ * returns the longest step (at most dt_max) for which this error stays below
+ * the tolerance TimeIntegration:dcdm_max_mass_error.
+ *
+ * @param e The #engine.
+ * @param a The scale-factor at the start of the step.
+ */
+double engine_dcdm_max_timestep(const struct engine *e, const double a) {
+
+  const struct cosmology *cosmo = e->cosmology;
+  const int baryons_in_dm = !e->s->with_hydro;
+  const double max_decay = 2. * e->dcdm_max_mass_error;
+  const double log_a = log(a);
+
+  /* Decay over a step of length delta in ln(a) (the run ends at a_end) */
+#define dcdm_decay(delta)          \
+  (1. -                            \
+   cosmology_get_dcdm_mass_factor( \
+       cosmo, a, exp(min(log_a + (delta), cosmo->log_a_end)), baryons_in_dm))
+
+  double hi = e->dt_max;
+  if (dcdm_decay(hi) <= max_decay) return hi;
+
+  /* Bisection on the step length */
+  double lo = 0.;
+  for (int iter = 0; iter < 60; iter++) {
+    const double mid = 0.5 * (lo + hi);
+    if (dcdm_decay(mid) <= max_decay)
+      lo = mid;
+    else
+      hi = mid;
+  }
+#undef dcdm_decay
+
+  return lo;
+}
+
+/**
+ * @brief Report the time-step limit imposed by the decay of the dark matter
+ * over the run and abort if it cannot be met.
+ *
+ * @param e The #engine.
+ */
+void engine_dcdm_report_timestep_limit(const struct engine *e) {
+
+  const struct cosmology *cosmo = e->cosmology;
+  const int num_points = 1000;
+  double min_dt = e->dt_max, a_min = cosmo->a_begin;
+  for (int i = 0; i <= num_points; i++) {
+    const double a =
+        exp(cosmo->log_a_begin +
+            i * (cosmo->log_a_end - cosmo->log_a_begin) / num_points);
+    const double dt = engine_dcdm_max_timestep(e, a);
+    if (dt < min_dt) {
+      min_dt = dt;
+      a_min = a;
+    }
+  }
+
+  if (e->nodeID == 0) {
+    if (min_dt < e->dt_max)
+      message(
+          "Decaying dark matter: mass error tolerance %e limits the time-step "
+          "to %e (in ln(a)) at most, at a=%f (dt_max=%e)",
+          e->dcdm_max_mass_error, min_dt, a_min, e->dt_max);
+    else
+      message(
+          "Decaying dark matter: mass error tolerance %e does not limit the "
+          "time-step below dt_max=%e",
+          e->dcdm_max_mass_error, e->dt_max);
+  }
+
+  if (min_dt < e->dt_min)
+    error(
+        "The decaying dark matter mass error tolerance "
+        "TimeIntegration:dcdm_max_mass_error=%e requires time-steps down to "
+        "%e, below TimeIntegration:dt_min=%e.",
+        e->dcdm_max_mass_error, min_dt, e->dt_min);
 }
 
 /**
@@ -3972,6 +4148,16 @@ void engine_recompute_displacement_constraint(struct engine *e) {
     e->dt_max_RMS_displacement = dt * e->max_RMS_displacement_factor;
     if (e->dt_max_RMS_displacement == 0.f) {
       error("Setting dt_max_RMS_displacement to 0!");
+    }
+
+    /* Limit the step such that the decaying dark matter masses, held fixed
+     * over a mesh step, stay within the tolerance (converted from ln(a) to
+     * internal time units like the displacement constraint) */
+    if (cosmo->Omega_dcdmdr_0 > 0.) {
+      const double dt_dcdm = engine_dcdm_max_timestep(e, a) / cosmo->H;
+      e->dt_max_RMS_displacement = min(e->dt_max_RMS_displacement, dt_dcdm);
+      if (e->verbose)
+        message("max_dt_dcdm = %e (ln(a): %e)", dt_dcdm, dt_dcdm * cosmo->H);
     }
 
     if (e->verbose)

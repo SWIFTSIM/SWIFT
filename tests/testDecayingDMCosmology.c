@@ -104,6 +104,58 @@ void init_cosmology(struct cosmology *cosmo, const double Omega_cdm,
 }
 
 /**
+ * @brief Check the factor applied to the particle masses.
+ *
+ * The masses follow the mean dark matter density (including the baryons in
+ * runs without hydro). The factor must be exactly 1 over an empty interval,
+ * match the analytic decay law, and compose exactly over sub-intervals.
+ */
+void check_dcdm_mass_factor(struct cosmology *cosmo, const double a_begin,
+                            const double a_end) {
+
+  /* Dark-matter-only run: the baryons are part of the particles */
+  const int baryons_in_dm = 1;
+
+  /* Empty interval: the factor must be exactly 1 */
+  if (cosmology_get_dcdm_mass_factor(cosmo, a_begin, a_begin, baryons_in_dm) !=
+      1.)
+    error("Non-unit mass factor for an empty interval");
+
+  /* Analytic law over the whole run */
+  const double t_begin = cosmology_get_time_since_big_bang(cosmo, a_begin);
+  const double t_end = cosmology_get_time_since_big_bang(cosmo, a_end);
+  const double Omega_dcdm_begin =
+      cosmo->Omega_dcdm_ini * exp(-cosmo->Gamma_dcdm * t_begin);
+  const double Omega_dcdm_end =
+      cosmo->Omega_dcdm_ini * exp(-cosmo->Gamma_dcdm * t_end);
+  const double expected =
+      (cosmo->Omega_cdm + cosmo->Omega_b + Omega_dcdm_end) /
+      (cosmo->Omega_cdm + cosmo->Omega_b + Omega_dcdm_begin);
+  const double factor =
+      cosmology_get_dcdm_mass_factor(cosmo, a_begin, a_end, baryons_in_dm);
+  message("Mass factor over the run: %.8f (expected %.8f)", factor, expected);
+  if (fabs(factor / expected - 1.) > DECAY_LAW_TOLERANCE)
+    error("Mass factor over the run %e differs from %e", factor, expected);
+
+  /* Composition over many sub-intervals (as done at every mesh step) */
+  const int num_steps = 1000;
+  double product = 1.;
+  for (int i = 0; i < num_steps; i++) {
+    const double a_old = a_begin * pow(a_end / a_begin, i / (double)num_steps);
+    const double a_new =
+        a_begin * pow(a_end / a_begin, (i + 1) / (double)num_steps);
+    product *=
+        cosmology_get_dcdm_mass_factor(cosmo, a_old, a_new, baryons_in_dm);
+  }
+  if (fabs(product / factor - 1.) > 1e-12)
+    error("Composed mass factor %e differs from %e", product, factor);
+
+  /* Without the baryons the factor must be smaller (more decay per mass) */
+  if (cosmology_get_dcdm_mass_factor(cosmo, a_begin, a_end, 0) > factor)
+    error("Mass factor without baryons larger than with baryons");
+}
+
+/**
  * @brief Check the background evolution of one decaying dark matter cosmology.
  */
 void check_dcdm_cosmology(const double Omega_cdm, const double Omega_dcdmdr_0,
@@ -184,6 +236,8 @@ void check_dcdm_cosmology(const double Omega_cdm, const double Omega_dcdmdr_0,
   if (max_law_error > DECAY_LAW_TOLERANCE)
     error("Omega_dcdm(a) does not follow exp(-Gamma t) (error %e)",
           max_law_error);
+
+  check_dcdm_mass_factor(&cosmo, a_begin, a_end);
 
   cosmology_clean(&cosmo);
 }

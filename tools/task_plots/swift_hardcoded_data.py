@@ -77,7 +77,6 @@ TASKTYPES = [
     "fof_attach_self",
     "fof_attach_pair",
     "neutrino_weight",
-    "dcdm_weight",
     "sink_in",
     "sink_density_ghost",
     "sink_ghost1",

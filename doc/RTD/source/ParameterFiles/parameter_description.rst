@@ -676,6 +676,19 @@ meaningful if a subgrid model produces star (or other) particles with
 masses substantially smaller than the gas masses. See the theory
 documents for the precise meanings.
 
+In runs with decaying dark matter (see :ref:`decaying_dark_matter`), the
+particle masses are updated on the mesh steps and held fixed in between. An
+additional time-step condition limits the mesh step (and hence the particle
+steps, in the same way as the displacement constraint) such that the relative
+error on the masses stays below a tolerance:
+
+* Maximal relative error on the decaying dark matter particle masses:
+  ``dcdm_max_mass_error`` (default: ``1e-3``)
+
+The condition only binds where the decay is fast compared to the expansion,
+i.e. at late times for the usual decay rates. The limit it imposes over the
+run is reported at start-up, and the code aborts if it falls below ``dt_min``.
+
 A full time-step section for a non-cosmological run would be:
 
 .. code:: YAML
@@ -695,6 +708,7 @@ Whilst for a cosmological run, one would need:
     dt_min:              1e-10
     max_dt_RMS_factor:   0.25     # Default optional value
     dt_RMS_use_gas_only: 0        # Default optional value
+    dcdm_max_mass_error: 1e-3     # Default optional value, decaying dark matter only
 
 .. _Parameters_ICs:
 

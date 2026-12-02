@@ -346,6 +346,9 @@ double cosmology_get_neutrino_density(const struct cosmology *c, double a);
 
 double cosmology_get_dcdm_density(const struct cosmology *c, double a);
 double cosmology_get_dr_density(const struct cosmology *c, double a);
+double cosmology_get_dcdm_mass_factor(const struct cosmology *c,
+                                      const double a_old, const double a_new,
+                                      const int baryons_in_dm);
 
 double cosmology_get_delta_time_from_scale_factors(const struct cosmology *c,
                                                    const double a_start,
