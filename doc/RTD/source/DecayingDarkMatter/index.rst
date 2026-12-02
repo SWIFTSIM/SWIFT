@@ -164,3 +164,13 @@ or :math:`w_0 w_a` cosmology object constructed from these numbers (e.g. by
 ``astropy``) cannot reproduce the expansion history of a decaying dark matter
 model; the attributes ``Omega_dcdm_ini`` and ``Gamma_dcdm`` are provided so that
 analysis tools can integrate the background equations themselves.
+
+Example
+-------
+
+The example ``examples/Cosmology/DecayingDMCosmo`` runs the small
+cosmological volume with all of the dark matter decaying at the rate of the
+FLAMINGO PlanckDCDM24 model. Its scripts rescale the particle masses of the
+initial conditions to the decaying cosmology, check the particle masses in the
+snapshots against the background evolution, and compare the matter power
+spectrum with a reference :math:`\Lambda`\CDM run.
