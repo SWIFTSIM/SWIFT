@@ -31,6 +31,7 @@
 #define _GNU_SOURCE
 
 /* Config parameters. */
+/* clang-format off */
 #include <config.h>
 
 #include <dlfcn.h>
@@ -46,6 +47,7 @@
 
 #include "geajay_cosmic_ray.h"
 #include "geajay_options.h"
+/* clang-format on */
 
 /* ---- dump of an options struct ---------------------------------------- */
 #define P_INT(n) printf("LIB %s=%d\n", #n, o->n);
@@ -56,8 +58,10 @@
 
 static void dump_options(const char *via, const geajay_options *o) {
   printf("LIBPATH %s\n", via);
+  /* clang-format off */
 #include "geajay_options_fields.def"
 #include "geajay_background_fields.def"
+  /* clang-format on */
 }
 
 static void dump_chemistry(const geajay_chemistry_data *c) {
@@ -74,10 +78,9 @@ geajay_context *geajay_context_create(
     const geajay_chemistry_data *chemistry,
     const geajay_chemistry_data_storage *rates, const geajay_code_units *units,
     geajay_context_error *error) {
-  static geajay_context *(*real)(const geajay_chemistry_data *,
-                                 const geajay_chemistry_data_storage *,
-                                 const geajay_code_units *,
-                                 geajay_context_error *);
+  static geajay_context *(*real)(
+      const geajay_chemistry_data *, const geajay_chemistry_data_storage *,
+      const geajay_code_units *, geajay_context_error *);
   if (!real) real = dlsym(RTLD_NEXT, "geajay_context_create");
   dump_chemistry(chemistry);
   return real(chemistry, rates, units, error);
@@ -246,6 +249,7 @@ static void print_fields(const char *when, struct unit_system *us,
 static void print_species(const char *when, const struct xpart *xp) {
   const struct cooling_xpart_data *d = &xp->cooling_data;
 #define SP(n) printf("SPECIES %s %s=%.9g\n", when, #n, (double)d->n);
+  /* clang-format off */
   SP(HI_frac) SP(HII_frac) SP(HeI_frac) SP(HeII_frac) SP(HeIII_frac)
   SP(e_frac)
 #if COOLING_GEAJAY_MODE >= 2
@@ -257,6 +261,7 @@ static void print_species(const char *when, const struct xpart *xp) {
 #if COOLING_GEAJAY_MODE >= 4
   SP(DM_frac) SP(HDII_frac) SP(HeHII_frac)
 #endif
+  /* clang-format on */
 #undef SP
 }
 
@@ -428,6 +433,7 @@ int main(int argc, char **argv) {
   /* The chemistry_data after geajay_initialize_chemistry_data(), as module
      fields. The options of the context are above. */
   printf("LIBPATH done\n");
+  /* clang-format off */
   M_INT(primordial_chemistry) M_INT(with_uv_background)
   M_INT(with_metal_cooling) M_INT(H2_three_body_rate) M_INT(H2_cie_cooling)
   M_INT(dust_model) M_INT(dust_to_gas_model) M_INT(photoelectric_heating_model)
@@ -462,6 +468,7 @@ int main(int argc, char **argv) {
   M_DBL(accurate_relative_tolerance) M_DBL(accurate_absolute_tolerance)
   M_DBL(thermal_time) M_INT(table_density_edge) M_DBL(maximal_density)
   printf("MOD cosmic_ray_context=%d\n", c.cosmic_ray_context != NULL);
+  /* clang-format on */
   printf("MOD proton_mass_cgs=%.17g\n", c.proton_mass_cgs);
   printf("MOD local_dust_to_gas_ratio=%.17g\n",
          c.chemistry_data.local_dust_to_gas_ratio);

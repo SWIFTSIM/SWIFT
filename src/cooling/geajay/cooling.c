@@ -1197,12 +1197,13 @@ void cooling_print_backend(const struct cooling_function_data *cooling) {
   message("chemistry_data.HydrogenFractionByMass = %.3g",
           cooling->chemistry_data.HydrogenFractionByMass);
   message("chemistry_data.Gamma = %.6g", cooling->chemistry_data.Gamma);
-  message("chemistry_data.UVbackground_redshift_on, _fullon, _drop, _off = %g, "
-          "%g, %g, %g",
-          cooling->chemistry_data.UVbackground_redshift_on,
-          cooling->chemistry_data.UVbackground_redshift_fullon,
-          cooling->chemistry_data.UVbackground_redshift_drop,
-          cooling->chemistry_data.UVbackground_redshift_off);
+  message(
+      "chemistry_data.UVbackground_redshift_on, _fullon, _drop, _off = %g, "
+      "%g, %g, %g",
+      cooling->chemistry_data.UVbackground_redshift_on,
+      cooling->chemistry_data.UVbackground_redshift_fullon,
+      cooling->chemistry_data.UVbackground_redshift_drop,
+      cooling->chemistry_data.UVbackground_redshift_off);
   message("chemistry_data.LWbackground_sawtooth_suppression = %d",
           cooling->chemistry_data.LWbackground_sawtooth_suppression);
   message("chemistry_data.DeuteriumToHydrogenRatio = %.6g",
