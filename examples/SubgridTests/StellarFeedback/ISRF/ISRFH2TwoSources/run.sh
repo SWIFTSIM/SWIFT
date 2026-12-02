@@ -6,7 +6,8 @@ scripts_location="../../../../GEAR_ICs_and_SCRIPTS"
 # swift's exit status is piped into tee: without pipefail a refused or crashed run looks complete.
 set -eo pipefail
 
-leg=${leg:="main"}   # main, merge, switch_off, stale_key
+leg=${leg:="main"}   # main, merge, lit, switch_off, stale_key
+input=${input:="kernel_mean"}   # lit leg: kernel_mean, own, own_transmission, log_mean_transmission or kernel_radius
 n_threads=${n_threads:=8}   # Number of threads
 ranks=${ranks:=1}   # MPI ranks, 2 needs an MPI build named swift_mpi
 level=${level:=5}   # Resolution level: N = (2**level)**3 gas particles
@@ -14,16 +15,19 @@ gas_density=${gas_density:=1e3}   # Gas density in atom/cm^3
 gas_mass=${gas_mass:=0.1}   # Gas particle mass in Msun
 if [ "$leg" = merge ]; then
     default_h2_ratio=3e-6; default_n_steps=7
+elif [ "$leg" = lit ]; then
+    default_h2_ratio=3e-4; default_n_steps=21
 else
     default_h2_ratio=3e-4; default_n_steps=6
 fi
 h2_ratio=${h2_ratio:=$default_h2_ratio}   # Initial nH2 / nH
-n_steps=${n_steps:=$default_n_steps}   # Steps of the run, keep below 8; swift -n N runs N+1 steps
+n_steps=${n_steps:=$default_n_steps}   # Steps of the run, keep below 8 except in the lit leg; swift -n N runs N+1 steps
 in_line_pc=${in_line_pc:=0.2}   # merge leg: distance d in pc from star A to the receiver, star B sits 2 d behind star A
 star_mass=${star_mass:=10}   # merge leg: mass of star A in Msun
 star_mass_b=${star_mass_b:=50}   # merge leg: mass of star B in Msun
 dt_max=${dt_max:=2.5e-14}   # merge leg: step in code time units, small so that the H2 stays frozen while the light arrives
-run_name=${run_name:=$leg}
+[ "$leg" = lit ] && default_run_name="lit_$input" || default_run_name=$leg
+run_name=${run_name:=$default_run_name}
 ic_file=ICs_isrf_h2_two_sources.hdf5
 params=params.yml
 extra_ic_args="${contrast:+--contrast $contrast}"
@@ -37,6 +41,16 @@ case "$leg" in
         extra_ic_args="--contrast 1 --in_line_pc $in_line_pc --star_mass $star_mass --star_mass_b $star_mass_b"
         first_snapshot_time=$(awk -v d="$dt_max" 'BEGIN { printf "%.9g", d * 1.00001 }')   # just after a step end, so a snapshot holds whole steps
         extra_swift_args="$extra_swift_args -P TimeIntegration:dt_max:$dt_max -P Statistics:delta_time:$dt_max -P Snapshots:delta_time:$dt_max -P Snapshots:time_first:$first_snapshot_time"
+        ;;
+    lit)
+        # Dusty gas, both stars, and the input of the cooling chosen by $input.
+        params=params_lit.yml
+        case "$input" in
+            kernel_mean|own_transmission|log_mean_transmission) extra_swift_args="$extra_swift_args -P GEARFeedback:ISRF_cooling_field:$input" ;;
+            own) extra_swift_args="$extra_swift_args -P GEARFeedback:ISRF_cooling_field:own_field" ;;
+            kernel_radius) h2_shielding=kernel_radius ;;   # no line absorption: the library shields with n_H2 times the kernel radius
+            *) echo "Unknown input '$input'." ; exit 1 ;;
+        esac
         ;;
     switch_off) h2_shielding=none ;;   # the line fields are not written: the check must refuse the run
     stale_key) stale_key_arg="-P GeajayCooling:h2_transported_lw_rate_shielding:shielded_sum" ; extra_swift_args="-n 1" ;;   # the removed key must be ignored
@@ -95,6 +109,11 @@ if [ "$leg" = "main" ] || [ "$leg" = "merge" ]; then
 fi
 [ "$leg" = "main" ] && run_stars a only_a2
 run_stars ab "$run_name"
+
+if [ "$leg" = "lit" ]; then
+    python3 check_lit_gas_rate.py --run "$run_name"
+    exit $?
+fi
 
 slots=$(sed -n 's/^#define RADIATION_PACKET_SLOTS //p' "$(dirname "$swift_exe")/config.h")
 [ -n "$slots" ] || { echo "RADIATION_PACKET_SLOTS not found in $(dirname "$swift_exe")/config.h"; exit 1; }
