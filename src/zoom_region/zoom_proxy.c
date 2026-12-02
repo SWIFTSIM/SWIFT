@@ -295,8 +295,8 @@ static void zoom_make_proxies_self_recursive(struct engine *e,
  * cell. Its tree is therefore needed by every rank with a zoom cell in the
  * void cell, whatever the nested levels decide.
  *
- * Only the background cell is added here, the zoom cells are left to the
- * recursion.
+ * The same holds in reverse, the zoom cells are needed on the background
+ * cell's rank.
  *
  * @param e The #engine.
  * @param s The #space.
@@ -314,7 +314,6 @@ static void zoom_make_proxies_void_bkg_tree(struct engine *e,
                           cell_type_zoom, bkg_cell->type);
   if (proxy_type == proxy_cell_type_none) return;
 
-  const int nodeID = e->nodeID;
   const double *zoom_width = s->zoom_props->width;
 
   /* Number of zoom cells along each axis of the void cell. */
@@ -327,23 +326,10 @@ static void zoom_make_proxies_void_bkg_tree(struct engine *e,
       const double y = void_cell->loc[1] + (j + 0.5) * zoom_width[1];
       for (int k = 0; k < n; k++) {
         const double z = void_cell->loc[2] + (k + 0.5) * zoom_width[2];
-        const struct cell *zoom_cell =
-            &s->cells_top[cell_getid_from_pos(s, x, y, z)];
+        struct cell *zoom_cell = &s->cells_top[cell_getid_from_pos(s, x, y, z)];
 
-        /* Which node is at the other end of this proxy (if any)? */
-        const int receiving = (zoom_cell->nodeID == nodeID);
-        const int sending = (bkg_cell->nodeID == nodeID);
-        if (receiving == sending) continue;
-        const int foreignID = receiving ? bkg_cell->nodeID : zoom_cell->nodeID;
-        const int proxy_id = engine_get_proxy_id(e, foreignID);
-
-        /* Add the background cell to the proxy */
-        if (receiving) {
-          proxy_addcell_in(&e->proxies[proxy_id], bkg_cell, proxy_type);
-        } else {
-          proxy_addcell_out(&e->proxies[proxy_id], bkg_cell, proxy_type);
-          bkg_cell->mpi.sendto |= (1ULL << proxy_id);
-        }
+        /* Make the proxy (if the pair spans two ranks). */
+        zoom_make_proxy_for_pair(e, zoom_cell, bkg_cell, proxy_type);
       }
     }
   }
