@@ -68,7 +68,7 @@ The transport of this channel treats the dust. H$_2$ self-shielding is a
 property of the line profile at each place. By default the transport does not
 treat it. The option of H$_2$ line absorption makes the transport
 carry the H$_2$ column of the light (Sections~\ref{sec:packet-h2-physics}
-and~\ref{sec:packet-h2}). Without that option, the cooling library applies
+and~\ref{sec:packet-h2}). Without that option, the cooling library can apply
 the shielding locally, from a local estimate of the H$_2$ column. The run
 chooses the length of that column. There is no default when the network
 tracks H$_2$: with no shielding, the local LW rate dissociates molecular gas
@@ -2567,33 +2567,45 @@ required when the network tracks H$_2$.
 H$_2$ column. The cooling takes it as $N_{{\rm H}_2}=n_{{\rm H}_2}L$ with the
 H$_2$ number density $n_{{\rm H}_2}$ of the particle and a length $L$ that the
 run names. The choices are the kernel support radius $L=\gamma h$, twice that
-radius, the local Jeans length, and with geajay two more. The first is the
-Sobolev length of the gas, bounded between the particle spacing
+radius, the local Jeans length, and with geajay two more. The first geajay choice,
+\code{sobolev}, is the Sobolev length of the gas, bounded between the particle spacing
 $\Delta=h/\eta$ and the kernel radius,
 \begin{equation}
   L=\max\!\left[\Delta,\,\min\!\left(\frac{\rho}{|\nabla\rho|},\,\gamma h\right)\right],\quad
   \nabla\rho_i=\sum_j m_j\left(1-\frac{\rho_i}{\rho_j}\right)\nabla_i W(r_{ij},h_i),
   \label{eq:h2-shielding-sobolev}
 \end{equation}
-with the sum over the neighbours $j$ in the gradient loop and $\eta$ the
-resolution eta of the hydro scheme. The difference form vanishes in uniform
+with the sum over the neighbours $j$ taken in the gradient loop, the SPH
+neighbour pass that runs between the density and the force loops, and $\eta$
+the resolution eta of the hydro scheme. The length is that of the last gradient
+loop of the particle, and $\gamma h$ before the first one. The choice needs the
+ISRF part of the GEAR feedback and a hydro scheme with a gradient loop; the run
+stops otherwise. The difference form vanishes in uniform
 gas, where $L=\gamma h$ exactly. The floor $\Delta$ is the scale below which
 the SPH gradient does not resolve a density change. It is the fraction
 $1/(\eta\gamma)$ of the kernel radius, 0.42 for $\eta=1.2348$ with the
 Wendland C2 kernel. The kernel smoothing of the gradient makes the unfloored
 ratio shorter than $\rho/|\nabla\rho|$ when the density changes over less
 than a kernel radius. The factor $1/2$ of Richings and Schaye (2016) is not
-applied. The second geajay choice, \code{hybrid\_chimes}, takes a length from
-the density and the temperature of the particle, with the parameters listed in
-the user guide. With \code{per\_band} dust attenuation the same length is the
-path of the dust column of the backgrounds. The lengths are comoving in the
-code, and the library receives the physical length $a\,L$.
-One factor then shields the background rate and the light of the stars
+applied. The second geajay choice, \code{hybrid\_chimes}, is the shielding length of
+Ploeckinger et al. (2025): the larger of the thermal and the turbulent Jeans
+column of the gas, from its temperature, its hydrogen density $n_{\rm H}$ and a
+turbulent velocity dispersion (6 km/s by default), times $R_{\rm sh}=0.5$,
+divided by $n_{\rm H}$, and capped at a proper length $l_{\max}(z)$ that is
+50 kpc below $z=7$ and 10 kpc above. Its parameters are listed in the user
+guide. With \code{per\_band} dust attenuation the same length is the
+path of the dust column of the backgrounds. The kernel and Sobolev lengths are comoving in
+the code, a comoving length being $1/a$ times the physical one, and the library
+receives the physical length $a\,L$. The library forms the Jeans length itself,
+and the hybrid\_chimes length is formed from the physical density and
+temperature, so no $a$ enters either.
+Without the line absorption, one factor shields the background rate and the light of the stars
 together. With the line absorption, the carried column shields the light of
 the stars, and the named length shields the background alone, because light
 from outside the box has no carried column.
-The choice \code{none} switches the shielding off. SWIFT then prints a warning
-in an ISRF run that tracks H$_2$.
+The choice \code{none} switches the library shielding off: of everything
+without the line absorption, and of the background alone with it. SWIFT then
+prints a warning in an ISRF run that tracks H$_2$.
 
 % ---------------------------------------------------------------------------
 \subsection{Numerics: speed, conservation, rounding, accuracy and limits}
@@ -3858,7 +3870,7 @@ The reset that keeps $f_\star$ is
 \paragraph{H$_2$ line absorption (Secs.~\ref{sec:packet-h2}, \ref{sec:packet-h2-limits}).}
 It is selected by a \code{line\_absorption\_background\_} value of
 \code{GeajayCooling:h2\_self\_shielding}. Its start-up
-checks are at \code{src/feedback/GEAR\_thermal/feedback\_properties.h:910-913} and :958-967.
+checks are at \code{src/feedback/GEAR\_thermal/feedback\_properties.h:910-913} and :958-961.
 It needs \code{GEARFeedback:ISRF\_propagation}, the ISRF and a cooling network
 that tracks H$_2$ (level 2 or above), checked by
 \code{radiation\_selection\_refuse\_H2\_line\_absorption}
