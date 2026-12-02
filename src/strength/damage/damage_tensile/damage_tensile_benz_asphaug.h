@@ -28,6 +28,10 @@
 #include "const.h"
 #include "math.h"
 
+#if !defined(HYDRO_DIMENSION_3D)
+#error "Benz&Asphaug tensile damage is only implemented in 3D."
+#endif
+
 /**
  * @brief Sets the tensile damage properties of the strength state from the
  * particle.
