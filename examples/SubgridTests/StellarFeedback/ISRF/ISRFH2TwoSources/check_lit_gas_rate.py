@@ -36,7 +36,11 @@ SCRIPTS_DIR = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "../../../../GEAR_ICs_and_SCRIPTS"
 )
 sys.path.insert(0, SCRIPTS_DIR)
-import checkH2Attenuation as chk  # noqa: E402
+try:
+    import checkH2Attenuation as chk
+except ImportError as err:  # an import crash must not read as a failed leg
+    print(f"LIT_STATE 7 reader error: {err}")
+    sys.exit(7)
 
 EXIT_PASS, EXIT_FAIL, EXIT_MISSING, EXIT_NONFINITE, EXIT_STATE = 0, 1, 2, 3, 4
 EXIT_READER_ERROR = 7
