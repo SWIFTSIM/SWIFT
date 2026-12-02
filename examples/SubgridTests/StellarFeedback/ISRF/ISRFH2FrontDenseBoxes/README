@@ -12,7 +12,8 @@ source in uniform gas of the same density, dust opacity and initial H2 fraction
 particle mass and the box size follow the density, so that the smoothing length h is 0.2 times the
 reference front radius at the end of the run. The box therefore resolves the front by the same
 number of particles at the three densities, and the runs differ in density, in the dust depth to the front
-and in the end time. The run ends when the reference front reaches 90 per cent of its steady
+and in the end time. The reference holds the dust at a constant 60.33 K, the value of the 1D solver's dust
+temperature table far from the star, and scales the dust opacity with the density. The run ends when the reference front reaches 90 per cent of its steady
 radius: 0.037, 0.00299 and 0.000241 Myr.
 
 Photoionization, winds and supernovae are off. Radiative cooling is off, so the gas temperature
@@ -38,7 +39,8 @@ table in `GEAR_ICs_and_SCRIPTS/checkH2FrontBox.py`. `dt_max` is T/1000, with T t
 ./run.sh                    # the three boxes, then the check of each
 densities=1e5 ./run.sh      # one box
 ```
-`run.sh` fetches the glass cube and the tables, builds the initial conditions
+`run.sh` fetches the glass cube (the check compares its particle positions with the expected ones)
+and the tables, builds the initial conditions
 (`makeH2StarLitIC.py --n_hydrogen <n_H> --mass <gas mass>`), runs each box in the directory
 `nH<density>` and calls the check on it. `n_threads` sets the thread count (default 8).
 
@@ -57,9 +59,10 @@ DENSE n_H=1e4 front_error_h=... mass_ratio=... PASS
   reference front radii. 1 is exact. It is printed and not judged.
 
 A box passes when `|front_error_h| <= 0.5`. The exit status of `run.sh` is the largest of the
-statuses of the check: 0 for a pass, 1 for a failed bar, 2 for a missing snapshot and 3 for an
-invalid run: a value that is not finite, a parameter that differs from the ones above, a luminosity
-or reference that does not match.
+statuses of the check: 0 for a pass, 1 for a failed bar, 2 for a missing leg or snapshot and 3 for
+a problem with the run or its input: swift stopped, a table or the glass cube could not be fetched
+or differs from the expected one, a value is not finite, a parameter differs from the ones above,
+or a luminosity or reference does not match.
 
 Each reference file is checked by its SHA-256 sum. It holds the radial profiles of the H2 fraction
 at 20 times, the k-th at k/20 of the end time.

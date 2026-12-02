@@ -8,7 +8,9 @@ from the star itself (`GEARFeedback:ISRF_cooling_field: own_transmission`).
 The check compares the H2 that the run destroys with a 1D time-dependent solution for a point
 source in uniform gas of the same density, dust opacity and initial H2 fraction
 (`ref_coarse.json`). The box is coarse: 32768 particles of 95 Msun at n_H = 100 cm^-3, so the
-H2 front sits about two smoothing lengths h from the star.
+H2 front sits about two smoothing lengths h from the star. The reference takes the dust temperature
+from a SWIFT run, because the 1D solver's own dust temperature (60.3 K) lies above the 46 to 53 K
+that the runs have at the front.
 Four runs place the gas at four offsets relative to the star (0, 0.5, 0.25 and 0.75 glass cells), to
 sample different particle arrangements around it.
 
@@ -33,7 +35,8 @@ differs from the reference by more than 1e-3.
 ```
 ./run.sh
 ```
-`run.sh` fetches the glass cube and the tables, builds the four initial conditions
+`run.sh` fetches the glass cube (the check compares its particle positions with the expected ones)
+and the tables, builds the four initial conditions
 (`makeH2StarLitIC.py --n_hydrogen 100 --mass 95 --shift <cells>`), runs the four legs in the
 directories `shift_0`, `shift_0p5`, `shift_0p25` and `shift_0p75` (5 Myr each, 22 snapshots), and
 calls the check. `n_threads` sets the thread count (default 8). The legs run one after the other.
@@ -53,8 +56,10 @@ LEG shift_0 front_error_h=... mass_ratio=... PASS
 
 A leg passes when `|front_error_h| <= 0.5` and `|ln(mass_ratio)| <= 0.777` (a ratio between 0.46
 and 2.17). The last line, `CASE coarse`, passes when all four legs pass. The exit status is 0 for a
-pass, 1 for a failed bar, 2 for a missing leg or snapshot and 3 for an invalid run: a value that is
-not finite, a parameter that differs from the ones above, a luminosity or reference that does not match.
+pass, 1 for a failed bar, 2 for a missing leg or snapshot and 3 for a problem with the run or its
+input: swift stopped, a table or the glass cube could not be fetched or differs from the expected
+one, a value is not finite, a parameter differs from the ones above, or a luminosity or reference
+does not match.
 
 `ref_coarse.json` is the reference. The check refuses any other file by its SHA-256 sum.
 The file holds the radial profiles of the H2 fraction at the times of the snapshots.

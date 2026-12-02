@@ -9,14 +9,7 @@ InternalUnitSystem:
 Restarts:
   enable: 0
 
-# No Potential: block, so --external-gravity (run.sh) applies no force.
-Gravity:
-  MAC:                           adaptive
-  epsilon_fmm:                   0.001
-  theta_cr:                      0.7
-  eta:          0.025
-  max_physical_baryon_softening: 0.005
-  mesh_side_length:        32
+# No Gravity or Potential block: --external-gravity (run.sh) applies no force.
 
 TimeIntegration:
   time_begin:        0.
@@ -29,7 +22,6 @@ Snapshots:
   basename:   snapshot
   time_first: 0.0
   delta_time: 1.892017505e-06
-  recording_triggers_sink:   [-1, -1, -1]
   compression: 9
 
 Scheduler:
@@ -57,7 +49,6 @@ SPH:
 GEARChemistry:
   initial_metallicity: 0.6475
   scale_initial_metallicity: 1
-  diffusion_coefficient: 0
 
 GeajayCooling:
   dust_to_gas_model: linear                    # Dust-to-gas ratio model (required)
@@ -105,8 +96,3 @@ Stars:
   HII_max_radius_expansion_tries: 5
   HII_radius_expansion_factor: 1.1
   overwrite_birth_time: 0
-  birth_time: -1
-  overwrite_birth_density: 0
-  birth_density: -1
-  overwrite_birth_temperature: 0
-  birth_temperature: -1

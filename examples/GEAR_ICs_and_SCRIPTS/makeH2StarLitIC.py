@@ -27,15 +27,20 @@ def main():
         "--shift",
         type=float,
         default=0.0,
-        help="Shift of the gas in glass cells, along (1, 0.37, 0.71), to sample other particle positions around the star",
+        help="Shift of the gas in glass cells, to sample other particle positions around the star",
     )
     p.add_argument("--h2_ratio", type=float, default=3e-4, help="nH2 / nH of the gas")
     p.add_argument("-o", dest="out", default="ICs_isrf_h2_star_lit.hdf5")
-    p.add_argument("--fixture", default="fixture.json")
+    p.add_argument(
+        "--fixture",
+        default="fixture.json",
+        help="Fixture file to write; empty for none",
+    )
     o = p.parse_args()
 
     rho_atom = o.rho if o.n_hydrogen is None else o.n_hydrogen / X_H
     box, pos, n = common.box_positions(o.level, o.mass, rho_atom)
+    # The shift runs along a generic direction, not along a box axis.
     pos = (pos + o.shift * box / 2**o.level * np.array([1.0, 0.37, 0.71])) % box
     m = o.mass * common.MSUN_CGS / common.UNIT_MASS_CGS
     rho = rho_atom * common.M_PROTON_CGS * common.KPC_CGS**3 / common.UNIT_MASS_CGS
@@ -51,16 +56,17 @@ def main():
         o.star_mass,
     )
     n_h = X_H * rho_atom
-    common.write_fixture(
-        o.fixture,
-        kind="star_lit",
-        box_kpc=box,
-        star_kpc=star[0].tolist(),
-        n_hydrogen_cm3=n_h,
-        n_h2_cm3=o.h2_ratio * n_h,
-        h2_ratio=o.h2_ratio,
-        n_gas=n,
-    )
+    if o.fixture:
+        common.write_fixture(
+            o.fixture,
+            kind="star_lit",
+            box_kpc=box,
+            star_kpc=star[0].tolist(),
+            n_hydrogen_cm3=n_h,
+            n_h2_cm3=o.h2_ratio * n_h,
+            h2_ratio=o.h2_ratio,
+            n_gas=n,
+        )
     print(f"Box {box:.4f} kpc, {n} gas particles, n_H2 = {o.h2_ratio * n_h:.3g} cm^-3")
 
 
