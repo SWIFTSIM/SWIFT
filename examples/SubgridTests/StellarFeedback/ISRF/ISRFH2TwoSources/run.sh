@@ -49,12 +49,12 @@ case "$leg" in
             kernel_mean|own_transmission|log_mean_transmission) extra_swift_args="$extra_swift_args -P GEARFeedback:ISRF_cooling_field:$input" ;;
             own) extra_swift_args="$extra_swift_args -P GEARFeedback:ISRF_cooling_field:own_field" ;;
             kernel_radius) h2_shielding=kernel_radius ;;   # no line absorption: the library shields with n_H2 times the kernel radius
-            *) echo "Unknown input '$input'." ; exit 1 ;;
+            *) echo "Unknown input '$input'." ; exit 2 ;;
         esac
         ;;
     switch_off) h2_shielding=none ;;   # the line fields are not written: the check must refuse the run
     stale_key) stale_key_arg="-P GeajayCooling:h2_transported_lw_rate_shielding:shielded_sum" ; extra_swift_args="-n 1" ;;   # the removed key must be ignored
-    *) echo "Unknown leg '$leg'." ; exit 1 ;;
+    *) echo "Unknown leg '$leg'." ; exit 2 ;;
 esac
 
 glass_file="glassCube_$((2**level)).hdf5"

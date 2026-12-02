@@ -93,7 +93,9 @@ The check also prints the front of the reference with the analytic light, and th
 stored light over the exact light of all stars and images, averaged over particles per
 depth shell.
 
-Exit status: 0 passed, 1 failed, 2 missing input, 3 non-finite value, 4 the reference
-has no front, 5 failed because the run has no front, 6 failed because the gas at the
-sheet is already molecular, 7 an unexpected error of the reader (not judged).
+Exit status: 0 passed, 1 failed, 2 missing input or a usage error of `run.sh`, 3 non-finite
+value, 4 the reference has no front, 5 failed because the run has no front, 6 failed because
+the gas at the sheet is already molecular, 7 an unexpected error of the reader (not judged),
+8 inputs that disagree (the dust ratio, the star luminosity or the star count of the run
+against its parameters, the table and `fixture.json`).
 

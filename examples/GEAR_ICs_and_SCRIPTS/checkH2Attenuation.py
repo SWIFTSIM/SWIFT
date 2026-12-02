@@ -54,6 +54,13 @@ EXIT_OK, EXIT_BAR, EXIT_MISSING, EXIT_NONFINITE, EXIT_VOID, EXIT_REDUCED = (
 
 K_B = 1.380649e-16
 M_H = 1.6735575e-24
+M_PROTON = 1.67262192369e-24
+C_LIGHT = 2.99792458e10
+SIGMA_DUST_LW = 1.5e-21  # cm^2 per H nucleon at a Milky-Way dust-to-gas ratio
+MU_H = 1.4  # gas mass per H nucleon, in proton masses, of the dust opacity
+SOLAR_METALS_OF_PARAMETER = 0.02  # GEARChemistry:initial_metallicity is in these units
+DUST_SCALE_METALS = 0.01295  # metal fraction of a dust-to-gas ratio of 1, linear model
+DUST_SCALE_RATIO = 0.009387  # DustToGasRatios of a Milky-Way dust-to-gas ratio
 FLOAT32_EPS = 2.0**-24
 MERGE_POINT_RTOL = 1e-5
 FROZEN_H2_REL = 1e-3
@@ -371,6 +378,13 @@ def check_box_faces(snap: dict, extra: Optional[np.ndarray] = None) -> None:
             EXIT_VOID,
             f"coordinate on a box face: {bad} coordinates within {FACE_MARGIN:g} L of a face (fixture IC defect)",
         )
+
+
+def require_keys(table: dict, keys: Tuple[str, ...], what: str) -> None:
+    """Stop with the missing-input exit when table lacks one of keys."""
+    missing = [k for k in keys if k not in table]
+    if missing:
+        raise GateExit(EXIT_MISSING, f"{what} lacks {', '.join(missing)}")
 
 
 def require_finite(label: str, **arrays: np.ndarray) -> None:

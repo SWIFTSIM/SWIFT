@@ -45,9 +45,8 @@ except ImportError as err:  # an import crash must not read as a failed leg
 
 EXIT_PASS, EXIT_FAIL, EXIT_MISSING, EXIT_NONFINITE = 0, 1, 2, 3
 EXIT_REF_NO_FRONT, EXIT_NO_FRONT, EXIT_MOLECULAR_SHEET = 4, 5, 6
-EXIT_READER_ERROR = 7
-SOLAR_METALS_OF_PARAMETER = 0.02
-DUST_SCALE_METALS = 0.01295
+EXIT_READER_ERROR, EXIT_INCONSISTENT = 7, 8
+FIXTURE_KEYS = ("sheet_z_kpc", "star_kpc", "star_mass_msun", "n_hydrogen_cm3")
 LIGHT_BIN_PC = 0.1
 UNLIT_MAX = 0.01
 LOSS_SHELLS = [(1.0, 1.25), (1.25, 1.5), (1.5, 2.0), (2.0, 2.5), (2.5, 3.0)]
@@ -55,10 +54,8 @@ TAU_MAX = 8.0
 LOSS_SAMPLE = 16384
 
 
-class State(Exception):
-    def __init__(self, code, message):
-        super().__init__(message)
-        self.code, self.message = code, message
+class State(chk.GateExit):
+    """A reader verdict that is not pass or fail: the exit code and the message."""
 
 
 def finite(label, arr):
@@ -92,7 +89,7 @@ def load(path, sheet_z_kpc):
             pos=g("Coordinates") * ul,
             rho=g("Densities") * um / ul**3,
             h=g("SmoothingLengths") * ul,
-            dust=g("DustToGasRatios") / ref.DUST_SCALE_RATIO,
+            dust=g("DustToGasRatios") / chk.DUST_SCALE_RATIO,
             x2=g("H2I") / (2.0 * hydrogen),
             e_own=g(light_field(p)) * (ul / ut) ** 2,
             e_lw=g("LWSpecificEnergies") * (ul / ut) ** 2,
@@ -106,7 +103,7 @@ def load(path, sheet_z_kpc):
             InternalEnergies=g("InternalEnergies"), unit_length=ul, unit_time=ut
         )
     d["temp"] = chk.temperature_from_energy(temp_fields)
-    d["depth"] = np.abs(d["pos"][:, 2] - sheet_z_kpc * 3.0856775814913673e21)
+    d["depth"] = np.abs(d["pos"][:, 2] - sheet_z_kpc * ref.KPC)
     for k in ("pos", "rho", "h", "dust", "x2", "e_own", "e_lw", "e_pe", "lum", "temp"):
         finite(f"{os.path.basename(path)} {k}", d[k])
     return d
@@ -186,23 +183,28 @@ def judge(a):
     read_index = len(paths) - 1 if a.read_snapshot is None else a.read_snapshot
     if read_index >= len(paths):
         raise State(EXIT_MISSING, f"snapshot {read_index} missing")
+    chk.require_keys(fix, FIXTURE_KEYS, "fixture.json")
+    chk.require_keys(
+        params, ("GEARChemistry:initial_metallicity",), "used_parameters.yml"
+    )
     z_sheet = fix["sheet_z_kpc"]
     s0 = load(paths[0], z_sheet)
     last = load(paths[read_index], z_sheet)
     n_stars = len(fix["star_kpc"])
     if len(last["star"]) != n_stars:
         raise State(
-            EXIT_MISSING, f"{len(last['star'])} stars, fixture.json has {n_stars}"
+            EXIT_INCONSISTENT, f"{len(last['star'])} stars, fixture.json has {n_stars}"
         )
 
     metals = (
-        float(params["GEARChemistry:initial_metallicity"]) * SOLAR_METALS_OF_PARAMETER
+        float(params["GEARChemistry:initial_metallicity"])
+        * chk.SOLAR_METALS_OF_PARAMETER
     )
-    dust = metals / DUST_SCALE_METALS
+    dust = metals / chk.DUST_SCALE_METALS
     finite("dust-to-gas ratio", [dust, np.median(last["dust"])])
     if abs(np.median(last["dust"]) / dust - 1.0) > 0.01:
         raise State(
-            EXIT_MISSING,
+            EXIT_INCONSISTENT,
             f"dust ratio {dust:.4g} from the parameters, {np.median(last['dust']):.4g} in the run",
         )
     population = int(params.get("GEARFeedback:ISRF_LW_population_dissociation", "0"))
@@ -210,7 +212,7 @@ def judge(a):
     finite("table luminosity and factor", [lum_table, factor])
     if abs(np.median(last["lum"]) / lum_table - 1.0) > 1e-3:
         raise State(
-            EXIT_MISSING,
+            EXIT_INCONSISTENT,
             f"star LW luminosity {np.median(last['lum']):.4g}, table {lum_table:.4g} erg/s",
         )
     factor = factor if population else 1.0
@@ -221,7 +223,6 @@ def judge(a):
     n_h = ref.X_H * rho / ref.M_H
     t_atomic = float(np.median(s0["temp"]))
     period = last["box"][2]
-    pe_over_lw = 1.0
     with h5py.File(paths[read_index], "r") as f:
         pe_over_lw = float(
             np.median(

@@ -21,7 +21,7 @@ params=params.yml
 case "$leg" in
     main) field_arg="" ;;
     own) field_arg="-P GEARFeedback:ISRF_cooling_field:own_field" ;;
-    *) echo "Unknown leg '$leg'." ; exit 1 ;;
+    *) echo "Unknown leg '$leg'." ; exit 2 ;;
 esac
 input_args=""
 case "$input" in
@@ -29,9 +29,9 @@ case "$input" in
     kernel_mean|own_transmission|log_mean_transmission) input_args="-P GEARFeedback:ISRF_cooling_field:$input" ;;
     kernel_radius)   # no line absorption: the library shields with n_H2 times the kernel radius
         input_args="-P GeajayCooling:h2_self_shielding:kernel_radius" ;;
-    *) echo "Unknown input '$input'." ; exit 1 ;;
+    *) echo "Unknown input '$input'." ; exit 2 ;;
 esac
-[ -n "$input" ] && [ "$leg" != main ] && { echo "input needs leg=main"; exit 1; }
+[ -n "$input" ] && [ "$leg" != main ] && { echo "input needs leg=main"; exit 2; }
 
 glass_file="glassCube_$((2**level)).hdf5"
 if [ ! -e "$glass_file" ]; then
@@ -69,4 +69,5 @@ mv snap "$run_name"/
 
 # The reference computes the dust temperature with the routine of the library that swift loads.
 geajay_lib=$(ldd "$swift_exe" | awk '/libgeajay/ {print $3}')
+[ -n "$geajay_lib" ] || { echo "$swift_exe does not link libgeajay: build it with --with-cooling=geajay_<N>"; exit 2; }
 python3 check_sheet_front.py --run "$run_name" --geajay-lib "$geajay_lib" --json "$run_name"/front.json

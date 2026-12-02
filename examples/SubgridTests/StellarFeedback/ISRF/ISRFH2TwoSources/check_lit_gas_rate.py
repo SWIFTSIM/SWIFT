@@ -43,14 +43,17 @@ except ImportError as err:  # an import crash must not read as a failed leg
     sys.exit(7)
 
 EXIT_PASS, EXIT_FAIL, EXIT_MISSING, EXIT_NONFINITE, EXIT_STATE = 0, 1, 2, 3, 4
-EXIT_READER_ERROR = 7
-C_LIGHT = 2.99792458e10
-M_PROTON = 1.67262192369e-24
-SIGMA_DUST_LW = 1.5e-21  # cm^2 per H nucleon at a Milky-Way dust-to-gas ratio
-MU_H = 1.4  # gas mass per H nucleon, in proton masses, of the dust opacity
-SOLAR_METALS_OF_PARAMETER = 0.02  # GEARChemistry:initial_metallicity is in these units
-DUST_SCALE_METALS = 0.01295  # metal fraction of a dust-to-gas ratio of 1, linear model
-DUST_SCALE_RATIO = 0.009387  # DustToGasRatios of a Milky-Way dust-to-gas ratio
+EXIT_READER_ERROR, EXIT_INCONSISTENT = 7, 8
+FIXTURE_KEYS = (
+    "box_kpc",
+    "contrast",
+    "n_atom_clear_cm3",
+    "n_h2_clear_cm3",
+    "n_h2_slab_cm3",
+    "slab_x_kpc",
+    "star_a_kpc",
+    "star_b_kpc",
+)
 STEADY_BAR = 0.05
 H2_FROZEN_BAR = 0.05
 FAR_IMAGE_BAR = 1e-3
@@ -70,10 +73,8 @@ FIELDS = (
 LINE_FIELDS = ("LWOwnSpecificEnergies", "LWDissociatingSpecificEnergies")
 
 
-class State(Exception):
-    def __init__(self, code, message):
-        super().__init__(message)
-        self.code, self.message = code, message
+class State(chk.GateExit):
+    """A reader verdict that is not pass or fail: the exit code and the message."""
 
 
 def finite(label, arr):
@@ -89,9 +90,7 @@ def read_run(run):
     paths = sorted(glob.glob(os.path.join(run, "snap", "snapshot_*.hdf5")))
     if len(paths) < 3:
         raise State(EXIT_MISSING, f"{run}: fewer than 3 snapshots")
-    for key in ("n_atom_clear_cm3", "contrast", "star_a_kpc", "star_b_kpc"):
-        if key not in fix:
-            raise State(EXIT_MISSING, f"fixture.json lacks {key}")
+    chk.require_keys(fix, FIXTURE_KEYS, "fixture.json")
     return fix, params, paths
 
 
@@ -127,12 +126,12 @@ def h2_shielding(params):
 def dust_ratio(params, s):
     """Dust-to-gas ratio relative to the Milky Way, from the parameters, checked on the run."""
     z = float(param(params, "GEARChemistry:initial_metallicity"))
-    d = z * SOLAR_METALS_OF_PARAMETER / DUST_SCALE_METALS
-    d_run = float(np.median(s["dust"])) / DUST_SCALE_RATIO
+    d = z * chk.SOLAR_METALS_OF_PARAMETER / chk.DUST_SCALE_METALS
+    d_run = float(np.median(s["dust"])) / chk.DUST_SCALE_RATIO
     finite("dust-to-gas ratio", [d, d_run])
     if d > 0 and abs(d_run / d - 1.0) > 0.01:
         raise State(
-            EXIT_MISSING,
+            EXIT_INCONSISTENT,
             f"dust-to-gas ratio {d:.4g} from the parameters, {d_run:.4g} in the run",
         )
     return d
@@ -184,8 +183,8 @@ def reference_rate(pos, temp, s, fix, star_list, d_mw, image_shift=None):
         r, r_slab = segment_columns(d, origin[0], box, slab)
         n_h2 = n_h2_clear * r + (n_h2_slab - n_h2_clear) * r_slab
         n_at = n_atom * r + n_atom * (fix["contrast"] - 1.0) * r_slab
-        tau = d_mw * SIGMA_DUST_LW * n_at * cm / MU_H
-        u = lum / (4.0 * np.pi * (r * cm) ** 2 * C_LIGHT) * np.exp(-tau)
+        tau = d_mw * chk.SIGMA_DUST_LW * n_at * cm / chk.MU_H
+        u = lum / (4.0 * np.pi * (r * cm) ** 2 * chk.C_LIGHT) * np.exp(-tau)
         total += u * chk.transmission(n_h2 * cm, temp, 0.76 * n_nominal)
     return total
 
@@ -259,18 +258,11 @@ def judge(args):
     e_now = finite(light, s[light][idx])
     e_before = finite(f"{light} two snapshots before", sp[light][idx])
     if np.any(e_now <= 0) or np.any(e_before <= 0):
-        raise State(EXIT_STATE, "a region particle holds no own LW light")
+        raise State(EXIT_STATE, f"a region particle holds no light in {light}")
     change = float(np.median(np.abs(np.log(e_now / e_before))))
-    h2_change = float(
-        np.max(
-            np.abs(
-                np.log(
-                    finite("H2I", s["H2I"][idx])
-                    / finite("H2I at start", s0["H2I"][idx])
-                )
-            )
-        )
-    )
+    with np.errstate(divide="ignore", invalid="ignore"):
+        h2_ratio = finite("H2I", s["H2I"][idx]) / finite("H2I at start", s0["H2I"][idx])
+        h2_change = float(np.max(np.abs(finite("ln H2I ratio", np.log(h2_ratio)))))
 
     pos, temp = s["Coordinates"][idx], finite("temperature", s["T"][idx])
     k_ref = finite("reference rate", reference_rate(pos, temp, s, fix, star_list, d_mw))
@@ -291,9 +283,11 @@ def judge(args):
             fix["n_h2_slab_cm3"],
             0.0,
         )
-        if np.max(np.abs(mine / shared - 1.0)) > 1e-9:
+        with np.errstate(divide="ignore", invalid="ignore"):
+            column_ratio = finite("segment column ratio", mine / shared)
+        if np.max(np.abs(column_ratio - 1.0)) > 1e-9:
             raise State(
-                EXIT_MISSING,
+                EXIT_INCONSISTENT,
                 "segment column differs from the ray column of the shared check",
             )
     k_run = finite("run rate", run_rate(s, params)[idx])
@@ -348,6 +342,8 @@ def judge(args):
         plant_factor=args.plant_factor,
     )
     for key in (
+        "light_change",
+        "h2_change",
         "bias",
         "yardstick_median",
         "fraction_within_own_yardstick",

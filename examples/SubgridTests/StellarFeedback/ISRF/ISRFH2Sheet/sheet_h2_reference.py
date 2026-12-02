@@ -22,19 +22,22 @@ import h5py
 import numpy as np
 from scipy.integrate import solve_ivp
 
-K_B = 1.380649e-16
-M_H = 1.6735575e-24
-M_PROTON = 1.67262192369e-24
-C_LIGHT = 2.99792458e10
+from checkH2Attenuation import (
+    C_LIGHT,
+    M_H,
+    M_PROTON,
+    MU_H,
+    SIGMA_DUST_LW,
+    shielding,
+)
+
 PC = 3.0856775814913673e18
+KPC = 1e3 * PC
 MYR = 3.15576e13
 X_H = 0.76
 KAPPA_LW = 1.4425206587e-07  # sigma_H2 / E_LW, cm^2 / erg
-SIGMA_DUST_LW = 1.5e-21  # cm^2 per H nucleon at a Milky-Way dust-to-gas ratio
 SIGMA_DUST_PE = 9e-22
-MU_H = 1.4
 HABING_FLUX = 1.6e-3  # erg cm^-2 s^-1
-DUST_SCALE_RATIO = 0.009387
 GEAJAY_FGR = 0.009387
 GEAJAY_MH = 1.67262171e-24
 T_CMB = 2.725
@@ -44,20 +47,6 @@ def mean_weight(x2):
     """Mean molecular weight of neutral H and He gas with H2 fraction x2."""
     y_he = (1.0 - X_H) / (4.0 * X_H)
     return (1.0 + 4.0 * y_he) / ((1.0 - 2.0 * x2) + x2 + y_he)
-
-
-def shielding(n_h2, temp, n_part):
-    """H2 self-shielding factor of Wolcott-Greene and Haiman 2019, Eq. 7 and 8."""
-    x = n_h2 / 5e14
-    b5 = 1e-5 * np.sqrt(K_B * temp / M_H)
-    lt = np.log10(np.clip(temp, 1e2, 8e3))
-    alpha = (0.8711 * lt - 1.928) * np.exp(
-        -0.2856 * np.log10(np.minimum(n_part, 1e7))
-    ) + (-0.9639 * lt + 3.892)
-    f = 0.965 / (1.0 + x / b5) ** alpha + 0.035 * np.exp(
-        -8.5e-4 * np.sqrt(1.0 + x)
-    ) / np.sqrt(1.0 + x)
-    return np.minimum(f, 1.0)
 
 
 def formation_rate(temp, t_dust, dust):

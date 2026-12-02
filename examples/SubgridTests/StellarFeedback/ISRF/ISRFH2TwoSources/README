@@ -91,7 +91,10 @@ ln(k_run / k_ref). The yardstick of a particle is `--shift-h` (default 0.5) smoo
 lengths times |d ln k_ref / dr| along the ray from the nearest star. With `--rule
 median_se` (default) the leg passes when |bias| is at most the median yardstick plus three
 bootstrap standard errors of the bias; `--rule median` drops the standard errors and
-`--rule fraction` counts the particles within their own yardstick. The check stops with exit status 4 if the light still changes, if
-the H2 has changed, or if a far periodic image adds light. Exit status 1 means failed,
-2 a missing input, 3 a non-finite value and 7 an unexpected error of the reader (not judged).
+`--rule fraction` counts the particles within their own yardstick. The check stops with exit status 4 (not judged) if the region holds
+fewer than 50 particles, if a region particle has no light or a rate of zero or below, if the
+light still changes, if the H2 has changed, or if a far periodic image adds light. Exit status 1
+means failed, 2 a missing input or a usage error of `run.sh`, 3 a non-finite value, 7 an
+unexpected error of the reader (not judged), and 8 inputs that disagree (the dust ratio of the
+run and its parameters, or the fixture and the snapshot).
 
