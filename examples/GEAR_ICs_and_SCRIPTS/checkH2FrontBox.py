@@ -4,7 +4,8 @@ The front error and the dissociated mass ratio come from h2_front_reader.py. Thi
 each run, refuses a run whose parameters differ from the ones the test is defined for, and applies the bars.
 
   checkH2FrontBox.py overrides coarse|dense <leg or density>   print the swift -P overrides of one leg
-  checkH2FrontBox.py gas dense <density>                       print the hydrogen density and the gas particle mass of a dense box
+  checkH2FrontBox.py gas <density>                             print the hydrogen density and the gas particle mass of a dense box
+  checkH2FrontBox.py glass <glass cube>                        check the particle positions of the glass cube
   checkH2FrontBox.py coarse <run dir> <reference.json>         four legs, gas shifted by 0, 0.5, 0.25, 0.75 glass cells
   checkH2FrontBox.py dense <leg dir> <reference.json>          one leg of a dense box
 
@@ -20,6 +21,7 @@ Exit codes: 0 pass, 1 fail, 2 a leg or a window snapshot is missing, 3 invalid (
 parameters or the reference differ from the test, or the script failed).
 """
 
+import argparse
 import glob
 import hashlib
 import json
@@ -27,18 +29,24 @@ import math
 import os
 import sys
 
+import h5py
 import numpy as np
+import yaml
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import h2_front_reader as U  # noqa: E402
+import h2_front_reader as reader  # noqa: E402
 
-FRONT_BAR_H = 0.5
+FRONT_BAR_H = reader.BAR_H
 LN_MASS_BAR = 0.777  # |ln 0.46|
 
 COARSE_TIMES_MYR = [4.0, 4.25, 4.5, 4.75, 5.0]
 COARSE_SNAPSHOT_TOLERANCE_MYR = 0.01
 COARSE_REFERENCE_SHA256 = (
-    "d50d102f02a5cf13e6ceb48c9e5ae8cb18f53b4c48357242ee68c381a6fbe825"
+    "f6a5c4f99569ab3e5666a0c67279a6c9338e2a1e644b760b0f7e5a2362da34b5"
+)
+# The glass cube is pinned by its particle positions: the files of two downloads differ in metadata only.
+GLASS_COORDINATES_SHA256 = (
+    "7505d7155f7b571ef025bbb9141e5989132c248fa6ca5406b7331d8fe7b7d5a0"
 )
 # Gas shift in glass cells of each leg, and the initial conditions file it runs from.
 COARSE_LEGS = {
@@ -57,7 +65,7 @@ DENSE_BOXES = {
         n_hydrogen=1e4,
         gas_mass_msun="0.0038598921525179047",
         reference="ref_nH1e4.json",
-        sha256="d76efa77b8000f2bc2bdc6f675ac4860af8fd3868311b50e3b85379892caea8a",
+        sha256="cd63a7720dc7937eb1ada671d6342ee5e2e30dfbf4f2f23f9ed1c3667f353005",
         time_end="3.784035011e-05",
         dt_max="3.78404e-08",
         snapshot_delta="1.892017505e-06",
@@ -67,7 +75,7 @@ DENSE_BOXES = {
         n_hydrogen=1e5,
         gas_mass_msun="7.741995126866071e-05",
         reference="ref_nH1e5.json",
-        sha256="c8a7460c906067d34637bdb8bc0f115d9ea26a197d7b574448987fe9cc0cd3bc",
+        sha256="8eafbbe8d5aa7f7635cede6722944dd6b3971b82f9e027771a47377f038f930d",
         time_end="3.057909373e-06",
         dt_max="3.05791e-09",
         snapshot_delta="1.528954687e-07",
@@ -77,7 +85,7 @@ DENSE_BOXES = {
         n_hydrogen=1e6,
         gas_mass_msun="1.3943028235100683e-06",
         reference="ref_nH1e6.json",
-        sha256="66e3695d0c8b3286072917bf699cc2c09b0b2f1abed0712a82fea15de542e7b8",
+        sha256="376af71409c0c92744f1372c260fdd0dcf49023d7cc705b0efdb6c50afde1899",
         time_end="2.464736318e-07",
         dt_max="2.46474e-10",
         snapshot_delta="1.232368159e-08",
@@ -85,15 +93,22 @@ DENSE_BOXES = {
     ),
 }
 
-# Whole lines that used_parameters.yml must hold: the input the cooling reads and the settings of the box.
-COMMON_LINES = [
-    "ISRF_cooling_field: own_transmission",
-    "h2_self_shielding: line_absorption_background_Jeans",
-    "solver: 1",
-    "initial_h2i_to_h_ratio: 0.49",
-    "ISRF_LW_population_dissociation: 0",
-    "ISRF_packet_light_speed: cap",
-]
+# Settings of the box that used_parameters.yml must hold, as section:key.
+COMMON_SETTINGS = {
+    "GEARFeedback:ISRF_cooling_field": "own_transmission",
+    "GEARFeedback:ISRF_LW_population_dissociation": 0,
+    "GEARFeedback:ISRF_packet_light_speed": "cap",
+    "GEARFeedback:with_photoionization": 0,
+    "GeajayCooling:h2_self_shielding": "line_absorption_background_Jeans",
+    "GeajayCooling:solver": 1,
+    "GeajayCooling:initial_h2i_to_h_ratio": 0.49,
+    "GeajayCooling:dust_to_gas_model": "linear",
+    "GeajayCooling:with_radiative_cooling": 0,
+    "GeajayCooling:with_uv_background": 0,
+    "GEARChemistry:initial_metallicity": 0.6475,
+    "SPH:resolution_eta": 1.2348,
+    "SPH:initial_temperature": 100,
+}
 
 
 class Missing(Exception):
@@ -109,10 +124,18 @@ def finite(*vals):
 
 
 def sha_of(fn):
-    return hashlib.sha256(open(fn, "rb").read()).hexdigest()
+    with open(fn, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
 
 
-class DenseReference(U.Reference):
+def same_value(got, want):
+    try:
+        return float(got) == float(want)
+    except (TypeError, ValueError):
+        return str(got) == str(want)
+
+
+class DenseReference(reader.Reference):
     """Reference of a dense box. The whole run lasts 2.4e-4 Myr at n_H 1e6, so the snapshot time
     is matched to the nearest stored time, within a relative 1e-6."""
 
@@ -145,19 +168,29 @@ def coarse_overrides(leg):
 
 
 def check_run_parameters(leg_dir, overrides):
-    """Every override and every common setting must be a whole line of the used parameters of the run."""
+    """Every override and every common setting must have the value of the test in the used parameters of the run."""
     fn = leg_dir + "/used_parameters.yml"
     if not os.path.exists(fn):
         raise Invalid("no used_parameters.yml in %s" % leg_dir)
-    lines = {ln.strip() for ln in open(fn)}
-    wanted = [
-        "%s: %s" % (key.split(":")[1], value) for key, value in overrides.items()
-    ] + COMMON_LINES
-    for want in wanted:
-        if want not in lines:
+    with open(fn) as f:
+        used = yaml.safe_load(f)
+    for key, want in {**overrides, **COMMON_SETTINGS}.items():
+        section, name = key.split(":")
+        got = used.get(section, {}).get(name)
+        if got is None or not same_value(got, want):
             raise Invalid(
-                "used_parameters.yml of %s lacks the whole line '%s'" % (leg_dir, want)
+                "used_parameters.yml of %s has %s = %r, the test needs %s"
+                % (leg_dir, key, got, want)
             )
+
+
+def check_glass_cube(fn):
+    with h5py.File(fn, "r") as f:
+        coordinates = f["PartType0/Coordinates"][:].astype("float64")
+    if hashlib.sha256(coordinates.tobytes()).hexdigest() != GLASS_COORDINATES_SHA256:
+        raise Invalid(
+            "the particle positions of %s differ from the glass cube of the test" % fn
+        )
 
 
 def check_reference(fn, sha256):
@@ -167,17 +200,20 @@ def check_reference(fn, sha256):
 
 def score_snapshot(ref, fn, t_ref):
     """Score one snapshot at the reference time t_ref. A snapshot with no reference front is a state, not an error."""
-    s = U.read_snapshot(fn)
-    if not finite(s["t"], s["lum"]) or abs(s["lum"] * U.L_UNIT - ref.L) > 1e-3 * ref.L:
+    s = reader.read_snapshot(fn)
+    if (
+        not finite(s["t"], s["lum"])
+        or abs(s["lum"] * reader.L_UNIT - ref.L) > 1e-3 * ref.L
+    ):
         raise Invalid(
             "star luminosity %r differs from the reference %.5e"
-            % (s["lum"] * U.L_UNIT, ref.L)
+            % (s["lum"] * reader.L_UNIT, ref.L)
         )
     for key in ("r", "m", "h"):
         if not np.all(np.isfinite(s[key])):
             raise Invalid("non-finite %s in %s" % (key, fn))
     try:
-        row = U.score(ref, t_ref, s["r"], s["m"], s["x2"], s["h"])
+        row = reader.score(ref, t_ref, s["r"], s["m"], s["x2"], s["h"])
     except ValueError as e:
         msg = str(e)
         if "non-finite" in msg:
@@ -188,14 +224,16 @@ def score_snapshot(ref, fn, t_ref):
             detail=msg,
         )
     row["file"] = os.path.basename(fn)
-    row["h_pc"] = s["h"] / U.PC
+    row["h_pc"] = s["h"] / reader.PC
     return row
 
 
 def read_coarse_rows(leg_dir, ref):
     rows, seen = [], set()
     for fn in sorted(glob.glob(leg_dir + "/snap/snapshot_*.hdf5")):
-        t = U.read_snapshot(fn)["t"]
+        t = reader.read_snapshot(fn)["t"]
+        if not math.isfinite(t):
+            raise Invalid("non-finite time in %s" % fn)
         t_ref = round(t / 0.25) * 0.25
         if (
             not (COARSE_TIMES_MYR[0] - 1e-2 <= t <= COARSE_TIMES_MYR[-1] + 1e-2)
@@ -222,7 +260,7 @@ def read_dense_rows(leg_dir, ref):
     slots = {k: end_time * k / 20 for k in DENSE_WINDOW_SLOTS}
     rows = {}
     for fn in sorted(glob.glob(leg_dir + "/snap/snapshot_*.hdf5")):
-        t = U.read_snapshot(fn)["t"]
+        t = reader.read_snapshot(fn)["t"]
         if not math.isfinite(t):
             raise Invalid("non-finite time in %s" % fn)
         k = int(round(t / end_time * 20))
@@ -254,9 +292,15 @@ def leg_medians(rows):
     return front, ratio
 
 
-def coarse_verdict(front, ratio):
-    if front is None:
+def failure_word(rows):
+    """The failed verdict of a window with a snapshot that has no scored front, or None."""
+    states = {q["state"] for q in rows if "state" in q}
+    if "NO_FRONT" in states:
         return "FAIL_NO_FRONT"
+    return "FAIL_OUT_OF_BRACKET" if states else None
+
+
+def coarse_verdict(front, ratio):
     if abs(front) > FRONT_BAR_H:
         return "FAIL_FRONT"
     if not (ratio > 0.0 and abs(math.log(ratio)) <= LN_MASS_BAR):
@@ -266,7 +310,7 @@ def coarse_verdict(front, ratio):
 
 def coarse_main(run_dir, reference):
     check_reference(reference, COARSE_REFERENCE_SHA256)
-    ref = U.Reference(reference)
+    ref = reader.Reference(reference)
     missing = [
         leg for leg in COARSE_LEGS if not os.path.isdir(os.path.join(run_dir, leg))
     ]
@@ -277,8 +321,9 @@ def coarse_main(run_dir, reference):
     for leg in COARSE_LEGS:
         leg_dir = os.path.join(run_dir, leg)
         check_run_parameters(leg_dir, coarse_overrides(leg))
-        front, ratio = leg_medians(read_coarse_rows(leg_dir, ref))
-        word = coarse_verdict(front, ratio)
+        rows = read_coarse_rows(leg_dir, ref)
+        front, ratio = leg_medians(rows)
+        word = failure_word(rows) or coarse_verdict(front, ratio)
         words.append(word)
         if front is not None:
             fronts.append(front)
@@ -309,6 +354,9 @@ def dense_main(leg_dir, reference):
         )
     density = densities[0]
     check_reference(reference, DENSE_BOXES[density]["sha256"])
+    if not os.path.isdir(leg_dir):
+        print("DENSE n_H=%s MISSING leg directory %s" % (density, leg_dir))
+        return 2
     check_run_parameters(leg_dir, dense_overrides(density))
     front, ratio = leg_medians(read_dense_rows(leg_dir, DenseReference(reference)))
     within = front is not None and abs(front) <= FRONT_BAR_H
@@ -319,38 +367,62 @@ def dense_main(leg_dir, reference):
     return 0 if within else 1
 
 
+class ExitCodeParser(argparse.ArgumentParser):
+    """A usage error is an invalid call (3): exit status 2 means a missing leg."""
+
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        print(message, file=sys.stderr)
+        sys.exit(3)
+
+
+def build_parser():
+    parser = ExitCodeParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    p = commands.add_parser("overrides", help="print the swift -P overrides of one leg")
+    p.add_argument("system", choices=["coarse", "dense"])
+    p.add_argument("name", help="a coarse leg or a dense density")
+    p = commands.add_parser(
+        "gas", help="print the hydrogen density and the gas mass of a dense box"
+    )
+    p.add_argument("density", choices=list(DENSE_BOXES))
+    p = commands.add_parser(
+        "glass", help="check the particle positions of the glass cube"
+    )
+    p.add_argument("file")
+    p = commands.add_parser("coarse", help="check the four legs of the coarse box")
+    p.add_argument("run_dir")
+    p.add_argument("reference")
+    p = commands.add_parser("dense", help="check one dense box")
+    p.add_argument("leg_dir")
+    p.add_argument("reference")
+    return parser
+
+
 def main(argv):
-    mode = argv[0] if argv else ""
-    if (
-        mode == "overrides"
-        and len(argv) == 3
-        and argv[1] == "coarse"
-        and argv[2] in COARSE_LEGS
-    ):
-        overrides = coarse_overrides(argv[2])
-    elif (
-        mode == "overrides"
-        and len(argv) == 3
-        and argv[1] == "dense"
-        and argv[2] in DENSE_BOXES
-    ):
-        overrides = dense_overrides(argv[2])
-    elif (
-        mode == "gas"
-        and len(argv) == 3
-        and argv[1] == "dense"
-        and argv[2] in DENSE_BOXES
-    ):
-        print(DENSE_BOXES[argv[2]]["n_hydrogen"], DENSE_BOXES[argv[2]]["gas_mass_msun"])
+    args = build_parser().parse_args(argv)
+    if args.command == "overrides":
+        if args.system == "coarse" and args.name in COARSE_LEGS:
+            overrides = coarse_overrides(args.name)
+        elif args.system == "dense" and args.name in DENSE_BOXES:
+            overrides = dense_overrides(args.name)
+        else:
+            raise Invalid("no %s leg named %s" % (args.system, args.name))
+        for key, value in overrides.items():
+            print("%s:%s" % (key, value))
         return 0
-    elif mode in ("coarse", "dense") and len(argv) == 3:
-        return (coarse_main if mode == "coarse" else dense_main)(argv[1], argv[2])
-    else:
-        print(__doc__)
-        return 3
-    for key, value in overrides.items():
-        print("%s:%s" % (key, value))
-    return 0
+    if args.command == "gas":
+        box = DENSE_BOXES[args.density]
+        print(box["n_hydrogen"], box["gas_mass_msun"])
+        return 0
+    if args.command == "glass":
+        check_glass_cube(args.file)
+        return 0
+    if args.command == "coarse":
+        return coarse_main(args.run_dir, args.reference)
+    return dense_main(args.leg_dir, args.reference)
 
 
 if __name__ == "__main__":
@@ -359,9 +431,8 @@ if __name__ == "__main__":
     except Missing as e:
         print("MISSING %s" % e)
         rc = 2
-    except (
-        Exception
-    ) as e:  # any other failure of the script is invalid, never a failed bar
+    except Exception as e:
+        # Any other failure of the script is invalid, never a failed bar.
         print("INVALID %s: %s" % (type(e).__name__, e))
         rc = 3
     sys.exit(rc)
