@@ -1176,6 +1176,13 @@ struct feedback_spart_data {
           density loop. */
       double cone_weight[RADIATION_PACKET_EMISSION_CONES];
 
+      /*! Sum over the gas neighbours, from the star density loop, of
+          `m / rho W(r, h)` times their H2 column per length. */
+      double H2_column_per_length_sum;
+
+      /*! Sum over the gas neighbours of `m / rho W(r, h)`. */
+      double H2_volume_weight_sum;
+
       /*! `E_lo / E_bar` per band, the photon number (as `N E_lo`) emitted
           per unit energy. Indexed by #radiation_isrf_operator. */
       float photon_fraction[ISRF_OPERATOR_COUNT];

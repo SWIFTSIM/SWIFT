@@ -974,8 +974,8 @@ __attribute__((always_inline)) INLINE static void radiation_packet_deliver(
  * @param receiver The receiver.
  * @param constants The #radiation_packet_constants.
  * @param sender_column_per_length H2 column per unit of internal length of the
- * sender's gas, in cm^-2. A star carries no H2 and passes 0, so only the
- * receiver's half of the path is booked.
+ * sender's gas, in cm^-2. A star carries no H2 and passes that of the gas at
+ * its position (#radiation_packet_star_H2_column_per_length).
  * @param transmission Line transmission of the share before the hop, times its
  * dissociation factor.
  * @param column Column in cm^-2 of the share before the hop.
@@ -1265,7 +1265,8 @@ radiation_packet_first_init_star(struct spart *sp) {
 }
 
 /**
- * @brief Zero a star's emission weights before its density loop.
+ * @brief Zero a star's emission weights and its estimate of the gas H2 at its
+ * position before its density loop.
  *
  * @param sp The #spart.
  */
@@ -1273,6 +1274,8 @@ __attribute__((always_inline)) INLINE static void
 radiation_packet_init_star_cones(struct spart *sp) {
   for (int c = 0; c < RADIATION_PACKET_EMISSION_CONES; c++)
     sp->feedback_data.radiation.packet.cone_weight[c] = 0.0;
+  sp->feedback_data.radiation.packet.H2_column_per_length_sum = 0.0;
+  sp->feedback_data.radiation.packet.H2_volume_weight_sum = 0.0;
 
 #ifdef SWIFT_DEBUG_CHECKS
   for (int c = 0; c < RADIATION_PACKET_EMISSION_CONES; c++) {
@@ -1325,8 +1328,50 @@ __attribute__((always_inline)) INLINE static int radiation_packet_star_gas_cone(
 }
 
 /**
+ * @brief Add a gas neighbour to the SPH estimate of the H2 column per length
+ * of the gas at a star's position.
+ *
+ * @param si The star.
+ * @param pj The gas neighbour.
+ * @param q Distance over the star's kernel support.
+ */
+__attribute__((always_inline)) INLINE static void
+radiation_packet_star_gather_H2(struct spart *si, const struct part *pj,
+                                const double q) {
+  const double rho = (double)hydro_get_comoving_density(pj);
+  if (!(rho > 0.0)) return;
+
+  float w;
+  kernel_eval((float)(q * (double)kernel_gamma), &w);
+  const double volume_weight = (double)hydro_get_mass(pj) / rho * (double)w;
+  si->feedback_data.radiation.packet.H2_volume_weight_sum += volume_weight;
+  si->feedback_data.radiation.packet.H2_column_per_length_sum +=
+      volume_weight * (double)pj->feedback_data.H2_column_per_length;
+}
+
+/**
+ * @brief H2 column per length of the gas at a star's position, in cm^-2 per
+ * unit of internal length.
+ *
+ * The estimate is divided by the sum of its weights, so a uniform field comes
+ * out exact.
+ *
+ * @param sp The #spart, after its density loop.
+ * @return The column per length, or 0 if the star has no gas neighbour.
+ */
+__attribute__((always_inline)) INLINE static float
+radiation_packet_star_H2_column_per_length(const struct spart *sp) {
+  const double weight_sum =
+      sp->feedback_data.radiation.packet.H2_volume_weight_sum;
+  if (!(weight_sum > 0.0)) return 0.f;
+  return (float)(sp->feedback_data.radiation.packet.H2_column_per_length_sum /
+                 weight_sum);
+}
+
+/**
  * @brief Star density loop: add a gas neighbour's weight to the weight sum of
- * its emission cone, if it is a receiver.
+ * its emission cone, if it is a receiver, and its H2 to the estimate at the
+ * star.
  *
  * @param si The star.
  * @param pj The gas neighbour.
@@ -1343,6 +1388,7 @@ __attribute__((always_inline)) INLINE static void radiation_packet_star_density(
       radiation_packet_star_gas_cone(si, pj, dx, ti_current, d, &q, &weight);
 
   if (weight > 0.0) si->feedback_data.radiation.packet.cone_weight[c] += weight;
+  radiation_packet_star_gather_H2(si, pj, q);
 
 #ifdef SWIFT_DEBUG_CHECKS
   if (weight > 0.0) {
@@ -1429,7 +1475,8 @@ radiation_packet_star_emit_body(
   double line_energy_over_factor =
       (double)f_star / radiation_h2_shielding_factor_at_zero();
   if (with_lines && energy[ISRF_OPERATOR_LW] > 0.)
-    radiation_packet_line_hop(pj, constants, /*sender_column_per_length=*/0.f,
+    radiation_packet_line_hop(pj, constants,
+                              radiation_packet_star_H2_column_per_length(si),
                               f_star, 0.f, 0.f, 0., a * r, &line_transmission,
                               &line_shift, &line_energy_over_factor);
 
