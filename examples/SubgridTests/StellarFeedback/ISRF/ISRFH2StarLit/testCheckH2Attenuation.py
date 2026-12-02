@@ -1874,6 +1874,62 @@ def own_transmission_cases(d, snap_with, args, own_ratio, lw, dark_lw, r, cap):
         )
 
 
+def lit_neighbour_fixture(offsets, products):
+    """Return a snapshot dict of a dark particle 0 and one lit neighbour per offset.
+
+    The neighbours sit at the signed distances offsets (in units of h of particle 0) along
+    x; their own support is too small to reach each other or particle 0. The own LW energy
+    of each is set so that its term w E in the sum of particle 0 equals products.
+    """
+    box, c_over_h = 100.0, 17.4
+    n = len(offsets) + 1
+    centre = np.array([50.0, 50.0, 50.0])
+    pos = np.array([centre] + [centre + [x, 0.0, 0.0] for x in offsets])
+    h = np.full(n, 0.01)
+    h[0] = 1.0
+    u, _ = gate.kernel_weight_with_error(np.abs(offsets), c_over_h)
+    e = np.zeros(n)
+    e[1:] = np.asarray(products) / u
+    return {
+        "Coordinates": pos,
+        "box": box,
+        "SmoothingLengths": h,
+        "Masses": np.ones(n),
+        "cell_width": c_over_h,
+        "LWOwnSpecificEnergies": e,
+        "LWOwnDissociatingSpecificEnergies": 0.5 * e,
+    }
+
+
+def run_kernel_mean(base, e_mean, d_mean, t_snap):
+    """Run check_kernel_mean on base with the given snapshot means and return its report and tier 1 line."""
+    base.update(
+        kernel_name=gate.KERNEL_NAME,
+        LWSpecificEnergies=e_mean.astype(np.float32),
+        LWDissociatingSpecificEnergies=d_mean.astype(np.float32),
+        LWLineTransmissions=t_snap,
+    )
+    n = len(e_mean)
+    probes = np.arange(n) > 0
+    buf = io.StringIO()
+    rep = gate.Report()
+    with contextlib.redirect_stdout(buf):
+        gate.check_kernel_mean(base, rep, probes, np.full(n, 0.5), np.ones(n))
+    line = next(ln for ln in buf.getvalue().splitlines() if "(tier 1)" in ln)
+    return rep, line
+
+
+def lit_neighbour_means(base):
+    """Return the kernel mean of E over each particle's own neighbours, and its weights by particle."""
+    e = base["LWOwnSpecificEnergies"]
+    weights = {i: (j, w, rel) for i, j, w, rel in gate.kernel_neighbour_weights(base)}
+    e_mean = np.zeros(len(e))
+    for i in range(1, len(e)):
+        jj, ww, _ = weights[i]
+        e_mean[i] = (ww * e[jj]).sum() / ww.sum()
+    return e_mean, weights
+
+
 def dropped_neighbour_case():
     """Add rows for a lit neighbour whose term lies below FLT_MIN and carries 8 per cent of D.
 
@@ -1881,55 +1937,22 @@ def dropped_neighbour_case():
     the edge of the support with a term of 0.66 FLT_MIN, which the code dropped. T of the
     snapshot sits at the dropped end of the window and is 2.75e-6 above it.
     """
-    box, c_over_h = 100.0, 17.4
     tiny = gate.FLOAT32_TINY
-    centre = np.array([50.0, 50.0, 50.0])
-    # the neighbours sit at u = 0.5 and u = 1.9 from particle 0; their own support is too
-    # small to reach each other or particle 0
-    pos = np.array([centre, centre + [0.5, 0.0, 0.0], centre + [-1.9, 0.0, 0.0]])
-    h = np.array([1.0, 0.01, 0.01])
-    u, _ = gate.kernel_weight_with_error(np.array([0.5, 1.9]), c_over_h)
-    e = np.zeros(3)
-    e[1] = 1.0e-37 / u[0]
-    e[2] = 0.66 * tiny / u[1]
-    d = 0.5 * e
-    base = {
-        "Coordinates": pos,
-        "box": box,
-        "SmoothingLengths": h,
-        "Masses": np.ones(3),
-        "cell_width": c_over_h,
-        "LWOwnSpecificEnergies": e,
-        "LWOwnDissociatingSpecificEnergies": d,
-    }
-    weights = {i: (j, w, rel) for i, j, w, rel in gate.kernel_neighbour_weights(base)}
+    base = lit_neighbour_fixture([0.5, -1.9], [1.0e-37, 0.66 * tiny])
+    e, d = base["LWOwnSpecificEnergies"], base["LWOwnDissociatingSpecificEnergies"]
+    e_mean, weights = lit_neighbour_means(base)
     j, w, rel = weights[0]
     terms = w * e[j]
     kept = terms[terms >= tiny].sum()
     total = terms.sum()
     d_total = (w * d[j]).sum()
     t_drop = d_total / kept
-    e_mean = np.zeros(3)
-    d_mean = np.zeros(3)
+    e_mean[0] = kept / w.sum()
+    d_mean = 0.5 * e_mean
+    d_mean[0] = min(d_total, kept) / w.sum()
     t_snap = np.full(3, 0.5)
-    e_mean[0], d_mean[0] = kept / w.sum(), min(d_total, kept) / w.sum()
     t_snap[0] = t_drop * (1.0 + 2.75e-6)
-    for i in (1, 2):
-        jj, ww, _ = weights[i]
-        e_mean[i] = (ww * e[jj]).sum() / ww.sum()
-        d_mean[i] = 0.5 * e_mean[i]
-    base.update(
-        kernel_name=gate.KERNEL_NAME,
-        LWSpecificEnergies=e_mean.astype(np.float32),
-        LWDissociatingSpecificEnergies=d_mean.astype(np.float32),
-        LWLineTransmissions=t_snap,
-    )
-    probes = np.array([False, True, True])
-    buf = io.StringIO()
-    rep = gate.Report()
-    with contextlib.redirect_stdout(buf):
-        gate.check_kernel_mean(base, rep, probes, np.full(3, 0.5), np.ones(3))
-    line = next(ln for ln in buf.getvalue().splitlines() if "(tier 1)" in ln)
+    rep, line = run_kernel_mean(base, e_mean, d_mean, t_snap)
     margin = float(line.split("worst margin ")[1].split()[0])
     old_bar = (len(j) + 2.0) * gate.FLOAT32_EPS + float(
         np.sum(np.abs((w * d[j]) / d_total - terms / total) * rel)
@@ -1945,60 +1968,43 @@ def dropped_neighbour_case():
     )
 
 
-def empty_kept_window_case():
-    """Add a row for a lit neighbour whose term lies within its own error of FLT_MIN.
+def empty_kept_window_cases():
+    """Add rows for a lit neighbour whose term lies within its own error of FLT_MIN.
 
     Particle 0 has one lit neighbour with a term of FLT_MIN (1 - slack / 2), so no term is
-    certainly kept and not all are certainly dropped. The LW sum can be as small as the
-    float allows, so T of the snapshot may sit anywhere from D / E up to F_MAX.
+    certainly kept and the term is not certainly dropped. The window of the LW sum is
+    [0, total] and a nonzero float sum is at least FLT_MIN, so T lies in [D / total, F_MAX]
+    with D / total = 0.5 here. K21 holds T inside it and must pass. K22 gives an E_mean
+    10 per cent low with a correct D, so T = D / E_mean = 0.556 lies above the window, and
+    must fail.
     """
-    box, c_over_h = 100.0, 17.4
-    centre = np.array([50.0, 50.0, 50.0])
-    pos = np.array([centre, centre + [0.5, 0.0, 0.0]])
-    h = np.array([1.0, 0.01])
-    u, rel = gate.kernel_weight_with_error(np.array([0.5]), c_over_h)
+    _, rel = gate.kernel_weight_with_error(np.array([0.5]), 17.4)
     slack = rel[0] + 2.0 * gate.FLOAT32_EPS
-    e = np.zeros(2)
-    e[1] = gate.FLOAT32_TINY * (1.0 - 0.5 * slack) / u[0]
-    d = 0.5 * e
-    base = {
-        "Coordinates": pos,
-        "box": box,
-        "SmoothingLengths": h,
-        "Masses": np.ones(2),
-        "cell_width": c_over_h,
-        "LWOwnSpecificEnergies": e,
-        "LWOwnDissociatingSpecificEnergies": d,
-    }
-    weights = {i: (j, w) for i, j, w, _ in gate.kernel_neighbour_weights(base)}
-    j, w = weights[0]
-    terms = w * e[j]
-    e_mean = np.zeros(2)
-    e_mean[0] = terms.sum() / w.sum()
-    jj, ww = weights[1]
-    e_mean[1] = (ww * e[jj]).sum() / ww.sum()
-    base.update(
-        kernel_name=gate.KERNEL_NAME,
-        LWSpecificEnergies=e_mean.astype(np.float32),
-        LWDissociatingSpecificEnergies=(0.5 * e_mean).astype(np.float32),
-        LWLineTransmissions=np.full(2, 0.5),
-    )
-    buf = io.StringIO()
-    rep = gate.Report()
-    with contextlib.redirect_stdout(buf):
-        gate.check_kernel_mean(
-            base, rep, np.array([False, True]), np.full(2, 0.5), np.ones(2)
+    product = gate.FLOAT32_TINY * (1.0 - 0.5 * slack)
+    for name, want, e_factor in (
+        ("K21 no term certainly kept, T inside its window: tier 1 passes", 0, 1.0),
+        ("K22 no term certainly kept, E_mean 10 per cent low: tier 1 fails", 1, 0.9),
+    ):
+        base = lit_neighbour_fixture([0.5], [product])
+        e_mean, weights = lit_neighbour_means(base)
+        j, w, _ = weights[0]
+        terms = w * base["LWOwnSpecificEnergies"][j]
+        e_mean[0] = e_factor * terms.sum() / w.sum()
+        d_mean = 0.5 * terms.sum() / w.sum()
+        d_snap = np.array([d_mean, 0.5 * e_mean[1]])
+        t_snap = d_snap / np.maximum(e_mean, 1e-300)
+        rep, line = run_kernel_mean(base, e_mean, d_snap, t_snap)
+        no_kept = not np.any(terms * (1.0 - slack) >= gate.FLOAT32_TINY)
+        undecided = np.any(terms * (1.0 + slack) >= gate.FLOAT32_TINY)
+        tier1_failed = "FAIL" in line.split()[0]
+        ROWS.append(
+            (
+                name,
+                want,
+                int(tier1_failed) if no_kept and undecided else -1,
+                f"no kept term {no_kept}, undecided {undecided}, tier 1 failed {tier1_failed}",
+            )
         )
-    no_kept = not np.any(terms * (1.0 - slack) >= gate.FLOAT32_TINY)
-    undecided = np.any(terms * (1.0 + slack) >= gate.FLOAT32_TINY)
-    ROWS.append(
-        (
-            "K21 no term certainly kept, T inside [D / E, F_MAX]: tier 1 passes",
-            0,
-            0 if no_kept and undecided and not rep.failed else 1,
-            f"no kept term {no_kept}, undecided {undecided}",
-        )
-    )
 
 
 def merge_cases(work):
@@ -2170,7 +2176,7 @@ def main(work):
     velocity_cases(work)
     merge_cases(work)
     dropped_neighbour_case()
-    empty_kept_window_case()
+    empty_kept_window_cases()
     width = max(len(r[0]) for r in ROWS)
     print(f"{'case':<{width}}  want  got  verdict  line the check printed")
     bad = 0

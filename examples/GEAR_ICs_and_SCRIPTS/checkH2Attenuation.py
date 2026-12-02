@@ -1038,8 +1038,11 @@ def check_kernel_mean(
             np.minimum(d_total, np.array(factor_max) * np.array([kept, total]))
             / weight_sum
         )
-        # With no term certainly kept the LW sum may be arbitrarily small, so T reaches F_MAX.
-        t_ends = np.array([d_total / total, d_total / kept if kept > 0.0 else np.inf])
+        # A nonzero float LW sum is at least FLT_MIN with flush-to-zero; min() keeps the end
+        # valid without it, where the sum cannot exceed total.
+        t_ends = np.array(
+            [d_total / total, d_total / max(kept, min(total, FLOAT32_TINY))]
+        )
         t_win[:, i] = np.minimum(np.array(factor_max), t_ends)
         share_w = w / weight_sum
         share_d = d_terms / d_total if d_total > 0.0 else np.zeros_like(w)
