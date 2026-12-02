@@ -365,9 +365,19 @@ __attribute__((always_inline)) INLINE static void hydro_set_Qi_Qj(
   *Qj = (a_visc + b_visc * pj->force.balsara) * 0.5f * pj->rho *
         (-alpha * cj * mu_j + beta * mu_j * mu_j);
 
+  /* Signal velocity uses the unreconstructed velocities, so that the time-step
+   * resolves the actual approach of particles */
+  const float dv_dot_dx = (pi->v[0] - pj->v[0]) * dx[0] +
+                          (pi->v[1] - pj->v[1]) * dx[1] +
+                          (pi->v[2] - pj->v[2]) * dx[2];
+  const float mu_i_sig = min(
+      0.f, dv_dot_dx * hi_inv / (r2 * hi_inv * hi_inv + epsilon * epsilon));
+  const float mu_j_sig = min(
+      0.f, dv_dot_dx * hj_inv / (r2 * hj_inv * hj_inv + epsilon * epsilon));
+
   /* Account for alpha being outside brackets in timestep code */
   const float viscosity_parameter_factor = (alpha == 0.f) ? 0.f : beta / alpha;
-  *beta_mu_ij = 2.f * viscosity_parameter_factor * fminf(mu_i, mu_j);
+  *beta_mu_ij = 2.f * viscosity_parameter_factor * fminf(mu_i_sig, mu_j_sig);
 
   /* Signal velocity used for the artificial diffusion (Sandnes+2025 Eqns. 42
    * and 43) */

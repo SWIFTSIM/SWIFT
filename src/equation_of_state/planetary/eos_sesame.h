@@ -646,6 +646,87 @@ INLINE static float SESAME_internal_energy_from_pressure(
   return 0.f;
 }
 
+// Sound speed of the log-interpolated P(rho, u), in the table cell
+// found by SESAME_soundspeed_from_internal_energy()
+INLINE static float SESAME_soundspeed_from_interpolated_pressure(
+    const float density, const float u, const int idx_rho, const int idx_u_1,
+    const int idx_u_2, const float intp_rho, float intp_u_1, float intp_u_2,
+    const struct SESAME_params *SESAME) {
+
+  float P, P_1, P_2, P_3, P_4;
+
+  // Table values
+  P_1 = SESAME->table_P_rho_T[idx_rho * SESAME->num_T + idx_u_1];
+  P_2 = SESAME->table_P_rho_T[idx_rho * SESAME->num_T + idx_u_1 + 1];
+  P_3 = SESAME->table_P_rho_T[(idx_rho + 1) * SESAME->num_T + idx_u_2];
+  P_4 = SESAME->table_P_rho_T[(idx_rho + 1) * SESAME->num_T + idx_u_2 + 1];
+
+  // Table spacings in log(rho) and log(u)
+  const float d_log_rho =
+      SESAME->table_log_rho[idx_rho + 1] - SESAME->table_log_rho[idx_rho];
+  float d_log_u_1 =
+      SESAME->table_log_u_rho_T[idx_rho * SESAME->num_T + idx_u_1 + 1] -
+      SESAME->table_log_u_rho_T[idx_rho * SESAME->num_T + idx_u_1];
+  float d_log_u_2 =
+      SESAME->table_log_u_rho_T[(idx_rho + 1) * SESAME->num_T + idx_u_2 + 1] -
+      SESAME->table_log_u_rho_T[(idx_rho + 1) * SESAME->num_T + idx_u_2];
+
+  // If below the minimum u at this rho then just use the lowest table values
+  if ((idx_rho > 0) &&
+      ((intp_u_1 < 0.f) || (intp_u_2 < 0.f) || (P_1 > P_2) || (P_3 > P_4))) {
+    intp_u_1 = 0.f;
+    intp_u_2 = 0.f;
+    d_log_u_1 = 0.f;
+    d_log_u_2 = 0.f;
+  }
+
+  // If more than two table values are non-positive then return zero
+  int num_non_pos = 0;
+  if (P_1 <= 0.f) num_non_pos++;
+  if (P_2 <= 0.f) num_non_pos++;
+  if (P_3 <= 0.f) num_non_pos++;
+  if (P_4 <= 0.f) num_non_pos++;
+  if (num_non_pos > 0) {
+    // If just one or two are non-positive then replace them with a tiny value
+    // Unless already trying to extrapolate in which case return zero
+    if ((num_non_pos > 2) || (SESAME->P_tiny == 0.f) || (intp_rho < 0.f) ||
+        (intp_u_1 < 0.f) || (intp_u_2 < 0.f)) {
+      return 0.f;
+    }
+    if (P_1 <= 0.f) P_1 = SESAME->P_tiny;
+    if (P_2 <= 0.f) P_2 = SESAME->P_tiny;
+    if (P_3 <= 0.f) P_3 = SESAME->P_tiny;
+    if (P_4 <= 0.f) P_4 = SESAME->P_tiny;
+  }
+
+  // Interpolate with the log values
+  P_1 = logf(P_1);
+  P_2 = logf(P_2);
+  P_3 = logf(P_3);
+  P_4 = logf(P_4);
+  const float P_12 = (1.f - intp_u_1) * P_1 + intp_u_1 * P_2;
+  const float P_34 = (1.f - intp_u_2) * P_3 + intp_u_2 * P_4;
+  P = expf((1.f - intp_rho) * P_12 + intp_rho * P_34);
+
+  // dlog(P)/dlog(rho) and dlog(P)/dlog(u) of the interpolation
+  float dlogP_dlogrho = 0.f;
+  float dlogP_dlogu = 0.f;
+  if (d_log_rho != 0.f) dlogP_dlogrho = (P_34 - P_12) / d_log_rho;
+  if (d_log_u_1 != 0.f)
+    dlogP_dlogu += (1.f - intp_rho) * (P_2 - P_1) / d_log_u_1;
+  if (d_log_u_2 != 0.f) dlogP_dlogu += intp_rho * (P_4 - P_3) / d_log_u_2;
+
+  // c^2 = (dP/drho)_u + P/rho^2 (dP/du)_rho
+  const float c_sq =
+      P / density * (dlogP_dlogrho + P / (density * u) * dlogP_dlogu);
+
+  if (c_sq <= 0.f) {
+    return 0.f;
+  }
+
+  return sqrtf(c_sq);
+}
+
 // gas_soundspeed_from_internal_energy
 INLINE static float SESAME_soundspeed_from_internal_energy(
     const float density, const float u, const struct SESAME_params *SESAME) {
@@ -721,6 +802,11 @@ INLINE static float SESAME_soundspeed_from_internal_energy(
     intp_u_2 = 1.f;
   }
 
+  // Sound speed of the interpolated pressure
+  const float c_P = SESAME_soundspeed_from_interpolated_pressure(
+      density, u, idx_rho, idx_u_1, idx_u_2, intp_rho, intp_u_1, intp_u_2,
+      SESAME);
+
   // Table values
   c_1 = SESAME->table_c_rho_T[idx_rho * SESAME->num_T + idx_u_1];
   c_2 = SESAME->table_c_rho_T[idx_rho * SESAME->num_T + idx_u_1 + 1];
@@ -734,13 +820,13 @@ INLINE static float SESAME_soundspeed_from_internal_energy(
   if (c_3 <= 0.f) num_non_pos++;
   if (c_4 <= 0.f) num_non_pos++;
   if (num_non_pos > 2) {
-    return SESAME->c_tiny;
+    return fmaxf(SESAME->c_tiny, c_P);
   }
   // If just one or two are non-positive then replace them with a tiny value
   else if (num_non_pos > 0) {
     // Unless already trying to extrapolate in which case return zero
     if ((intp_rho < 0.f) || (intp_u_1 < 0.f) || (intp_u_2 < 0.f)) {
-      return SESAME->c_tiny;
+      return fmaxf(SESAME->c_tiny, c_P);
     }
     if (c_1 <= 0.f) c_1 = SESAME->c_tiny;
     if (c_2 <= 0.f) c_2 = SESAME->c_tiny;
@@ -767,7 +853,7 @@ INLINE static float SESAME_soundspeed_from_internal_energy(
   // Convert back from log
   c = expf(c);
 
-  return c;
+  return fmaxf(c, c_P);
 }
 
 // gas_soundspeed_from_pressure
