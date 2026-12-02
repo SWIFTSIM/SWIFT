@@ -311,7 +311,7 @@ __attribute__((always_inline)) INLINE static void runner_iact_force(
   hydro_set_Gi_Gj_forceloop(Gi, Gj, Gi_linear, Gj_linear, pi, pj, dx, wi, wj,
                             wi_dx, wj_dx);
 
-  /* Antisymmetric kernel grad term for conservation of momentum and energy */
+  /* Mean kernel gradient, used for the normalising and diffusion terms */
   G_mean[0] = 0.5f * (Gi[0] - Gj[0]);
   G_mean[1] = 0.5f * (Gi[1] - Gj[1]);
   G_mean[2] = 0.5f * (Gi[2] - Gj[2]);
@@ -323,41 +323,41 @@ __attribute__((always_inline)) INLINE static void runner_iact_force(
 
   /* Stress tensor terms to be used in evolution equations */
   float stress_tensor_i_term[3], stress_tensor_j_term[3];
-  stress_tensor_i_term[0] = (pairwise_stress_tensor_i[0][0] * G_mean[0] +
-                             pairwise_stress_tensor_i[0][1] * G_mean[1] +
-                             pairwise_stress_tensor_i[0][2] * G_mean[2]) *
+  stress_tensor_i_term[0] = (pairwise_stress_tensor_i[0][0] * Gi[0] +
+                             pairwise_stress_tensor_i[0][1] * Gi[1] +
+                             pairwise_stress_tensor_i[0][2] * Gi[2]) *
                             rhoi_inv * rhoj_inv;
-  stress_tensor_i_term[1] = (pairwise_stress_tensor_i[1][0] * G_mean[0] +
-                             pairwise_stress_tensor_i[1][1] * G_mean[1] +
-                             pairwise_stress_tensor_i[1][2] * G_mean[2]) *
+  stress_tensor_i_term[1] = (pairwise_stress_tensor_i[1][0] * Gi[0] +
+                             pairwise_stress_tensor_i[1][1] * Gi[1] +
+                             pairwise_stress_tensor_i[1][2] * Gi[2]) *
                             rhoi_inv * rhoj_inv;
-  stress_tensor_i_term[2] = (pairwise_stress_tensor_i[2][0] * G_mean[0] +
-                             pairwise_stress_tensor_i[2][1] * G_mean[1] +
-                             pairwise_stress_tensor_i[2][2] * G_mean[2]) *
+  stress_tensor_i_term[2] = (pairwise_stress_tensor_i[2][0] * Gi[0] +
+                             pairwise_stress_tensor_i[2][1] * Gi[1] +
+                             pairwise_stress_tensor_i[2][2] * Gi[2]) *
                             rhoi_inv * rhoj_inv;
 
-  stress_tensor_j_term[0] = (pairwise_stress_tensor_j[0][0] * G_mean[0] +
-                             pairwise_stress_tensor_j[0][1] * G_mean[1] +
-                             pairwise_stress_tensor_j[0][2] * G_mean[2]) *
+  stress_tensor_j_term[0] = -(pairwise_stress_tensor_j[0][0] * Gj[0] +
+                              pairwise_stress_tensor_j[0][1] * Gj[1] +
+                              pairwise_stress_tensor_j[0][2] * Gj[2]) *
                             rhoi_inv * rhoj_inv;
-  stress_tensor_j_term[1] = (pairwise_stress_tensor_j[1][0] * G_mean[0] +
-                             pairwise_stress_tensor_j[1][1] * G_mean[1] +
-                             pairwise_stress_tensor_j[1][2] * G_mean[2]) *
+  stress_tensor_j_term[1] = -(pairwise_stress_tensor_j[1][0] * Gj[0] +
+                              pairwise_stress_tensor_j[1][1] * Gj[1] +
+                              pairwise_stress_tensor_j[1][2] * Gj[2]) *
                             rhoi_inv * rhoj_inv;
-  stress_tensor_j_term[2] = (pairwise_stress_tensor_j[2][0] * G_mean[0] +
-                             pairwise_stress_tensor_j[2][1] * G_mean[1] +
-                             pairwise_stress_tensor_j[2][2] * G_mean[2]) *
+  stress_tensor_j_term[2] = -(pairwise_stress_tensor_j[2][0] * Gj[0] +
+                              pairwise_stress_tensor_j[2][1] * Gj[1] +
+                              pairwise_stress_tensor_j[2][2] * Gj[2]) *
                             rhoi_inv * rhoj_inv;
 
   /* Artificial visc terms to be used in evolution equations */
   float Q_i_term[3], Q_j_term[3];
-  Q_i_term[0] = -Qi * G_mean[0] * rhoi_inv * rhoj_inv;
-  Q_i_term[1] = -Qi * G_mean[1] * rhoi_inv * rhoj_inv;
-  Q_i_term[2] = -Qi * G_mean[2] * rhoi_inv * rhoj_inv;
+  Q_i_term[0] = -Qi * Gi[0] * rhoi_inv * rhoj_inv;
+  Q_i_term[1] = -Qi * Gi[1] * rhoi_inv * rhoj_inv;
+  Q_i_term[2] = -Qi * Gi[2] * rhoi_inv * rhoj_inv;
 
-  Q_j_term[0] = -Qj * G_mean[0] * rhoi_inv * rhoj_inv;
-  Q_j_term[1] = -Qj * G_mean[1] * rhoi_inv * rhoj_inv;
-  Q_j_term[2] = -Qj * G_mean[2] * rhoi_inv * rhoj_inv;
+  Q_j_term[0] = Qj * Gj[0] * rhoi_inv * rhoj_inv;
+  Q_j_term[1] = Qj * Gj[1] * rhoi_inv * rhoj_inv;
+  Q_j_term[2] = Qj * Gj[2] * rhoi_inv * rhoj_inv;
 
   /* Use the force Luke! */
   pi->a_hydro[0] += mj * (stress_tensor_i_term[0] + stress_tensor_j_term[0] +
@@ -391,21 +391,24 @@ __attribute__((always_inline)) INLINE static void runner_iact_force(
       (pi->v[1] - pj->v[1]) * stress_tensor_j_term[1] +
       (pi->v[2] - pj->v[2]) * stress_tensor_j_term[2];
 
-  const float dv_dot_G = (pi->v[0] - pj->v[0]) * G_mean[0] +
-                         (pi->v[1] - pj->v[1]) * G_mean[1] +
-                         (pi->v[2] - pj->v[2]) * G_mean[2];
+  const float dv_dot_Gi = (pi->v[0] - pj->v[0]) * Gi[0] +
+                          (pi->v[1] - pj->v[1]) * Gi[1] +
+                          (pi->v[2] - pj->v[2]) * Gi[2];
+  const float dv_dot_Gj = (pj->v[0] - pi->v[0]) * Gj[0] +
+                          (pj->v[1] - pi->v[1]) * Gj[1] +
+                          (pj->v[2] - pi->v[2]) * Gj[2];
 
   /* Internal energy time derivative */
   pi->u_dt += -mj * (dv_dot_stress_term_i + dv_dot_Q_i_term);
   pj->u_dt += -mi * (dv_dot_stress_term_j + dv_dot_Q_j_term);
 
   /* Density time derivative */
-  pi->drho_dt += mj * (rhoi * rhoj_inv) * dv_dot_G;
-  pj->drho_dt += mi * (rhoj * rhoi_inv) * dv_dot_G;
+  pi->drho_dt += mj * (rhoi * rhoj_inv) * dv_dot_Gi;
+  pj->drho_dt += mi * (rhoj * rhoi_inv) * dv_dot_Gj;
 
   /* Get the time derivative for h. */
-  pi->force.h_dt -= mj * dv_dot_G * rhoj_inv;
-  pj->force.h_dt -= mi * dv_dot_G * rhoi_inv;
+  pi->force.h_dt -= mj * dv_dot_Gi * rhoj_inv;
+  pj->force.h_dt -= mi * dv_dot_Gj * rhoi_inv;
 
   const float ci = pi->force.soundspeed;
   const float cj = pj->force.soundspeed;
@@ -554,7 +557,7 @@ __attribute__((always_inline)) INLINE static void runner_iact_nonsym_force(
   hydro_set_Gi_Gj_forceloop(Gi, Gj, Gi_linear, Gj_linear, pi, pj, dx, wi, wj,
                             wi_dx, wj_dx);
 
-  /* Antisymmetric kernel grad term for conservation of momentum and energy */
+  /* Mean kernel gradient, used for the normalising and diffusion terms */
   G_mean[0] = 0.5f * (Gi[0] - Gj[0]);
   G_mean[1] = 0.5f * (Gi[1] - Gj[1]);
   G_mean[2] = 0.5f * (Gi[2] - Gj[2]);
@@ -566,41 +569,41 @@ __attribute__((always_inline)) INLINE static void runner_iact_nonsym_force(
 
   /* Stress tensor terms to be used in evolution equations */
   float stress_tensor_i_term[3], stress_tensor_j_term[3];
-  stress_tensor_i_term[0] = (pairwise_stress_tensor_i[0][0] * G_mean[0] +
-                             pairwise_stress_tensor_i[0][1] * G_mean[1] +
-                             pairwise_stress_tensor_i[0][2] * G_mean[2]) *
+  stress_tensor_i_term[0] = (pairwise_stress_tensor_i[0][0] * Gi[0] +
+                             pairwise_stress_tensor_i[0][1] * Gi[1] +
+                             pairwise_stress_tensor_i[0][2] * Gi[2]) *
                             rhoi_inv * rhoj_inv;
-  stress_tensor_i_term[1] = (pairwise_stress_tensor_i[1][0] * G_mean[0] +
-                             pairwise_stress_tensor_i[1][1] * G_mean[1] +
-                             pairwise_stress_tensor_i[1][2] * G_mean[2]) *
+  stress_tensor_i_term[1] = (pairwise_stress_tensor_i[1][0] * Gi[0] +
+                             pairwise_stress_tensor_i[1][1] * Gi[1] +
+                             pairwise_stress_tensor_i[1][2] * Gi[2]) *
                             rhoi_inv * rhoj_inv;
-  stress_tensor_i_term[2] = (pairwise_stress_tensor_i[2][0] * G_mean[0] +
-                             pairwise_stress_tensor_i[2][1] * G_mean[1] +
-                             pairwise_stress_tensor_i[2][2] * G_mean[2]) *
+  stress_tensor_i_term[2] = (pairwise_stress_tensor_i[2][0] * Gi[0] +
+                             pairwise_stress_tensor_i[2][1] * Gi[1] +
+                             pairwise_stress_tensor_i[2][2] * Gi[2]) *
                             rhoi_inv * rhoj_inv;
 
-  stress_tensor_j_term[0] = (pairwise_stress_tensor_j[0][0] * G_mean[0] +
-                             pairwise_stress_tensor_j[0][1] * G_mean[1] +
-                             pairwise_stress_tensor_j[0][2] * G_mean[2]) *
+  stress_tensor_j_term[0] = -(pairwise_stress_tensor_j[0][0] * Gj[0] +
+                              pairwise_stress_tensor_j[0][1] * Gj[1] +
+                              pairwise_stress_tensor_j[0][2] * Gj[2]) *
                             rhoi_inv * rhoj_inv;
-  stress_tensor_j_term[1] = (pairwise_stress_tensor_j[1][0] * G_mean[0] +
-                             pairwise_stress_tensor_j[1][1] * G_mean[1] +
-                             pairwise_stress_tensor_j[1][2] * G_mean[2]) *
+  stress_tensor_j_term[1] = -(pairwise_stress_tensor_j[1][0] * Gj[0] +
+                              pairwise_stress_tensor_j[1][1] * Gj[1] +
+                              pairwise_stress_tensor_j[1][2] * Gj[2]) *
                             rhoi_inv * rhoj_inv;
-  stress_tensor_j_term[2] = (pairwise_stress_tensor_j[2][0] * G_mean[0] +
-                             pairwise_stress_tensor_j[2][1] * G_mean[1] +
-                             pairwise_stress_tensor_j[2][2] * G_mean[2]) *
+  stress_tensor_j_term[2] = -(pairwise_stress_tensor_j[2][0] * Gj[0] +
+                              pairwise_stress_tensor_j[2][1] * Gj[1] +
+                              pairwise_stress_tensor_j[2][2] * Gj[2]) *
                             rhoi_inv * rhoj_inv;
 
   /* Artificial visc terms to be used in evolution equations */
   float Q_i_term[3], Q_j_term[3];
-  Q_i_term[0] = -Qi * G_mean[0] * rhoi_inv * rhoj_inv;
-  Q_i_term[1] = -Qi * G_mean[1] * rhoi_inv * rhoj_inv;
-  Q_i_term[2] = -Qi * G_mean[2] * rhoi_inv * rhoj_inv;
+  Q_i_term[0] = -Qi * Gi[0] * rhoi_inv * rhoj_inv;
+  Q_i_term[1] = -Qi * Gi[1] * rhoi_inv * rhoj_inv;
+  Q_i_term[2] = -Qi * Gi[2] * rhoi_inv * rhoj_inv;
 
-  Q_j_term[0] = -Qj * G_mean[0] * rhoi_inv * rhoj_inv;
-  Q_j_term[1] = -Qj * G_mean[1] * rhoi_inv * rhoj_inv;
-  Q_j_term[2] = -Qj * G_mean[2] * rhoi_inv * rhoj_inv;
+  Q_j_term[0] = Qj * Gj[0] * rhoi_inv * rhoj_inv;
+  Q_j_term[1] = Qj * Gj[1] * rhoi_inv * rhoj_inv;
+  Q_j_term[2] = Qj * Gj[2] * rhoi_inv * rhoj_inv;
 
   /* Use the force Luke! */
   pi->a_hydro[0] += mj * (stress_tensor_i_term[0] + stress_tensor_j_term[0] +
@@ -620,18 +623,18 @@ __attribute__((always_inline)) INLINE static void runner_iact_nonsym_force(
       (pi->v[1] - pj->v[1]) * stress_tensor_i_term[1] +
       (pi->v[2] - pj->v[2]) * stress_tensor_i_term[2];
 
-  const float dv_dot_G = (pi->v[0] - pj->v[0]) * G_mean[0] +
-                         (pi->v[1] - pj->v[1]) * G_mean[1] +
-                         (pi->v[2] - pj->v[2]) * G_mean[2];
+  const float dv_dot_Gi = (pi->v[0] - pj->v[0]) * Gi[0] +
+                          (pi->v[1] - pj->v[1]) * Gi[1] +
+                          (pi->v[2] - pj->v[2]) * Gi[2];
 
   /* Internal energy time derivative */
   pi->u_dt += -mj * (dv_dot_stress_term_i + dv_dot_Q_i_term);
 
   /* Density time derivative */
-  pi->drho_dt += mj * (rhoi * rhoj_inv) * dv_dot_G;
+  pi->drho_dt += mj * (rhoi * rhoj_inv) * dv_dot_Gi;
 
   /* Get the time derivative for h. */
-  pi->force.h_dt -= mj * dv_dot_G * rhoj_inv;
+  pi->force.h_dt -= mj * dv_dot_Gi * rhoj_inv;
 
   const float ci = pi->force.soundspeed;
   const float cj = pj->force.soundspeed;
