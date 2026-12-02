@@ -923,7 +923,8 @@ def check_kernel_mean(
     tier 1 tests T against min(D_own / E_own, F_MAX) and tier 3 tests D against the
     snapshot E_mean times that value, both to #OWN_TRANSMISSION_BAR. A particle with no
     own LW light keeps the kernel mean of the dissociating energy and the bars below.
-    E_mean is tested against its offline mean in both inputs. Tier 2 is the same in both.
+    E_mean is tested against its offline mean in both inputs. Tier 2 compares a kernel
+    mean of T, so with own_transmission it is reported as not applicable (INFO), not tested.
 
     The tiers read the own fields of the snapshot, so the own LW energy E_j itself is
     not tested here. The snapshot must hold the Wendland C2 kernel (else the run is void)
@@ -1141,6 +1142,15 @@ def check_kernel_mean(
         f"{resolve} of {int(compared.sum())} particles have a bar below 0.5 per cent (a change of 0.5 per cent or more of "
         f"E_mean or D_mean fails there, whatever its cause: the weight sum, the weights or the fields)",
     )
+
+    if cooling_field == "own_transmission":
+        rep.info(
+            "kernel mean against the kernel mean of f(n_H2 r) (tier 2)",
+            "not applicable for own_transmission: a particle with own LW light holds its own "
+            "transmission, compared with f(n_H2 r) in its own check; the others keep the kernel "
+            "mean, which tier 1 tests",
+        )
+        return
 
     use = probes & ~flushable & np.isfinite(kmean) & compared
     bar = bar2 + float_term

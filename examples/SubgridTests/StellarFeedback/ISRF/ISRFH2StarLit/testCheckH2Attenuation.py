@@ -114,8 +114,12 @@ def kernel_fields(pos, h, box, own_e, own_d, variant="code", fmax=1.0):
     return e_mean, d_mean, t
 
 
-def tier_row(name, argv, want1, want2=None, want3=None):
-    """Record a row that names the verdict of each kernel-mean tier; None leaves a tier unasserted."""
+def tier_row(name, argv, want1, want2=None, want3=None, want_code=None):
+    """Record a row that names the verdict of each kernel-mean tier; None leaves a tier unasserted.
+
+    The expected exit code follows the tiers, unless want_code names it: a row whose data fail
+    other lines of the check by construction.
+    """
     code, text = run_gate(argv)
     lines = text.splitlines()
     verdict = []
@@ -124,9 +128,12 @@ def tier_row(name, argv, want1, want2=None, want3=None):
         verdict.append((line.split() or ["-"])[0])
     wants = (want1, want2, want3)
     ok = all(w is None or v == w for v, w in zip(verdict, wants))
-    want = 0 if all(w in ("PASS", None) for w in wants) else 1
+    want = 0 if all(w in ("PASS", "INFO", None) for w in wants) else 1
+    want = want if want_code is None else want_code
     margin = next((ln for ln in lines if "(tier 2)" in ln), "")
     margin = margin.split("worst margin ")[-1].split(" of the bar")[0]
+    if verdict[1] == "INFO":
+        margin = "not applicable"
     ROWS.append(
         (
             name,
@@ -1695,7 +1702,7 @@ def own_transmission_cases(d, snap_with, args, own_ratio, lw, dark_lw, r, cap):
 
     The synthetic dissociating energy follows radiation_packet_couple_field: E_mean times
     the own ratio of the particle, the kernel mean for a particle with no own LW light.
-    The rows expect tier 2 to fail where the data follow the code: it compares T with a
+    The rows expect tier 2 to be reported as not applicable (INFO): it compares T with a
     kernel mean, which this input does not form.
     """
 
@@ -1719,7 +1726,14 @@ def own_transmission_cases(d, snap_with, args, own_ratio, lw, dark_lw, r, cap):
         return fn
 
     def row(
-        name, plant, want1, want3, light=lw, params=own_params, mean_fn=None, want2=None
+        name,
+        plant,
+        want1,
+        want3,
+        light=lw,
+        params=own_params,
+        mean_fn=None,
+        want2="INFO",
     ):
         snap = snap_with(
             f"{name.split()[0]}.hdf5",
@@ -1735,7 +1749,7 @@ def own_transmission_cases(d, snap_with, args, own_ratio, lw, dark_lw, r, cap):
         None,
         "PASS",
         "PASS",
-        want2="FAIL",
+        want2="INFO",
     )
     row(
         "O2 kernel means read as own_transmission",
@@ -1750,6 +1764,7 @@ def own_transmission_cases(d, snap_with, args, own_ratio, lw, dark_lw, r, cap):
         "FAIL",
         "FAIL",
         params=params_with("km.yml", "kernel_mean"),
+        want2=None,
     )
     row(
         "O4 transmission x(1 + 1e-12) in D and T",
@@ -1785,7 +1800,7 @@ def own_transmission_cases(d, snap_with, args, own_ratio, lw, dark_lw, r, cap):
         "PASS",
         "PASS",
         dark_lw,
-        want2="FAIL",
+        want2="INFO",
     )
 
     def dark_plant(e, dd, t, lit):
@@ -1841,8 +1856,9 @@ def own_transmission_cases(d, snap_with, args, own_ratio, lw, dark_lw, r, cap):
             name,
             args(snap, p=own_params, extra=pop_extra),
             want,
-            "FAIL",
+            "INFO",
             want,
+            want_code=1,
         )
     good = snap_with("o_good.hdf5", own_ratio, lw=lw, mean_fn=identity(lw))
     for name, value in (
