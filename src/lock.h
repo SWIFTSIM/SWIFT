@@ -64,4 +64,27 @@ INLINE static int lock_lock(volatile int *l) {
 #define lock_static_initializer 0
 #endif
 
+/**
+ * @brief Writes a value that other threads may read without blocking the lock
+ * that protects it.
+ *
+ * @param p Pointer to the value.
+ * @param v The new value.
+ */
+__attribute__((always_inline)) INLINE static void lock_store_release_ll(
+    long long *p, const long long v) {
+  __atomic_store_n(p, v, __ATOMIC_RELEASE);
+}
+
+/**
+ * @brief Reads, without blocking the lock that protects it, a value written
+ * with lock_store_release_ll().
+ *
+ * @param p Pointer to the value.
+ */
+__attribute__((always_inline)) INLINE static long long lock_load_acquire_ll(
+    const long long *p) {
+  return __atomic_load_n(p, __ATOMIC_ACQUIRE);
+}
+
 #endif /* SWIFT_LOCK_H */
