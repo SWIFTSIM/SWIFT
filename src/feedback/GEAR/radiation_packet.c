@@ -148,8 +148,8 @@ _Static_assert(RADIATION_PACKET_FAR_RANKS <=
 #define RADIATION_PACKET_BORDER_TOLERANCE 1e-5
 
 /*! Weight of the PE light in the mean origin of a slot, relative to the LW
-    light, which sets the origin. It is far below 1, so the PE light only
-    decides the origin of a slot that holds no LW light. */
+    light. It is far below 1: the PE light alone decides the origin only when
+    no LW energy entered the origin sum. */
 #define RADIATION_PACKET_ORIGIN_PE_FALLBACK 1e-6
 
 /*! Number of arrival containers of a slot: the near bins, then the far cells.

@@ -1129,10 +1129,17 @@ Section~\ref{sec:packet-emission}) and a transmitted energy $e_{s,b}$ in each ba
 The origin is weighted by the LW light. The weight of a share is
 $w_s=e_{s,{\rm LW}}+\epsilon\,e_{s,{\rm PE}}$ with $\epsilon=10^{-6}$. The PE light is
 brighter and less opaque than the LW light. Weighting by the energy of both bands
-would let it steer the direction of the merged LW light. The small $\epsilon$ makes a slot
-whose LW light is below the photon cutoff, while its PE light is not, take its origin
-from the PE light. One origin and one direction serve both bands, so the PE
-light follows the LW origin too.
+would let it steer the direction of the merged LW light. The small $\epsilon$ lets the
+PE light decide the origin alone only when the LW energy that entered the sum is exactly
+zero, for example when every share lost its LW light below the photon cutoff on
+delivery. A share that is below the cutoff on delivery does not enter the sum. LW light
+that entered the sum and falls below the cutoff later still weighs: the merge with a
+speed limit counts it before it absorbs it, and the merge without one releases it.
+Otherwise, in shares that enter together, the PE light has the
+fraction $\epsilon E_{\rm PE}/(E_{\rm LW}+\epsilon E_{\rm PE})$ of the weight, with
+$E_b$ the energy of band $b$ that they bring: one half at
+$E_{\rm PE}=10^6E_{\rm LW}$. One origin and one direction serve both
+bands, so the PE light follows the LW origin too.
 The slot keeps the origin sum
 $O_k=\sum_s w_s\boldsymbol{o}_s$ of its waiting light and the waiting weight
 $W_{\rm wait}=\sum_{\beta,b}\omega_b P_{\beta,k,b}$, with $\omega_{\rm LW}=1$ and
@@ -1148,11 +1155,11 @@ the released weight. The new origin is (Fig.~\ref{fig:isrf-merge}a)
   \label{eq:packet-merge-origin}
 \end{equation}
 for $d_k>0$: the weighted mean origin of all the light that waited, not
-only of the released part. The rest of the sum,
-$(1-W_{\rm rel}/W_{\rm wait})\,O_k$, stays with the light that still waits, so
-its mean origin is unchanged. The merge with a speed limit takes the light that it
-absorbs below the photon cutoff out of the sum with its weight, so that this light
-does not weigh on the origin of what is released. For $d_k=0$ the direction is
+only of the released part. The merge with a speed limit may also absorb waiting
+light below the photon cutoff. $O_k$ and $W_{\rm wait}$ still hold this light, so it
+weighs on the origin of what is released. The merge then takes two fractions of $O_k$
+out of the sum: $W_{\rm rel}/W_{\rm wait}$, and the absorbed weight over $W_{\rm wait}$.
+The light that still waits keeps the part of the sum that matches its weight, so its mean origin is unchanged. For $d_k=0$ the direction is
 $\boldsymbol{n}_k=(0,0,1)$. In the no-delay mode the inbox and the reservoir
 keep separate origin sums. The merge takes the whole inbox sum and the
 fraction $f_{{\rm rel},k}$ of the reservoir sum, so the origin is the mean
@@ -2513,8 +2520,8 @@ quantity & rule \\
 energy $E_{k,b}$, photon number $N_{k,b}$ & summed, per band \\
 origin of the packet & mean of the origin offsets, weighted by the LW energy of
   each share after redshift and dust, plus $10^{-6}$ of its PE energy, so the
-  PE light sets the origin only of a slot without LW light; one origin for
-  both bands \\
+  PE light alone sets the origin only when no LW energy entered the sum; one
+  origin for both bands \\
 direction $\boldsymbol{n}_k$, distance $d_k$ & taken from the mean origin
   (Eq.~\eqref{eq:packet-merge-origin}) \\
 near bins (capped mode) & a bin that has ended is released whole \\
