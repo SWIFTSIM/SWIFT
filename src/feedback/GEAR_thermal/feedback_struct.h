@@ -458,8 +458,8 @@ struct feedback_isrf_packet_slot_data {
   /*! Comoving distance from the origin to this particle. */
   float origin_distance;
 
-  /*! Sum over the inbox shares of their energy times the comoving offset
-      from this particle to their origin. */
+  /*! Sum over the inbox shares of their origin weight (LW energy, PE as a
+      fallback) times the comoving offset from this particle to their origin. */
   double inbox_origin_offset[3];
 
   /*! Sum of the transmission weights over the downstream neighbours, from

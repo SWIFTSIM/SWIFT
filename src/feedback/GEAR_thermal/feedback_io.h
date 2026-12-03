@@ -718,7 +718,7 @@ __attribute__((always_inline)) INLINE static int feedback_write_particles(
       "PacketSlotInboxDirections", FLOAT, 3 * RADIATION_PACKET_SLOTS,
       UNIT_CONV_NO_UNITS, 0.f, parts, xparts,
       convert_part_packet_slot_inbox_directions,
-      "Unit direction from the energy-weighted mean origin of the inbox of "
+      "Unit direction from the LW-weighted mean origin of the inbox of "
       "each reception slot to the particle: slot 0 first, then x, y, z. Zero "
       "for an empty inbox.");
 #endif /* SWIFT_DEBUG_CHECKS_ISRF */

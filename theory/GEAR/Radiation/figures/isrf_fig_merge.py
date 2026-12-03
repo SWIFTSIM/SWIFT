@@ -24,7 +24,7 @@ def arrow(ax, p, q, col, lw=1.2, ls="-", ms=9):
 
 
 def panel_merge(ax) -> None:
-    """Three shares in one slot and their energy-weighted mean origin."""
+    """Three shares in one slot and their weighted mean origin."""
     j = np.array([0.0, 0.0])
     box = dict(fc="white", ec="none", pad=0.3)
     origins = [np.array([-4.2, 1.6]), np.array([-3.6, -0.7]), np.array([-2.9, 1.5])]

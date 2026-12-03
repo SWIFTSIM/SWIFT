@@ -733,7 +733,7 @@ redshift). What dust absorbs is booked in a ledger of the receiver.
 \paragraph{The merge.} At its next step, each particle collects the light that
 has arrived in each slot since its last step, and makes it one packet. The
 energy and the photon number add. The new direction and origin distance are
-the energy-weighted mean of the origins of the arrivals. Here the scheme loses
+the mean of the origins of the arrivals, weighted by their LW energy (Section~\ref{sec:packet-merge}). Here the scheme loses
 the spread of directions inside a slot. The hop cone, the far arrival cells
 and the kernel mean of the field below also smooth the light;
 Section~\ref{sec:isrf-accuracy} states the limits.
@@ -862,7 +862,8 @@ $m_j$, $\rho_j$ & mass, mass/length$^3$ & mass and (comoving) density of gas par
 $a$ & -- & scale factor, 1 in a static box \\
 $v$, $f$ & length/time, -- & limit speed of the light, $v=fc$ \\
 $P_{\beta,k,b}$, $g_\beta$ & energy, -- & light of band $b$ waiting in store $\beta$ of slot $k$, and the fraction of it released at a merge \\
-$O_k$, $E_{\rm wait}$ & energy$\times$length, energy & origin sum $\sum_s e_s\boldsymbol{o}_s$ of the waiting light of slot $k$, and its energy \\
+$O_k$, $W_{\rm wait}$, $W_{\rm rel}$ & energy$\times$length, energy, energy & origin sum $\sum_s w_s\boldsymbol{o}_s$ of the waiting light of slot $k$, its weight and the weight released at a merge \\
+$w_s$, $\epsilon$ & energy, -- & weight of share $s$ in the origin, $e_{s,{\rm LW}}+\epsilon\,e_{s,{\rm PE}}$, and the weight $10^{-6}$ of the PE light \\
 $f_{{\rm rel},k}$ & -- & fraction of the reservoir of slot $k$ released at a merge \\
 $B_{k,b}$ & energy & reservoir of slot $k$ (light from sources with a longer step) \\
 $t_{{\rm d},i}$ & time & departure time of the held packet of sender $i$: its merge time, the end of its step minus its step \\
@@ -1124,29 +1125,45 @@ inbox, with $g=1$, and a reservoir $B_{k,b}$, with $g=f_{{\rm rel},k}$
 
 Each share brought an offset $\boldsymbol{o}_s$ to its origin
 (Eq.~\eqref{eq:packet-offset}, or the star-to-gas vector of
-Section~\ref{sec:packet-emission}) and a transmitted energy
-$e_s=\sum_b e_{s,b}$, summed over both bands. The slot keeps the origin sum
-$O_k=\sum_s e_s\boldsymbol{o}_s$ of its waiting light and the waiting energy
-$E_{\rm wait}=\sum_{\beta,b}P_{\beta,k,b}$. A merge that releases the energy
-$E_{\rm rel}=\sum_{\beta,b}g_\beta P_{\beta,k,b}\le E_{\rm wait}$ takes the
-same fraction $E_{\rm rel}/E_{\rm wait}$ of the origin sum and divides it by
-the released energy. The new origin is (Fig.~\ref{fig:isrf-merge}a)
+Section~\ref{sec:packet-emission}) and a transmitted energy $e_{s,b}$ in each band $b$.
+The origin is weighted by the LW light. The weight of a share is
+$w_s=e_{s,{\rm LW}}+\epsilon\,e_{s,{\rm PE}}$ with $\epsilon=10^{-6}$. The PE light is
+brighter and less opaque than the LW light. Weighting by the energy of both bands
+would let it steer the direction of the merged LW light. The small $\epsilon$ lets the
+PE light decide the origin alone only when the LW energy that entered the sum is exactly
+zero, for example when every share lost its LW light below the photon cutoff on
+delivery. A share that is below the cutoff on delivery does not enter the sum. LW light
+that entered the sum and falls below the cutoff later still weighs: the merge with a
+speed limit counts it before it absorbs it, and the merge without one releases it.
+Otherwise, in shares that enter together, the PE light has the
+fraction $\epsilon E_{\rm PE}/(E_{\rm LW}+\epsilon E_{\rm PE})$ of the weight, with
+$E_b$ the energy of band $b$ that they bring: one half at
+$E_{\rm PE}=10^6E_{\rm LW}$. One origin and one direction serve both
+bands, so the PE light follows the LW origin too.
+The slot keeps the origin sum
+$O_k=\sum_s w_s\boldsymbol{o}_s$ of its waiting light and the waiting weight
+$W_{\rm wait}=\sum_{\beta,b}\omega_b P_{\beta,k,b}$, with $\omega_{\rm LW}=1$ and
+$\omega_{\rm PE}=\epsilon$. A merge that releases the weight
+$W_{\rm rel}=\sum_{\beta,b}\omega_b g_\beta P_{\beta,k,b}\le W_{\rm wait}$ takes the
+same fraction $W_{\rm rel}/W_{\rm wait}$ of the origin sum and divides it by
+the released weight. The new origin is (Fig.~\ref{fig:isrf-merge}a)
 \begin{equation}
-  \boldsymbol{o}_k = \frac{1}{E_{\rm rel}}\,
-  \frac{E_{\rm rel}}{E_{\rm wait}}\,O_k = \frac{O_k}{E_{\rm wait}},
+  \boldsymbol{o}_k = \frac{1}{W_{\rm rel}}\,
+  \frac{W_{\rm rel}}{W_{\rm wait}}\,O_k = \frac{O_k}{W_{\rm wait}},
   \qquad d_k=|\boldsymbol{o}_k|, \qquad
   \boldsymbol{n}_k = -\frac{\boldsymbol{o}_k}{d_k},
   \label{eq:packet-merge-origin}
 \end{equation}
-for $d_k>0$: the energy-weighted mean origin of all the light that waited, not
-only of the released part. The rest of the sum,
-$(1-E_{\rm rel}/E_{\rm wait})\,O_k$, stays with the light that still waits, so
-its mean origin is unchanged. For $d_k=0$ the direction is
+for $d_k>0$: the weighted mean origin of all the light that waited, not
+only of the released part. The merge with a speed limit may also absorb waiting
+light below the photon cutoff. $O_k$ and $W_{\rm wait}$ still hold this light, so it
+weighs on the origin of what is released. The merge then takes two fractions of $O_k$
+out of the sum: $W_{\rm rel}/W_{\rm wait}$, and the absorbed weight over $W_{\rm wait}$.
+The light that still waits keeps the part of the sum that matches its weight, so its mean origin is unchanged. For $d_k=0$ the direction is
 $\boldsymbol{n}_k=(0,0,1)$. In the no-delay mode the inbox and the reservoir
 keep separate origin sums. The merge takes the whole inbox sum and the
 fraction $f_{{\rm rel},k}$ of the reservoir sum, so the origin is the mean
-over the released light only. One
-origin and one direction serve both bands. A slot that received no energy
+over the released light only. A slot that received no energy
 keeps its origin and direction. The energy held before the merge is not part
 of the mean: the slot is empty at the merge, because the hop sent its content.
 
@@ -1155,8 +1172,8 @@ with each other. Within a slot, the merge conserves the energy and the photon
 number of each band exactly (they are sums). It does not conserve the
 directions: the individual directions of the arriving shares are replaced by
 one mean direction, and the angular spread of the slot is lost. Because
-$|\sum e_s\boldsymbol{o}_s|\le\sum e_s|\boldsymbol{o}_s|$, the merged distance
-$d_k$ is not larger than the energy-weighted mean of the distances of the
+$|\sum w_s\boldsymbol{o}_s|\le\sum w_s|\boldsymbol{o}_s|$, the merged distance
+$d_k$ is not larger than the weighted mean of the distances of the
 shares. For origins spread over a small angle $\theta$ seen from the
 particle, the difference is of order $\theta^2/2$ of the distance. The
 redshift and the dust absorption of the later hops are computed from the
@@ -1171,7 +1188,7 @@ $\boldsymbol{n}_k$ is in the cell of its slot, apart from the case $d_k=0$.
 \centering
 \includegraphics{figures/isrf_merge.pdf}
 \caption{(a) The merge: three shares in one slot (width $\propto$ energy)
-become one packet with the energy-weighted mean origin (open circle), and a
+become one packet with the weighted mean origin (open circle), and a
 direction away from it. (b) Two beams at $60^\circ$. The hop cone spreads
 each fan beam (lobes); the hatched part of beam 2
 merges into the slot of beam 1.}
@@ -2501,15 +2518,16 @@ Table~\ref{tab:isrf-merge-rules} lists how each quantity is combined.
 quantity & rule \\
 \midrule
 energy $E_{k,b}$, photon number $N_{k,b}$ & summed, per band \\
-origin of the packet & mean of the origin offsets, weighted by the energy of
-  each share after redshift and dust, summed over both bands; one origin for
-  both bands \\
+origin of the packet & mean of the origin offsets, weighted by the LW energy of
+  each share after redshift and dust, plus $10^{-6}$ of its PE energy, so the
+  PE light alone sets the origin only when no LW energy entered the sum; one
+  origin for both bands \\
 direction $\boldsymbol{n}_k$, distance $d_k$ & taken from the mean origin
   (Eq.~\eqref{eq:packet-merge-origin}) \\
 near bins (capped mode) & a bin that has ended is released whole \\
 far cells (capped mode) & a cell is released at the end of each of its $8$ sub-steps by its shape, and whole at its end if it has no shape \\
 origin sum (capped mode) & one sum for all waiting light; the fraction of the
-  waiting energy that is released takes the same fraction of the sum \\
+  waiting weight that is released takes the same fraction of the sum \\
 departure time (capped mode) & the merge time, kept as the end of the step minus the step \\
 reservoir (no-delay mode) & the fraction $f_{{\rm rel},k}$ of its energy,
   photon number and origin sum joins the merge \\
@@ -3528,7 +3546,7 @@ reception & $N_c$ cones, random rotation at each reception; a packet is binned
   receiver \\
 merging & mean of the unit directions, weighted by the photon number and
   normalised; mean of the clocks; each frequency apart & mean of the origin
-  offsets, weighted by the energy of both bands; direction and distance
+  offsets, weighted by the LW energy (the PE energy as a fallback); direction and distance
   from it; latest arrival time \\
 absorption path & projection of the hop on the direction; the full distance
   from a source & increase of the distance from the origin; the full distance
@@ -3566,7 +3584,7 @@ and a clock per packet and does not carry the position of the source. It
 merges the directions of a reception cone as a mean of unit vectors, weighted
 by the photon number and normalised \citep[Section~4.2.3]{PawlikSchaye2008}
 \citep[footnote~6]{PawlikSchaye2011}. This scheme keeps the distance to the origin
-as well. It merges the origin offsets, weighted by the energy, and takes the
+as well. It merges the origin offsets, weighted by the LW energy, and takes the
 direction and the distance from the mean origin
 (Section~\ref{sec:packet-merge-summary}). The distance sets the absorption
 path of the next hop, and the slot of each receiver. TRAPHIC bins a packet by
@@ -3705,11 +3723,11 @@ transport stops at start-up if a yields table lacks \code{MeanPhotonEnergyPE}
 or \code{Integrated\_MeanPhotonEnergyPE}
 (\code{src/feedback/GEAR\_thermal/feedback\_properties.h:1090-1096}).
 Eq.~\eqref{eq:packet-slot8} is \code{radiation\_packet\_octant}
-(\code{src/feedback/GEAR/radiation\_packet.c:1302-1313}), and
+(\code{src/feedback/GEAR/radiation\_packet.c:1335-1346}), and
 Eqs.~\eqref{eq:packet-slot8}--\eqref{eq:packet-slot48} are
-\code{radiation\_packet\_slot} (\code{radiation\_packet.c:1341-1380}).
+\code{radiation\_packet\_slot} (\code{radiation\_packet.c:1374-1413}).
 Eq.~\eqref{eq:packet-frame} is \code{radiation\_packet\_build\_octant\_frame}
-(\code{radiation\_packet.c:1436-1488}). Its angles are
+(\code{radiation\_packet.c:1469-1521}). Its angles are
 \code{GEARFeedback:ISRF\_packet\_octant\_frame\_angles\_deg} and its seed offset
 \code{GEARFeedback:ISRF\_packet\_octant\_frame\_seed\_offset}
 (\code{feedback\_properties.h:1048-1061}). The frame, the cone power and the
@@ -3723,7 +3741,7 @@ The pair loops pass a pointer to them to the hop
 
 \paragraph{24 and 48 slots and their cost (Sec.~\ref{sec:packet-state}).}
 \code{--with-isrf-packet-slots=24} and \code{=48} select two more partitions
-(\code{radiation\_packet.c:1356-1370}). Let $m$ be the axis of the largest $|y|$
+(\code{radiation\_packet.c:1389-1403}). Let $m$ be the axis of the largest $|y|$
 (the lowest axis on a tie), $s=[\,y_m\ge0\,]$, $(m_1,m_2)$ the two other axes
 in axis order, $t=[\,|y_{m_1}|\ge|y_{m_2}|\,]$, and $b$ and $c$ equal to
 $[\,y\ge0\,]$ for the larger and for the smaller of $|y_{m_1}|$ and
@@ -3735,12 +3753,12 @@ $4\pi/K$, the opposite direction lies in another cell, and a tie goes to the
 same side whatever the sign of a zero. The default frame keeps the box axes
 $5.98^\circ$ from a border for both, against $10.54^\circ$ for $K=12$. The
 border distance of the debug check is
-\code{radiation\_packet\_slot\_border\_distance} (\code{radiation\_packet.c:1395-1423}).
+\code{radiation\_packet\_slot\_border\_distance} (\code{radiation\_packet.c:1428-1456}).
 \code{tests/testRadiationPacketSlotGeometry.c} checks these properties for the
 slot count of the build against the nearest of $K$ generator directions.
 Every gas particle holds the $K$ slots (\code{feedback\_struct.h:551}), so
 its size grows by 304 bytes per slot (paragraph on memory below). The gradient and the force loops visit
-every non-empty slot of the sender (\code{radiation\_packet.h:558}, :1053), so
+every non-empty slot of the sender (\code{radiation\_packet.h:560}, :1058), so
 the work of a hop grows with the number of lit slots, at most $K$. More slots
 narrow the limit of Sec.~\ref{sec:packet-superposition}: two directions share a
 slot only if they are at most the largest angle inside a cell apart, $90^\circ$
@@ -3750,32 +3768,32 @@ The energy of each band is exact at every $K$.
 
 \paragraph{The hop (Sec.~\ref{sec:packet-hop}).} The weight of
 Eq.~\eqref{eq:packet-share} is \code{radiation\_packet\_transmission\_weight}
-(\code{radiation\_packet.c:1237-1258}). It is out of line and divides $m_j$ by
+(\code{radiation\_packet.c:1270-1291}). It is out of line and divides $m_j$ by
 $\rho_j$ inside, so the gradient loop and the force loop use the same compiled
 arithmetic. Both loops give it the vector from
-\code{radiation\_packet\_weight\_vector} (\code{radiation\_packet.c:1277-1284}),
+\code{radiation\_packet\_weight\_vector} (\code{radiation\_packet.c:1310-1317}),
 computed once from the absolute positions in double, so the two loops agree on
 the weight of every pair they both visit; the loop's own vector only selects the periodic image. The cutoff $\mu_{\rm min}$ is \code{RADIATION\_PACKET\_MU\_MIN}
 (\code{src/feedback/GEAR/radiation\_packet.h:54}). The coefficients of
 Eq.~\eqref{eq:packet-kernel} are \code{kernel\_coeffs}, \code{kernel\_constant}
 and \code{kernel\_gamma} in \code{src/kernel\_hydro.h} (one block per kernel;
-the Wendland C2 block is at :341-430), evaluated by \code{kernel\_eval}
+the Wendland C2 block is at :343-432), evaluated by \code{kernel\_eval}
 (\code{kernel\_hydro.h:662-674}). The gradient loop sums $S_{i,k}$ and the
 numerator of Eq.~\eqref{eq:packet-advance} in
 \code{radiation\_packet\_gradient\_accumulate}
-(\code{radiation\_packet.h:542-572}). It is called from
+(\code{radiation\_packet.h:544-574}). It is called from
 \code{runner\_iact\_isrf\_gradient} and its non-symmetric twin
 (\code{src/feedback/GEAR/radiation\_propagation\_iact.h:126-128}, :163-170); the
 twin also adds the part of the reach of an active receiver. The division by
 $S_{i,k}$ in Eq.~\eqref{eq:packet-advance} is at
-\code{radiation\_packet.c:4288}.
+\code{radiation\_packet.c:4348}.
 
 The share $\phi_{ij,k}$ is \code{fraction} in
-\code{radiation\_packet\_book\_share} (\code{radiation\_packet.h:1034-1149},
-\code{fraction} at :1069), and Eq.~\eqref{eq:packet-offset} is its
-\code{offset} (:1072-1074). The receiving slot is chosen in
+\code{radiation\_packet\_book\_share} (\code{radiation\_packet.h:1039-1154},
+\code{fraction} at :1074), and Eq.~\eqref{eq:packet-offset} is its
+\code{offset} (:1077-1079). The receiving slot is chosen in
 \code{radiation\_packet\_deliver} from the vector \code{from\_origin}
-(\code{radiation\_packet.h:770-880}, \code{from\_origin} at :786). The force
+(\code{radiation\_packet.h:772-885}, \code{from\_origin} at :788). The force
 loop calls \code{radiation\_packet\_book\_share} from
 \code{runner\_iact\_isrf\_packet\_hop} and its non-symmetric twin
 (\code{radiation\_propagation\_iact.h:203-206}, :241-255); the twin also books,
@@ -3783,54 +3801,54 @@ in the visit of the receiver, the outer part of the reach of each active
 sender, local or foreign. The vector \code{dx\_ij}
 passed to it points from sender to receiver. The held energy of the sender is
 set to zero at the end of the force loop (\code{radiation\_packet\_end\_force},
-\code{radiation\_packet.c:4345-4377}). The escape of a slot with $S_{i,k}=0$ is
-at \code{radiation\_packet.c:4308-4315}. The parameter $p$ is
-\code{radiation\_packet\_constants.cone\_power} (read at \code{radiation\_packet.h:521}, in
+\code{radiation\_packet.c:4405-4437}). The escape of a slot with $S_{i,k}=0$ is
+at \code{radiation\_packet.c:4368-4375}. The parameter $p$ is
+\code{radiation\_packet\_constants.cone\_power} (read at \code{radiation\_packet.h:523}, in
 \code{radiation\_packet\_slot\_weight}, which the gradient and the force loop share), and \code{GEARFeedback:ISRF\_packet\_cone\_power} is parsed at \code{src/feedback/GEAR\_thermal/feedback\_properties.h:1015-1017}
 and checked at :1078-1080.
 
 \paragraph{The reach (Sec.~\ref{sec:isrf-reach}).} The membership test is
-\code{radiation\_packet\_in\_reach} (\code{radiation\_packet.c:1192-1206}) and the
+\code{radiation\_packet\_in\_reach} (\code{radiation\_packet.c:1225-1239}) and the
 cut $\delta_{\rm r}$ is \code{radiation\_packet\_reach\_guard}
-(\code{radiation\_packet.c:1161-1170}), with the floor
+(\code{radiation\_packet.c:1194-1203}), with the floor
 \code{RADIATION\_PACKET\_REACH\_GUARD} (\code{radiation\_packet.h:88}). The
 width $W$ is set by \code{radiation\_packet\_set\_frame\_width}
-(\code{radiation\_packet.c:288-293}), called at startup and at every rebuild.
+(\code{radiation\_packet.c:305-310}), called at startup and at every rebuild.
 
 \paragraph{The merge (Secs.~\ref{sec:packet-merge}, \ref{sec:packet-merge-summary}).} The merge of one slot
 without a speed limit is \code{radiation\_packet\_merge\_slot\_unlimited}
-(\code{radiation\_packet.c:3718-3798}). It is called for every slot by
-\code{radiation\_packet\_merge} (:4066-4142), which
+(\code{radiation\_packet.c:3753-3833}). It is called for every slot by
+\code{radiation\_packet\_merge} (:4126-4202), which
 \code{radiation\_snapshot\_part\_propagation} calls for active particles
 (\code{radiation\_isrf.c:194-290}, the call at :276).
-Eq.~\eqref{eq:packet-merge-E} is at \code{radiation\_packet.c:3765-3773}. The
+Eq.~\eqref{eq:packet-merge-E} is at \code{radiation\_packet.c:3800-3808}. The
 sums of Eq.~\eqref{eq:packet-merge-origin} are formed in
 \code{radiation\_packet\_deliver\_share} as \code{inbox\_origin\_offset}
-(\code{radiation\_packet.h:851} and :874). Their weight is
-\code{delivered\_energy}, summed over the bands inside
-\code{radiation\_packet\_absorb\_in\_dust} (:628-666). The division by
-$\sum_s e_s$ is at \code{radiation\_packet.c:3422} in
-\code{radiation\_packet\_set\_origin} (:3419-3439), $d_k$ at :3424-3427,
-$\boldsymbol{n}_k$ at :3430, and the fallback direction at :3435-3437. The
+(\code{radiation\_packet.h:856}, :866 and :879). Their weight is
+\code{radiation\_packet\_origin\_delivery\_weight} (\code{radiation\_packet.c:340-346}),
+which sums \code{radiation\_packet\_origin\_weight} (:184-188) over the bands. The division by
+$W_{\rm rel}$ is at \code{radiation\_packet.c:3457} in
+\code{radiation\_packet\_set\_origin} (:3454-3474), $d_k$ at :3459-3462,
+$\boldsymbol{n}_k$ at :3465, and the fallback direction at :3470-3472. The
 merge returns before any change of origin when the slot received no energy
-(:3796). The fields of Eq.~\eqref{eq:packet-merge-origin} are
+(:3831). The fields of Eq.~\eqref{eq:packet-merge-origin} are
 \code{origin\_distance}, \code{direction} and \code{inbox\_origin\_offset} in
 \code{feedback\_isrf\_packet\_slot\_data} (\code{feedback\_struct.h:443-539}).
 
 \paragraph{Emission by a star (Sec.~\ref{sec:packet-emission}).} The density
 loop of the star calls \code{radiation\_packet\_star\_density}
-(\code{radiation\_packet.h:1381-1401}, called at
+(\code{radiation\_packet.h:1386-1406}, called at
 \code{src/feedback/GEAR\_thermal/feedback\_iact.h:75}), which adds the weight
-to \code{cone\_weight[c]} (\code{radiation\_packet.h:1390}) and the gas to the sums of
-Eq.~\eqref{eq:h2-star-end} (\code{radiation\_packet\_star\_gather\_H2}, :1338-1350;
+to \code{cone\_weight[c]} (\code{radiation\_packet.h:1395}) and the gas to the sums of
+Eq.~\eqref{eq:h2-star-end} (\code{radiation\_packet\_star\_gather\_H2}, :1343-1355;
 fields at \code{feedback\_struct.h:1179-1184}). The first hop reads their ratio
 from \code{radiation\_packet\_star\_H2\_column\_per\_length}
-(\code{radiation\_packet.h:1362-1369}). The feedback loop
-calls \code{radiation\_packet\_star\_emit} (\code{radiation\_packet.h:1418-1493},
+(\code{radiation\_packet.h:1367-1374}). The feedback loop
+calls \code{radiation\_packet\_star\_emit} (\code{radiation\_packet.h:1423-1498},
 called at \code{src/feedback/GEAR/radiation\_iact.h:281}). Both loops take $c$,
 $q$ and $w_j$ from \code{radiation\_packet\_star\_gas\_weight}
-(\code{radiation\_packet.c:1677-1698}). The cell is
-\code{radiation\_packet\_emission\_cone} (\code{radiation\_packet.c:1626-1657}).
+(\code{radiation\_packet.c:1710-1731}). The cell is
+\code{radiation\_packet\_emission\_cone} (\code{radiation\_packet.c:1659-1690}).
 The number of cells is \code{RADIATION\_PACKET\_EMISSION\_CONES}
 (\code{feedback\_struct.h:69}) and $q_{\rm e}$ is \code{STAR\_GAS\_WEIGHT\_EDGE}
 (\code{src/feedback/GEAR/star\_gas\_weights.h:34}). Eq.~\eqref{eq:packet-tent}
@@ -3842,36 +3860,36 @@ Eq.~\eqref{eq:packet-emit-share} is \code{star\_gas\_global\_share}
 \code{star\_gas\_escape\_fraction} (:102-108), the sum over the cells of
 Eq.~\eqref{eq:packet-escape}, \code{star\_gas\_cone\_escape} (:87-91). It is
 called in \code{radiation\_packet\_star\_emit}
-(\code{radiation\_packet.h:1450-1452}) with the 12 cell sums and the floor
-(\code{radiation\_packet\_cone\_floor}, :1302-1306). The energy and the photon
-number follow from the fraction (:1456-1461), then the delivery (:1486-1492). The
+(\code{radiation\_packet.h:1455-1457}) with the 12 cell sums and the floor
+(\code{radiation\_packet\_cone\_floor}, :1307-1311). The energy and the photon
+number follow from the fraction (:1461-1466), then the delivery (:1491-1497). The
 star zeroes its cone sums before the density loop
-(\code{radiation\_packet\_init\_star\_cones}, \code{radiation\_packet.h:1273-1294},
+(\code{radiation\_packet\_init\_star\_cones}, \code{radiation\_packet.h:1278-1299},
 called at \code{src/feedback/GEAR\_thermal/feedback.c:546}).
 
 \paragraph{Redshift and band-edge transfer (Sec.~\ref{sec:packet-transfer}).}
 The constants are set at start-up by \code{radiation\_packet\_startup}
-(\code{radiation\_packet.c:1054-1075}, called through \code{feedback\_radiation\_transport\_startup}
+(\code{radiation\_packet.c:1087-1108}, called through \code{feedback\_radiation\_transport\_startup}
 at \code{src/engine\_config.c:665}) through
-\code{radiation\_packet\_set\_redshift} (\code{radiation\_packet.c:304-313}).
+\code{radiation\_packet\_set\_redshift} (\code{radiation\_packet.c:321-346}).
 Eqs.~\eqref{eq:packet-zeta}--\eqref{eq:packet-redshift-N} are
-\code{radiation\_packet\_redshift\_share} (\code{radiation\_packet.c:1096-1145}).
+\code{radiation\_packet\_redshift\_share} (\code{radiation\_packet.c:1129-1178}).
 \code{radiation\_packet\_deliver\_share} calls it when $H>0$ and adds the terms to
 \code{redshifted\_energy} and \code{redshifted\_photons}
-(\code{radiation\_packet.h:807-809}; fields at \code{feedback\_struct.h:389-393}).
-The path is multiplied by $a$ by the callers (\code{radiation\_packet.h:1144}
-for a hop, :1440 for a star). $H$ comes from \code{runner\_iact\_isrf\_packet\_hop}
+(\code{radiation\_packet.h:809-811}; fields at \code{feedback\_struct.h:389-393}).
+The path is multiplied by $a$ by the callers (\code{radiation\_packet.h:1149}
+for a hop, :1445 for a star). $H$ comes from \code{runner\_iact\_isrf\_packet\_hop}
 (\code{radiation\_propagation\_iact.h:203-207}, :241-255) and from
 \code{radiation\_iact.h:281}.
 
 \paragraph{Dust absorption (Secs.~\ref{sec:packet-absorption}, \ref{sec:packet-absorb-summary}).} All of it is
-in \code{radiation\_packet\_deliver\_share} (\code{radiation\_packet.h:770-880}), with
-the redshift at :807-809, before the dust. The dust is
-\code{radiation\_packet\_absorb\_in\_dust} (:628-666, called at :822).
-Eq.~\eqref{eq:packet-tau} is at :641 and Eq.~\eqref{eq:packet-alpha} at
-:643-645; \code{RADIATION\_PACKET\_MAX\_OPTICAL\_DEPTH} is :65, and the
-exponential is \code{expm1}, in double. The photon cutoff is at :650
-(\code{RADIATION\_PACKET\_MIN\_PHOTONS}, :70), and the ledger at :661. The rate
+in \code{radiation\_packet\_deliver\_share} (\code{radiation\_packet.h:772-885}), with
+the redshift at :809-811, before the dust. The dust is
+\code{radiation\_packet\_absorb\_in\_dust} (:630-668, called at :824).
+Eq.~\eqref{eq:packet-tau} is at :643 and Eq.~\eqref{eq:packet-alpha} at
+:645-647; \code{RADIATION\_PACKET\_MAX\_OPTICAL\_DEPTH} is :65, and the
+exponential is \code{expm1}, in double. The photon cutoff is at :652
+(\code{RADIATION\_PACKET\_MIN\_PHOTONS}, :70), and the ledger at :663. The rate
 $\kappa_b$ is \code{isrf\_operator[b].kappa} of the receiver
 (\code{feedback\_struct.h:113-116}), set by
 \code{radiation\_snapshot\_part\_propagation} (\code{radiation\_isrf.c:217-231}).
@@ -3879,8 +3897,8 @@ That function runs at each drift of the particle, through
 \code{feedback\_reset\_part} (\code{src/feedback/GEAR\_thermal/feedback.c:426-432},
 called at \code{src/cell\_drift.c:381}).
 The hop path, Eq.~\eqref{eq:packet-path} first line, is at
-\code{radiation\_packet.h:1078}, with $a$ applied at the call, :1144; the star
-path is :1465-1466 (call at :1486-1492).
+\code{radiation\_packet.h:1083}, with $a$ applied at the call, :1149; the star
+path is :1470-1471 (call at :1491-1497).
 
 \paragraph{Population dissociation factor (Sec.~\ref{sec:isrf-lw-population}).}
 The switch is \code{GEARFeedback:ISRF\_LW\_population\_dissociation}, read in
@@ -3967,15 +3985,15 @@ changed, it moves the waiting sums with \code{radiation\_packet\_line\_refit}
 (:271-273).
 
 The hop of a share is \code{radiation\_packet\_line\_hop}
-(\code{radiation\_packet.h:990-1015}). The value returned in \code{q\_out} is
-$\mathcal T'/\mathcal S_r(\Sigma')$ (:1014). A gas sender calls it in
-\code{radiation\_packet\_book\_share} (:1137, with the shift of
-Eq.~\eqref{eq:h2-shift} at :1131-1136). A star share calls it in
-\code{radiation\_packet\_star\_emit} (:1478), from $\mathcal T=1$, $\Sigma=0$ and
+(\code{radiation\_packet.h:995-1020}). The value returned in \code{q\_out} is
+$\mathcal T'/\mathcal S_r(\Sigma')$ (:1019). A gas sender calls it in
+\code{radiation\_packet\_book\_share} (:1142, with the shift of
+Eq.~\eqref{eq:h2-shift} at :1136-1141). A star share calls it in
+\code{radiation\_packet\_star\_emit} (:1483), from $\mathcal T=1$, $\Sigma=0$ and
 $\Delta v=0$, with no velocity step. The sums of Eq.~\eqref{eq:h2-sums} are
-formed in \code{radiation\_packet\_deliver\_share} (:829-836).
+formed in \code{radiation\_packet\_deliver\_share} (:834-841).
 $\mathcal B_k$ is a float that saturates at the largest float
-(\code{radiation\_packet\_add\_saturated}, :677-680). $\mathcal A_k$ and
+(\code{radiation\_packet\_add\_saturated}, :679-682). $\mathcal A_k$ and
 $\mathcal V_k$ are doubles. The slot fields are \code{H2\_transmission},
 \code{H2\_column} and \code{H2\_velocity\_shift}. The three sums are
 \code{H2\_waiting\_energy\_over\_factor} ($\mathcal B_k$),
@@ -3988,40 +4006,40 @@ are \code{H2\_column\_per\_length}, \code{H2\_shielding\_exponent},
 
 The merge of Eq.~\eqref{eq:h2-merge} is split around the merge of the slot.
 Before it, \code{radiation\_packet\_line\_begin}
-(\code{radiation\_packet.c:3552-3576}) records the sums of the light that
+(\code{radiation\_packet.c:3587-3611}) records the sums of the light that
 stayed. It takes the column of that light in the fit of the merging particle.
 It stores the sums in \code{struct radiation\_packet\_line\_state}
-(:3450-3484). After it, \code{radiation\_packet\_line\_end} (:3597-3659) forms
-$\mathcal T_k$ (:3638-3641). It applies the guards (:3642-3649) and forms
-$\Delta v_k$ (:3645) and the column (:3651-3653). The waiting sums that stay in
-the slot are set at :3621-3632.
-\code{radiation\_packet\_merge} (:4066-4142) calls both around the merge of each
-slot, at :4098 and :4108 without a speed limit and at :4123 and :4133 with one.
+(:3485-3519). After it, \code{radiation\_packet\_line\_end} (:3632-3694) forms
+$\mathcal T_k$ (:3673-3676). It applies the guards (:3677-3684) and forms
+$\Delta v_k$ (:3680) and the column (:3686-3688). The waiting sums that stay in
+the slot are set at :3656-3667.
+\code{radiation\_packet\_merge} (:4126-4202) calls both around the merge of each
+slot, at :4158 and :4168 without a speed limit and at :4183 and :4193 with one.
 
 The column of Eq.~\eqref{eq:h2-harmonic} is
-\code{radiation\_packet\_line\_harmonic\_column} (:3529-3542). The clear
-tolerance $10^{-6}$ is at :3444, and the rule for a merging particle with no
-line width is at :3534. A sum over the factor of exactly 0, which the
+\code{radiation\_packet\_line\_harmonic\_column} (:3564-3577). The clear
+tolerance $10^{-6}$ is at :3479, and the rule for a merging particle with no
+line width is at :3569. A sum over the factor of exactly 0, which the
 float sum gives when it flushes, cannot be inverted and is read as the smallest normal
-float (:3535-3536): the column is then not 0. One flushed share gets a column at least its own; several
+float (:3570-3571): the column is then not 0. One flushed share gets a column at least its own; several
 flushed shares in one slot get less, because the sum stays 0 while the dissociating
 energy adds up. The substitute is not a bound on the true column: a column of 0
 would put the next hop on the steep part of the shielding curve and shield more downstream, and
 a column too large shields less. The size of the error is bounded by the
 light it acts on. The sum stays 0 only while every term
-$e_s\mathcal T_s/\mathcal S_r(\Sigma_s)$ added to it (\code{radiation\_packet.h:834-835}) is below the
+$e_s\mathcal T_s/\mathcal S_r(\Sigma_s)$ added to it (\code{radiation\_packet.h:839-840}) is below the
 smallest normal float, $1.2\times10^{-38}$ in internal energy units. Since
 $\mathcal S_r<1$, the dissociating energy $e_s\mathcal T_s$ of each such share
 is below that value too. The move of Eq.~\eqref{eq:h2-refit} is
-\code{radiation\_packet\_line\_refit} (\code{radiation\_packet.c:3674-3693}). The snapshot stores
+\code{radiation\_packet\_line\_refit} (\code{radiation\_packet.c:3709-3728}). The snapshot stores
 $\Sigma^{\rm own}$ of Eq.~\eqref{eq:h2-own} as \code{LWLineH2ColumnDensities}
 (\code{src/feedback/GEAR\_thermal/feedback\_io.h:545-550}), with the unit
 attribute of an inverse area, which gives cm$^{-2}$ in cgs units.
 
 The own fields of Eq.~\eqref{eq:h2-own} are formed at the end of the gradient
-loop by \code{radiation\_packet\_end\_gradient} (:4256-4337). The field factor
-is at :4292, and the weights and sums are at :4298-4303. The running mean of
-the dissociating field is at :4328-4329. $\Sigma^{\rm own}$ is at :4330-4332,
+loop by \code{radiation\_packet\_end\_gradient} (\code{radiation\_packet.c:4316-4397}). The field factor
+is at :4352, and the weights and sums are at :4358-4363. The running mean of
+the dissociating field is at :4388-4389. $\Sigma^{\rm own}$ is at :4390-4392,
 stored in \code{LW\_line\_H2\_column} (\code{feedback\_struct.h:816}). The
 snapshot field \code{LWLineH2ColumnDensities} is declared at
 \code{feedback\_io.h:546-551}. Its converter (:400-407) multiplies by the square
@@ -4031,19 +4049,19 @@ Only the snapshot reads it.
 \paragraph{Time bins without a speed limit (Sec.~\ref{sec:packet-reservoir}).}
 The choice between the inbox and the reservoir is the argument
 \code{to\_reservoir} of \code{radiation\_packet\_deliver\_share}
-(\code{radiation\_packet.h:770-880}). For a hop it is
-\code{s->time\_bin > r->time\_bin} at :1145. For a star it is
-\code{si->time\_bin > pj->time\_bin} at :1488. With a speed limit the same
-test, together with the star flag of the call at :1486-1492, gates the move of the
+(\code{radiation\_packet.h:772-885}). For a hop it is
+\code{s->time\_bin > r->time\_bin} at :1150. For a star it is
+\code{si->time\_bin > pj->time\_bin} at :1493. With a speed limit the same
+test, together with the star flag of the call at :1491-1497, gates the move of the
 arrival window (Section~\ref{sec:packet-lightspeed}). \code{source\_step\_end\_ti}
-(:777) is the end of the step of the sender. For a particle it is
+(:779) is the end of the step of the sender. For a particle it is
 \code{step\_end\_ti}, set as \code{ti\_current + ti\_step} at
-\code{radiation\_packet.c:4092} and :4137. For a star it is
-\code{ti\_current + ti\_step} at \code{radiation\_packet.h:1488}.
+\code{radiation\_packet.c:4152} and :4197. For a star it is
+\code{ti\_current + ti\_step} at \code{radiation\_packet.h:1493}.
 Eq.~\eqref{eq:packet-release} is \code{radiation\_packet\_merge\_slot\_unlimited}
-(\code{radiation\_packet.c:3718-3798}). The release fraction is at :3723-3737,
-the cutoff rule at :3739-3747, and the release of the energy, the photon number
-and the origin sum at :3749-3794.
+(\code{radiation\_packet.c:3753-3833}). The release fraction is at :3758-3772,
+the cutoff rule at :3774-3782, and the release of the energy, the photon number
+and the origin sum at :3784-3832.
 
 \paragraph{Finite speed of light (Sec.~\ref{sec:packet-lightspeed}).} The mode
 is \code{GEARFeedback:ISRF\_packet\_light\_speed}: \code{cap} is the capped
@@ -4069,79 +4087,79 @@ $v/(v-u_j)$ is \code{RADIATION\_PACKET\_RECEDING\_MAX\_FACTOR}
 The delay is
 \code{radiation\_packet\_arrival\_delay} and
 \code{radiation\_packet\_arrival\_delay\_receding}
-(\code{radiation\_packet.c:555-597}), set up by
-\code{radiation\_packet\_set\_light\_speed} (:529-536). The arrival time of a
+(\code{radiation\_packet.c:588-630}), set up by
+\code{radiation\_packet\_set\_light\_speed} (:562-569). The arrival time of a
 hop is formed in \code{radiation\_packet\_book\_share}
-(\code{radiation\_packet.h:1094-1116}). The near bins and far cells are
-\code{radiation\_packet\_deposit} (\code{radiation\_packet.c:3317}),
-\code{radiation\_packet\_place} (:2985), \code{radiation\_packet\_regrid}
-(:3176), \code{radiation\_packet\_release\_far\_cell} (:3818) and
-\code{radiation\_packet\_merge\_slot\_limited} (:3931). The time at which the
+(\code{radiation\_packet.h:1099-1121}). The near bins and far cells are
+\code{radiation\_packet\_deposit} (\code{radiation\_packet.c:3350}),
+\code{radiation\_packet\_place} (:3018), \code{radiation\_packet\_regrid}
+(:3209), \code{radiation\_packet\_release\_far\_cell} (:3856) and
+\code{radiation\_packet\_merge\_slot\_limited} (:3974). The time at which the
 light of a bin or a cell leaves, and the faint-light rule, are
 \code{radiation\_packet\_add\_to\_bin}, \code{radiation\_packet\_add\_to\_far}
 and \code{radiation\_packet\_join\_below\_end}. In that merge the origin
-sum of the waiting light is released in proportion to the energy at
-:3974-3991. Bins and far cells below the photon cutoff are booked as absorbed
-at :3942-3954 (\code{radiation\_packet\_absorb\_below\_cutoff}, :3370-3381).
+sum of the waiting light is released in proportion to the weight at
+:4044-4053. Bins and far cells below the photon cutoff are booked as absorbed
+at :3987-4009 (\code{radiation\_packet\_absorb\_below\_cutoff}, :3403-3414), and their weight leaves the origin sum.
 The departure time is not stored: it is the end of the step of the sender minus its step. The rest of a far cell below the cutoff is
-booked at :3858-3865. A stored stamp is capped at the end of its bin or cell
-by \code{radiation\_packet\_time\_below\_end} (:2644-2648). The time-step bound of
+booked at :3897-3906. A stored stamp is capped at the end of its bin or cell
+by \code{radiation\_packet\_time\_below\_end} (:2677-2681). The time-step bound of
 Eq.~\eqref{eq:isrf-dt} is \code{radiation\_isrf\_part\_timestep}
 (\code{radiation\_isrf.c:312-330}).
 
 \paragraph{The demand of near bins and the far share (Sec.~\ref{sec:packet-lightspeed}).}
 The start-up demand is \code{radiation\_packet\_bin\_demand}
-(\code{radiation\_packet.c:667}), printed by
-\code{radiation\_packet\_report\_bin\_demand} (:683). The placements are
-counted by \code{radiation\_packet\_placed} (:359); the light placed again
-when the step of its receiver is set is skipped at :3359. The counts are added
+(\code{radiation\_packet.c:700}), printed by
+\code{radiation\_packet\_report\_bin\_demand} (:716). The placements are
+counted by \code{radiation\_packet\_placed} (:392); the light placed again
+when the step of its receiver is set is skipped at :3392. The counts are added
 over the threads and the ranks by \code{radiation\_packet\_far\_share\_report}
-(:783). The warning thresholds are \code{RADIATION\_PACKET\_FAR\_SHARE\_LIMIT}
+(:816). The warning thresholds are \code{RADIATION\_PACKET\_FAR\_SHARE\_LIMIT}
 (:54) and \code{RADIATION\_PACKET\_FAR\_SHARE\_MIN\_PLACEMENTS} (:61). The share
 of the whole run is printed by \code{radiation\_packet\_far\_share\_final}
-(:820).
+(:853).
 
 \paragraph{The field (Sec.~\ref{sec:packet-field}).}
 Eq.~\eqref{eq:packet-field} is \code{radiation\_packet\_end\_gradient}
-(\code{radiation\_packet.c:4256-4337}, the sum over slots at :4285-4319, the
-factor at :4292). It is called from \code{radiation\_end\_gradient\_propagation}
+(\code{radiation\_packet.c:4316-4397}, the sum over slots at :4345-4379, the
+factor at :4352). It is called from \code{radiation\_end\_gradient\_propagation}
 (\code{radiation\_isrf.c:357-372}, the call at :367), which passes the true
 speed of light. Eq.~\eqref{eq:packet-runmean} is
-\code{radiation\_packet\_read\_mean} (\code{radiation\_packet.h:399-404}),
-applied at \code{radiation\_packet.c:4321-4325}; $\tau_{\rm m}$ is
+\code{radiation\_packet\_read\_mean} (\code{radiation\_packet.h:401-406}),
+applied at \code{radiation\_packet.c:4381-4385}; $\tau_{\rm m}$ is
 \code{GEARFeedback:ISRF\_packet\_read\_mean\_time\_Myr}
 (\code{feedback\_properties.h:1030-1032}). The sums of
 Eq.~\eqref{eq:packet-kernelmean} are \code{radiation\_packet\_gather\_field}
-(\code{radiation\_packet.h:1221-1249}, called at
+(\code{radiation\_packet.h:1226-1254}, called at
 \code{radiation\_propagation\_iact.h:208-209}, :242). The self term and the
 division are \code{radiation\_packet\_end\_force}
-(\code{radiation\_packet.c:4345-4377}), called at \code{radiation\_isrf.c:345}.
+(\code{radiation\_packet.c:4405-4437}), called at \code{radiation\_isrf.c:345}.
 The write into the band values is \code{radiation\_packet\_couple\_field}
-(\code{radiation\_packet.c:4431-4462}, called at \code{radiation\_isrf.c:346}).
+(\code{radiation\_packet.c:4491-4522}, called at \code{radiation\_isrf.c:346}).
 The kernel mean of the dissociating energy is capped at $f_{\rm max}$ times the
-kernel mean of the LW energy (\code{radiation\_packet.c:4452-4460}; $f_{\rm max}=1$
+kernel mean of the LW energy (\code{radiation\_packet.c:4512-4520}; $f_{\rm max}=1$
 without the population factor), so that a float LW sum flushed to 0 never lies
 below the double dissociating sum. With \code{GEARFeedback:ISRF\_cooling\_field}
 \code{own\_field} the own fields replace the kernel means in all of these values, and the cap uses the own LW energy.
 The two transmission values replace only the dissociating value, before the cap, with
 Eq.~\eqref{eq:h2-input-own-transmission} or Eq.~\eqref{eq:h2-input-transmission}. The function is
-\code{radiation\_packet\_dissociating\_from\_transmission} (\code{radiation\_packet.c:4397-4415}),
-called at :4458. For the log-mean form,
-\code{radiation\_packet\_set\_ln\_transmission} (:4195-4205) stores $\ln t_i$ at the end of the gradient loop
-(call at :4333), and \code{radiation\_packet\_gather\_ln\_transmission} (:4222-4235) adds one neighbour to
-the clipped sum in the force loop, with the self term at :4367. The constants
+\code{radiation\_packet\_dissociating\_from\_transmission} (\code{radiation\_packet.c:4457-4475}),
+called at :4518. For the log-mean form,
+\code{radiation\_packet\_set\_ln\_transmission} (:4255-4265) stores $\ln t_i$ at the end of the gradient loop
+(call at :4393), and \code{radiation\_packet\_gather\_ln\_transmission} (:4282-4295) adds one neighbour to
+the clipped sum in the force loop, with the self term at :4427. The constants
 are \code{RADIATION\_PACKET\_LN\_TRANSMISSION\_CLIP} and \code{RADIATION\_PACKET\_LN\_TRANSMISSION\_FLOOR}
 (\code{radiation\_packet.h:72-82}).
 
 \paragraph{The frame of the light (Sec.~\ref{sec:packet-frame}).} The merged
 origin is set in \code{radiation\_packet\_set\_origin}
-(\code{radiation\_packet.c:3419-3439}), called by the merge at the drift,
+(\code{radiation\_packet.c:3454-3474}), called by the merge at the drift,
 \code{radiation\_snapshot\_part\_propagation} (\code{radiation\_isrf.c:194-280}).
 The hop reads it in \code{radiation\_packet\_book\_share}
-(\code{radiation\_packet.h:1076-1085}). An empty slot keeps its old origin
-(\code{radiation\_packet.c:3796}), but the gradient and the hop skip empty
-slots (\code{radiation\_packet.h:558, :1053}). The inbox and reservoir sums are
-booked at \code{radiation\_packet.h:854-874}.
+(\code{radiation\_packet.h:1081-1090}). An empty slot keeps its old origin
+(\code{radiation\_packet.c:3831}), but the gradient and the hop skip empty
+slots (\code{radiation\_packet.h:560, :1058}). The inbox and reservoir sums are
+booked at \code{radiation\_packet.h:856-879}.
 
 \paragraph{Ledgers (Sec.~\ref{sec:packet-ledger}).} The ledgers are compiled
 only with \code{SWIFT\_DEBUG\_CHECKS\_ISRF}, set by
@@ -4157,19 +4175,19 @@ a sink is \code{feedback\_isrf\_packet\_removed\_data}
 \code{escaped\_photons} in the \code{packet} struct of the star
 (\code{feedback\_struct.h:1172-1217}). The emission is booked by
 \code{radiation\_packet\_star\_book\_emission}
-(\code{radiation\_packet.c:4475-4506}), called at
+(\code{radiation\_packet.c:4535-4566}), called at
 \code{src/feedback/GEAR\_thermal/feedback.c:614}. The removal is
-\code{radiation\_packet\_book\_removed\_gas} (\code{radiation\_packet.c:1762-1800},
-the inherited sum with the redshift ledger at :1795-1798). It is reached from
+\code{radiation\_packet\_book\_removed\_gas} (\code{radiation\_packet.c:1795-1833},
+the inherited sum with the redshift ledger at :1828-1831). It is reached from
 \code{feedback\_book\_removed\_gas\_to\_spart},
 \code{feedback\_book\_removed\_gas\_to\_sink} and
 \code{feedback\_book\_sink\_merger}
 (\code{src/feedback/GEAR/feedback\_common.c:1609-1634}). Gas that leaves a
 non-periodic box is booked by \code{radiation\_packet\_book\_gas\_left\_box}
-(\code{radiation\_packet.c:1833-1835}) through
+(\code{radiation\_packet.c:1866-1868}) through
 \code{feedback\_book\_removed\_gas\_left\_box} (\code{feedback\_common.c:1642-1644},
 called at \code{src/cell\_drift.c:340}). The sum over the ranks is
-\code{radiation\_packet\_reduce\_left\_box} (\code{radiation\_packet.c:1891-1915}),
+\code{radiation\_packet\_reduce\_left\_box} (\code{radiation\_packet.c:1924-1948}),
 and \code{feedback\_write\_flavour}
 (\code{src/feedback/GEAR\_thermal/feedback.h:92-153}) writes it as the snapshot
 attributes \code{PacketLeftBox*}. A star that leaves the box, a sink that
@@ -4183,22 +4201,22 @@ ledger \code{feedback\_isrf\_packet\_box\_data}. The same reduction sums it over
 the ranks, and \code{feedback\_write\_flavour} writes it as the snapshot
 attributes \code{PacketStarsLeftBox*}, \code{PacketSinksLeftBox*} and
 \code{PacketSwallowedByBlackHoles*}. The escape of a slot
-with no downstream neighbour is at \code{radiation\_packet.c:4308-4315}.
+with no downstream neighbour is at \code{radiation\_packet.c:4368-4375}.
 
 \paragraph{Test beams (Sec.~\ref{sec:packet-ledger}).} The keys are
 \code{GEARFeedback:ISRF\_packet\_test\_beam\_1} and \code{\_2}. They are read
-by \code{radiation\_packet\_read\_test\_beams} (\code{radiation\_packet.c:1502}).
-\code{radiation\_packet\_inject\_test\_beams} (:1582) places them at the first
+by \code{radiation\_packet\_read\_test\_beams} (\code{radiation\_packet.c:1535}).
+\code{radiation\_packet\_inject\_test\_beams} (:1615) places them at the first
 active step of each particle. The origin lies $d$ smoothing lengths behind the
 particle, with $d$ the key \code{GEARFeedback:ISRF\_packet\_test\_beam\_origin\_distance\_h}
 (default $1000$, a collimated beam of $0.11^\circ$ opening; $d=1$ gives the
 fan beam, opening $63^\circ$).
 
 \paragraph{Rounding (Sec.~\ref{sec:isrf-rounding}).} Stochastic rounding is
-\code{radiation\_packet\_add\_stochastic} (\code{radiation\_packet.h:303-326}),
-with the salt of a share from \code{radiation\_packet\_share\_salt} (:377). It
-is used for the weight sum (:565) and for the inbox and the reservoir
-(:854-869).
+\code{radiation\_packet\_add\_stochastic} (\code{radiation\_packet.h:305-328}),
+with the salt of a share from \code{radiation\_packet\_share\_salt} (:379). It
+is used for the weight sum (:567) and for the inbox and the reservoir
+(:859-874).
 
 \paragraph{Memory and restart.} At the default of 8 near bins a slot takes
 304 bytes. The H$_2$ line fields take $3\times4$ bytes for $\mathcal T$,
