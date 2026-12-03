@@ -2216,126 +2216,137 @@ int cell_unskip_hydro_tasks(struct cell *c, struct scheduler *s) {
 }
 
 /**
- * @brief Un-skips all the gravity tasks associated with a given cell and checks
- * if the space needs to be rebuilt.
+ * @brief Un-skips one of the gravity tasks (c->grav.grav) of a cell.
+ *
+ * This is the body of the loop over the tasks of cell_unskip_gravity_tasks().
+ * It only depends on the task and can be called concurrently for different
+ * tasks of the same cell.
+ *
+ * @param t The #task.
+ * @param s The #scheduler.
+ */
+void cell_unskip_gravity_task(struct task *t, struct scheduler *s) {
+  struct engine *e = s->space->e;
+  const int nodeID = e->nodeID;
+
+#ifdef WITH_MPI
+  const int with_star_formation = e->policy & engine_policy_star_formation;
+#endif
+
+  struct cell *ci = t->ci;
+  struct cell *cj = t->cj;
+  const int ci_active = cell_is_active_gravity(ci, e);
+  const int cj_active = (cj != NULL) ? cell_is_active_gravity(cj, e) : 0;
+#ifdef WITH_MPI
+  const int ci_nodeID = ci->nodeID;
+  const int cj_nodeID = (cj != NULL) ? cj->nodeID : -1;
+#else
+  const int ci_nodeID = nodeID;
+  const int cj_nodeID = nodeID;
+#endif
+
+  /* Only activate tasks that involve a local active cell. */
+  if ((ci_active && ci_nodeID == nodeID) ||
+      (cj_active && cj_nodeID == nodeID)) {
+    scheduler_activate(s, t);
+
+    /* Set the drifting flags */
+    if (t->type == task_type_self &&
+        t->subtype == task_subtype_external_grav) {
+      cell_activate_subcell_external_grav_tasks(ci, s);
+    } else if (t->type == task_type_self && t->subtype == task_subtype_grav) {
+      cell_activate_subcell_grav_tasks(ci, NULL, s);
+    } else if (t->type == task_type_pair) {
+      cell_activate_subcell_grav_tasks(ci, cj, s);
+    } else if (t->type == task_type_grav_mm) {
+#ifdef SWIFT_DEBUG_CHECKS
+      error("Incorrectly linked M-M task!");
+#endif
+    }
+  }
+
+  if (t->type == task_type_pair) {
+#ifdef WITH_MPI
+    /* Activate the send/recv tasks. */
+    if (ci_nodeID != nodeID) {
+      /* If the local cell is active, receive data from the foreign cell. */
+      if (cj_active)
+        scheduler_activate_recv(s, ci->mpi.recv, task_subtype_gpart);
+
+      /* Is the foreign cell active and will need stuff from us? */
+      if (ci_active) {
+
+        scheduler_activate_pack(s, cj->mpi.pack, task_subtype_gpart,
+                                ci_nodeID);
+
+        scheduler_activate_send(s, cj->mpi.send, task_subtype_gpart,
+                                ci_nodeID);
+
+        /* Drift the cell which will be sent at the level at which it is
+           sent, i.e. drift the cell specified in the send task (l->t)
+           itself. */
+        cell_activate_drift_gpart(cj, s);
+      }
+
+      /* Propagating new star counts? */
+      if (with_star_formation) {
+        if (ci_active && ci->hydro.count > 0) {
+          scheduler_activate_recv(s, ci->mpi.recv, task_subtype_grav_counts);
+        }
+        if (cj_active && cj->hydro.count > 0) {
+          scheduler_activate_send(s, cj->mpi.send, task_subtype_grav_counts,
+                                  ci_nodeID);
+        }
+      }
+
+    } else if (cj_nodeID != nodeID) {
+      /* If the local cell is active, receive data from the foreign cell. */
+      if (ci_active)
+        scheduler_activate_recv(s, cj->mpi.recv, task_subtype_gpart);
+
+      /* Is the foreign cell active and will need stuff from us? */
+      if (cj_active) {
+
+        scheduler_activate_pack(s, ci->mpi.pack, task_subtype_gpart,
+                                cj_nodeID);
+
+        scheduler_activate_send(s, ci->mpi.send, task_subtype_gpart,
+                                cj_nodeID);
+
+        /* Drift the cell which will be sent at the level at which it is
+           sent, i.e. drift the cell specified in the send task (l->t)
+           itself. */
+        cell_activate_drift_gpart(ci, s);
+      }
+
+      /* Propagating new star counts? */
+      if (with_star_formation) {
+        if (cj_active && cj->hydro.count > 0) {
+          scheduler_activate_recv(s, cj->mpi.recv, task_subtype_grav_counts);
+        }
+        if (ci_active && ci->hydro.count > 0) {
+          scheduler_activate_send(s, ci->mpi.send, task_subtype_grav_counts,
+                                  cj_nodeID);
+        }
+      }
+    }
+#endif
+  }
+}
+
+/**
+ * @brief Un-skips the gravity tasks of a cell other than its c->grav.grav
+ * ones (M-M tasks and the tasks of the cell itself).
  *
  * @param c the #cell.
  * @param s the #scheduler.
  *
  * @return 1 If the space needs rebuilding. 0 otherwise.
  */
-int cell_unskip_gravity_tasks(struct cell *c, struct scheduler *s) {
+int cell_unskip_gravity_tasks_others(struct cell *c, struct scheduler *s) {
   struct engine *e = s->space->e;
   const int nodeID = e->nodeID;
   int rebuild = 0;
-
-#ifdef WITH_MPI
-  const int with_star_formation = e->policy & engine_policy_star_formation;
-#endif
-
-  /* Un-skip the gravity tasks involved with this cell. */
-  for (struct link *l = c->grav.grav; l != NULL; l = l->next) {
-    struct task *t = l->t;
-    struct cell *ci = t->ci;
-    struct cell *cj = t->cj;
-    const int ci_active = cell_is_active_gravity(ci, e);
-    const int cj_active = (cj != NULL) ? cell_is_active_gravity(cj, e) : 0;
-#ifdef WITH_MPI
-    const int ci_nodeID = ci->nodeID;
-    const int cj_nodeID = (cj != NULL) ? cj->nodeID : -1;
-#else
-    const int ci_nodeID = nodeID;
-    const int cj_nodeID = nodeID;
-#endif
-
-    /* Only activate tasks that involve a local active cell. */
-    if ((ci_active && ci_nodeID == nodeID) ||
-        (cj_active && cj_nodeID == nodeID)) {
-      scheduler_activate(s, t);
-
-      /* Set the drifting flags */
-      if (t->type == task_type_self &&
-          t->subtype == task_subtype_external_grav) {
-        cell_activate_subcell_external_grav_tasks(ci, s);
-      } else if (t->type == task_type_self && t->subtype == task_subtype_grav) {
-        cell_activate_subcell_grav_tasks(ci, NULL, s);
-      } else if (t->type == task_type_pair) {
-        cell_activate_subcell_grav_tasks(ci, cj, s);
-      } else if (t->type == task_type_grav_mm) {
-#ifdef SWIFT_DEBUG_CHECKS
-        error("Incorrectly linked M-M task!");
-#endif
-      }
-    }
-
-    if (t->type == task_type_pair) {
-#ifdef WITH_MPI
-      /* Activate the send/recv tasks. */
-      if (ci_nodeID != nodeID) {
-        /* If the local cell is active, receive data from the foreign cell. */
-        if (cj_active)
-          scheduler_activate_recv(s, ci->mpi.recv, task_subtype_gpart);
-
-        /* Is the foreign cell active and will need stuff from us? */
-        if (ci_active) {
-
-          scheduler_activate_pack(s, cj->mpi.pack, task_subtype_gpart,
-                                  ci_nodeID);
-
-          scheduler_activate_send(s, cj->mpi.send, task_subtype_gpart,
-                                  ci_nodeID);
-
-          /* Drift the cell which will be sent at the level at which it is
-             sent, i.e. drift the cell specified in the send task (l->t)
-             itself. */
-          cell_activate_drift_gpart(cj, s);
-        }
-
-        /* Propagating new star counts? */
-        if (with_star_formation) {
-          if (ci_active && ci->hydro.count > 0) {
-            scheduler_activate_recv(s, ci->mpi.recv, task_subtype_grav_counts);
-          }
-          if (cj_active && cj->hydro.count > 0) {
-            scheduler_activate_send(s, cj->mpi.send, task_subtype_grav_counts,
-                                    ci_nodeID);
-          }
-        }
-
-      } else if (cj_nodeID != nodeID) {
-        /* If the local cell is active, receive data from the foreign cell. */
-        if (ci_active)
-          scheduler_activate_recv(s, cj->mpi.recv, task_subtype_gpart);
-
-        /* Is the foreign cell active and will need stuff from us? */
-        if (cj_active) {
-
-          scheduler_activate_pack(s, ci->mpi.pack, task_subtype_gpart,
-                                  cj_nodeID);
-
-          scheduler_activate_send(s, ci->mpi.send, task_subtype_gpart,
-                                  cj_nodeID);
-
-          /* Drift the cell which will be sent at the level at which it is
-             sent, i.e. drift the cell specified in the send task (l->t)
-             itself. */
-          cell_activate_drift_gpart(ci, s);
-        }
-
-        /* Propagating new star counts? */
-        if (with_star_formation) {
-          if (cj_active && cj->hydro.count > 0) {
-            scheduler_activate_recv(s, cj->mpi.recv, task_subtype_grav_counts);
-          }
-          if (ci_active && ci->hydro.count > 0) {
-            scheduler_activate_send(s, ci->mpi.send, task_subtype_grav_counts,
-                                    cj_nodeID);
-          }
-        }
-      }
-#endif
-    }
-  }
 
   for (struct link *l = c->grav.mm; l != NULL; l = l->next) {
     struct task *t = l->t;
@@ -2383,6 +2394,25 @@ int cell_unskip_gravity_tasks(struct cell *c, struct scheduler *s) {
   }
 
   return rebuild;
+}
+
+/**
+ * @brief Un-skips all the gravity tasks associated with a given cell and checks
+ * if the space needs to be rebuilt.
+ *
+ * @param c the #cell.
+ * @param s the #scheduler.
+ *
+ * @return 1 If the space needs rebuilding. 0 otherwise.
+ */
+int cell_unskip_gravity_tasks(struct cell *c, struct scheduler *s) {
+
+  /* Un-skip the gravity tasks involved with this cell. */
+  for (struct link *l = c->grav.grav; l != NULL; l = l->next)
+    cell_unskip_gravity_task(l->t, s);
+
+  /* And the other ones */
+  return cell_unskip_gravity_tasks_others(c, s);
 }
 
 /**
