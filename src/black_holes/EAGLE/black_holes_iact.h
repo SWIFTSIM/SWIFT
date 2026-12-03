@@ -845,21 +845,34 @@ runner_iact_nonsym_bh_gas_feedback(
       }
     } 
     if (in_mag_rays) {
+      /* Hardcoded unit symmetry axis along +z*/
+      const float nx = 0.f;
+      const float ny = 0.f;
+      const float nz = 1.f;
+
       /* Vector from BH to gas particle: r = x_gas - x_BH = - dx */
       const float rx = -dx[0];
       const float ry = -dx[1];
-      const float r_perp2 = rx * rx + ry * ry;
+      const float rz = -dx[2];
+      
+      /* Toroidal vector t = n x r*/
+      const float tx = ny * rz - nz * ry;
+      const float ty = nz * rx - nx * rz;
+      const float tz = nx * ry - ny * rx;
+      const float t2 = tx * tx + ty * ty + tz * tz;
 
       /* Protect against division by zero */
-      if (r_perp2 > 0.f) {
-        const float r_perp_inv = 1.f / sqrtf(r_perp2);
-        const float e_phi_x = -ry * r_perp_inv;
-        const float e_phi_y = rx * r_perp_inv;
-
+      if (t2 > 0.f) {
+        const float t_inv = 1.f / sqrtf(t2);
+        const float e_phi_x = -ry * t_inv;
+        const float e_phi_y = rx * t_inv;
+        const float e_phi_z = tz * t_inv;
+        
         float B_phys[3];
         mhd_get_physical_magnetic_field(pj, xpj, cosmo, B_phys);
         B_phys[0] += delta_B_norm * e_phi_x;
         B_phys[1] += delta_B_norm * e_phi_y;
+        B_phys[2] += delta_B_norm * e_phi_z;
         mhd_set_physical_magnetic_field(pj, xpj, cosmo, B_phys);
 
         mhd_reset_predicted_values(pj, xpj, cosmo, bh_props->mu_0);

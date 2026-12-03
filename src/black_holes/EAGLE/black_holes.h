@@ -1022,14 +1022,28 @@ __attribute__((always_inline)) INLINE static void black_holes_prepare_feedback(
     const double epsilon_B = props->AGN_epsilon_B;
     const double E_mag = epsilon_B * Energy_deposited;
 
+/* Hardcoded unit symmetry axis along +z*/
+    const double nx = 0.0;
+    const double ny = 0.0;
+    const double nz = 1.0;
+
     /* Compute total physical volume of valid closest neighbours */
     double V_tot = 0.0;
     if (E_mag > 0.0) {
       for (int i = 0; i < eagle_blackhole_number_of_mag_rays; i++) {
-        const double r_perp2 = bp->rays_mag[i].x[0] * bp->rays_mag[i].x[0] + bp->rays_mag[i].x[1] * bp->rays_mag[i].x[1];
+        const double rx = bp->rays_mag[i].x[0];
+        const double ry = bp->rays_mag[i].x[1];
+        const double rz = bp->rays_mag[i].x[2];
+
+        /* Toroidal vector t = n x r*/
+        const double tx = ny * rz - nz * ry;
+        const double ty = nz * rx - nx * rz;
+        const double tz = nx * ry - ny * rx;
+        const double t2 = tx * tx + ty * ty + tz * tz;
+        
         const double rho_phys = bp->rays_mag[i].rho * cosmo->a3_inv;
 
-        if (bp->rays_mag[i].id_min_length != -1 && r_perp2 > 0.0 && rho_phys > 0.0) {
+        if (bp->rays_mag[i].id_min_length != -1 && t2 > 0.0 && rho_phys > 0.0) {
           V_tot += bp->rays_mag[i].mass / rho_phys;
         }
       }
