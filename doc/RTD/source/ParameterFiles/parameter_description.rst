@@ -198,6 +198,26 @@ By default, SWIFT will assume non-degenerate species and
 :math:`T_{\nu,0}=(4/11)^{1/3}T_{\rm{CMB},0}`. Neutrinos do not contribute to
 :math:`\Omega_m = \Omega_{\rm{cdm}} + \Omega_b` in our conventions.
 
+Cold dark matter decaying into dark radiation can be included by specifying
+the optional parameters:
+
+* The present-day density parameter of the decaying dark matter *plus* its
+  dark-radiation decay products :math:`\Omega_{\rm{dcdm+dr},0}`:
+  ``Omega_dcdmdr_0``,
+* The decay rate :math:`\Gamma_{\rm{dcdm}}` in km/s/Mpc, i.e. in the same
+  units as :math:`H_0`: ``Gamma_dcdm``.
+
+``Omega_dcdmdr_0`` defaults to :math:`0` (no decaying component). When it is
+non-zero, ``Gamma_dcdm`` is required. In this model, ``Omega_cdm`` is the
+density parameter of the *stable* cold dark matter only, and the matter
+density entering the expansion rate and the start-up check against the initial
+conditions is :math:`\Omega_{\rm{cdm}} + \Omega_b + \Omega_{\rm{dcdm}}(a)`,
+which decreases with time. The initial density of the decaying component is
+obtained by integrating the background equations such that the present-day
+value matches ``Omega_dcdmdr_0``. The dark matter particle masses in the
+initial conditions must correspond to the total (stable plus decaying) dark
+matter density at the starting redshift, not at :math:`z=0`.
+
 For a Planck+13 cosmological model (ignoring radiation density as is
 commonly done) and running from :math:`z=127` to :math:`z=0`, one would hence
 use the following parameters:
@@ -214,6 +234,8 @@ use the following parameters:
      Omega_r:        0.            # (Optional)
      w_0:            -1.0          # (Optional)
      w_a:            0.            # (Optional)
+     Omega_dcdmdr_0: 0.            # (Optional) Decaying dark matter + dark radiation density parameter at z=0
+     Gamma_dcdm:     0.            # (Required if Omega_dcdmdr_0 > 0) Decay rate in km/s/Mpc
 
 When running a non-cosmological simulation (i.e. without the ``--cosmology`` run-time
 flag) this section of the YAML file is entirely ignored.
@@ -250,7 +272,9 @@ fraction of the mean inter-particle separation to use. The code will then
 derive the softening length of each particle assuming the mean density of
 the Universe. That is :math:`\epsilon_{\rm background} =
 f\sqrt[3]{\frac{m}{\Omega_m\rho_{\rm crit}}}`, where :math:`f` is the
-user-defined value (typically of order 0.05).
+user-defined value (typically of order 0.05). With decaying dark matter,
+:math:`\Omega_m` here includes the decaying component at the start of the
+simulation.
 
 The accuracy of the gravity calculation is governed by the following four parameters:
 
@@ -653,6 +677,19 @@ meaningful if a subgrid model produces star (or other) particles with
 masses substantially smaller than the gas masses. See the theory
 documents for the precise meanings.
 
+In runs with decaying dark matter (see :ref:`decaying_dark_matter`), the
+particle masses are updated on the mesh steps and held fixed in between. An
+additional time-step condition limits the mesh step (and hence the particle
+steps, in the same way as the displacement constraint) such that the relative
+error on the masses stays below a tolerance:
+
+* Maximal relative error on the decaying dark matter particle masses:
+  ``dcdm_max_mass_error`` (default: ``1e-3``)
+
+The condition only binds where the decay is fast compared to the expansion,
+i.e. at late times for the usual decay rates. The limit it imposes over the
+run is reported at start-up, and the code aborts if it falls below ``dt_min``.
+
 A full time-step section for a non-cosmological run would be:
 
 .. code:: YAML
@@ -672,6 +709,7 @@ Whilst for a cosmological run, one would need:
     dt_min:              1e-10
     max_dt_RMS_factor:   0.25     # Default optional value
     dt_RMS_use_gas_only: 0        # Default optional value
+    dcdm_max_mass_error: 1e-3     # Default optional value, decaying dark matter only
 
 .. _Parameters_ICs:
 

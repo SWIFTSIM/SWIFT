@@ -175,6 +175,12 @@ struct engine {
   /* Dimensionless factor for the RMS time-step condition. */
   double max_RMS_displacement_factor;
 
+  /*! Integer time at which the decaying dark matter masses are evaluated */
+  integertime_t ti_dcdm_mass;
+
+  /*! Maximal relative error allowed on the decaying dark matter masses */
+  double dcdm_max_mass_error;
+
   /* When computing the max RMS dt, should only the gas particles
    * be considered as the baryon component? */
   int max_RMS_dt_use_only_gas;
@@ -706,6 +712,9 @@ void engine_compute_next_statistics_time(struct engine *e);
 void engine_compute_next_los_time(struct engine *e);
 void engine_compute_next_ps_time(struct engine *e);
 void engine_recompute_displacement_constraint(struct engine *e);
+void engine_dcdm_update_masses(struct engine *e, const integertime_t ti_mass);
+double engine_dcdm_max_timestep(const struct engine *e, const double a);
+void engine_dcdm_report_timestep_limit(const struct engine *e);
 void engine_unskip(struct engine *e);
 void engine_unskip_rt_sub_cycle(struct engine *e);
 void engine_drift_all(struct engine *e, const int drift_mpoles,

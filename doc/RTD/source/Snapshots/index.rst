@@ -132,6 +132,16 @@ All quantities are expressed in the internal system of units (note that this may
 differ from the units used in the particle arrays). Values like the look-back
 time are given for the redshift (or scale-factor) of this snapshot.
 
+The density parameters ``Omega_m``, ``Omega_b``, ``Omega_cdm``, ``Omega_nu_0``
+etc. are present-day (:math:`z=0`) values. With decaying dark matter (see
+:ref:`decaying_dark_matter`), ``Omega_m`` is :math:`\Omega_{\rm cdm} +
+\Omega_{\rm b} + \Omega_{\rm dcdm}(a=1)`, i.e. it includes the decaying
+component that remains today, and the group additionally contains the constant
+attributes ``Omega_dcdmdr_0``, ``Omega_dcdm_0``, ``Omega_dr_0``,
+``Omega_dcdm_ini``, ``Gamma_dcdm [km/s/Mpc]`` and ``Gamma_dcdm [internal
+units]``, as well as ``Omega_dcdm`` and ``Omega_dr`` evaluated at the
+scale-factor of the snapshot.
+
 Policy
 ~~~~~~
 

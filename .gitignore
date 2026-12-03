@@ -77,6 +77,9 @@ examples/Cooling/CoolingRates/cooling_output.dat
 examples/SubgridTests/StellarEvolution/StellarEvolutionSolution*
 examples/SubgridTests/CosmologicalStellarEvolution/StellarEvolutionSolution*
 examples/SmallCosmoVolume/SmallCosmoVolume_DM/power_spectra
+examples/Cosmology/DecayingDMCosmo/run/
+examples/Cosmology/DecayingDMCosmo/lcdm/
+examples/Cosmology/DecayingDMCosmo/power_spectra
 examples/SmallCosmoVolume/SmallCosmoVolume_cooling/snapshots/
 examples/SmallCosmoVolume/SmallCosmoVolume_hydro/snapshots/
 examples/**/CloudyData_UVB=HM2012.h5
@@ -213,6 +216,7 @@ tests/testCooling
 tests/testComovingCooling
 tests/testHashmap
 tests/testNeutrinoCosmology
+tests/testDecayingDMCosmology
 tests/testNeutrinoFermiDirac
 tests/testLog
 tests/testTimeline

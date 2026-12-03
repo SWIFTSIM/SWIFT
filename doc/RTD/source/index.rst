@@ -44,6 +44,7 @@ tumbler of 16yrs old Lagavulin.
    EquationOfState/index
    ExternalPotentials/index
    Neutrinos/index
+   DecayingDarkMatter/index
    RadiativeTransfer/index
    NewOption/index
    Task/index

@@ -38,8 +38,11 @@
 #include "restart.h"
 
 #ifdef HAVE_LIBGSL
+#include <gsl/gsl_errno.h>
 #include <gsl/gsl_integration.h>
 #include <gsl/gsl_interp.h>
+#include <gsl/gsl_odeiv2.h>
+#include <gsl/gsl_roots.h>
 #endif
 
 /*! Number of values stored in the cosmological interpolation tables */
@@ -75,6 +78,40 @@ static INLINE double interp_table(const double *table, const double x,
 
   if (ii < 1)
     return table[0] * xx;
+  else
+    return table[ii - 1] + (table[ii] - table[ii - 1]) * (xx - ii);
+}
+
+/**
+ * @brief Returns the interpolated value from a table of a quantity that does
+ * not vanish at the start of the table (e.g. a density).
+ *
+ * Uses linear interpolation. Unlike interp_table(), the first bin interpolates
+ * between the value at x_min and the first entry of the table.
+ *
+ * @param table The table of value to interpolate from (should be of length
+ * cosmology_table_length).
+ * @param value_at_start The value of the quantity at x_min.
+ * @param x The value to interpolate at.
+ * @param x_min The mininum of the range of x.
+ * @param x_max The maximum of the range of x.
+ */
+static INLINE double interp_density_table(const double *table,
+                                          const double value_at_start,
+                                          const double x, const double x_min,
+                                          const double x_max) {
+
+  const double xx =
+      ((x - x_min) / (x_max - x_min)) * ((double)cosmology_table_length);
+
+  const int i = (int)xx;
+  const int ii = min(cosmology_table_length - 1, i);
+
+  /* Indicate that the whole array is aligned on boundaries */
+  swift_align_information(double, table, SWIFT_STRUCT_ALIGNMENT);
+
+  if (ii < 1)
+    return value_at_start + (table[0] - value_at_start) * xx;
   else
     return table[ii - 1] + (table[ii] - table[ii - 1]) * (xx - ii);
 }
@@ -257,9 +294,13 @@ void cosmology_update(struct cosmology *c, const struct phys_const *phys_const,
   /* Update the neutrino density */
   c->Omega_nu = cosmology_get_neutrino_density(c, a);
 
+  /* Update the decaying dark matter and dark radiation densities */
+  c->Omega_dcdm = cosmology_get_dcdm_density(c, a);
+  c->Omega_dr = cosmology_get_dr_density(c, a);
+
   /* E(z) */
-  const double Omega_r = c->Omega_r + c->Omega_nu;
-  const double Omega_m = c->Omega_cdm + c->Omega_b;
+  const double Omega_r = c->Omega_r + c->Omega_nu + c->Omega_dr;
+  const double Omega_m = c->Omega_cdm + c->Omega_b + c->Omega_dcdm;
   const double Omega_k = c->Omega_k;
   const double Omega_l = c->Omega_lambda;
   const double w0 = c->w_0;
@@ -309,8 +350,10 @@ double drift_integrand(double a, void *param) {
 
   const struct cosmology *c = (const struct cosmology *)param;
   const double Omega_nu = cosmology_get_neutrino_density(c, a);
-  const double Omega_r = c->Omega_r + Omega_nu;
-  const double Omega_m = c->Omega_cdm + c->Omega_b;
+  const double Omega_dcdm = cosmology_get_dcdm_density(c, a);
+  const double Omega_dr = cosmology_get_dr_density(c, a);
+  const double Omega_r = c->Omega_r + Omega_nu + Omega_dr;
+  const double Omega_m = c->Omega_cdm + c->Omega_b + Omega_dcdm;
   const double Omega_k = c->Omega_k;
   const double Omega_l = c->Omega_lambda;
   const double w_0 = c->w_0;
@@ -334,8 +377,10 @@ double gravity_kick_integrand(double a, void *param) {
 
   const struct cosmology *c = (const struct cosmology *)param;
   const double Omega_nu = cosmology_get_neutrino_density(c, a);
-  const double Omega_r = c->Omega_r + Omega_nu;
-  const double Omega_m = c->Omega_cdm + c->Omega_b;
+  const double Omega_dcdm = cosmology_get_dcdm_density(c, a);
+  const double Omega_dr = cosmology_get_dr_density(c, a);
+  const double Omega_r = c->Omega_r + Omega_nu + Omega_dr;
+  const double Omega_m = c->Omega_cdm + c->Omega_b + Omega_dcdm;
   const double Omega_k = c->Omega_k;
   const double Omega_l = c->Omega_lambda;
   const double w_0 = c->w_0;
@@ -359,8 +404,10 @@ double comoving_distance_integrand(double a, void *param) {
 
   const struct cosmology *c = (const struct cosmology *)param;
   const double Omega_nu = cosmology_get_neutrino_density(c, a);
-  const double Omega_r = c->Omega_r + Omega_nu;
-  const double Omega_m = c->Omega_cdm + c->Omega_b;
+  const double Omega_dcdm = cosmology_get_dcdm_density(c, a);
+  const double Omega_dr = cosmology_get_dr_density(c, a);
+  const double Omega_r = c->Omega_r + Omega_nu + Omega_dr;
+  const double Omega_m = c->Omega_cdm + c->Omega_b + Omega_dcdm;
   const double Omega_k = c->Omega_k;
   const double Omega_l = c->Omega_lambda;
   const double w_0 = c->w_0;
@@ -384,8 +431,10 @@ double hydro_kick_integrand(double a, void *param) {
 
   const struct cosmology *c = (const struct cosmology *)param;
   const double Omega_nu = cosmology_get_neutrino_density(c, a);
-  const double Omega_r = c->Omega_r + Omega_nu;
-  const double Omega_m = c->Omega_cdm + c->Omega_b;
+  const double Omega_dcdm = cosmology_get_dcdm_density(c, a);
+  const double Omega_dr = cosmology_get_dr_density(c, a);
+  const double Omega_r = c->Omega_r + Omega_nu + Omega_dr;
+  const double Omega_m = c->Omega_cdm + c->Omega_b + Omega_dcdm;
   const double Omega_k = c->Omega_k;
   const double Omega_l = c->Omega_lambda;
   const double w_0 = c->w_0;
@@ -411,8 +460,10 @@ double hydro_kick_corr_integrand(double a, void *param) {
 
   const struct cosmology *c = (const struct cosmology *)param;
   const double Omega_nu = cosmology_get_neutrino_density(c, a);
-  const double Omega_r = c->Omega_r + Omega_nu;
-  const double Omega_m = c->Omega_cdm + c->Omega_b;
+  const double Omega_dcdm = cosmology_get_dcdm_density(c, a);
+  const double Omega_dr = cosmology_get_dr_density(c, a);
+  const double Omega_r = c->Omega_r + Omega_nu + Omega_dr;
+  const double Omega_m = c->Omega_cdm + c->Omega_b + Omega_dcdm;
   const double Omega_k = c->Omega_k;
   const double Omega_l = c->Omega_lambda;
   const double w_0 = c->w_0;
@@ -435,8 +486,10 @@ double time_integrand(double a, void *param) {
 
   const struct cosmology *c = (const struct cosmology *)param;
   const double Omega_nu = cosmology_get_neutrino_density(c, a);
-  const double Omega_r = c->Omega_r + Omega_nu;
-  const double Omega_m = c->Omega_cdm + c->Omega_b;
+  const double Omega_dcdm = cosmology_get_dcdm_density(c, a);
+  const double Omega_dr = cosmology_get_dr_density(c, a);
+  const double Omega_r = c->Omega_r + Omega_nu + Omega_dr;
+  const double Omega_m = c->Omega_cdm + c->Omega_b + Omega_dcdm;
   const double Omega_k = c->Omega_k;
   const double Omega_l = c->Omega_lambda;
   const double w_0 = c->w_0;
@@ -518,6 +571,103 @@ double neutrino_density_integrate(gsl_integration_workspace *space, double y) {
   result += intermediate;
 
   return result;
+}
+
+#endif
+
+#ifdef HAVE_LIBGSL
+/**
+ * @brief Right-hand side of the ODE system for the decaying dark matter (dcdm)
+ * and dark radiation (dr) densities, integrated in log(a).
+ *
+ * The state vector is y = {rho_dcdm(a), rho_dr(a)} / rho_crit,0. In terms of
+ * the effective present-day density parameters Omega_dcdm(a) = y[0] * a^3 and
+ * Omega_dr(a) = y[1] * a^4, the Hubble rate is self-consistent and includes
+ * both species.
+ *
+ * @param log_a Natural log of the scale-factor.
+ * @param y The current state vector.
+ * @param f (return) The derivatives d y / d log(a).
+ * @param params The #cosmology.
+ * @return GSL_SUCCESS.
+ */
+static int dcdm_func(double log_a, const double y[], double f[], void *params) {
+  const struct cosmology *c = (const struct cosmology *)params;
+  const double a = exp(log_a);
+  const double Omega_nu = cosmology_get_neutrino_density(c, a);
+  const double Omega_dcdm = y[0] * (a * a * a);
+  const double Omega_dr = y[1] * (a * a * a * a);
+  const double Omega_r = c->Omega_r + Omega_nu + Omega_dr;
+  const double Omega_m = c->Omega_cdm + c->Omega_b + Omega_dcdm;
+  const double Omega_k = c->Omega_k;
+  const double Omega_l = c->Omega_lambda;
+  const double w_0 = c->w_0;
+  const double w_a = c->w_a;
+  const double H0 = c->H0;
+
+  const double E_z = E(Omega_r, Omega_m, Omega_k, Omega_l, w_0, w_a, a);
+  const double H = H0 * E_z;
+
+  const double Gamma_dcdm = c->Gamma_dcdm;
+
+  /* Derivative of the decaying dark matter density */
+  f[0] = -3. * y[0] - Gamma_dcdm / H * y[0];
+  /* Derivative of the dark radiation density */
+  f[1] = -4. * y[1] + Gamma_dcdm / H * y[0];
+
+  return GSL_SUCCESS;
+}
+
+/**
+ * @brief Integrate the dcdm and dr densities from the start of the dcdm tables
+ * (where there is no dark radiation yet) to a given scale-factor.
+ *
+ * @param Omega_dcdm_ini The effective dcdm density parameter at the start.
+ * @param a_end The scale-factor to integrate to.
+ * @param Omega_dcdm_dr (return) {rho_dcdm, rho_dr} / rho_crit,0 at a_end.
+ * @param c The #cosmology.
+ */
+static void integrate_Omega_dcdmdr(const double Omega_dcdm_ini,
+                                   const double a_end, double Omega_dcdm_dr[2],
+                                   const struct cosmology *c) {
+
+  /* GSL ODE integrator */
+  gsl_odeiv2_system sys = {dcdm_func, NULL, 2, (void *)c};
+  gsl_odeiv2_driver *d = gsl_odeiv2_driver_alloc_y_new(
+      &sys, gsl_odeiv2_step_rk8pd, 1e-13, 1e-13, 1e-13);
+
+  /* Initial conditions: no dark radiation yet */
+  const double a_start = exp(c->log_a_dcdm_begin);
+  Omega_dcdm_dr[0] = Omega_dcdm_ini / (a_start * a_start * a_start);
+  Omega_dcdm_dr[1] = 0.;
+
+  /* Integrate */
+  double log_a = c->log_a_dcdm_begin;
+  const int status =
+      gsl_odeiv2_driver_apply(d, &log_a, log(a_end), Omega_dcdm_dr);
+
+  gsl_odeiv2_driver_free(d);
+
+  if (status != GSL_SUCCESS)
+    error("GSL ODE driver returned error code %d.", status);
+}
+
+/**
+ * @brief Function whose root is the initial dcdm density: the difference
+ * between the present-day dcdm + dr density obtained from a given initial
+ * value and the target Omega_dcdmdr_0.
+ *
+ * @param Omega_dcdm_ini The trial initial dcdm density parameter.
+ * @param params The #cosmology.
+ */
+static double shoot_Omega_dcdm(double Omega_dcdm_ini, void *params) {
+  const struct cosmology *c = (const struct cosmology *)params;
+
+  /* Integrate the dcdm and dr densities up to z = 0 */
+  double Omega_dcdm_dr[2];
+  integrate_Omega_dcdmdr(Omega_dcdm_ini, 1.0, Omega_dcdm_dr, c);
+
+  return (Omega_dcdm_dr[0] + Omega_dcdm_dr[1]) - c->Omega_dcdmdr_0;
 }
 
 #endif
@@ -622,6 +772,121 @@ void cosmology_init_neutrino_tables(struct cosmology *c) {
 
   /* Free the workspace */
   gsl_integration_workspace_free(space);
+
+#else
+
+  error("Code not compiled with GSL. Can't compute cosmology integrals.");
+
+#endif
+}
+
+/**
+ * @brief Compute the range of the dcdm and dr density interpolation tables.
+ *
+ * The early table runs from well before a_begin (where the dark radiation
+ * density is still zero) to just before a_begin; the late table runs from there
+ * to max(a_end, 1), so that the integrals to the present day are covered.
+ *
+ * @param c The #cosmology.
+ */
+static void cosmology_dcdm_table_range(struct cosmology *c) {
+
+  const double a_begin = exp(c->log_a_begin);
+  const double a_end = exp(c->log_a_end);
+
+  const double a_start = min(1e-5, 0.01 * a_begin);
+  const double a_mid = 0.99 * a_begin;
+  const double a_final = max(1., a_end);
+
+  c->log_a_dcdm_begin = log(a_start);
+  c->log_a_dcdm_mid = log(a_mid);
+  c->log_a_dcdm_end = log(a_final);
+}
+
+/**
+ * @brief Initialise the dcdm and dr density interpolation tables.
+ *
+ * The ODE for the two densities is integrated once from the start of the early
+ * table, storing the solution at every node of the early and late tables.
+ *
+ * @param c The #cosmology.
+ */
+void cosmology_init_dcdmdr_tables(struct cosmology *c) {
+
+  /* Skip if we have no decaying dark matter and dark radiation */
+  if (c->Omega_dcdmdr_0 == 0.) return;
+
+#ifdef HAVE_LIBGSL
+
+  /* Allocate memory for the interpolation tables */
+  if (swift_memalign("cosmo.table", (void **)&c->dcdm_density_early_table,
+                     SWIFT_STRUCT_ALIGNMENT,
+                     cosmology_table_length * sizeof(double)) != 0)
+    error("Failed to allocate cosmology interpolation table");
+  if (swift_memalign("cosmo.table", (void **)&c->dcdm_density_late_table,
+                     SWIFT_STRUCT_ALIGNMENT,
+                     cosmology_table_length * sizeof(double)) != 0)
+    error("Failed to allocate cosmology interpolation table");
+  if (swift_memalign("cosmo.table", (void **)&c->dr_density_early_table,
+                     SWIFT_STRUCT_ALIGNMENT,
+                     cosmology_table_length * sizeof(double)) != 0)
+    error("Failed to allocate cosmology interpolation table");
+  if (swift_memalign("cosmo.table", (void **)&c->dr_density_late_table,
+                     SWIFT_STRUCT_ALIGNMENT,
+                     cosmology_table_length * sizeof(double)) != 0)
+    error("Failed to allocate cosmology interpolation table");
+
+  /* Range of the tables */
+  cosmology_dcdm_table_range(c);
+
+  /* Spacing of the two tables */
+  const double early_delta_a =
+      (c->log_a_dcdm_mid - c->log_a_dcdm_begin) / cosmology_table_length;
+  const double late_delta_a =
+      (c->log_a_dcdm_end - c->log_a_dcdm_mid) / cosmology_table_length;
+
+  /* GSL ODE integrator */
+  gsl_odeiv2_system sys = {dcdm_func, NULL, 2, c};
+  gsl_odeiv2_driver *d = gsl_odeiv2_driver_alloc_y_new(
+      &sys, gsl_odeiv2_step_rk8pd, 1e-13, 1e-13, 1e-13);
+
+  /* Initial conditions at the start of the early table: no dark radiation */
+  const double a_start = exp(c->log_a_dcdm_begin);
+  double y[2] = {c->Omega_dcdm_ini / (a_start * a_start * a_start), 0.};
+  double log_a = c->log_a_dcdm_begin;
+
+  c->dcdm_density_early_start = c->Omega_dcdm_ini;
+  c->dr_density_early_start = 0.;
+
+  /* Fill the early tables between (a_start, a_mid) */
+  for (int i = 0; i < cosmology_table_length; i++) {
+    const double log_a_target = c->log_a_dcdm_begin + early_delta_a * (i + 1);
+    const int status = gsl_odeiv2_driver_apply(d, &log_a, log_a_target, y);
+    if (status != GSL_SUCCESS)
+      error("GSL ODE driver returned error code %d.", status);
+    const double a = exp(log_a);
+    c->dcdm_density_early_table[i] = y[0] * (a * a * a);
+    c->dr_density_early_table[i] = y[1] * (a * a * a * a);
+  }
+
+  /* The late tables start where the early ones end */
+  c->dcdm_density_late_start =
+      c->dcdm_density_early_table[cosmology_table_length - 1];
+  c->dr_density_late_start =
+      c->dr_density_early_table[cosmology_table_length - 1];
+
+  /* Fill the late tables between (a_mid, a_final) */
+  for (int i = 0; i < cosmology_table_length; i++) {
+    const double log_a_target = c->log_a_dcdm_mid + late_delta_a * (i + 1);
+    const int status = gsl_odeiv2_driver_apply(d, &log_a, log_a_target, y);
+    if (status != GSL_SUCCESS)
+      error("GSL ODE driver returned error code %d.", status);
+    const double a = exp(log_a);
+    c->dcdm_density_late_table[i] = y[0] * (a * a * a);
+    c->dr_density_late_table[i] = y[1] * (a * a * a * a);
+  }
+
+  gsl_odeiv2_driver_free(d);
 
 #else
 
@@ -750,7 +1015,7 @@ void cosmology_init_tables(struct cosmology *c) {
   c->time_interp_table_max = result;
 
   /* Integrate the time \int_{0}^{1} dt */
-  gsl_integration_qag(&F, 0., 1, 0, 1.0e-13, GSL_workspace_size,
+  gsl_integration_qag(&F, 0., 1, 0, 1.0e-10, GSL_workspace_size,
                       GSL_INTEG_GAUSS61, space, &result, &abserr);
   c->universe_age_at_present_day = result;
 
@@ -877,6 +1142,23 @@ void cosmology_init(struct swift_params *params, const struct unit_system *us,
   c->w_a = parser_get_opt_param_double(params, "Cosmology:w_a", 0.);
   c->h = parser_get_param_double(params, "Cosmology:h");
 
+  /* Decaying dark matter plus dark radiation */
+  c->Omega_dcdmdr_0 =
+      parser_get_opt_param_double(params, "Cosmology:Omega_dcdmdr_0", 0.);
+
+  if (c->Omega_dcdmdr_0 < 0.)
+    error("Cosmology:Omega_dcdmdr_0 must be positive or zero.");
+
+  /* Decay rate of the dark matter, read in km/s/Mpc and converted to internal
+   * units of inverse time like H0 */
+  if (c->Omega_dcdmdr_0 > 0.) {
+    const double Gamma_dcdm_kmsMpc =
+        parser_get_param_double(params, "Cosmology:Gamma_dcdm");
+    c->Gamma_dcdm = Gamma_dcdm_kmsMpc / 100. * phys_const->const_reduced_hubble;
+  } else {
+    c->Gamma_dcdm = 0.;
+  }
+
   /* Neutrino temperature (inferred from T_CMB_0 if not specified) */
   c->T_nu_0 = parser_get_opt_param_double(params, "Cosmology:T_nu_0", 0.);
 
@@ -999,7 +1281,7 @@ void cosmology_init(struct swift_params *params, const struct unit_system *us,
       /* Compute the density of ultra-relativistic fermionic species */
       c->Omega_ur = c->N_ur * (7. / 8.) * dec_4 * c->Omega_g;
 
-      /* Compute the total radiation density */
+      /* Compute the total radiation density (excluding dark radiation) */
       c->Omega_r = c->Omega_g + c->Omega_ur;
     }
 
@@ -1022,8 +1304,87 @@ void cosmology_init(struct swift_params *params, const struct unit_system *us,
   }
 
   /* Curvature density (for closure) */
-  const double Omega_m = c->Omega_cdm + c->Omega_b;
-  c->Omega_k = 1. - (Omega_m + c->Omega_r + c->Omega_lambda + c->Omega_nu_0);
+  c->Omega_k = 1. - (c->Omega_cdm + c->Omega_b + c->Omega_r + c->Omega_lambda +
+                     c->Omega_nu_0 + c->Omega_dcdmdr_0);
+
+  /* Find the initial decaying dark matter density */
+  if (c->Omega_dcdmdr_0 > 0.) {
+#ifdef HAVE_LIBGSL
+    /* Range of the dcdm tables (needed to start the ODE integration) */
+    cosmology_dcdm_table_range(c);
+
+    /* The function to be solved */
+    gsl_function F = {shoot_Omega_dcdm, c};
+
+    /* Bracket the root. Decay products redshift away faster than matter, so
+     * the initial density is always larger than the present-day one. */
+    double Omega_dcdm_ini_min = 0.0;
+    double Omega_dcdm_ini_max = c->Omega_dcdmdr_0;
+    while (shoot_Omega_dcdm(Omega_dcdm_ini_max, c) < 0.) {
+      Omega_dcdm_ini_max *= 2.;
+      if (Omega_dcdm_ini_max > 1e6)
+        error(
+            "Could not bracket the initial decaying dark matter density. Is "
+            "Gamma_dcdm (%e) much larger than H0 (%e)?",
+            c->Gamma_dcdm, c->H0);
+    }
+
+    /* Set up the GSL root finder */
+    const gsl_root_fsolver_type *T = gsl_root_fsolver_brent;
+    gsl_root_fsolver *s = gsl_root_fsolver_alloc(T);
+    if (gsl_root_fsolver_set(s, &F, Omega_dcdm_ini_min, Omega_dcdm_ini_max) !=
+        GSL_SUCCESS)
+      error("Could not set up the root finder for the initial dcdm density.");
+
+    double Omega_dcdm_ini = 0.;
+    int status, iter = 0;
+    const int max_iter = 100;
+    do {
+      iter++;
+      status = gsl_root_fsolver_iterate(s);
+      if (status != GSL_SUCCESS)
+        error("GSL root finder returned error code %d.", status);
+      Omega_dcdm_ini = gsl_root_fsolver_root(s);
+      Omega_dcdm_ini_min = gsl_root_fsolver_x_lower(s);
+      Omega_dcdm_ini_max = gsl_root_fsolver_x_upper(s);
+      status = gsl_root_test_interval(Omega_dcdm_ini_min, Omega_dcdm_ini_max, 0,
+                                      1e-10);
+    } while (status == GSL_CONTINUE && iter < max_iter);
+
+    if (status != GSL_SUCCESS)
+      error("GSL root finder did not converge (error code %d).", status);
+
+    /* Clean up the root finder */
+    gsl_root_fsolver_free(s);
+
+    /* Store the initial decaying dark matter density */
+    c->Omega_dcdm_ini = Omega_dcdm_ini;
+
+    /* Prepare the density interpolation tables */
+    c->dcdm_density_early_table = NULL;
+    c->dcdm_density_late_table = NULL;
+    c->dr_density_early_table = NULL;
+    c->dr_density_late_table = NULL;
+    cosmology_init_dcdmdr_tables(c);
+#else
+    error(
+        "Code not compiled with GSL. Can't compute the decaying dark matter "
+        "density.");
+#endif
+  } else {
+    c->Omega_dcdm_ini = 0.;
+    c->log_a_dcdm_begin = 0.;
+    c->log_a_dcdm_mid = 0.;
+    c->log_a_dcdm_end = 0.;
+    c->dcdm_density_early_table = NULL;
+    c->dcdm_density_late_table = NULL;
+    c->dr_density_early_table = NULL;
+    c->dr_density_late_table = NULL;
+    c->dcdm_density_early_start = 0.;
+    c->dcdm_density_late_start = 0.;
+    c->dr_density_early_start = 0.;
+    c->dr_density_late_start = 0.;
+  }
 
   /* Initialise the interpolation tables */
   c->drift_fac_interp_table = NULL;
@@ -1064,6 +1425,12 @@ void cosmology_init_no_cosmo(struct cosmology *c) {
   c->w_a = 0.;
   c->h = 1.;
   c->w = -1.;
+
+  c->Omega_dcdmdr_0 = 0.;
+  c->Gamma_dcdm = 0.;
+  c->Omega_dcdm_ini = 0.;
+  c->Omega_dcdm = 0.;
+  c->Omega_dr = 0.;
 
   c->Omega_ur = 0.;
   c->Omega_g = 0.;
@@ -1125,6 +1492,17 @@ void cosmology_init_no_cosmo(struct cosmology *c) {
   c->time_interp_table = NULL;
   c->neutrino_density_early_table = NULL;
   c->neutrino_density_late_table = NULL;
+  c->log_a_dcdm_begin = 0.;
+  c->log_a_dcdm_mid = 0.;
+  c->log_a_dcdm_end = 0.;
+  c->dcdm_density_early_table = NULL;
+  c->dcdm_density_late_table = NULL;
+  c->dr_density_early_table = NULL;
+  c->dr_density_late_table = NULL;
+  c->dcdm_density_early_start = 0.;
+  c->dcdm_density_late_start = 0.;
+  c->dr_density_early_start = 0.;
+  c->dr_density_late_start = 0.;
   c->time_interp_table_offset = 0.;
   c->scale_factor_interp_table = NULL;
   c->comoving_distance_interp_table = NULL;
@@ -1375,6 +1753,98 @@ double cosmology_get_neutrino_density(const struct cosmology *c, double a) {
 }
 
 /**
+ * @brief Compute the decaying dark matter density parameter Omega_dcdm at the
+ * given scale-factor. This is the effective present day value, i.e. must be
+ * multiplied by (1+z)^3
+ *
+ * @param c The current #cosmology.
+ * @param a The scale factor
+ * @return The density parameter
+ */
+double cosmology_get_dcdm_density(const struct cosmology *c, double a) {
+
+  if (c->Omega_dcdmdr_0 == 0.) return 0.;
+
+  const double log_a = log(a);
+
+  if (log_a <= c->log_a_dcdm_begin)
+    return c->dcdm_density_early_start;
+  else if (log_a < c->log_a_dcdm_mid)
+    return interp_density_table(c->dcdm_density_early_table,
+                                c->dcdm_density_early_start, log_a,
+                                c->log_a_dcdm_begin, c->log_a_dcdm_mid);
+  else if (log_a < c->log_a_dcdm_end)
+    return interp_density_table(c->dcdm_density_late_table,
+                                c->dcdm_density_late_start, log_a,
+                                c->log_a_dcdm_mid, c->log_a_dcdm_end);
+  else
+    return c->dcdm_density_late_table[cosmology_table_length - 1];
+}
+
+/**
+ * @brief Compute the dark radiation density parameter Omega_dr at the given
+ * scale-factor. This is the effective present day value, i.e. must be
+ * multiplied by (1+z)^4
+ *
+ * @param c The current #cosmology.
+ * @param a The scale factor
+ * @return The density parameter
+ */
+double cosmology_get_dr_density(const struct cosmology *c, double a) {
+
+  if (c->Omega_dcdmdr_0 == 0.) return 0.;
+
+  const double log_a = log(a);
+
+  if (log_a <= c->log_a_dcdm_begin)
+    return c->dr_density_early_start;
+  else if (log_a < c->log_a_dcdm_mid)
+    return interp_density_table(c->dr_density_early_table,
+                                c->dr_density_early_start, log_a,
+                                c->log_a_dcdm_begin, c->log_a_dcdm_mid);
+  else if (log_a < c->log_a_dcdm_end)
+    return interp_density_table(c->dr_density_late_table,
+                                c->dr_density_late_start, log_a,
+                                c->log_a_dcdm_mid, c->log_a_dcdm_end);
+  else
+    return c->dr_density_late_table[cosmology_table_length - 1];
+}
+
+/**
+ * @brief The density parameter represented by the dark matter particles:
+ * stable + decaying dark matter, plus the baryons in runs without hydro.
+ *
+ * @param c The current #cosmology.
+ * @param a The scale factor.
+ * @param baryons_in_dm Are the baryons part of the dark matter particles?
+ */
+static double cosmology_dcdm_particle_density(const struct cosmology *c,
+                                              const double a,
+                                              const int baryons_in_dm) {
+  return c->Omega_cdm + cosmology_get_dcdm_density(c, a) +
+         (baryons_in_dm ? c->Omega_b : 0.);
+}
+
+/**
+ * @brief Factor by which the dark matter particle masses change between two
+ * scale factors due to the decay.
+ *
+ * The particle masses follow the mean dark matter density. Returns exactly 1
+ * when the two scale factors are identical.
+ *
+ * @param c The current #cosmology.
+ * @param a_old The scale factor at which the masses were last evaluated.
+ * @param a_new The scale factor at which to evaluate the masses.
+ * @param baryons_in_dm Are the baryons part of the dark matter particles?
+ */
+double cosmology_get_dcdm_mass_factor(const struct cosmology *c,
+                                      const double a_old, const double a_new,
+                                      const int baryons_in_dm) {
+  return cosmology_dcdm_particle_density(c, a_new, baryons_in_dm) /
+         cosmology_dcdm_particle_density(c, a_old, baryons_in_dm);
+}
+
+/**
  * @brief Compute the cosmic time (in internal units) between two scale factors
  *
  * @param c The current #cosmology.
@@ -1476,7 +1946,10 @@ double cosmology_get_scale_factor(const struct cosmology *c, double t) {
  */
 void cosmology_print(const struct cosmology *c) {
 
-  const double Omega_m = c->Omega_cdm + c->Omega_b;
+  /* Present-day matter density, including the decaying dark matter */
+  const double Omega_dcdm_0 = cosmology_get_dcdm_density(c, 1.);
+  const double Omega_dr_0 = cosmology_get_dr_density(c, 1.);
+  const double Omega_m = c->Omega_cdm + c->Omega_b + Omega_dcdm_0;
   message(
       "Density parameters: [O_m, O_l, O_b, O_k, O_r] = [%f, %f, %f, %f, %f]",
       Omega_m, c->Omega_lambda, c->Omega_b, c->Omega_k, c->Omega_r);
@@ -1484,6 +1957,15 @@ void cosmology_print(const struct cosmology *c) {
       "Additional density parameters: [O_nu_0, O_cdm, O_ur, O_g] = [%f, "
       "%f, %f, %f]",
       c->Omega_nu_0, c->Omega_cdm, c->Omega_ur, c->Omega_g);
+  if (c->Omega_dcdmdr_0 > 0.) {
+    message(
+        "Decaying dark matter: [O_dcdm_ini, O_dcdm_0, O_dr_0, O_dcdmdr_0] = "
+        "[%f, %f, %f, %f]",
+        c->Omega_dcdm_ini, Omega_dcdm_0, Omega_dr_0, c->Omega_dcdmdr_0);
+    message("Gamma_dcdm = %g km/s/Mpc = %e U_t^(-1), Gamma_dcdm / H_0 = %g",
+            c->Gamma_dcdm / c->H0 * 100. * c->h, c->Gamma_dcdm,
+            c->Gamma_dcdm / c->H0);
+  }
   message("Dark energy equation of state: w_0=%f w_a=%f", c->w_0, c->w_a);
   message("Hubble constant: h = %f, H_0 = %e U_t^(-1)", c->h, c->H0);
   message("Hubble time: 1/H0 = %e U_t", c->Hubble_time);
@@ -1523,6 +2005,12 @@ void cosmology_clean(struct cosmology *c) {
     swift_free("Mnu", c->M_nu_eV);
     swift_free("degnu", c->deg_nu);
   }
+  if (c->Omega_dcdmdr_0 > 0.) {
+    swift_free("cosmo.table", c->dcdm_density_early_table);
+    swift_free("cosmo.table", c->dcdm_density_late_table);
+    swift_free("cosmo.table", c->dr_density_early_table);
+    swift_free("cosmo.table", c->dr_density_late_table);
+  }
 }
 
 #ifdef HAVE_HDF5
@@ -1539,7 +2027,12 @@ void cosmology_write_model(hid_t h_grp, const struct cosmology *c) {
   io_write_attribute_d(h_grp, "H0 [internal units]", c->H0);
   io_write_attribute_d(h_grp, "H [internal units]", c->H);
   io_write_attribute_d(h_grp, "Hubble time [internal units]", c->Hubble_time);
-  io_write_attribute_d(h_grp, "Omega_m", c->Omega_cdm + c->Omega_b);
+  /* Present-day matter density parameter, including the remaining decaying
+   * dark matter at z=0 */
+  const double Omega_dcdm_0 = cosmology_get_dcdm_density(c, 1.);
+  const double Omega_dr_0 = cosmology_get_dr_density(c, 1.);
+  io_write_attribute_d(h_grp, "Omega_m",
+                       c->Omega_cdm + c->Omega_b + Omega_dcdm_0);
   io_write_attribute_d(h_grp, "Omega_r", c->Omega_r);
   io_write_attribute_d(h_grp, "Omega_b", c->Omega_b);
   io_write_attribute_d(h_grp, "Omega_k", c->Omega_k);
@@ -1548,6 +2041,10 @@ void cosmology_write_model(hid_t h_grp, const struct cosmology *c) {
   io_write_attribute_d(h_grp, "Omega_nu_0", c->Omega_nu_0);
   io_write_attribute_d(h_grp, "Omega_ur", c->Omega_ur);
   io_write_attribute_d(h_grp, "Omega_cdm", c->Omega_cdm);
+  io_write_attribute_d(h_grp, "Omega_dcdm", c->Omega_dcdm);
+  io_write_attribute_d(h_grp, "Omega_dr", c->Omega_dr);
+  io_write_attribute_d(h_grp, "Omega_dcdm_0", Omega_dcdm_0);
+  io_write_attribute_d(h_grp, "Omega_dr_0", Omega_dr_0);
   io_write_attribute_d(h_grp, "Omega_g", c->Omega_g);
   io_write_attribute_d(h_grp, "T_nu_0 [internal units]", c->T_nu_0);
   io_write_attribute_d(h_grp, "T_nu_0 [eV]", c->T_nu_0_eV);
@@ -1559,6 +2056,11 @@ void cosmology_write_model(hid_t h_grp, const struct cosmology *c) {
     io_write_attribute(h_grp, "deg_nu", DOUBLE, c->deg_nu, c->N_nu);
   }
   io_write_attribute_d(h_grp, "deg_nu_tot", c->deg_nu_tot);
+  io_write_attribute_d(h_grp, "Omega_dcdmdr_0", c->Omega_dcdmdr_0);
+  io_write_attribute_d(h_grp, "Gamma_dcdm [internal units]", c->Gamma_dcdm);
+  io_write_attribute_d(h_grp, "Gamma_dcdm [km/s/Mpc]",
+                       c->Gamma_dcdm / c->H0 * 100. * c->h);
+  io_write_attribute_d(h_grp, "Omega_dcdm_ini", c->Omega_dcdm_ini);
   io_write_attribute_d(h_grp, "T_CMB_0 [internal units]", c->T_CMB_0);
   io_write_attribute_d(h_grp, "T_CMB_0 [K]", c->T_CMB_0_K);
   io_write_attribute_d(h_grp, "w_0", c->w_0);
@@ -1628,6 +2130,7 @@ void cosmology_struct_restore(int enabled, struct cosmology *cosmology,
   /* Re-initialise the tables if using a cosmology. */
   if (enabled) {
     cosmology_init_neutrino_tables(cosmology);
+    cosmology_init_dcdmdr_tables(cosmology);
     cosmology_init_tables(cosmology);
   }
 }

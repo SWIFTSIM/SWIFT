@@ -166,6 +166,18 @@ struct cosmology {
   /*! Massive neutrino density parameter at z=0 */
   double Omega_nu_0;
 
+  /*! Decaying dark matter + dark radiation density parameter at z=0 */
+  double Omega_dcdmdr_0;
+
+  /*! The initial decaying dark matter density (computed) */
+  double Omega_dcdm_ini;
+
+  /*! The current decaying dark matter density (computed) */
+  double Omega_dcdm;
+
+  /*! The current dark radiation density (computed) */
+  double Omega_dr;
+
   /*! Ultra-relativistic species (e.g. massless neutrinos) density parameter */
   double Omega_ur;
 
@@ -207,6 +219,10 @@ struct cosmology {
 
   /*! Sum of massive neutrino degeneracies */
   double deg_nu_tot;
+
+  /*! Decay rate of the decaying dark matter (internal units of 1/time; the
+   * parameter Cosmology:Gamma_dcdm is given in km/s/Mpc, like H0) */
+  double Gamma_dcdm;
 
   /*! Log of starting expansion factor for neutrino interpolation tables */
   double log_a_long_begin;
@@ -262,6 +278,39 @@ struct cosmology {
   /*! Massive neutrino density interpolation table at late times */
   double *neutrino_density_late_table;
 
+  /*! Log of starting expansion factor for the dcdm/dr interpolation tables */
+  double log_a_dcdm_begin;
+
+  /*! Log of midpoint expansion factor for the dcdm/dr interpolation tables */
+  double log_a_dcdm_mid;
+
+  /*! Log of final expansion factor for the dcdm/dr interpolation tables */
+  double log_a_dcdm_end;
+
+  /*! Decaying cold dark matter density interpolation table at early times */
+  double *dcdm_density_early_table;
+
+  /*! Decaying cold dark matter density interpolation table at late times */
+  double *dcdm_density_late_table;
+
+  /*! Dark radiation density interpolation table at early times */
+  double *dr_density_early_table;
+
+  /*! Dark radiation density interpolation table at late times */
+  double *dr_density_late_table;
+
+  /*! Decaying cold dark matter density at the start of the early table */
+  double dcdm_density_early_start;
+
+  /*! Decaying cold dark matter density at the start of the late table */
+  double dcdm_density_late_start;
+
+  /*! Dark radiation density at the start of the early table */
+  double dr_density_early_start;
+
+  /*! Dark radiation density at the start of the late table */
+  double dr_density_late_start;
+
   /*! Time between Big Bang and first entry in the table */
   double time_interp_table_offset;
 
@@ -294,6 +343,12 @@ double cosmology_get_delta_time(const struct cosmology *c,
                                 const integertime_t ti_start,
                                 const integertime_t ti_end);
 double cosmology_get_neutrino_density(const struct cosmology *c, double a);
+
+double cosmology_get_dcdm_density(const struct cosmology *c, double a);
+double cosmology_get_dr_density(const struct cosmology *c, double a);
+double cosmology_get_dcdm_mass_factor(const struct cosmology *c,
+                                      const double a_old, const double a_new,
+                                      const int baryons_in_dm);
 
 double cosmology_get_delta_time_from_scale_factors(const struct cosmology *c,
                                                    const double a_start,
