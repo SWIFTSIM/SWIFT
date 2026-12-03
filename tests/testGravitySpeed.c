@@ -128,6 +128,7 @@ int main(int argc, char *argv[]) {
   /* Construct an engine */
   struct engine e;
   e.mesh = &mesh;
+  e.zoom_mesh = NULL;
   e.max_active_bin = 56;
   e.time = 0.1f;
   e.ti_current = 1;

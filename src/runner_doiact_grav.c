@@ -1258,6 +1258,8 @@ static INLINE void runner_dopair_grav_pm_full(
  * @param r_s_inv The inverse of the gravity-mesh smoothing-scale.
  *
  * @param e The #engine (for debugging checks only).
+ * @param grav_props The #gravity_props used by this interaction (for debugging
+ * checks only).
  * @param gparts_i The #gpart in cell i (for debugging checks only).
  * @param gcount_i The number of particles in the cell i (for debugging checks
  * only).
@@ -1267,6 +1269,7 @@ static INLINE void runner_dopair_grav_pm_truncated(
     struct gravity_cache *ci_cache, const int gcount_padded_i,
     const float CoM_j[3], const struct multipole *restrict multi_j,
     const float dim[3], const float r_s_inv, const struct engine *restrict e,
+    const struct gravity_props *restrict grav_props,
     struct gpart *restrict gparts_i, const int gcount_i,
     const struct cell *restrict cj) {
 
@@ -1353,8 +1356,8 @@ static INLINE void runner_dopair_grav_pm_truncated(
     const float r2 = dx * dx + dy * dy + dz * dz;
 
 #ifdef SWIFT_DEBUG_CHECKS
-    if (!gravity_M2P_accept(e->gravity_properties, &gparts_i[pid],
-                            cj->grav.multipole, r2 * 1.01, /*periodic=*/1))
+    if (!gravity_M2P_accept(grav_props, &gparts_i[pid], cj->grav.multipole,
+                            r2 * 1.01, /*periodic=*/1))
       error("use_mpole[i] set when M2P accept fails");
 #endif
 
@@ -1416,8 +1419,15 @@ void runner_dopair_grav_pp(struct runner *r, struct cell *ci, struct cell *cj,
   const int periodic = e->mesh->periodic;
   const float dim[3] = {(float)e->mesh->dim[0], (float)e->mesh->dim[1],
                         (float)e->mesh->dim[2]};
-  const float r_s_inv = e->mesh->r_s_inv;
-  const double min_trunc = e->mesh->r_cut_min;
+
+  /* Cells covered by the zoom mesh use its force split */
+  const int use_zoom_mesh = zoom_mesh_cells_are_covered(e->zoom_mesh, ci, cj);
+  const struct gravity_props *grav_props =
+      use_zoom_mesh ? &e->zoom_mesh->grav_props : e->gravity_properties;
+  const float r_s_inv =
+      use_zoom_mesh ? e->zoom_mesh->r_s_inv : e->mesh->r_s_inv;
+  const double min_trunc =
+      use_zoom_mesh ? e->zoom_mesh->r_cut_min : e->mesh->r_cut_min;
 
   TIMER_TIC;
 
@@ -1478,8 +1488,7 @@ void runner_dopair_grav_pp(struct runner *r, struct cell *ci, struct cell *cj,
   if (ci->nodeID == e->nodeID) {
     gravity_cache_populate(e->max_active_bin, allow_multipole_j, periodic, dim,
                            ci_cache, ci->grav.parts, gcount_i, gcount_padded_i,
-                           shift_i, CoM_j, cj->grav.multipole, ci,
-                           e->gravity_properties);
+                           shift_i, CoM_j, cj->grav.multipole, ci, grav_props);
   } else {
     gravity_cache_populate_foreign(
         periodic, dim, ci_cache, ci->grav.parts_foreign, gcount_i,
@@ -1489,8 +1498,7 @@ void runner_dopair_grav_pp(struct runner *r, struct cell *ci, struct cell *cj,
   if (cj->nodeID == e->nodeID) {
     gravity_cache_populate(e->max_active_bin, allow_multipole_i, periodic, dim,
                            cj_cache, cj->grav.parts, gcount_j, gcount_padded_j,
-                           shift_j, CoM_i, ci->grav.multipole, cj,
-                           e->gravity_properties);
+                           shift_j, CoM_i, ci->grav.multipole, cj, grav_props);
   } else {
     gravity_cache_populate_foreign(
         periodic, dim, cj_cache, cj->grav.parts_foreign, gcount_j,
@@ -1565,7 +1573,7 @@ void runner_dopair_grav_pp(struct runner *r, struct cell *ci, struct cell *cj,
         /* Then the M2P */
         if (allow_multipole_j)
           runner_dopair_grav_pm_truncated(ci_cache, gcount_padded_i, CoM_j,
-                                          multi_j, dim, r_s_inv, e,
+                                          multi_j, dim, r_s_inv, e, grav_props,
                                           ci->grav.parts, gcount_i, cj);
       }
       if (cj_active && symmetric) {
@@ -1579,7 +1587,7 @@ void runner_dopair_grav_pp(struct runner *r, struct cell *ci, struct cell *cj,
         /* Then the M2P */
         if (allow_multipole_i)
           runner_dopair_grav_pm_truncated(cj_cache, gcount_padded_j, CoM_i,
-                                          multi_i, dim, r_s_inv, e,
+                                          multi_i, dim, r_s_inv, e, grav_props,
                                           cj->grav.parts, gcount_j, ci);
       }
 
@@ -1697,7 +1705,9 @@ void runner_dopair_grav_pp_no_cache(struct runner *r, struct cell *restrict ci,
 
       runner_dopair_grav_pp_truncated_no_cache(
           ci->grav.parts, ci->grav.count, cj->grav.parts,
-          cj->grav.parts_foreign, cj->grav.count, dim, e, e->gravity_properties,
+          cj->grav.parts_foreign, cj->grav.count, dim, e,
+          zoom_mesh_get_gravity_props(e->zoom_mesh, e->gravity_properties, ci,
+                                      cj),
           &r->ci_gravity_cache, ci, cj, cj->grav.multipole);
     }
   }
@@ -2011,8 +2021,13 @@ void runner_doself_grav_pp(struct runner *r, struct cell *c) {
   /* Recover some useful constants */
   const struct engine *e = r->e;
   const int periodic = e->mesh->periodic;
-  const float r_s_inv = e->mesh->r_s_inv;
-  const double min_trunc = e->mesh->r_cut_min;
+
+  /* Cells covered by the zoom mesh use its force split */
+  const int use_zoom_mesh = zoom_mesh_cell_is_covered(e->zoom_mesh, c);
+  const float r_s_inv =
+      use_zoom_mesh ? e->zoom_mesh->r_s_inv : e->mesh->r_s_inv;
+  const double min_trunc =
+      use_zoom_mesh ? e->zoom_mesh->r_cut_min : e->mesh->r_cut_min;
 
   TIMER_TIC;
 
@@ -2128,7 +2143,13 @@ void runner_dopair_recursive_grav_pm(struct runner *r, struct cell *ci,
   const int periodic = e->mesh->periodic;
   const float dim[3] = {(float)e->mesh->dim[0], (float)e->mesh->dim[1],
                         (float)e->mesh->dim[2]};
-  const float r_s_inv = e->mesh->r_s_inv;
+
+  /* Cells covered by the zoom mesh use its force split */
+  const int use_zoom_mesh = zoom_mesh_cells_are_covered(e->zoom_mesh, ci, cj);
+  const struct gravity_props *grav_props =
+      use_zoom_mesh ? &e->zoom_mesh->grav_props : e->gravity_properties;
+  const float r_s_inv =
+      use_zoom_mesh ? e->zoom_mesh->r_s_inv : e->mesh->r_s_inv;
 
   /* Anything to do here? */
   if (!(cell_is_active_gravity(ci, e) && ci->nodeID == e->nodeID)) return;
@@ -2178,9 +2199,9 @@ void runner_dopair_recursive_grav_pm(struct runner *r, struct cell *ci,
 #endif
 
     /* Fill the cache */
-    gravity_cache_populate_all_mpole(
-        e->max_active_bin, periodic, dim, ci_cache, ci->grav.parts, gcount_i,
-        gcount_padded_i, ci, CoM_j, cj->grav.multipole, e->gravity_properties);
+    gravity_cache_populate_all_mpole(e->max_active_bin, periodic, dim, ci_cache,
+                                     ci->grav.parts, gcount_i, gcount_padded_i,
+                                     ci, CoM_j, cj->grav.multipole, grav_props);
 
     /* Can we use the Newtonian version or do we need the truncated one ? */
     if (!periodic) {
@@ -2192,8 +2213,8 @@ void runner_dopair_recursive_grav_pm(struct runner *r, struct cell *ci,
     } else {
 
       runner_dopair_grav_pm_truncated(ci_cache, gcount_padded_i, CoM_j, multi_j,
-                                      dim, r_s_inv, e, ci->grav.parts, gcount_i,
-                                      cj);
+                                      dim, r_s_inv, e, grav_props,
+                                      ci->grav.parts, gcount_i, cj);
     }
 
     /* Write back to the particles */
@@ -2231,7 +2252,13 @@ void runner_dopair_recursive_grav(struct runner *r, struct cell *ci,
   const int nodeID = e->nodeID;
   const int periodic = e->mesh->periodic;
   const double dim[3] = {e->mesh->dim[0], e->mesh->dim[1], e->mesh->dim[2]};
-  const double max_distance = e->mesh->r_cut_max;
+
+  /* Cells covered by the zoom mesh use its force split */
+  const int use_zoom_mesh = zoom_mesh_cells_are_covered(e->zoom_mesh, ci, cj);
+  const struct gravity_props *grav_props =
+      use_zoom_mesh ? &e->zoom_mesh->grav_props : e->gravity_properties;
+  const double max_distance =
+      use_zoom_mesh ? e->zoom_mesh->r_cut_max : e->mesh->r_cut_max;
 
   /* Anything to do here? */
   if (!((cell_is_active_gravity(ci, e) && ci->nodeID == nodeID) ||
@@ -2314,8 +2341,7 @@ void runner_dopair_recursive_grav(struct runner *r, struct cell *ci,
     runner_dopair_grav_pp_no_cache(r, cj, ci);
 
     /* Can we use M-M interactions ? */
-  } else if (gravity_M2L_accept_symmetric(e->gravity_properties, multi_i,
-                                          multi_j, r2,
+  } else if (gravity_M2L_accept_symmetric(grav_props, multi_i, multi_j, r2,
                                           /* use_rebuild_sizes=*/0, periodic)) {
 
     /* Go M-M */

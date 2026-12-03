@@ -258,6 +258,7 @@ int main(int argc, char *argv[]) {
   /* Link everything into the mock engine */
   e.s = &s;
   e.mesh = &mesh;
+  e.zoom_mesh = &zoom_mesh;
   e.gravity_properties = &props;
   e.physical_constants = &phys_const;
   e.neutrino_properties = &neutrino_props;
@@ -305,6 +306,18 @@ int main(int argc, char *argv[]) {
     error("cj should be covered by the zoom mesh");
   }
 
+  /* The pair is closer than the cut-off of the global mesh but beyond the one
+   * of the zoom mesh, which is the one that should be used. */
+  if (!cell_can_use_mesh(&e, &ci, &cj)) {
+    error("Covered cells should use the cut-off of the zoom mesh");
+  }
+  zoom_mesh_update_gravity_props(&zoom_mesh, &props);
+  if (zoom_mesh_get_gravity_props(&zoom_mesh, &props, &ci, &cj) !=
+          &zoom_mesh.grav_props ||
+      zoom_mesh.grav_props.r_s_inv != (float)zoom_mesh.r_s_inv) {
+    error("Covered cells should use the gravity properties of the zoom mesh");
+  }
+
   /* A cell inside the zoom mesh can't use it if its top-level cell sticks out
    * of the mesh. */
   struct cell straddling_top = {0};
@@ -323,6 +336,12 @@ int main(int argc, char *argv[]) {
   cell_make_multipoles(&cj, /*ti_current=*/1, &props);
   if (zoom_mesh_cell_is_covered(&zoom_mesh, &cj)) {
     error("cj should not be covered by the zoom mesh");
+  }
+  if (cell_can_use_mesh(&e, &ci, &cj)) {
+    error("Cells should not use the zoom mesh when one of them is outside");
+  }
+  if (zoom_mesh_get_gravity_props(&zoom_mesh, &props, &ci, &cj) != &props) {
+    error("Cells outside the zoom mesh should use the global properties");
   }
 
 #ifdef HAVE_FFTW
@@ -458,6 +477,7 @@ int main(int argc, char *argv[]) {
     bkg_cell.width[axis] = 10.;
     zoom_props.dim[axis] = 12.;
     zoom_props.region_lower_bounds[axis] = 21.;
+    zoom_props.width[axis] = 4.;
   }
   zoom_props.bkg_cells_top = &bkg_cell;
   props.a_smooth = zoom_mesh.r_s * zoom_mesh.cell_fac;

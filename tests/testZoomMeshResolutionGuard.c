@@ -95,6 +95,7 @@ static void setup_mock_engine(struct swift_params *params,
     zoom_props->dim[i] = 10.;
     zoom_props->region_lower_bounds[i] = 45.;
     zoom_cell->width[i] = zoom_props->dim[i] / 4.;
+    zoom_props->width[i] = zoom_cell->width[i];
   }
   zoom_props->nr_bkg_cells = 1;
   zoom_props->bkg_cells_top = bkg_cell;

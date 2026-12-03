@@ -96,6 +96,26 @@ static int zoom_mesh_fft_friendly_size(int size) {
 }
 
 /**
+ * @brief Update the gravity properties used by interactions covered by the
+ * zoom mesh.
+ *
+ * These are a copy of the global ones with the smoothing scale of the zoom
+ * mesh, so this has to be called whenever either of them changes.
+ *
+ * @param mesh The #zoom_pm_mesh (can be NULL).
+ * @param props The global #gravity_props.
+ */
+void zoom_mesh_update_gravity_props(struct zoom_pm_mesh *mesh,
+                                    const struct gravity_props *props) {
+
+  if (mesh == NULL || !mesh->enabled) return;
+
+  mesh->grav_props = *props;
+  mesh->grav_props.r_s = mesh->r_s;
+  mesh->grav_props.r_s_inv = mesh->r_s_inv;
+}
+
+/**
  * @brief Set the zoom mesh geometry from the current zoom region.
  *
  * The mesh covers the zoom region plus an optional buffer of background
@@ -175,6 +195,22 @@ static void zoom_mesh_set_geometry(struct zoom_pm_mesh *mesh,
   /* A new geometry means a new r_s, so report any softening excess afresh. */
   mesh->max_softening_reported = 0.;
 
+  /* The zoom mesh, not the global mesh, supplies the long-range forces of
+   * the zoom cells, so it has to resolve them (as required of the global mesh
+   * for the background cells in gravity_props_init). */
+  for (int i = 0; i < 3; ++i) {
+    if (cell_width > z->width[i]) {
+      error(
+          "Zoom mesh too coarse given the size of top-level zoom cells "
+          "(zoom cell width= %.4f, zoom mesh cell width= %.4f along axis %d). "
+          "Gravity:zoom_mesh_side_length should be at least %d (currently: "
+          "%d).",
+          z->width[i], cell_width, i,
+          (int)ceil((mesh->side_length - 5) * cell_width / z->width[i]) + 5,
+          mesh->side_length);
+    }
+  }
+
   /* The zoom mesh must be higher resolution than the global mesh, otherwise
    * we'd be making more gravity tasks in the zoom region, not fewer. */
   if (mesh->r_s >= props->r_s) {
@@ -213,6 +249,9 @@ static void zoom_mesh_set_geometry(struct zoom_pm_mesh *mesh,
           props->r_s * props->r_cut_max_ratio);
     }
   }
+
+  /* The interactions covered by the mesh use its smoothing scale */
+  zoom_mesh_update_gravity_props(mesh, props);
 }
 
 /**
@@ -1796,5 +1835,60 @@ void zoom_mesh_compute_potential(struct zoom_pm_mesh *mesh,
     zoom_mesh_compute_potential_distributed(mesh, s, tp, verbose);
   } else {
     zoom_mesh_compute_potential_global(mesh, s, tp, verbose);
+  }
+}
+
+/**
+ * @brief Report covered particles softened beyond the zoom mesh r_s.
+ *
+ * Used by the --dump-zoom-geometry dry run, before the multipoles exist, so
+ * the softening of each particle is computed directly. Gives the same
+ * diagnostic as zoom_mesh_compute_potential() before any time is spent.
+ *
+ * @param mesh The #zoom_pm_mesh.
+ * @param s The #space containing the particles.
+ */
+void zoom_mesh_report_softening_gparts(const struct zoom_pm_mesh *mesh,
+                                       const struct space *s) {
+
+  if (mesh == NULL || !mesh->enabled) return;
+
+  const struct gravity_props *props = s->e->gravity_properties;
+  double max_softening = 0.;
+  long long nr_over = 0;
+  for (size_t k = 0; k < s->nr_gparts; ++k) {
+    const struct gpart *gp = &s->gparts[k];
+    if (gp->time_bin == time_bin_inhibited) continue;
+    if (gp->x[0] < mesh->active_min[0] || gp->x[0] > mesh->active_max[0] ||
+        gp->x[1] < mesh->active_min[1] || gp->x[1] > mesh->active_max[1] ||
+        gp->x[2] < mesh->active_min[2] || gp->x[2] > mesh->active_max[2]) {
+      continue;
+    }
+    struct gpart tmp = *gp;
+    gravity_predict_extra(&tmp, props);
+    const double h = gravity_get_softening(&tmp, props);
+    max_softening = max(max_softening, h);
+    if (h > mesh->r_s) nr_over++;
+  }
+#ifdef WITH_MPI
+  MPI_Allreduce(MPI_IN_PLACE, &max_softening, 1, MPI_DOUBLE, MPI_MAX,
+                MPI_COMM_WORLD);
+  MPI_Allreduce(MPI_IN_PLACE, &nr_over, 1, MPI_LONG_LONG, MPI_SUM,
+                MPI_COMM_WORLD);
+#endif
+
+  if (engine_rank != 0) return;
+  if (nr_over > 0) {
+    message(
+        "WARNING: the zoom mesh smoothing scale r_s=%g is smaller than the "
+        "softening radius of %lld covered particles (largest h=%g, "
+        "h/r_s=%.2f). The mesh force on these particles will not be softened "
+        "as requested. Decrease Gravity:zoom_mesh_side_length to avoid this.",
+        mesh->r_s, nr_over, max_softening, max_softening / mesh->r_s);
+  } else {
+    message(
+        "Zoom mesh r_s=%g exceeds the softening radius of every covered "
+        "particle (largest h=%g, h/r_s=%.2f).",
+        mesh->r_s, max_softening, max_softening / mesh->r_s);
   }
 }
