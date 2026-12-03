@@ -225,6 +225,8 @@ tests/testZoomRegrid
 tests/testZoomRegrid.sh
 tests/testZoomVoidTree
 tests/testZoomVoidTree.sh
+tests/testZoomMeshGravity
+tests/testZoomMeshResolutionGuard
 tests/testZoomGravityDown
 tests/testMeshGravityRebuildCheck
 tests/*.png
