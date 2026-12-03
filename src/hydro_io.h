@@ -47,6 +47,8 @@
 #include "./hydro/REMIX/hydro_io.h"
 #elif defined(SPHENIX_SPH)
 #include "./hydro/SPHENIX/hydro_io.h"
+#elif defined(FUSE_SPH)
+#include "./hydro/Fuse/hydro_io.h"
 #elif defined(GASOLINE_SPH)
 #include "./hydro/Gasoline/hydro_io.h"
 #elif defined(ANARCHY_PU_SPH)

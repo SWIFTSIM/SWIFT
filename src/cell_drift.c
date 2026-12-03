@@ -1538,6 +1538,30 @@ void cell_drift_multipole(struct cell *c, const struct engine *e) {
 
   if (ti_current > ti_old_multipole) gravity_drift(c->grav.multipole, dt_drift);
 
-  /* Update the time of the last drift */
-  c->grav.ti_old_multipole = ti_current;
+  /* Update the time of the last drift. Release store: a thread that reads
+   * the new time in cell_drift_multipole_if_needed() without taking the lock
+   * also sees the drifted multipole. */
+  lock_store_release_ll(&c->grav.ti_old_multipole, ti_current);
+}
+
+/**
+ * @brief Drifts the multipole of a cell to the current time if it has not
+ * been drifted yet, safely when several threads may do so concurrently.
+ *
+ * We hence first check the time of the last drift without taking
+ * the lock, and only lock (and check again) when a drift may be needed.
+ *
+ * @param c The #cell.
+ * @param e The #engine (to get ti_current).
+ */
+void cell_drift_multipole_if_needed(struct cell *c, const struct engine *e) {
+
+  /* Already drifted? Acquire load: pairs with the release store at the end
+   * of cell_drift_multipole(), so the drifted multipole is visible. */
+  if (lock_load_acquire_ll(&c->grav.ti_old_multipole) >= e->ti_current) return;
+
+  /* Atomically drift the multipole */
+  lock_lock(&c->grav.mlock);
+  if (c->grav.ti_old_multipole < e->ti_current) cell_drift_multipole(c, e);
+  if (lock_unlock(&c->grav.mlock) != 0) error("Impossible to unlock m-pole");
 }

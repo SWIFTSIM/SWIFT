@@ -1377,6 +1377,154 @@ void cell_activate_subcell_sinks_tasks(struct cell *ci, struct cell *cj,
 }
 
 /**
+ * @brief The cells on which cell_activate_subcell_grav_tasks() set an unskip
+ * flag during the current unskip, so that the flags can be cleared at its end
+ * without walking the trees.
+ */
+struct cell_grav_unskip_list {
+
+  /*! The cells */
+  struct cell **cells;
+
+  /*! Number of cells that fit in the list */
+  long long size;
+
+  /*! Number of cells in the list */
+  long long count;
+};
+
+/**
+ * @brief Allocate an empty list of cells with a gravity unskip flag.
+ */
+struct cell_grav_unskip_list *cell_grav_unskip_list_new(void) {
+
+  struct cell_grav_unskip_list *list = (struct cell_grav_unskip_list *)calloc(
+      1, sizeof(struct cell_grav_unskip_list));
+
+  if (list == NULL) {
+    error("Failed to allocate the list of cells with unskip flags.");
+  }
+
+  return list;
+}
+
+/**
+ * @brief Free a list of cells with a gravity unskip flag.
+ *
+ * @param list The list.
+ */
+void cell_grav_unskip_list_free(struct cell_grav_unskip_list *list) {
+
+  if (list == NULL) return;
+
+  free(list->cells);
+  free(list);
+}
+
+/**
+ * @brief Make sure the list of cells with a gravity unskip flag can hold all
+ * the cells of the space.
+ *
+ * Must be called before the unskip, when the list is empty.
+ *
+ * @param s The #space.
+ */
+void cell_grav_unskip_list_reserve(struct space *s) {
+
+  struct cell_grav_unskip_list *list = s->grav_unskip_flagged;
+
+#ifdef SWIFT_DEBUG_CHECKS
+  if (list->count != 0)
+    error("The list of cells with unskip flags is not empty.");
+#endif
+
+  if (list->size >= s->tot_cells) return;
+
+  /* Leave some room for the growth of the number of cells */
+  const long long new_size = 1.2 * s->tot_cells;
+
+  free(list->cells);
+  list->cells = (struct cell **)malloc(new_size * sizeof(struct cell *));
+  if (list->cells == NULL) {
+    error("Failed to allocate the list of cells with unskip flags.");
+  }
+  list->size = new_size;
+}
+
+/**
+ * @brief Set one of the gravity unskip flags of a cell and record the cell
+ * the first time one of these flags is set on it.
+ *
+ * @param c The #cell.
+ * @param flag The flag (cell_flag_unskip_self_grav_processed or
+ * cell_flag_unskip_pair_grav_processed).
+ * @param list The list of cells with a gravity unskip flag.
+ */
+static void cell_set_grav_unskip_flag(struct cell *c, const uint32_t flag,
+                                      struct cell_grav_unskip_list *list) {
+
+  const uint32_t both = cell_flag_unskip_self_grav_processed |
+                        cell_flag_unskip_pair_grav_processed;
+
+  /* Was one of the flags already set (i.e. is the cell already listed)? */
+  const uint32_t old = atomic_or(&c->flags, flag);
+  if (old & both) return;
+
+  /* Get a slot in the list */
+  const long long ind = atomic_inc(&list->count);
+
+  if (ind >= list->size) {
+    error("Too many cells with a gravity unskip flag (%lld, list size %lld).",
+          ind + 1, list->size);
+  }
+
+  /* Add the cell with flags to the list */
+  list->cells[ind] = c;
+}
+
+/**
+ * @brief Clear the gravity unskip flags of a range of the list of flagged
+ * cells (threadpool mapper).
+ */
+static void cell_clear_grav_unskip_flags_mapper(void *map_data,
+                                                int num_elements,
+                                                void *extra_data) {
+
+  struct cell **cells = (struct cell **)map_data;
+
+  for (int k = 0; k < num_elements; k++) {
+    cell_clear_flag(cells[k], cell_flag_unskip_self_grav_processed |
+                                  cell_flag_unskip_pair_grav_processed);
+  }
+}
+
+/**
+ * @brief Clear the gravity unskip flags set by
+ * cell_activate_subcell_grav_tasks() during the unskip that just ended.
+ *
+ * Must be called after all the threads are done with the unskip.
+ *
+ * @param s The #space.
+ * @param tp The #threadpool to use.
+ */
+void cell_clear_grav_unskip_flags(struct space *s, struct threadpool *tp) {
+
+  struct cell_grav_unskip_list *list = s->grav_unskip_flagged;
+  const long long count = list->count;
+  if (count == 0) return;
+
+  /* Only use the threads when there is enough work */
+  if (count > 10000)
+    threadpool_map(tp, cell_clear_grav_unskip_flags_mapper, list->cells,
+                   (int)count, sizeof(struct cell *),
+                   threadpool_auto_chunk_size, NULL);
+  else
+    cell_clear_grav_unskip_flags_mapper(list->cells, (int)count, NULL);
+
+  list->count = 0;
+}
+
+/**
  * @brief Traverse a sub-cell task and activate the gravity drift tasks that
  * are required by a self gravity task.
  *
@@ -1424,7 +1572,8 @@ int cell_activate_subcell_grav_tasks(struct cell *restrict ci,
     }
 
     /* Flag the cell has having been treated */
-    cell_set_flag(ci, cell_flag_unskip_self_grav_processed);
+    cell_set_grav_unskip_flag(ci, cell_flag_unskip_self_grav_processed,
+                              sp->grav_unskip_flagged);
 
     /* And also return that information */
     return 1;
@@ -1451,15 +1600,9 @@ int cell_activate_subcell_grav_tasks(struct cell *restrict ci,
      * region when running a zoom simulation). */
     if (cell_is_empty_mpole(ci) || cell_is_empty_mpole(cj)) return 0;
 
-    /* Atomically drift the multipole in ci */
-    lock_lock(&ci->grav.mlock);
-    if (ci->grav.ti_old_multipole < e->ti_current) cell_drift_multipole(ci, e);
-    if (lock_unlock(&ci->grav.mlock) != 0) error("Impossible to unlock m-pole");
-
-    /* Atomically drift the multipole in cj */
-    lock_lock(&cj->grav.mlock);
-    if (cj->grav.ti_old_multipole < e->ti_current) cell_drift_multipole(cj, e);
-    if (lock_unlock(&cj->grav.mlock) != 0) error("Impossible to unlock m-pole");
+    /* Atomically drift the multipoles in ci and cj if needs be */
+    cell_drift_multipole_if_needed(ci, e);
+    cell_drift_multipole_if_needed(cj, e);
 
     /* Can we use multipoles ? */
     /* NOTE: If we are consider 2 zoom cells then the periodicity is wrong (zoom
@@ -1480,8 +1623,10 @@ int cell_activate_subcell_grav_tasks(struct cell *restrict ci,
       /* Activate the drifts if the cells are local. */
       if (cell_is_active_gravity(ci, e) || cell_is_active_gravity(cj, e)) {
 
-        cell_set_flag(ci, cell_flag_unskip_pair_grav_processed);
-        cell_set_flag(cj, cell_flag_unskip_pair_grav_processed);
+        cell_set_grav_unskip_flag(ci, cell_flag_unskip_pair_grav_processed,
+                                  sp->grav_unskip_flagged);
+        cell_set_grav_unskip_flag(cj, cell_flag_unskip_pair_grav_processed,
+                                  sp->grav_unskip_flagged);
 
         if (ci->nodeID == nodeID) cell_activate_drift_gpart(ci, s);
         if (cj->nodeID == nodeID) cell_activate_drift_gpart(cj, s);
@@ -1525,7 +1670,8 @@ int cell_activate_subcell_grav_tasks(struct cell *restrict ci,
 
           /* Flag the cells as being fully processed. */
           if (cell_done) {
-            cell_set_flag(ci, cell_flag_unskip_pair_grav_processed);
+            cell_set_grav_unskip_flag(ci, cell_flag_unskip_pair_grav_processed,
+                                      sp->grav_unskip_flagged);
           }
 
           return cell_done;
@@ -1546,7 +1692,8 @@ int cell_activate_subcell_grav_tasks(struct cell *restrict ci,
 
           /* Flag the cells as being fully processed. */
           if (cell_done) {
-            cell_set_flag(cj, cell_flag_unskip_pair_grav_processed);
+            cell_set_grav_unskip_flag(cj, cell_flag_unskip_pair_grav_processed,
+                                      sp->grav_unskip_flagged);
           }
 
           return cell_done;
@@ -1576,7 +1723,8 @@ int cell_activate_subcell_grav_tasks(struct cell *restrict ci,
 
           /* Flag the cells as being fully processed. */
           if (cell_done) {
-            cell_set_flag(cj, cell_flag_unskip_pair_grav_processed);
+            cell_set_grav_unskip_flag(cj, cell_flag_unskip_pair_grav_processed,
+                                      sp->grav_unskip_flagged);
           }
 
           return cell_done;
@@ -1597,7 +1745,8 @@ int cell_activate_subcell_grav_tasks(struct cell *restrict ci,
 
           /* Flag the cells as being done. */
           if (cell_done) {
-            cell_set_flag(ci, cell_flag_unskip_pair_grav_processed);
+            cell_set_grav_unskip_flag(ci, cell_flag_unskip_pair_grav_processed,
+                                      sp->grav_unskip_flagged);
           }
 
           return cell_done;
