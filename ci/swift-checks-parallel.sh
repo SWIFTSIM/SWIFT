@@ -85,6 +85,24 @@ do_make
 do_make check VERBOSE=1
 do_make clean
 
+echo "Fuse-SPH-MI1"
+do_configure --with-parmetis --disable-vec --disable-optimization --with-hydro=fuse-MI1 --with-kernel=quintic-spline
+do_make
+do_make -C tests check TESTS="testFuseConservation testFusePrepareForce testHydroLinearGradients testSymmetry"
+do_make clean
+
+echo "Fuse-SPH-MI2"
+do_configure --with-parmetis --disable-vec --disable-optimization --with-hydro=fuse-MI2 --with-kernel=quintic-spline
+do_make
+do_make -C tests check TESTS="testFuseConservation testFusePrepareForce testHydroLinearGradients testSymmetry"
+do_make clean
+
+echo "Fuse-SPH-MI3"
+do_configure --with-parmetis --disable-vec --disable-optimization --with-hydro=fuse-MI3 --with-kernel=quintic-spline
+do_make
+do_make check
+do_make clean
+
 echo "PRESSURE-ENERGY"
 ./configure --with-parmetis --disable-vec --disable-optimization --with-hydro=pressure-energy
 do_make

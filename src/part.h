@@ -106,6 +106,10 @@ struct threadpool;
 #define hydro_need_extra_init_loop 0
 #define hydro_force_updates_inactive_neighbours 0
 #define EXTRA_HYDRO_LOOP
+#elif defined(FUSE_SPH)
+#include "./hydro/Fuse/hydro_part.h"
+#define hydro_need_extra_init_loop 0
+#define EXTRA_HYDRO_LOOP
 #elif defined(GASOLINE_SPH)
 #include "./hydro/Gasoline/hydro_part.h"
 #define hydro_need_extra_init_loop 0

@@ -34,8 +34,8 @@ Cosmology:
 
 # Parameters for the hydrodynamics scheme
 SPH:
-  resolution_eta:                      1.2348   # Target smoothing length in units of the mean inter-particle separation (1.2348 == 48Ngbs with the cubic spline kernel).
-  CFL_condition:                       0.1      # Courant-Friedrich-Levy condition for time integration.
+  resolution_eta:                      1.2348   # Target smoothing length in units of the mean inter-particle separation (1.2348 == 48Ngbs with the cubic spline kernel). (Fuse-SPH: 1.5 with the quintic spline kernel, --with-kernel=quintic-spline, is the recommended combination.)
+  CFL_condition:                       0.1      # Courant-Friedrich-Levy condition for time integration. (Fuse-SPH: 0.2 is stable on the whole scheme-comparison suite and 25 per cent cheaper; 0.3 is not.)
   use_mass_weighted_num_ngb:           0        # (Optional) Are we using the mass-weighted definition of the number of neighbours?
   h_tolerance:                         1e-4     # (Optional) Relative accuracy of the Netwon-Raphson scheme for the smoothing lengths.
   h_max:                               10.      # (Optional) Maximal allowed smoothing length in internal units. Defaults to FLT_MAX if unspecified.
@@ -50,14 +50,17 @@ SPH:
   minimal_temperature:                 0        # (Optional) Minimal temperature (in internal units) allowed for the gas particles. Value is ignored if set to 0.
   H_mass_fraction:                     0.755    # (Optional) Hydrogen mass fraction used for initial conversion from temp to internal energy. Default value is derived from the physical constants.
   H_ionization_temperature:            1e4      # (Optional) Temperature of the transition from neutral to ionized Hydrogen for primoridal gas.
-  viscosity_alpha:                     0.8      # (Optional) Override for the initial value of the artificial viscosity. In schemes that have a fixed AV, this remains as alpha throughout the run.
-  viscosity_alpha_max:                 2.0      # (Optional) Maximal value for the artificial viscosity in schemes that allow alpha to vary.
-  viscosity_alpha_min:                 0.1      # (Optional) Minimal value for the artificial viscosity in schemes that allow alpha to vary.
-  viscosity_length:                    0.1      # (Optional) Decay length for the artificial viscosity in schemes that allow alpha to vary.
-  diffusion_alpha:                     0.0      # (Optional) Override the initial value for the thermal diffusion coefficient in schemes with thermal diffusion.
-  diffusion_beta:                      0.01     # (Optional) Override the decay/rise rate tuning parameter for the thermal diffusion.
-  diffusion_alpha_max:                 1.0      # (Optional) Override the maximal thermal diffusion coefficient that is allowed for a given particle.
-  diffusion_alpha_min:                 0.0      # (Optional) Override the minimal thermal diffusion coefficient that is allowed for a given particle.
+  viscosity_alpha:                     0.8      # (Optional) Override for the initial value of the artificial viscosity. In schemes that have a fixed AV, this remains as alpha throughout the run. (Fuse-SPH: ignored; the per-particle coefficient starts at viscosity_alpha_min and its maximum is fixed at compile time, 1.0.)
+  viscosity_alpha_max:                 2.0      # (Optional) Maximal value for the artificial viscosity in schemes that allow alpha to vary. (Fuse-SPH: ignored; the maximum is fixed at compile time, 1.0.)
+  viscosity_alpha_min:                 0.1      # (Optional) Minimal value for the artificial viscosity in schemes that allow alpha to vary. (Fuse-SPH: floor of the per-particle Cullen & Dehnen coefficient, the viscosity of smooth flow; default 0.5.)
+  viscosity_length:                    0.1      # (Optional) Decay length for the artificial viscosity in schemes that allow alpha to vary. (Fuse-SPH: default 0.05, the decay time is H / (2 viscosity_length c_s).)
+  diffusion_alpha:                     0.0      # (Optional) Override the initial value for the thermal diffusion coefficient in schemes with thermal diffusion. (Fuse-SPH: fixed at compile time, 0.05 with a pressure-residual term of coefficient 1; ignored.)
+  diffusion_beta:                      0.01     # (Optional) Override the decay/rise rate tuning parameter for the thermal diffusion. (Fuse-SPH: growth rate of the per-particle conduction coefficient, default 1.)
+  diffusion_alpha_max:                 1.0      # (Optional) Override the maximal thermal diffusion coefficient that is allowed for a given particle. (Fuse-SPH: ignored; the per-particle coefficient is capped at 1.)
+  diffusion_alpha_min:                 0.0      # (Optional) Override the minimal thermal diffusion coefficient that is allowed for a given particle. (Fuse-SPH: floor of the per-particle conduction coefficient; 1 (default) is the paper's full conduction wherever the gas is not viscous, 0 is SPHENIX's coefficient switched on by the Laplacian source only.)
+  limiter_eta_crit:                    -1.      # (Optional) Fuse-SPH: pair separation in units of h below which the slope limiter switches the reconstruction off (eq. 21-23). Negative (default): the mean inter-particle separation 1/resolution_eta, as in the paper.
+  viscosity_limiter_floor:             0.       # (Optional) Fuse-SPH: floor of the viscosity limiter above, xi = max(xi, floor); keeps that fraction of the viscosity in pure shear.
+  gradient_max_condition_number:       60.      # (Optional) Fuse-SPH: maximal condition number of the inverse C-matrix; more degenerate directions (planar/filamentary neighbourhoods) are regularised.
   diffusion_coefficient:               0.03     # (Optional) Thermal diffusion coefficient in the Gasoline-2 scheme (default: 0.03).
 
 # Parameters of the stars
@@ -98,6 +101,11 @@ Gravity:
   mesh_side_length:              128       # Number of cells along each axis for the periodic gravity mesh (must be even).
   distributed_mesh:              0         # (Optional) Are we using a distributed mesh when running over MPI (necessary for meshes > 1290^3)
   mesh_uses_local_patches:       1         # (Optional) Are we using thread-local patches (1) or direct atomic writes to the global mesh (0) in the non-MPI case?
+  zoom_mesh:                     0         # (Optional) Enable the high-resolution zoom gravity mesh correction. Requires a zoom region.
+  zoom_mesh_side_length:         128       # Number of cells along the longest axis of the zoom gravity mesh (5 of them are a margin around the covered region). Shorter axes use the same cell size.
+  zoom_r_cut_max:                4.5       # (Optional) Cut-off in zoom mesh smoothing scales beyond which FMM forces fully covered by the zoom mesh are replaced by the zoom mesh correction (default: Gravity:r_cut_max).
+  zoom_r_cut_min:                0.1       # (Optional) Cut-off in zoom mesh smoothing scales below which no truncation of FMM forces is performed for zoom mesh-covered interactions (default: Gravity:r_cut_min).
+  zoom_mesh_bkg_buffer_cells:    0         # (Optional) Number of background top-level cell shells added around the zoom region for the zoom gravity mesh (default: 0, the zoom region only).
   eta:                           0.025     # Constant dimensionless multiplier for time integration.
   MAC:                           adaptive  # Choice of mulitpole acceptance criterion: 'adaptive' OR 'geometric'.
   epsilon_fmm:                   0.001     # Tolerance parameter for the adaptive multipole acceptance criterion.
@@ -1583,9 +1591,9 @@ Lightcone1:
 
 # Parameters defining a zoom region (only used for running zoom simulations with --zoom runtime flag)
 ZoomRegion:
-  region_pad_factor:          1.1    # How much larger the zoom region will be than the high res particle distribution in the ICs?
+  region_pad_factor:          1.1    # How much larger the zoom region will be than the high res particle distribution in the ICs? (Applied to each axis independently, the zoom region need not be cubic)
   zoom_top_level_depth:       2      # The depth of the zoom top level cells in a single background cell.
-  zoom_min_top_level_cells:   -1     # (Optional) Minimum target zoom cdim. If positive, this overrides zoom_top_level_depth and the required depth is derived.
+  zoom_min_top_level_cells:   -1     # (Optional) Minimum target zoom cdim along the shortest axis of the zoom region. If positive, this overrides zoom_top_level_depth and the required depth is derived.
   bkg_top_level_cells:        -1     # How many cells should the background be resolved with? (This is treated as gospel, but if it is set to -1 we will try and find the optimal value to minimise the padding around the zoom region)
   buffer_cell_depth:          0      # (Optional, only used when buffer cells are needed) The depth of the top level buffer cells in a single background cell. (default: 0)
   neighbour_max_tree_depth:   2      # (Optional) The depth of the cell trees neighbouring the zoom region (default: -1)
