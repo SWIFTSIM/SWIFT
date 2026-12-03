@@ -42,7 +42,8 @@ TESTS = testGreetings testMaths testReading.sh testKernel testKernelAccuracy \
         testLog testDistance testTimeline testSymmetricMatrix testHydroLinearGradients \
         testSymmetry testFuseConservation testFusePrepareForce testZoomInit.sh \
         testGetZoomIJKFunc.sh testZoomRegrid.sh testSpaceSplit testZoomVoidTree.sh \
-        testZoomGravityDown testSortShiftBound testCompression
+        testZoomGravityDown testZoomMeshGravity testZoomMeshResolutionGuard \
+        testSortShiftBound testCompression
 
 # List of test programs to compile
 check_PROGRAMS = testGreetings testReading testTimeIntegration testKernelLongGrav \
@@ -60,7 +61,7 @@ check_PROGRAMS = testGreetings testReading testTimeIntegration testKernelLongGra
 		 testSymmetricMatrix testHydroLinearGradients testFuseConservation \
 		 testFusePrepareForce testZoomInit testGetZoomIJKFunc testZoomRegrid \
 		 testSpaceSplit testZoomVoidTree testZoomGravityDown testSortShiftBound \
-		 testCompression
+		 testZoomMeshGravity testZoomMeshResolutionGuard testCompression
 
 # Rebuild tests when SWIFT is updated.
 $(check_PROGRAMS): ../src/.libs/libswiftsim.a
@@ -74,6 +75,10 @@ testGreetings_SOURCES = testGreetings.c
 testMaths_SOURCES = testMaths.c
 
 testMeshGravityRebuildCheck_SOURCES = testMeshGravityRebuildCheck.c
+
+testZoomMeshGravity_SOURCES = testZoomMeshGravity.c
+
+testZoomMeshResolutionGuard_SOURCES = testZoomMeshResolutionGuard.c
 
 testAtomic_SOURCES = testAtomic.c
 
