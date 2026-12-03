@@ -621,6 +621,8 @@ int cell_unskip_rt_tasks(struct cell *c, struct scheduler *s,
                          const int sub_cycle);
 int cell_unskip_black_holes_tasks(struct cell *c, struct scheduler *s);
 int cell_unskip_gravity_tasks(struct cell *c, struct scheduler *s);
+void cell_unskip_gravity_task(struct task *t, struct scheduler *s);
+int cell_unskip_gravity_tasks_others(struct cell *c, struct scheduler *s);
 void cell_drift_part(struct cell *c, const struct engine *e, int force,
                      const int init_particles,
                      struct replication_list *replication_list_in);

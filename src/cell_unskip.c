@@ -2251,8 +2251,7 @@ void cell_unskip_gravity_task(struct task *t, struct scheduler *s) {
     scheduler_activate(s, t);
 
     /* Set the drifting flags */
-    if (t->type == task_type_self &&
-        t->subtype == task_subtype_external_grav) {
+    if (t->type == task_type_self && t->subtype == task_subtype_external_grav) {
       cell_activate_subcell_external_grav_tasks(ci, s);
     } else if (t->type == task_type_self && t->subtype == task_subtype_grav) {
       cell_activate_subcell_grav_tasks(ci, NULL, s);
@@ -2276,11 +2275,9 @@ void cell_unskip_gravity_task(struct task *t, struct scheduler *s) {
       /* Is the foreign cell active and will need stuff from us? */
       if (ci_active) {
 
-        scheduler_activate_pack(s, cj->mpi.pack, task_subtype_gpart,
-                                ci_nodeID);
+        scheduler_activate_pack(s, cj->mpi.pack, task_subtype_gpart, ci_nodeID);
 
-        scheduler_activate_send(s, cj->mpi.send, task_subtype_gpart,
-                                ci_nodeID);
+        scheduler_activate_send(s, cj->mpi.send, task_subtype_gpart, ci_nodeID);
 
         /* Drift the cell which will be sent at the level at which it is
            sent, i.e. drift the cell specified in the send task (l->t)
@@ -2307,11 +2304,9 @@ void cell_unskip_gravity_task(struct task *t, struct scheduler *s) {
       /* Is the foreign cell active and will need stuff from us? */
       if (cj_active) {
 
-        scheduler_activate_pack(s, ci->mpi.pack, task_subtype_gpart,
-                                cj_nodeID);
+        scheduler_activate_pack(s, ci->mpi.pack, task_subtype_gpart, cj_nodeID);
 
-        scheduler_activate_send(s, ci->mpi.send, task_subtype_gpart,
-                                cj_nodeID);
+        scheduler_activate_send(s, ci->mpi.send, task_subtype_gpart, cj_nodeID);
 
         /* Drift the cell which will be sent at the level at which it is
            sent, i.e. drift the cell specified in the send task (l->t)

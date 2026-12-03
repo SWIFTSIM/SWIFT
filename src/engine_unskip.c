@@ -69,6 +69,58 @@ struct unskip_data {
 
   /*! The #task_broad_types corresponding to each copy of the list */
   enum task_broad_types task_types[task_broad_types_count];
+
+  /*! Sorted indices of the top-level cells whose gravity unskip is split
+   * over the threads (and must hence be skipped by the regular mapper) */
+  const int *grav_split_cells;
+
+  /*! Number of entries in grav_split_cells */
+  int nr_grav_split_cells;
+};
+
+/*! Smallest number of #gpart in a top-level cell for its gravity unskip to be
+ * split over the threads */
+#define engine_unskip_grav_split_min_count 1000
+
+/**
+ * @brief A unit of work of the split gravity unskip.
+ */
+struct engine_unskip_grav_item {
+
+  /*! The cell to work on */
+  struct cell *c;
+
+  /*! The task to unskip (only for engine_unskip_grav_item_task) */
+  struct task *t;
+
+  /*! What to do with the cell (#engine_unskip_grav_item_type) */
+  int type;
+};
+
+/*! The different kinds of #engine_unskip_grav_item */
+enum engine_unskip_grav_item_type {
+
+  /*! Unskip the whole hierarchy below the cell */
+  engine_unskip_grav_item_hierarchy,
+
+  /*! Unskip one of the c->grav.grav tasks of the cell */
+  engine_unskip_grav_item_task,
+
+  /*! Unskip the other tasks of the cell */
+  engine_unskip_grav_item_others,
+
+  /*! Check whether the pairs of a top-level cell can still use the mesh
+   * (cell_check_grav_mesh_pairs()) */
+  engine_unskip_grav_item_mesh,
+};
+
+/**
+ * @brief A growing list of #engine_unskip_grav_item.
+ */
+struct engine_unskip_grav_items {
+  struct engine_unskip_grav_item *items;
+  int count;
+  int size;
 };
 
 /**
@@ -251,6 +303,148 @@ static void engine_do_unskip_gravity(struct cell *c, struct engine *e) {
 }
 
 /**
+ * @brief Append an item to a list of split gravity unskip work.
+ */
+static void engine_unskip_grav_items_add(struct engine_unskip_grav_items *list,
+                                         struct cell *c, struct task *t,
+                                         const int type) {
+
+  if (list->count == list->size) {
+    list->size = list->size > 0 ? 2 * list->size : 256;
+    list->items = (struct engine_unskip_grav_item *)realloc(
+        list->items, list->size * sizeof(struct engine_unskip_grav_item));
+    if (list->items == NULL)
+      error("Failed to allocate the list of split gravity unskip items.");
+  }
+  list->items[list->count].c = c;
+  list->items[list->count].t = t;
+  list->items[list->count].type = type;
+  list->count++;
+}
+
+/**
+ * @brief Cut the gravity unskip of a large cell hierarchy into independent
+ * pieces.
+ *
+ * This walks the hierarchy exactly like engine_do_unskip_gravity() but stops
+ * at the progeny holding at most target #gpart. Those are added to the list
+ * as items unskipping their whole hierarchy. The cells above that cut get
+ * one item per task in their c->grav.grav list and one item for the rest
+ * of their tasks. The check of the mesh pairs of the top-level cell is
+ * also added to the list.
+ *
+ * @param c The cell.
+ * @param e The engine.
+ * @param target The largest number of #gpart of a cell handed out whole.
+ * @param own The list of cells for which to unskip only their own tasks.
+ * @param whole The list of cells for which to unskip their whole hierarchy.
+ * @param mesh The list of mesh checks of the top-level cells.
+ */
+static void engine_unskip_gravity_split(struct cell *c, struct engine *e,
+                                        const long long target,
+                                        struct engine_unskip_grav_items *own,
+                                        struct engine_unskip_grav_items *whole,
+                                        struct engine_unskip_grav_items *mesh) {
+
+  /* Same early aborts as in engine_do_unskip_gravity() */
+  if (!cell_get_flag(c, cell_flag_has_tasks)) return;
+  if (c->grav.count == 0) return;
+  if (!cell_is_active_gravity(c, e)) return;
+
+  /* The mesh check of the top-level cell (same condition as in
+   * engine_do_unskip_gravity()) */
+  if (c->depth == 0 && e->s->periodic) {
+    engine_unskip_grav_items_add(mesh, c, NULL, engine_unskip_grav_item_mesh);
+  }
+
+  /* The tasks of this cell */
+  engine_unskip_grav_items_add(own, c, NULL, engine_unskip_grav_item_others);
+  for (struct link *l = c->grav.grav; l != NULL; l = l->next)
+    engine_unskip_grav_items_add(own, c, l->t, engine_unskip_grav_item_task);
+
+  /* Same recursion criterion as in engine_do_unskip_gravity() */
+  if (c->split && ((c->maxdepth - c->depth) >= space_subdepth_diff_grav)) {
+    for (int k = 0; k < 8; k++) {
+      struct cell *cp = c->progeny[k];
+      if (cp == NULL) continue;
+
+      if (cp->grav.count > target)
+        engine_unskip_gravity_split(cp, e, target, own, whole, mesh);
+      else
+        engine_unskip_grav_items_add(whole, cp, NULL,
+                                     engine_unskip_grav_item_hierarchy);
+    }
+  }
+}
+
+/**
+ * @brief Mapper function for the split gravity unskip.
+ *
+ * @param map_data An array of #engine_unskip_grav_item.
+ * @param num_elements Chunk size.
+ * @param extra_data Pointer to the #engine.
+ */
+static void engine_do_unskip_gravity_split_mapper(void *map_data,
+                                                  int num_elements,
+                                                  void *extra_data) {
+
+  struct engine *e = (struct engine *)extra_data;
+  const struct engine_unskip_grav_item *items =
+      (const struct engine_unskip_grav_item *)map_data;
+
+  for (int ind = 0; ind < num_elements; ind++) {
+    struct cell *c = items[ind].c;
+
+    switch (items[ind].type) {
+
+      case engine_unskip_grav_item_hierarchy:
+        /* A whole hierarchy below the cut */
+        engine_do_unskip_gravity(c, e);
+        break;
+
+      case engine_unskip_grav_item_task:
+        /* One task of a cell above the cut */
+        cell_unskip_gravity_task(items[ind].t, &e->sched);
+        break;
+
+      case engine_unskip_grav_item_others:
+        /* The rest of engine_do_unskip_gravity() for a cell above the cut
+         * (the early aborts have been applied by the split and the mesh
+         * check is done by its own item). */
+        cell_unskip_gravity_tasks_others(c, &e->sched);
+        break;
+
+      case engine_unskip_grav_item_mesh:
+        /* The mesh check of a top-level cell */
+        cell_check_grav_mesh_pairs(c, e);
+        break;
+    }
+  }
+}
+
+/**
+ * @brief Is a top-level cell in a sorted list of cell indices?
+ */
+static int engine_unskip_is_in_list(const int *list, const int count,
+                                    const int cid) {
+  int lo = 0, hi = count - 1;
+  while (lo <= hi) {
+    const int mid = (lo + hi) / 2;
+    if (list[mid] == cid) return 1;
+    if (list[mid] < cid)
+      lo = mid + 1;
+    else
+      hi = mid - 1;
+  }
+  return 0;
+}
+
+static int engine_unskip_cmp_int(const void *a, const void *b) {
+  const int ia = *(const int *)a, ib = *(const int *)b;
+  return (ia > ib) - (ia < ib);
+}
+
+/**
  * @brief Unskip any radiative transfer tasks associated with active cells.
  *
  * @param c The cell.
@@ -345,6 +539,12 @@ void engine_do_unskip_mapper(void *map_data, int num_elements,
             !(e->policy & engine_policy_external_gravity))
           error("Trying to unskip gravity tasks in a non-gravity run!");
 #endif
+        /* Large cells are dealt with by the split gravity unskip */
+        if (data->nr_grav_split_cells > 0 &&
+            engine_unskip_is_in_list(data->grav_split_cells,
+                                     data->nr_grav_split_cells,
+                                     local_cells[ind]))
+          break;
         engine_do_unskip_gravity(c, e);
         break;
       case task_broad_types_stars:
@@ -499,10 +699,74 @@ void engine_unskip(struct engine *e) {
   data.num_active_cells = num_active_cells;
   data.multiplier = multiplier;
 
+  /* The gravity unskip of a top-level cell is done by a single thread. To
+   * avoid having all the other threads wait for the largest cells, we cut
+   * these into pieces that are distributed over the threads separately. */
+  int *grav_split_cells = NULL;
+  int nr_grav_split_cells = 0;
+  struct engine_unskip_grav_items grav_own = {NULL, 0, 0};
+  struct engine_unskip_grav_items grav_whole = {NULL, 0, 0};
+  struct engine_unskip_grav_items grav_mesh = {NULL, 0, 0};
+  if ((with_self_grav || with_ext_grav) && e->nr_threads > 1 &&
+      num_active_cells > 0) {
+
+    long long total_count = 0;
+    for (int k = 0; k < num_active_cells; k++)
+      total_count += s->cells_top[local_cells[k]].grav.count;
+    const long long target = max(total_count / (8LL * e->nr_threads),
+                                 (long long)engine_unskip_grav_split_min_count);
+
+    for (int k = 0; k < num_active_cells; k++) {
+      struct cell *c = &s->cells_top[local_cells[k]];
+      if (c->grav.count > target && c->split) nr_grav_split_cells++;
+    }
+
+    if (nr_grav_split_cells > 0) {
+      grav_split_cells = (int *)malloc(nr_grav_split_cells * sizeof(int));
+      if (grav_split_cells == NULL)
+        error("Failed to allocate the list of split gravity cells.");
+      nr_grav_split_cells = 0;
+      for (int k = 0; k < num_active_cells; k++) {
+        struct cell *c = &s->cells_top[local_cells[k]];
+        if (c->grav.count > target && c->split) {
+          grav_split_cells[nr_grav_split_cells++] = local_cells[k];
+          engine_unskip_gravity_split(c, e, target, &grav_own, &grav_whole,
+                                      &grav_mesh);
+        }
+      }
+      qsort(grav_split_cells, nr_grav_split_cells, sizeof(int),
+            engine_unskip_cmp_int);
+
+      /* The tasks of the cells above the cut first (they include the
+       * large pair tasks), then the mesh checks, then the
+       * hierarchies below the cut. */
+      for (int k = 0; k < grav_mesh.count; k++)
+        engine_unskip_grav_items_add(&grav_own, grav_mesh.items[k].c, NULL,
+                                     engine_unskip_grav_item_mesh);
+      for (int k = 0; k < grav_whole.count; k++)
+        engine_unskip_grav_items_add(&grav_own, grav_whole.items[k].c, NULL,
+                                     engine_unskip_grav_item_hierarchy);
+    }
+  }
+  data.grav_split_cells = grav_split_cells;
+  data.nr_grav_split_cells = nr_grav_split_cells;
+
   /* Activate all the regular tasks */
   threadpool_map(&e->threadpool, engine_do_unskip_mapper, local_active_cells,
                  num_active_cells * multiplier, sizeof(int), /*chunk=*/1,
                  &data);
+
+  /* Activate the gravity tasks of the large cells */
+  if (grav_own.count > 0) {
+    threadpool_map(&e->threadpool, engine_do_unskip_gravity_split_mapper,
+                   grav_own.items, grav_own.count,
+                   sizeof(struct engine_unskip_grav_item), /*chunk=*/1, e);
+  }
+
+  free(grav_split_cells);
+  free(grav_own.items);
+  free(grav_whole.items);
+  free(grav_mesh.items);
 
   /* Clear the flags used to avoid treating cells twice in the activation
    * of the gravity tasks */
