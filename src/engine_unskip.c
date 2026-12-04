@@ -93,6 +93,9 @@ struct engine_unskip_grav_item {
   /*! The task to unskip (only for engine_unskip_grav_item_task) */
   struct task *t;
 
+  /*! The second cell of a mesh check piece (NULL for a self-interaction) */
+  struct cell *cj;
+
   /*! What to do with the cell (#engine_unskip_grav_item_type) */
   int type;
 };
@@ -109,9 +112,13 @@ enum engine_unskip_grav_item_type {
   /*! Unskip the other tasks of the cell */
   engine_unskip_grav_item_others,
 
-  /*! Check whether the pairs of a top-level cell can still use the mesh
-   * (cell_check_grav_mesh_pairs()) */
-  engine_unskip_grav_item_mesh,
+  /*! Check recursively whether the mesh can still be used in a (pair of)
+   * cell(s) of the mesh check of a top-level cell */
+  engine_unskip_grav_item_mesh_subtree,
+
+  /*! Check whether the progeny pairs of a (pair of) cell(s) of the mesh
+   * check that use the mesh can still do so */
+  engine_unskip_grav_item_mesh_leaf,
 };
 
 /**
@@ -318,8 +325,24 @@ static void engine_unskip_grav_items_add(struct engine_unskip_grav_items *list,
   }
   list->items[list->count].c = c;
   list->items[list->count].t = t;
+  list->items[list->count].cj = NULL;
   list->items[list->count].type = type;
   list->count++;
+}
+
+/**
+ * @brief Append a piece of the mesh check of a top-level cell to a list of
+ * split gravity unskip work (#cell_check_grav_mesh_pairs_add_fn).
+ */
+static void engine_unskip_grav_items_add_mesh(void *data, struct cell *ci,
+                                              struct cell *cj,
+                                              const int leaf) {
+  struct engine_unskip_grav_items *list =
+      (struct engine_unskip_grav_items *)data;
+  engine_unskip_grav_items_add(list, ci, NULL,
+                               leaf ? engine_unskip_grav_item_mesh_leaf
+                                    : engine_unskip_grav_item_mesh_subtree);
+  list->items[list->count - 1].cj = cj;
 }
 
 /**
@@ -331,14 +354,15 @@ static void engine_unskip_grav_items_add(struct engine_unskip_grav_items *list,
  * as items unskipping their whole hierarchy. The cells above that cut get
  * one item per task in their c->grav.grav list and one item for the rest
  * of their tasks. The check of the mesh pairs of the top-level cell is
- * also added to the list.
+ * also cut into pieces (cell_check_grav_mesh_pairs_split()) that are added
+ * to the list.
  *
  * @param c The cell.
  * @param e The engine.
  * @param target The largest number of #gpart of a cell handed out whole.
  * @param own The list of cells for which to unskip only their own tasks.
  * @param whole The list of cells for which to unskip their whole hierarchy.
- * @param mesh The list of mesh checks of the top-level cells.
+ * @param mesh The list of pieces of the mesh check.
  */
 static void engine_unskip_gravity_split(struct cell *c, struct engine *e,
                                         const long long target,
@@ -354,7 +378,8 @@ static void engine_unskip_gravity_split(struct cell *c, struct engine *e,
   /* The mesh check of the top-level cell (same condition as in
    * engine_do_unskip_gravity()) */
   if (c->depth == 0 && e->s->periodic) {
-    engine_unskip_grav_items_add(mesh, c, NULL, engine_unskip_grav_item_mesh);
+    cell_check_grav_mesh_pairs_split(c, e, target,
+                                     engine_unskip_grav_items_add_mesh, mesh);
   }
 
   /* The tasks of this cell */
@@ -410,13 +435,19 @@ static void engine_do_unskip_gravity_split_mapper(void *map_data,
       case engine_unskip_grav_item_others:
         /* The rest of engine_do_unskip_gravity() for a cell above the cut
          * (the early aborts have been applied by the split and the mesh
-         * check is done by its own item). */
+         * check is done by the mesh items). */
         cell_unskip_gravity_tasks_others(c, &e->sched);
         break;
 
-      case engine_unskip_grav_item_mesh:
-        /* The mesh check of a top-level cell */
-        cell_check_grav_mesh_pairs(c, e);
+      case engine_unskip_grav_item_mesh_subtree:
+        /* A piece of the mesh check of a top-level cell */
+        cell_check_grav_mesh_pairs_piece(c, items[ind].cj, /*leaf=*/0, e);
+        break;
+
+      case engine_unskip_grav_item_mesh_leaf:
+        /* The pairs using the mesh below a (pair of) cell(s) of the mesh
+         * check of a top-level cell */
+        cell_check_grav_mesh_pairs_piece(c, items[ind].cj, /*leaf=*/1, e);
         break;
     }
   }
@@ -738,11 +769,13 @@ void engine_unskip(struct engine *e) {
             engine_unskip_cmp_int);
 
       /* The tasks of the cells above the cut first (they include the
-       * large pair tasks), then the mesh checks, then the
+       * large pair tasks), then the pieces of the mesh check, then the
        * hierarchies below the cut. */
-      for (int k = 0; k < grav_mesh.count; k++)
+      for (int k = 0; k < grav_mesh.count; k++) {
         engine_unskip_grav_items_add(&grav_own, grav_mesh.items[k].c, NULL,
-                                     engine_unskip_grav_item_mesh);
+                                     grav_mesh.items[k].type);
+        grav_own.items[grav_own.count - 1].cj = grav_mesh.items[k].cj;
+      }
       for (int k = 0; k < grav_whole.count; k++)
         engine_unskip_grav_items_add(&grav_own, grav_whole.items[k].c, NULL,
                                      engine_unskip_grav_item_hierarchy);
