@@ -750,6 +750,17 @@ int cell_cant_use_mesh_anymore(struct engine *e, const struct cell *ci,
                                const struct cell *cj);
 void cell_check_grav_mesh_pairs(struct cell *c, struct engine *e);
 
+/*! Function receiving the pieces of cell_check_grav_mesh_pairs_split() */
+typedef void (*cell_check_grav_mesh_pairs_add_fn)(void *data, struct cell *ci,
+                                                  struct cell *cj,
+                                                  const int leaf);
+void cell_check_grav_mesh_pairs_split(struct cell *c, struct engine *e,
+                                      const long long target,
+                                      cell_check_grav_mesh_pairs_add_fn add,
+                                      void *data);
+void cell_check_grav_mesh_pairs_piece(struct cell *ci, struct cell *cj,
+                                      const int leaf, struct engine *e);
+
 /**
  * @brief Does a #cell contain no particle at all.
  *
