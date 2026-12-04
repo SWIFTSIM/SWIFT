@@ -1206,6 +1206,7 @@ void space_init(struct space *s, struct swift_params *params,
   s->nr_queues = 1; /* Temporary value until engine construction */
   s->with_hydro_splitting = 0;
   s->splitting_need_unique_id = 0;
+  s->grav_unskip_flagged = cell_grav_unskip_list_new();
 
   /* do a quick check that the box size has valid values */
 #if defined HYDRO_DIMENSION_1D
@@ -2901,6 +2902,7 @@ void space_clean(struct space *s) {
 #endif
   free(s->cells_sub);
   free(s->multipoles_sub);
+  cell_grav_unskip_list_free(s->grav_unskip_flagged);
 
   if (lock_destroy(&s->unique_id.lock) != 0)
     error("Failed to destroy spinlocks.");
@@ -3093,6 +3095,7 @@ void space_struct_restore(struct space *s, FILE *stream) {
                       NULL, "engine_foreign_alloc_margin");
 
   /* Things that should be reconstructed in a rebuild. */
+  s->grav_unskip_flagged = cell_grav_unskip_list_new();
   s->cells_top = NULL;
   s->cells_top_updated = NULL;
   s->cells_sub = NULL;
