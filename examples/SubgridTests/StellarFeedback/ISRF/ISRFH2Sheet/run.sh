@@ -27,7 +27,7 @@ input_args=""
 case "$input" in
     "") ;;
     kernel_mean|own_transmission|log_mean_transmission) input_args="-P GEARFeedback:ISRF_cooling_field:$input" ;;
-    kernel_radius)   # no line absorption: the library shields with n_H2 times the kernel radius
+    kernel_radius)   # no transported column: the library shields with n_H2 times the kernel radius
         input_args="-P GeajayCooling:h2_self_shielding:kernel_radius" ;;
     *) echo "Unknown input '$input'." ; exit 2 ;;
 esac

@@ -72,7 +72,7 @@ enum cooling_uv_self_shielding {
 
 /**
  * @brief What the geajay H2 self-shielding factor multiplies
- * (set from the line absorption of GeajayCooling:h2_self_shielding).
+ * (set from the transported column choice of GeajayCooling:h2_self_shielding).
  *
  * The values are those of geajay_h2_transported_lw_shielding.
  */
@@ -410,8 +410,9 @@ struct cooling_function_data {
   enum cooling_h2_shielding_length h2_shielding_length_method;
 
   /*! What the geajay H2 self-shielding factor multiplies
-   * (set from the line absorption of GeajayCooling:h2_self_shielding).
-   * Forwarded to geajay when the library has the option. */
+   * (set from the transported column choice of
+   * GeajayCooling:h2_self_shielding). Forwarded to geajay when the library has
+   * the option. */
   enum cooling_transported_lw_shielding h2_transported_lw_rate_shielding;
 
   /*! Mode-2 H2 shielding path in kernel support radii kernel_gamma * h

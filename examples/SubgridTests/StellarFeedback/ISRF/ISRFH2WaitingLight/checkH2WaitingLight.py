@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the H2 line absorption of light that waits in a slot, in a clumpy cloud.
+"""Check the transported H2 column of light that waits in a slot, in a clumpy cloud.
 
 At a limited light speed the light that has not yet arrived waits in a reception slot
 of the gas particle, and a partial release gives the released light the mean of the

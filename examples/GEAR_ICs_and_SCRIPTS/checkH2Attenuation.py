@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the H2 line absorption of the ISRF transport on the three H2 fixtures.
+"""Check the transported H2 column of the ISRF on the three H2 fixtures.
 
 Subcommands
 -----------
@@ -426,16 +426,16 @@ def param_equals(params: dict, key: str, expected: str, default: Optional[str]) 
         return val == expected
 
 
-def has_line_absorption(params: dict) -> bool:
-    """Return whether the run selected the H2 line absorption."""
+def has_transported_column(params: dict) -> bool:
+    """Return whether the run selected the transported H2 column."""
     value = params.get("GeajayCooling:h2_self_shielding", "")
-    return value.startswith("line_absorption_background_")
+    return value.startswith("transported_column_background_")
 
 
 def check_premise_parameters(
     params: dict, rep: Report, startup_log: Optional[str]
 ) -> None:
-    """Fail the run as void if the line-absorption fixture parameters are not set.
+    """Fail the run as void if the transported-column fixture parameters are not set.
 
     SWIFT does not write the transported LW shielding option to used_parameters.yml: it
     sets it from GeajayCooling:h2_self_shielding, passes it to the library, and prints
@@ -450,7 +450,7 @@ def check_premise_parameters(
         ("GEARFeedback:ISRF_packet_light_speed", "unlimited", None),
     ]
     bad = [k for k, v, d in wanted if not param_equals(params, k, v, d)]
-    if not has_line_absorption(params):
+    if not has_transported_column(params):
         bad.append("GeajayCooling:h2_self_shielding")
     if bad:
         raise GateExit(
@@ -2701,7 +2701,7 @@ def gate_parity(args: argparse.Namespace) -> int:
 def gate_stale_key(args: argparse.Namespace) -> int:
     """Check that a given GeajayCooling:h2_transported_lw_rate_shielding has no effect.
 
-    The run gave the removed key a value that contradicts the line absorption.
+    The run gave the removed key a value that contradicts the transported column.
     It must start, and the SWIFT start-up line must report background_only, which only the switch sets.
     """
     rep = Report()

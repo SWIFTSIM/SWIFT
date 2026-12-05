@@ -753,17 +753,18 @@ radiation_packet_spread_past_window(const struct feedback_isrf_packet_data *pk,
  * @param arrival_last Integer time at which the last light of the share
  * reaches the receiver. The light arrives evenly in between. The same as
  * @p arrival for a pulse.
- * @param with_lines Is the dissociating energy tracked, with H2 line absorption
- * or the population factor (#feedback_part_tracks_LW_dissociating)? It is the
- * switch of the receiver, read once by the caller.
+ * @param with_dissociating Is the dissociating energy tracked, with the
+ * transported H2 column or the population factor
+ * (#feedback_part_tracks_LW_dissociating)? It is the switch of the receiver,
+ * read once by the caller.
  * @param line_transmission Fraction of the LW light that the H2 lines let
  * through, after the hop, times the dissociation factor of its stars. Read
- * only when @p with_lines is set.
+ * only when @p with_dissociating is set.
  * @param line_shift Velocity shift of the share after the hop. Read only with
- * H2 line absorption.
+ * the transported H2 column.
  * @param line_energy_over_factor @p line_transmission over the shielding
  * factor of the column of the share after the hop, in the fit of the
- * receiver. Read only with H2 line absorption.
+ * receiver. Read only with the transported H2 column.
  * @param spread_past Is the share the light of a star step? With a speed limit
  * and a coarser source, the part of such a share that arrives by the end of the
  * receiver's bin 0 is then moved to just after the last light
@@ -777,7 +778,7 @@ radiation_packet_deliver_share(
     const double photons[ISRF_OPERATOR_COUNT], const float offset[3],
     const float path_phys, const float H, const int to_reservoir,
     const integertime_t source_step_end_ti, const double arrival,
-    const double arrival_last, const int with_lines,
+    const double arrival_last, const int with_dissociating,
     const float line_transmission, const float line_shift,
     const double line_energy_over_factor, const int spread_past) {
 
@@ -831,7 +832,7 @@ radiation_packet_deliver_share(
   const double origin_weight =
       radiation_packet_origin_delivery_weight(transmitted_energy_b);
 
-  if (with_lines && delivered_energy > 0.f) {
+  if (with_dissociating && delivered_energy > 0.f) {
     const double lw_energy = (double)transmitted_energy_b[ISRF_OPERATOR_LW];
     const double dissociating = lw_energy * line_transmission;
     sl->H2_waiting_dissociating_energy += dissociating;
@@ -901,36 +902,36 @@ radiation_packet_deliver_share(
  * the receiver.
  * @param arrival_last Integer time at which the last light of the share
  * reaches the receiver.
- * @param with_lines Is the dissociating energy tracked?
+ * @param with_dissociating Is the dissociating energy tracked?
  * @param line_transmission Fraction of the LW light that the H2 lines let
- * through. Read only when @p with_lines is set.
+ * through. Read only when @p with_dissociating is set.
  * @param line_shift Velocity shift of the share after the hop. Read only with
- * H2 line absorption.
+ * the transported H2 column.
  * @param line_energy_over_factor @p line_transmission over the shielding
- * factor of the column of the share after the hop. Read only with H2 line
- * absorption.
+ * factor of the column of the share after the hop. Read only with the
+ * transported H2 column.
  */
 __attribute__((always_inline)) INLINE static void
-radiation_packet_deliver_with_lines(
+radiation_packet_deliver_with_dissociating(
     struct part *restrict receiver,
     const struct radiation_packet_constants *constants,
     const double energy[ISRF_OPERATOR_COUNT],
     const double photons[ISRF_OPERATOR_COUNT], const float offset[3],
     const float path_phys, const float H, const int to_reservoir,
     const integertime_t source_step_end_ti, const double arrival,
-    const double arrival_last, const int with_lines,
+    const double arrival_last, const int with_dissociating,
     const float line_transmission, const float line_shift,
     const double line_energy_over_factor) {
   radiation_packet_deliver_share(
       receiver, constants, energy, photons, offset, path_phys, H, to_reservoir,
-      source_step_end_ti, arrival, arrival_last, with_lines, line_transmission,
-      line_shift, line_energy_over_factor, 0);
+      source_step_end_ti, arrival, arrival_last, with_dissociating,
+      line_transmission, line_shift, line_energy_over_factor, 0);
 }
 
 /**
  * @brief Deliver one share that has crossed no H2 (see
- * #radiation_packet_deliver_with_lines). Without H2 line absorption it is the
- * delivery of every share.
+ * #radiation_packet_deliver_with_dissociating). Without the transported
+ * H2 column it is the delivery of every share.
  *
  * @param receiver The receiver.
  * @param constants The #radiation_packet_constants.
@@ -954,7 +955,7 @@ __attribute__((always_inline)) INLINE static void radiation_packet_deliver(
     const float path_phys, const float H, const int to_reservoir,
     const integertime_t source_step_end_ti, const double arrival,
     const double arrival_last) {
-  radiation_packet_deliver_with_lines(
+  radiation_packet_deliver_with_dissociating(
       receiver, constants, energy, photons, offset, path_phys, H, to_reservoir,
       source_step_end_ti, arrival, arrival_last,
       feedback_part_tracks_LW_dissociating(&receiver->feedback_data), 1.f, 0.f,
@@ -1051,7 +1052,8 @@ radiation_packet_book_share_body(
 
   radiation_packet_check_occupied(sender_packet, sender->id);
 
-  const int with_lines = feedback_part_has_H2_lines(&receiver->feedback_data);
+  const int with_transported_column =
+      feedback_part_has_H2_transported_column(&receiver->feedback_data);
   const int with_dissociating =
       feedback_part_tracks_LW_dissociating(&receiver->feedback_data);
 
@@ -1126,13 +1128,14 @@ radiation_packet_book_share_body(
     float line_shift = 0.f;
     double line_energy_over_factor =
         1. / radiation_h2_shielding_factor_at_zero();
-    /* Without the lines the share keeps the transmission of its slot. */
-    if (population && !with_lines) {
+    /* Without the transported column the share keeps the transmission of its
+     * slot. */
+    if (population && !with_transported_column) {
       line_transmission = sl->H2_transmission;
       line_energy_over_factor =
           (double)line_transmission / radiation_h2_shielding_factor_at_zero();
     }
-    if (with_lines && sl->band[ISRF_OPERATOR_LW].energy > 0.f) {
+    if (with_transported_column && sl->band[ISRF_OPERATOR_LW].energy > 0.f) {
       const double closing_speed =
           ((double)receiver->v[0] - sender->v[0]) * sl->direction[0] +
           ((double)receiver->v[1] - sender->v[1]) * sl->direction[1] +
@@ -1145,7 +1148,7 @@ radiation_packet_book_share_body(
           a * path, &line_transmission, &line_shift, &line_energy_over_factor);
     }
 
-    radiation_packet_deliver_with_lines(
+    radiation_packet_deliver_with_dissociating(
         receiver, constants, energy, photons, offset, a * path, H,
         sender->time_bin > receiver->time_bin, source_end_ti, arrival,
         arrival_last, with_dissociating, line_transmission, line_shift,
@@ -1470,7 +1473,8 @@ radiation_packet_star_emit_body(
   const float r = (float)sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
   const double delay = radiation_packet_arrival_delay(a * r, H, constants);
 
-  const int with_lines = feedback_part_has_H2_lines(&pj->feedback_data);
+  const int with_transported_column =
+      feedback_part_has_H2_transported_column(&pj->feedback_data);
   const int with_dissociating =
       feedback_part_tracks_LW_dissociating(&pj->feedback_data);
   const float f_star =
@@ -1479,7 +1483,7 @@ radiation_packet_star_emit_body(
   float line_shift = 0.f;
   double line_energy_over_factor =
       (double)f_star / radiation_h2_shielding_factor_at_zero();
-  if (with_lines && energy[ISRF_OPERATOR_LW] > 0.)
+  if (with_transported_column && energy[ISRF_OPERATOR_LW] > 0.)
     radiation_packet_line_hop(pj, constants,
                               radiation_packet_star_H2_column_per_length(si),
                               f_star, 0.f, 0.f, 0., a * r, &line_transmission,

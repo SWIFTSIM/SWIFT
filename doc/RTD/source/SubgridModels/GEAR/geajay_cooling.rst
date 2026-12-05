@@ -190,8 +190,9 @@ Self-shielding
        ``kernel_radius`` (kernel_gamma * h), ``kernel_diameter``, ``sobolev``, ``Jeans`` (local Jeans
        length) or ``hybrid_chimes`` (length of each particle from its density and temperature, see
        below). The column is N\ :sub:`H2` = n\ :sub:`H2` * length. ``none``: no shielding.
-       ``line_absorption_background_<length or none>``: the H\ :sub:`2` column of the light packets
-       shields the starlight and the named length shields the background (needs the GEAR ISRF with
+       ``transported_column_background_<length or none>``: the H\ :sub:`2` column of the light packets
+       shields the starlight, the H\ :sub:`2` lines absorb light on that path, and the named length
+       shields the background (needs the GEAR ISRF with
        ``ISRF_propagation`` 1, see :ref:`gear_isrf_h2_shielding`). Numbers are refused.
        ``sobolev`` is the Sobolev length rho / \|grad rho\| of the gas, at least the particle spacing
        h / ``resolution_eta`` (1 / (``resolution_eta`` * kernel_gamma) of the kernel radius, 0.42 for

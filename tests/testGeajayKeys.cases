@@ -67,7 +67,7 @@ h2_self_shielding_missing|a network that tracks H2 without h2_self_shielding is 
 h2_self_shielding_missing_network_1|the network H_He without h2_self_shielding starts|primordial_chemistry_network: H_He|-h2_self_shielding|=LIB h2_shielding_length_method=0|lib
 h2_self_shielding_number|a number is refused||h2_self_shielding: 3|!got '3'|refuse
 h2_self_shielding_unknown|an unknown value is refused||h2_self_shielding: given_length|!got 'given_length'|refuse
-h2_self_shielding_lines_no_isrf|line absorption without the ISRF is refused||h2_self_shielding: line_absorption_background_Jeans|!line absorption needs the ISRF|refuse
+h2_self_shielding_transported_column_no_isrf|the transported column without the ISRF is refused||h2_self_shielding: transported_column_background_Jeans|!the transported column needs the ISRF|refuse
 h2_self_shielding_per_band_jeans|per_band dust attenuation with the Jeans length is refused|background_mode: per_band;h2_self_shielding: kernel_radius;isrf_background_model: constant;isrf_background_habing: 1;isrf_from_field: 1;dust_background_attenuation: per_band|h2_self_shielding: Jeans|!to be kernel_radius, kernel_diameter, sobolev or hybrid_chimes|refuse
 cosmic_rays|cosmic_rays||cosmic_rays: reduced;cosmic_ray_initial_value: 2e-16|LIB cr.network=1&&LIBCALL cosmic_ray_reduced_context_create|lib
 cosmic_ray_input|cosmic_ray_input|cosmic_rays: reduced;cosmic_ray_initial_value: 2e-16|cosmic_ray_input: constant;cosmic_ray_constant_rate: 3e-16;-cosmic_ray_initial_value|LIB cr.input=2|lib

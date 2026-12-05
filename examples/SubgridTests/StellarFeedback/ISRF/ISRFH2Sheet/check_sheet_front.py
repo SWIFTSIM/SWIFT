@@ -10,7 +10,7 @@ Two references come from `sheet_h2_reference.py`:
 - analytic light: Q = 1, and the dust temperature of the analytic light.
 
 The leg passes if |front - stored-light front| <= `--shift-h` times the median smoothing
-length. A run without line absorption and per-star factor writes no own light; its kernel
+length. A run without the transported column and per-star factor writes no own light; its kernel
 mean, the light its cooling reads, stands in. The model scales the shielded rate by Q, as if
 the light lost were the same at every angle. The script also prints the shift against the
 analytic light and the stored-light loss: the mean over particles of the stored over the exact

@@ -20,7 +20,7 @@ extra_ic_args="${widths:+--widths $widths}"
 n_steps=${n_steps:=16}   # Steps of the run, keep at 16 or below; swift -n N runs N+1 steps and writes no final snapshot
 extra_swift_args="-n $((n_steps - 1))"
 stale_key_arg=""
-h2_shielding=line_absorption_background_none
+h2_shielding=transported_column_background_none
 
 case "$leg" in
     main) ;;

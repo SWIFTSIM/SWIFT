@@ -33,7 +33,7 @@ params=params.yml
 extra_ic_args="${contrast:+--contrast $contrast}"
 extra_swift_args="-n $((n_steps - 1))"
 stale_key_arg=""
-h2_shielding=line_absorption_background_none
+h2_shielding=transported_column_background_none
 
 case "$leg" in
     main) ;;
@@ -48,7 +48,7 @@ case "$leg" in
         case "$input" in
             kernel_mean|own_transmission|log_mean_transmission) extra_swift_args="$extra_swift_args -P GEARFeedback:ISRF_cooling_field:$input" ;;
             own) extra_swift_args="$extra_swift_args -P GEARFeedback:ISRF_cooling_field:own_field" ;;
-            kernel_radius) h2_shielding=kernel_radius ;;   # no line absorption: the library shields with n_H2 times the kernel radius
+            kernel_radius) h2_shielding=kernel_radius ;;   # no transported column: the library shields with n_H2 times the kernel radius
             *) echo "Unknown input '$input'." ; exit 2 ;;
         esac
         ;;

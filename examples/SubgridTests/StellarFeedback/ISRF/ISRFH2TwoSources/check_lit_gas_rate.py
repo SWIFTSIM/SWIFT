@@ -6,7 +6,7 @@ L / (4 pi r^2 c) exp(-tau_dust) f(N_H2) / f(0): the dust and H2 columns follow t
 ray through the nominal gas of `fixture.json` (clear gas and the sharp slab). It uses no
 field that the run computes. The rate of the run is rho_SPH times the dissociating
 specific energy that the cooling reads (`LWDissociatingSpecificEnergies`). With the
-kernel-radius length (no line absorption in the transport), the library shields that
+kernel-radius length (no transported column), the library shields that
 energy with the column n_H2 times the kernel radius, which this script recomputes.
 
 Region: gas between 0.5 h and 3 h from the nearest star, outside the slab and more than
@@ -69,7 +69,7 @@ FIELDS = (
     "H2I",
     "LWSpecificEnergies",
 ) + tuple(chk.SPECIES_MASS_NUMBER)
-# Written only with line absorption or the per-star dissociation factor.
+# Written only with the transported column or the per-star dissociation factor.
 LINE_FIELDS = ("LWOwnSpecificEnergies", "LWDissociatingSpecificEnergies")
 
 
@@ -94,8 +94,8 @@ def read_run(run):
     return fix, params, paths
 
 
-def snapshot(path, lines=True):
-    s = chk.load_snapshot(path, FIELDS + (LINE_FIELDS if lines else ()))
+def snapshot(path, with_transported_column=True):
+    s = chk.load_snapshot(path, FIELDS + (LINE_FIELDS if with_transported_column else ()))
     order = np.argsort(s["ParticleIDs"])
     for k, v in list(s.items()):
         if isinstance(v, np.ndarray) and v.ndim >= 1 and len(v) == len(order):
@@ -118,9 +118,9 @@ def param(params, key, default=None):
 
 
 def h2_shielding(params):
-    """Value of GeajayCooling:h2_self_shielding, and whether it carries the line absorption."""
+    """Value of GeajayCooling:h2_self_shielding, and whether it selects the transported column."""
     value = str(param(params, "GeajayCooling:h2_self_shielding"))
-    return value, value.startswith("line_absorption_")
+    return value, value.startswith("transported_column_")
 
 
 def dust_ratio(params, s):
@@ -193,12 +193,12 @@ def run_rate(s, params):
     """Rate of the run over KAPPA_LW c, in erg cm^-3."""
     v2 = (s["unit_length"] / s["unit_time"]) ** 2
     rho = s["Densities"] * s["unit_mass"] / s["unit_length"] ** 3
-    shielding, lines = h2_shielding(params)
-    if lines:
+    shielding, with_transported_column = h2_shielding(params)
+    if with_transported_column:
         return rho * s["LWDissociatingSpecificEnergies"] * v2
     u = rho * s["LWSpecificEnergies"] * v2
     if shielding != "kernel_radius":
-        raise State(EXIT_MISSING, f"line absorption off with the length {shielding}")
+        raise State(EXIT_MISSING, f"no transported column with the length {shielding}")
     n_h2 = rho * s["H2I"] / (2.0 * chk.M_H)
     length = chk.KERNEL_GAMMA * s["SmoothingLengths"] * s["unit_length"]
     n_part = rho / (chk.M_H * mean_weight(s))
@@ -224,8 +224,8 @@ def stats(y, rng):
 
 def judge(args):
     fix, params, paths = read_run(args.run)
-    lines = h2_shielding(params)[1]
-    s0, s, sp = (snapshot(p, lines) for p in (paths[0], paths[-1], paths[-3]))
+    with_transported_column = h2_shielding(params)[1]
+    s0, s, sp = (snapshot(p, with_transported_column) for p in (paths[0], paths[-1], paths[-3]))
     if int(param(params, "GEARFeedback:ISRF_LW_population_dissociation", "0")):
         raise State(
             EXIT_MISSING,
@@ -254,7 +254,7 @@ def judge(args):
     if idx.size < MIN_PARTICLES:
         raise State(EXIT_STATE, f"{idx.size} particles in the region")
 
-    light = "LWOwnSpecificEnergies" if lines else "LWSpecificEnergies"
+    light = "LWOwnSpecificEnergies" if with_transported_column else "LWSpecificEnergies"
     e_now = finite(light, s[light][idx])
     e_before = finite(f"{light} two snapshots before", sp[light][idx])
     if np.any(e_now <= 0) or np.any(e_before <= 0):

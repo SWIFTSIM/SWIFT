@@ -557,7 +557,8 @@ struct feedback_isrf_packet_data {
   float ngb_field_weight_sum;
 
   /*! Own field of the LW dissociating energy, as the LW #field_energy with
-      the transmission of the H2 lines. Zero without H2 line absorption. */
+      the transmission of the H2 lines. Zero without the transported H2
+      column. */
   float field_dissociating_energy;
 
   /*! Kernel mean of #field_dissociating_energy. A double: the sum of
@@ -739,7 +740,7 @@ struct feedback_part_data {
       the dissociation rate that the lines let through. The kernel mean of the
       packet field, or the value that GEARFeedback:ISRF_cooling_field selects.
       Written with #isrf_moment,
-      read for the H2 dissociation rate with H2 line absorption on. */
+      read for the H2 dissociation rate with the transported H2 column on. */
   double LW_dissociating_u;
 
   /*! H2 column per unit internal length of path, in cm^-2, of the gas of this
@@ -805,16 +806,18 @@ struct feedback_part_data {
   char ISRF_log_mean_transmission_input;
 
   /*! Bits of the LW dissociation transport, set at the drift:
-      #RADIATION_ISRF_H2_LINES (#feedback_props.ISRF_H2_line_absorption) and
+      #RADIATION_ISRF_H2_TRANSPORTED_COLUMN (the switch
+      #feedback_props.ISRF_H2_transported_column) and
       #RADIATION_ISRF_LW_POPULATION
       (#radiation_packet_constants.LW_population_track).
       Any bit set turns on the dissociating energy bookkeeping. Read through
-      #feedback_part_has_H2_lines and #feedback_part_tracks_LW_dissociating. */
-  char ISRF_H2_line_absorption;
+      #feedback_part_has_H2_transported_column and
+      #feedback_part_tracks_LW_dissociating. */
+  char ISRF_LW_dissociation_bits;
 
   /*! H2 column in cm^-2 of the own LW light, weighted by its dissociating
       energy, from the end of the gradient loop. 0 without dissociating light
-      or without H2 line absorption. */
+      or without the transported H2 column. */
   float LW_line_H2_column;
 
   /*! Natural log of the H2 transmission of the own light of this step, own
@@ -845,18 +848,18 @@ struct feedback_part_data {
   /* With 10 chemistry elements, #LW_line_H2_column,
      #ISRF_log_mean_transmission_input and the fields after them keep
      sizeof(struct part) at 4256 B. Other builds can still reach 4096 B, where
-     a stride was measured to cost 7 per cent more CPU time without H2 line
-     absorption; the start-up refuses that with H2 line absorption on
+     a stride was measured to cost 7 per cent more CPU time without the
+     transported H2 column; the start-up refuses that with the column on
      (#feedback_props_init). */
 #endif
 };
 
 #ifdef GEAR_SUBGRID_RADIATION_ISRF
-/*! Bit of #feedback_part_data.ISRF_H2_line_absorption: the H2 lines absorb
+/*! Bit of #feedback_part_data.ISRF_LW_dissociation_bits: the H2 lines absorb
     the transported LW light on its path. */
-#define RADIATION_ISRF_H2_LINES 1
+#define RADIATION_ISRF_H2_TRANSPORTED_COLUMN 1
 
-/*! Bit of #feedback_part_data.ISRF_H2_line_absorption: the stars give their
+/*! Bit of #feedback_part_data.ISRF_LW_dissociation_bits: the stars give their
     LW light their own H2 dissociation factor. */
 #define RADIATION_ISRF_LW_POPULATION 2
 
@@ -865,9 +868,10 @@ struct feedback_part_data {
  *
  * @param fd The feedback data of the particle.
  */
-__attribute__((always_inline)) static inline int feedback_part_has_H2_lines(
-    const struct feedback_part_data *fd) {
-  return (fd->ISRF_H2_line_absorption & RADIATION_ISRF_H2_LINES) != 0;
+__attribute__((always_inline)) static inline int
+feedback_part_has_H2_transported_column(const struct feedback_part_data *fd) {
+  return (fd->ISRF_LW_dissociation_bits &
+          RADIATION_ISRF_H2_TRANSPORTED_COLUMN) != 0;
 }
 
 /**
@@ -877,7 +881,7 @@ __attribute__((always_inline)) static inline int feedback_part_has_H2_lines(
  */
 __attribute__((always_inline)) static inline int
 feedback_part_tracks_LW_dissociating(const struct feedback_part_data *fd) {
-  return fd->ISRF_H2_line_absorption != 0;
+  return fd->ISRF_LW_dissociation_bits != 0;
 }
 #endif
 

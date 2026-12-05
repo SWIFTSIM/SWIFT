@@ -1199,11 +1199,12 @@ INLINE static void cooling_refuse_inert_keys(
  *
  * @param cooling The cooling properties.
  * @param name One of #COOLING_H2_LENGTHS.
- * @param line_absorption Did the value start with the line absorption prefix?
+ * @param transported_column Did the value start with the transported column
+ * prefix?
  */
 INLINE static void cooling_set_h2_shielding_length(
     struct cooling_function_data *cooling, const char *name,
-    const int line_absorption) {
+    const int transported_column) {
   cooling->h2_shielding_length_method = cooling_h2_shielding_length_given;
   cooling->h2_shielding_path_in_kernel_radii = 1.0f;
   cooling->h2_shielding_sobolev = 0;
@@ -1220,12 +1221,13 @@ INLINE static void cooling_set_h2_shielding_length(
     cooling->h2_shielding_length_method =
         cooling_h2_shielding_length_hybrid_chimes;
   } else if (strcmp(name, "kernel_radius") != 0) {
-    error(RADIATION_SELECTION_H2_SHIELDING_KEY
-          " must be a length, " COOLING_H2_LENGTHS
-          ", or " RADIATION_SELECTION_LINE_ABSORPTION_PREFIX
-          "<one of these>; got '%s%s'.",
-          line_absorption ? RADIATION_SELECTION_LINE_ABSORPTION_PREFIX : "",
-          name);
+    error(
+        RADIATION_SELECTION_H2_SHIELDING_KEY
+        " must be a length, " COOLING_H2_LENGTHS
+        ", or " RADIATION_SELECTION_TRANSPORTED_COLUMN_PREFIX
+        "<one of these>; got '%s%s'.",
+        transported_column ? RADIATION_SELECTION_TRANSPORTED_COLUMN_PREFIX : "",
+        name);
   }
 }
 
@@ -1277,19 +1279,20 @@ __attribute__((always_inline)) INLINE static void cooling_read_parameters(
                                RADIATION_SELECTION_H2_SHIELDING_KEY))
     error(RADIATION_SELECTION_H2_SHIELDING_KEY
           " is required: this network tracks H2. Values: " COOLING_H2_LENGTHS
-          ", or " RADIATION_SELECTION_LINE_ABSORPTION_PREFIX "<one of these>.");
+          ", or " RADIATION_SELECTION_TRANSPORTED_COLUMN_PREFIX
+          "<one of these>.");
   char H2_length[PARSER_MAX_LINE_SIZE];
-  const int H2_line_absorption =
+  const int H2_transported_column =
       radiation_selection_read_H2_shielding(parameter_file, H2_length);
-  cooling_set_h2_shielding_length(cooling, H2_length, H2_line_absorption);
+  cooling_set_h2_shielding_length(cooling, H2_length, H2_transported_column);
 
-  /* With the H2 line absorption the packet carries the H2 column, so the
+  /* With the transported H2 column the packet carries the column, so the
      library must leave the transported LW rate out of its H2 shielding. */
   cooling->h2_transported_lw_rate_shielding =
-      H2_line_absorption ? cooling_transported_lw_shielding_background_only
-                         : cooling_transported_lw_shielding_shielded_sum;
-  radiation_selection_refuse_H2_line_absorption(
-      H2_line_absorption, cooling->with_ISRF, cooling->primordial_chemistry,
+      H2_transported_column ? cooling_transported_lw_shielding_background_only
+                            : cooling_transported_lw_shielding_shielded_sum;
+  radiation_selection_refuse_H2_transported_column(
+      H2_transported_column, cooling->with_ISRF, cooling->primordial_chemistry,
 #ifdef HAVE_GEAJAY_H2_TRANSPORTED_LW_RATE_SHIELDING
       NULL
 #else
@@ -1655,10 +1658,10 @@ __attribute__((always_inline)) INLINE static void cooling_read_parameters(
         parameter_file, "GeajayCooling:uv_shielding_threshold_nucleon_per_cm3",
         "GeajayCooling:uv_self_shielding is not density_threshold");
 
-  if (H2_line_absorption &&
+  if (H2_transported_column &&
       cooling->h2_shielding_length_method == cooling_h2_shielding_length_none) {
     warning(RADIATION_SELECTION_H2_SHIELDING_KEY
-            " is line_absorption_background_none: the library does not "
+            " is transported_column_background_none: the library does not "
             "shield the background rate with H2 self-shielding, so the run "
             "has no library H2 shielding of the background.");
   } else if (cooling->with_ISRF && cooling->primordial_chemistry >= 2 &&
@@ -1671,8 +1674,8 @@ __attribute__((always_inline)) INLINE static void cooling_read_parameters(
         "GeajayCooling:primordial_chemistry_network at H_He_H2 or above (H2 "
         "tracked) and " RADIATION_SELECTION_H2_SHIELDING_KEY
         " is none: the local LW dissociation rate reaches geajay with no H2 "
-        "self-shielding applied. Choose a length or line absorption unless "
-        "this is deliberate.");
+        "self-shielding applied. Choose a length or the transported column "
+        "unless this is deliberate.");
   }
 
   const char *hybrid_chimes_reason = RADIATION_SELECTION_H2_SHIELDING_KEY

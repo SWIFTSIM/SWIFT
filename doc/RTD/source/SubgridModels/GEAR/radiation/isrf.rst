@@ -56,16 +56,16 @@ See :ref:`gear_radiation` for the per-band Grackle mode gating shared by every r
 
 - A length: ``kernel_radius`` (:math:`\gamma_K h`), ``kernel_diameter``, ``sobolev`` (:math:`\rho / |\nabla \rho|`, between :math:`h` / ``resolution_eta`` and :math:`\gamma_K h`), ``Jeans`` (local Jeans length) or ``hybrid_chimes``. One shielding factor acts on the background rate and on the light of the stars together.
 - ``none``: no :math:`\mathrm{H}_2` self-shielding. An illuminated cloud cannot keep its :math:`\mathrm{H}_2`. With the ISRF on, SWIFT prints a warning at start-up.
-- ``line_absorption_background_<length or none>``: the :math:`\mathrm{H}_2` column that the light packets carry shields the light of the stars. The named length shields the background, because the packets carry no column for light from outside the box. It needs ``ISRF_propagation: 1`` and an :math:`\mathrm{H}_2` network. It does not work with Grackle.
+- ``transported_column_background_<length or none>``: the :math:`\mathrm{H}_2` column that the light packets carry shields the light of the stars, and the :math:`\mathrm{H}_2` lines absorb light on that path. The named length shields the background, because the packets carry no column for light from outside the box. It needs ``ISRF_propagation: 1`` and an :math:`\mathrm{H}_2` network. It does not work with Grackle.
 
 ``GEARFeedback:ISRF_cooling_field`` selects the field that the cooling reads:
 
 - ``kernel_mean``: the heating and the :math:`\mathrm{H}_2` rate use the mean field of the neighbours.
 - ``own_field``: the particle's own light replaces the mean. This changes the :math:`\mathrm{H}_2` rate, the photoelectric heating and the Lyman-Werner photon output. It needs ``ISRF_propagation: 1``.
-- ``own_transmission``: the heating uses the kernel mean. The :math:`\mathrm{H}_2` rate uses the kernel-mean Lyman-Werner energy times the particle's own :math:`\mathrm{H}_2` line transmission. It needs line absorption.
-- ``log_mean_transmission``: as ``own_transmission``, with the log mean of the transmission of the lit neighbours. It needs line absorption and ``ISRF_packet_read_mean_time_Myr: 0``.
+- ``own_transmission``: the heating uses the kernel mean. The :math:`\mathrm{H}_2` rate uses the kernel-mean Lyman-Werner energy times the particle's own :math:`\mathrm{H}_2` line transmission. It needs the transported column.
+- ``log_mean_transmission``: as ``own_transmission``, with the log mean of the transmission of the lit neighbours. It needs the transported column and ``ISRF_packet_read_mean_time_Myr: 0``.
 
-The default is ``own_transmission`` with line absorption, else ``kernel_mean``. With line absorption we recommend ``own_transmission``.
+The default is ``own_transmission`` with the transported column, else ``kernel_mean``. With the transported column we recommend ``own_transmission``.
 
 Switching the module on
 -----------------------
@@ -254,7 +254,7 @@ The ISRF section of the ``GEARFeedback`` block, with every parameter at its defa
    GEARFeedback:
      with_interstellar_radiation_field: 0                    # Master switch of the ISRF module
      ISRF_propagation: 0                                     # Transport the light with the packet hop
-     ISRF_cooling_field: kernel_mean                         # Field the cooling reads; the default is own_transmission with line absorption
+     ISRF_cooling_field: kernel_mean                         # Field the cooling reads; the default is own_transmission with the transported column
      ISRF_dust_extinction_path: pair_separation              # Receiver-side dust column path mechanism
      ISRF_dust_extinction_path_in_kernel_radii: 1.0          # Path R in kernel support radii, constant_kernel_path only
      ISRF_dust_extinction_jeans_temperature_cap_K: 40        # Jeans-length temperature cap, temperature_capped_jeans only

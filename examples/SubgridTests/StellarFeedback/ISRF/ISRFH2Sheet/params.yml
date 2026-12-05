@@ -70,7 +70,7 @@ GeajayCooling:
   with_radiative_cooling: 0                    # The chemistry evolves, the internal energy stays: the gas stays at rest
   solver: 1                                    # Accurate solver
   thermal_time_myr: 0                          # No adiabatic-cooling time after a feedback event
-  h2_self_shielding: line_absorption_background_Jeans # H2 lines shield the starlight; the background length is Jeans
+  h2_self_shielding: transported_column_background_Jeans # H2 lines shield the starlight; the background length is Jeans
   initial_h2i_to_h_ratio: 1e-6                 # Atomic start
   initial_hii_to_h_ratio: 1e-8                 # Residual ionization keeps H2 formation through H- negligible
 

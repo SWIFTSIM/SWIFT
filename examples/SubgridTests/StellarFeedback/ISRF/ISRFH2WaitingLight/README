@@ -2,8 +2,8 @@
 One 29.7 Msun star at the centre of an isolated box (no periodic images) of cold (50 K),
 zero-metallicity molecular gas with 8 dense Gaussian clumps (peak density 100 times the clear gas,
 clumps 0.12 to 0.32 box sizes from the star). The ISRF transport is on (`ISRF_propagation: 1`) with
-the H2 line absorption of the transport on
-(`GeajayCooling:h2_self_shielding: line_absorption_background_none`), so the Lyman-Werner (LW)
+the transported H2 column on
+(`GeajayCooling:h2_self_shielding: transported_column_background_none`), so the Lyman-Werner (LW)
 light of the star is absorbed by the H2 lines along its path.
 
 At a limited light speed (`ISRF_packet_light_speed: fixed`) the light that has not yet
@@ -17,7 +17,7 @@ own neighbours.
 The speed of the limited arm is `ISRF_packet_light_speed_fraction_of_c` (0.99 in `params.yml`).
 
 # Configure
-This example needs geajay; line absorption does not work with Grackle.
+This example needs geajay; the transported column does not work with Grackle.
 The cooling solver is the geajay default (`GeajayCooling:solver` is not set in `params.yml`).
 No extra build flag is needed.
 ```

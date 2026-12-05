@@ -4302,9 +4302,10 @@ __attribute__((noinline)) void radiation_packet_gather_ln_transmission(
  * The held packet of a slot is the light that crosses the particle in one
  * step, over the forward advance of the slot, so its specific energy density is
  * `(E / m) l_par / (c dt)`. The own field is the sum over the slots, then its
- * running mean over `tau` (#radiation_packet_read_mean). With H2 line
- * absorption, the column of the particle is the mean of the slot columns
- * weighted by the dissociating energy of the slot, not averaged over time.
+ * running mean over `tau` (#radiation_packet_read_mean). With the
+ * transported H2 column, the column of the particle is the mean of the slot
+ * columns weighted by the dissociating energy of the slot, not averaged over
+ * time.
  *
  * @param p The particle.
  * @param a Current scale factor.

@@ -29,7 +29,7 @@ import h2_fixture_common as gate_common  # noqa: E402
 
 ROOT = os.path.dirname(HERE)
 GOOD_PARAMS = """GeajayCooling:
-  h2_self_shielding: line_absorption_background_none
+  h2_self_shielding: transported_column_background_none
 GEARFeedback:
   with_photoionization: 0
   HII_couple_ionization_rate: 0
@@ -472,7 +472,7 @@ def starlit_cases(work):
     bad[5] = np.nan
     record("NaN in the ratio", 3, args(snap_with("nan.hdf5", bad)), "non-finite")
     record(
-        "L3 t = 1 everywhere on lit probes (no line absorption)",
+        "L3 t = 1 everywhere on lit probes (no transported column)",
         1,
         args(snap_with("void.hdf5", np.ones(len(pos)))),
         "FAIL  count of lit",

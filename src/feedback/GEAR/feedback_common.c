@@ -1441,10 +1441,10 @@ double feedback_get_part_u_LW_PHOTON(const struct part *p) {
  * @brief Local Lyman-Werner-band specific energy weighted by the H2 line
  * transmission, the fraction of the dissociation rate that the lines let
  * through, see #feedback_get_part_u_PE. It is the field that sets the
- * dissociation rate with H2 line absorption.
+ * dissociation rate with the transported H2 column.
  *
  * @param p The #part to query.
- * @return The specific energy, 0 without H2 line absorption.
+ * @return The specific energy, 0 without the transported H2 column.
  */
 double feedback_get_part_u_LW_dissociating(const struct part *p) {
   return p->feedback_data.LW_dissociating_u;
