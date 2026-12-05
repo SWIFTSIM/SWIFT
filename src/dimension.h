@@ -32,6 +32,7 @@
 #include "inline.h"
 #include "vector.h"
 
+#include <float.h>
 #include <math.h>
 #include <stdint.h>
 #include <string.h>
@@ -515,7 +516,7 @@ matrix_3x3_symmetric_eigenvalues(const double A[3][3], double ev[3]) {
  * of the sigma values. Only the upper triangle of m is read.
  *
  * @param m The symmetric matrix.
- * @return The condition number, or INFINITY for a (numerically) singular
+ * @return The condition number, or DBL_MAX for a (numerically) singular
  * matrix.
  */
 __attribute__((always_inline)) INLINE static double
@@ -528,7 +529,7 @@ matrix_3x3_symmetric_2norm_condition_number(const double m[3][3]) {
   const double ev_min = fmin(fabs(ev[0]), fmin(fabs(ev[1]), fabs(ev[2])));
 
   /* Eigenvalues below ~eps * ev_max are indistinguishable from zero */
-  if (ev_max <= 0. || ev_min <= 1e-15 * ev_max) return INFINITY;
+  if (ev_max <= 0. || ev_min <= 1e-15 * ev_max) return DBL_MAX;
 
   return ev_max / ev_min;
 }
@@ -547,7 +548,7 @@ matrix_3x3_symmetric_2norm_condition_number(const double m[3][3]) {
  * that the result is independent of the overall scale of the matrix.
  *
  * @param m The matrix.
- * @return The condition number, or INFINITY for a (numerically) singular
+ * @return The condition number, or DBL_MAX for a (numerically) singular
  * matrix.
  */
 __attribute__((always_inline)) INLINE static double
@@ -570,7 +571,7 @@ matrix_3x3_2norm_condition_number(const double m[3][3]) {
   const double ev_min = fmin(ev[0], fmin(ev[1], ev[2]));
 
   /* Return condition number (sigma_max / sigma_min) */
-  if (ev_max <= 0. || ev_min <= 1e-15 * ev_max) return INFINITY;
+  if (ev_max <= 0. || ev_min <= 1e-15 * ev_max) return DBL_MAX;
 
   return sqrt(ev_max / ev_min);
 }
