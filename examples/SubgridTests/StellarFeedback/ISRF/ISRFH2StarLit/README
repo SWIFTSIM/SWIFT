@@ -105,11 +105,22 @@ and 3 for the value of the run:
 | 3 | both energies that the cooling reads are the kernel means of the own energies | the LW energy is the kernel mean of the own LW energy; the dissociating energy is the written LW energy times the transmission of tier 1 |
 
 With `own_transmission`, a particle with no own LW light keeps the `kernel_mean` statements.
-For the other particles the two statements are exact up to the rounding of doubles. Tier 2 is
-the same for both values: it compares `T` with the kernel mean of the shielding function. With
-`own_transmission`, `T` is not a kernel mean, so tier 2 does not describe this input, and the
-check reports it as not applicable (an `INFO` line, no effect on the exit status). The check refuses a run with any other value of the key
-(`own_field`, `log_mean_transmission`).
+For the other particles the two statements are exact up to the rounding of doubles.
+
+`log_mean_transmission` has the same two statements, with `ln T` equal to the particle's own
+`ln t_i` plus the weighted mean of `ln t_j - ln t_i`, clipped to +-3, over the particle and its
+neighbours with own LW light (`t` is own dissociating over own LW energy, the weights are
+mass times kernel). The limit follows from the single-precision storage of the code. A particle
+with an own field below the smallest normal float in its kernel is counted and not decided.
+
+With `own_field` nothing is averaged. The LW energy must equal the own LW energy, and the
+dissociating energy the own one capped at the largest dissociation factor times the LW energy,
+both exactly. The PE energy and the LW photon number also take the own values, but no own field
+of either is written, so the check does not test them.
+
+Tier 2 compares `T` with the kernel mean of the shielding function. It applies to
+`kernel_mean` only; for the other values it is an `INFO` line with no effect on the exit
+status. The check refuses a run with any other value of the key.
 `testCheckH2Attenuation.py <scratch directory>` runs the check on synthetic snapshots with
 planted errors.
 

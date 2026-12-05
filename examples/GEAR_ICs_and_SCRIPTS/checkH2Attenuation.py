@@ -104,12 +104,23 @@ REQUIRED_COLUMN = (PARITY_COLUMN,)
 REQUIRED_KERNEL = ("Masses", "Velocities")
 FLOAT32_TINY = float(np.finfo(np.float32).tiny)
 # The values of GEARFeedback:ISRF_cooling_field that the starlit gate can test
-COOLING_FIELDS = ("kernel_mean", "own_transmission")
+COOLING_FIELDS = (
+    "kernel_mean",
+    "own_field",
+    "own_transmission",
+    "log_mean_transmission",
+)
 # Bar of the own_transmission identity, in double roundings. D: reciprocal and two products
 # in the code (-freciprocal-math). LWLineTransmissions: a reciprocal and a product more.
 # The check: one ratio, one product (D only) and one division in the log deviation. The
 # longest chain is 7 for T and 6 for D.
 OWN_TRANSMISSION_BAR = 7.0 * 2.0**-53
+# Bar of T = D / E with own_field, in double roundings: a reciprocal and a product in the
+# code, one division in the check. E and D themselves are copies of the own fields.
+OWN_FIELD_T_BAR = 3.0 * 2.0**-53
+LN_TRANSMISSION_CLIP = 3.0  # RADIATION_PACKET_LN_TRANSMISSION_CLIP
+# exp, log and products in double, in the code and in the check
+LOG_MEAN_DOUBLE_TERM = 32.0 * 2.0**-53
 KERNEL_WEIGHT_AT_ZERO = 21.0 / (2.0 * math.pi * KERNEL_GAMMA**3)
 # Piecewise polynomial of src/kernel_hydro.h for Wendland C2 in 3D: W = Horner(c, t) with t = u - origin
 # on the interval index = int(u * 4 / gamma_code); the last interval ends at the support gamma_code.
@@ -918,6 +929,81 @@ def step_premises(path: Optional[str], snap: dict, rep: Report) -> float:
     return dt
 
 
+def check_own_field(
+    last: dict, rep: Report, factor_max: Tuple[float, float] = (1.0, 1.0)
+) -> None:
+    """Check the energies that the cooling reads with own_field against the own fields.
+
+    The code copies the own LW energy into the LW energy E and min(D_own, F_MAX E_own)
+    into the dissociating energy D (radiation_packet_couple_field). No sum and no
+    rounding enter, so both statements are exact. The code can read a stored own value
+    below the smallest normal float as 0 (denormals-are-zero), so 0 is accepted for it.
+    The PE energy and the LW photon number switch to the own values too, but no own
+    field of either is written, so they are not tested. Neither is D_own itself.
+    """
+    e_own = last["LWOwnSpecificEnergies"]
+    d_own = last["LWOwnDissociatingSpecificEnergies"]
+    e_snap = last["LWSpecificEnergies"]
+    d_snap = last["LWDissociatingSpecificEnergies"]
+
+    def flushed_to_zero(value, own):
+        return (np.abs(own) < FLOAT32_TINY) & (value == 0.0)
+
+    bad_e = (e_snap != e_own) & ~flushed_to_zero(e_snap, e_own)
+    in_window = (d_snap >= np.minimum(d_own, factor_max[0] * e_snap)) & (
+        d_snap <= np.minimum(d_own, factor_max[1] * e_snap)
+    )
+    bad_d = ~in_window & ~flushed_to_zero(d_snap, d_own)
+    ratio = np.where(e_snap > 0.0, d_snap / np.where(e_snap > 0.0, e_snap, 1.0), 1.0)
+    bad_t = ~(np.abs(last["LWLineTransmissions"] - ratio) <= OWN_FIELD_T_BAR * ratio)
+    n = len(e_own)
+    rep.check(
+        "T against the dissociating energy over the LW energy (tier 1)",
+        not bad_t.any(),
+        f"own_field: {int(bad_t.sum())} of {n} particles outside |T - D/E| <= "
+        f"{OWN_FIELD_T_BAR:.3g} D/E",
+    )
+    rep.info(
+        "kernel mean against the kernel mean of f(n_H2 r) (tier 2)",
+        "not applicable for own_field: no kernel mean enters",
+    )
+    rep.check(
+        "LW and dissociating energies against the own fields (tier 3)",
+        not bad_e.any() and not bad_d.any(),
+        f"own_field: {int(bad_e.sum())} of {n} particles with E != E_own, {int(bad_d.sum())} "
+        f"with D != min(D_own, F_MAX E); both exact; {int(np.sum(e_own > 0.0))} particles hold "
+        f"own light, {int(np.sum(d_snap < d_own))} are capped",
+    )
+
+
+def log_mean_exponent(
+    own_ln: np.ndarray, i: int, j: np.ndarray, w: np.ndarray, rel: np.ndarray
+) -> Tuple[float, float, int]:
+    """Return ln(D / E) of particle i with log_mean_transmission, its bar and the clips.
+
+    j are the neighbours of i with own LW light, i included, w their weights and rel the
+    relative error bounds of the weights. own_ln is ln(D_own / E_own) of the stored own
+    fields. The code forms each log from the double sums of the step and stores it in
+    float, while the stored own fields are floats: the log of a particle differs by up
+    to eps32 (2 + |ln|). The differences, their weighted sums and the weights are floats
+    in the code; the clip does not enlarge an error.
+    """
+    share = w / w.sum()
+    raw = own_ln[j] - own_ln[i]
+    diff = np.clip(raw, -LN_TRANSMISSION_CLIP, LN_TRANSMISSION_CLIP)
+    mean = float(share @ diff)
+    eta = FLOAT32_EPS * (2.0 + np.abs(own_ln))
+    bar = (
+        eta[i]
+        + float(share @ (eta[i] + eta[j] + 3.0 * FLOAT32_EPS))
+        + FLOAT32_EPS
+        * ((len(j) + 1.0) * float(share @ np.abs(diff)) + (len(j) + 1.0) * abs(mean))
+        + float(share @ (rel * np.abs(diff - mean)))
+        + LOG_MEAN_DOUBLE_TERM
+    )
+    return own_ln[i] + mean, bar, int(np.sum(np.abs(raw) > LN_TRANSMISSION_CLIP))
+
+
 def check_kernel_mean(
     last: dict,
     rep: Report,
@@ -937,8 +1023,12 @@ def check_kernel_mean(
     tier 1 tests T against min(D_own / E_own, F_MAX) and tier 3 tests D against the
     snapshot E_mean times that value, both to #OWN_TRANSMISSION_BAR. A particle with no
     own LW light keeps the kernel mean of the dissociating energy and the bars below.
-    E_mean is tested against its offline mean in both inputs. Tier 2 compares a kernel
-    mean of T, so with own_transmission it is reported as not applicable (INFO), not tested.
+    With log_mean_transmission the same two statements hold with the offline transmission
+    of #log_mean_exponent and its bar. A particle with own light in whose kernel an own
+    field is below FLT_MIN is not decided in either statement.
+    E_mean is tested against its offline mean in every input. Tier 2 compares a kernel
+    mean of T, so it is reported as not applicable (INFO) for the other two inputs.
+    own_field takes no kernel mean and is checked by #check_own_field.
 
     The tiers read the own fields of the snapshot, so the own LW energy E_j itself is
     not tested here. The snapshot must hold the Wendland C2 kernel (else the run is void)
@@ -1015,6 +1105,16 @@ def check_kernel_mean(
     edge_t = np.zeros(n)
     edge_e = np.zeros(n)
     edge_d = np.zeros(n)
+    log_mean = cooling_field == "log_mean_transmission"
+    # Own logs of the log mean, and the particles whose own fields are too small for the
+    # stored floats to give the double sums that the code takes the log of
+    positive = (energy > 0.0) & (dissoc > 0.0)
+    own_ln = np.log(np.where(positive, dissoc, 1.0) / np.where(positive, energy, 1.0))
+    too_small = (energy > 0.0) & (np.minimum(energy, dissoc) < FLOAT32_TINY)
+    log_t = np.full(n, np.nan)
+    log_bar = np.full(n, np.nan)
+    undecided = np.zeros(n, dtype=bool)
+    clipped = 0
     for i, j, w, rel in kernel_neighbour_weights(last):
         n_ngb[i] = len(j)
         terms = w * energy[j]
@@ -1060,6 +1160,15 @@ def check_kernel_mean(
         edge_t[i] = float(np.sum(worst_gap(share_d) * rel))
         edge_e[i] = float(np.sum(worst_gap(share_w) * rel))
         edge_d[i] = float(np.sum(np.abs(share_d - share_w) * rel))
+        if log_mean and energy[i] > 0.0:
+            lit_j = energy[j] > 0.0
+            if too_small[j[lit_j]].any():
+                undecided[i] = True
+            else:
+                log_t[i], log_bar[i], n_clip = log_mean_exponent(
+                    own_ln, i, j[lit_j], w[lit_j], rel[lit_j]
+                )
+                clipped += n_clip
         if probes[i]:
             kmean[i] = population_factor * float(terms @ exp[j]) / total
             bar2[i] = bar_own[j][energy[j] > 0.0].max()
@@ -1107,18 +1216,41 @@ def check_kernel_mean(
             f"{OWN_TRANSMISSION_BAR:.3g}; the kernel-mean text that follows holds for E_mean and for the "
             f"{int(np.sum(~lit_own & compared))} others; "
         )
+    elif log_mean:
+        lit_own = energy > 0.0
+        decided = lit_own & ~undecided
+        if not (decided & compared).any():
+            raise GateExit(EXIT_VOID, "no particle with own LW light can be decided")
+        t_win[:, decided] = np.minimum(
+            np.exp(log_t[decided]), np.array(factor_max)[:, None]
+        )
+        d_win[:, decided] = e_snap[decided] * t_win[:, decided]
+        bar_t[decided] = bar_d[decided] = log_bar[decided]
+        identity = (
+            f"log_mean_transmission: the {int(np.sum(decided & compared))} particles with own LW light are "
+            f"tested against ln T_offline = ln t_i + sum w clip(ln t_j - ln t_i) / sum w and D_offline = "
+            f"E_mean T_offline, median bar {float(np.median(log_bar[decided & compared])):.3g}; "
+            f"{int(undecided.sum())} particles not decided (own fields below FLT_MIN in the kernel), "
+            f"{clipped} neighbour differences beyond the clip; the kernel-mean text that follows holds "
+            f"for E_mean and for the {int(np.sum(~lit_own & compared))} particles without own light; "
+        )
     dev1 = np.where(dark & (e_win[0] == 0.0), 0.0, window_deviation(t_snap, t_win))
-    over1 = int(np.sum(compared & (dev1 > bar_t)))
-    margin1 = np.where(compared, dev1 / bar_t, -np.inf)
+    t_compared = compared & ~undecided
+    over1 = int(np.sum(t_compared & (dev1 > bar_t)))
+    margin1 = np.where(t_compared, dev1 / bar_t, -np.inf)
     worst1 = int(np.argmax(margin1))
     rep.check(
         (
-            "T against the particle's own line transmission (tier 1)"
+            (
+                "T against the log-mean transmission (tier 1)"
+                if log_mean
+                else "T against the particle's own line transmission (tier 1)"
+            )
             if identity
             else "kernel mean against the kernel mean of the own fields (tier 1)"
         ),
         over1 == 0 and not stray.any() and not gone_bad.any(),
-        f"{identity}{over1} of {int(compared.sum())} particles outside |ln(T/T_offline)| <= (n_ngb + 2) eps32 plus the kernel-edge term, "
+        f"{identity}{over1} of {int(t_compared.sum())} particles outside |ln(T/T_offline)| <= (n_ngb + 2) eps32 plus the kernel-edge term, "
         f"measured from the window that terms below FLT_MIN open (any change of T; "
         f"the weight sum of the mean is tested by tier 3); "
         f"worst margin {float(margin1[worst1]):.3g} of its bar (deviation {float(dev1[worst1]):.3g}, bar {float(bar_t[worst1]):.3g}), "
@@ -1131,9 +1263,9 @@ def check_kernel_mean(
     dev_e = window_deviation(e_snap, e_win)
     dev_d = window_deviation(d_snap, d_win)
     over_e = compared & (dev_e > bar_e)
-    over_d = compared & (dev_d > bar_d)
+    over_d = t_compared & (dev_d > bar_d)
     margin_e = np.where(compared, dev_e / bar_e, -np.inf)
-    margin_d = np.where(compared, dev_d / bar_d, -np.inf)
+    margin_d = np.where(t_compared, dev_d / bar_d, -np.inf)
     worst_e, worst_d = int(np.argmax(margin_e)), int(np.argmax(margin_d))
     resolve = int(np.sum(compared & (bar_e < 5e-3)))
     if resolve == 0:
@@ -1159,12 +1291,12 @@ def check_kernel_mean(
         f"E_mean or D_mean fails there, whatever its cause: the weight sum, the weights or the fields)",
     )
 
-    if cooling_field == "own_transmission":
+    if cooling_field != "kernel_mean":
         rep.info(
             "kernel mean against the kernel mean of f(n_H2 r) (tier 2)",
-            "not applicable for own_transmission: a particle with own LW light holds its own "
-            "transmission, compared with f(n_H2 r) in its own check; the others keep the kernel "
-            "mean, which tier 1 tests",
+            f"not applicable for {cooling_field}: a particle with own LW light does not hold a "
+            "kernel mean of T; its own transmission is compared with f(n_H2 r) in its own check, "
+            "and a particle without own light keeps the kernel mean, which tier 1 tests",
         )
         return
 
@@ -1208,8 +1340,8 @@ def gate_starlit(args: argparse.Namespace) -> int:
     wider than the range of the last snapshot alone (about 0.2 per cent in the median on
     the default run); the check prints the widening.
 
-    Kernel mean (GEARFeedback:ISRF_cooling_field kernel_mean; for own_transmission see
-    #check_kernel_mean). The cooling reads the kernel mean of the own fields, not the own ratio.
+    Kernel mean (GEARFeedback:ISRF_cooling_field kernel_mean; for the other values see
+    #check_kernel_mean and #check_own_field). The cooling reads the kernel mean of the own fields, not the own ratio.
     The snapshot field LWLineTransmissions is the mean of the neighbours' own ratios
     weighted by m_j W(r_ij / h_i) E_j, with E_j the own LW energy of neighbour j and the
     self term included. Neighbours nearer the star are brighter and more transparent, so
@@ -1452,9 +1584,12 @@ def gate_starlit(args: argparse.Namespace) -> int:
 
     step_premises(args.timesteps, last, rep)
     probes = read & (last["LWSpecificEnergies"] > 0.0)
-    check_kernel_mean(
-        last, rep, probes, exp, bar, args.population_factor, bound, cooling_field
-    )
+    if cooling_field == "own_field":
+        check_own_field(last, rep, bound)
+    else:
+        check_kernel_mean(
+            last, rep, probes, exp, bar, args.population_factor, bound, cooling_field
+        )
     return rep.exit_code()
 
 
