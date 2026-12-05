@@ -948,16 +948,17 @@ def starlit_cases(work):
         ),
         "non-finite",
     )
-    own_transmission_cases(
-        d,
-        snap_with,
-        args,
-        own_ratio,
-        steep,
-        np.where(r < r_full3, steep, 0.0),
-        r,
-        (f_max, pop_log),
-    )
+    for cases in (own_transmission_cases, own_field_and_log_mean_cases):
+        cases(
+            d,
+            snap_with,
+            args,
+            own_ratio,
+            steep,
+            np.where(r < r_full3, steep, 0.0),
+            r,
+            (f_max, pop_log),
+        )
     ts_short = write_timesteps(d, len(pos) - 1, name="timesteps_short.txt")
     record(
         "V1 not every particle updated in the last step",
@@ -1697,6 +1698,31 @@ def velocity_cases(work):
     )
 
 
+def cooling_params(d, name, value):
+    """Write the good parameters with ISRF_cooling_field set to value (None: absent)."""
+    line = "" if value is None else f"  ISRF_cooling_field: {value}\n"
+    text = GOOD_PARAMS.replace("  ISRF_cooling_field: kernel_mean\n", line)
+    return _write(d, name, text, text=True)
+
+
+def capped_means(limit):
+    """Return the snapshot values of a run whose D / E sits at limit wherever E > 0."""
+
+    def fn(mean, own_e, matrix):
+        e = mean[0]
+        t = np.where(e > 0.0, limit, 1.0)
+        return e, limit * e, t
+
+    return fn
+
+
+def capped_fixture(own_ratio, cap):
+    """Return F_MAX, own ratios above it and the check arguments that set it."""
+    f_max, pop_log = cap
+    extra = ("--startup-log", pop_log, "--population-factor", str(f_max))
+    return f_max, np.full_like(own_ratio, 1.6), extra
+
+
 def own_transmission_cases(d, snap_with, args, own_ratio, lw, dark_lw, r, cap):
     """Add rows for GEARFeedback:ISRF_cooling_field own_transmission.
 
@@ -1706,12 +1732,7 @@ def own_transmission_cases(d, snap_with, args, own_ratio, lw, dark_lw, r, cap):
     kernel mean, which this input does not form.
     """
 
-    def params_with(name, value):
-        line = "" if value is None else f"  ISRF_cooling_field: {value}\n"
-        text = GOOD_PARAMS.replace("  ISRF_cooling_field: kernel_mean\n", line)
-        return _write(d, name, text, text=True)
-
-    own_params = params_with("own.yml", "own_transmission")
+    own_params = cooling_params(d, "own.yml", "own_transmission")
 
     def identity(own, plant=None):
         def fn(mean, own_e, matrix):
@@ -1763,7 +1784,7 @@ def own_transmission_cases(d, snap_with, args, own_ratio, lw, dark_lw, r, cap):
         None,
         "FAIL",
         "FAIL",
-        params=params_with("km.yml", "kernel_mean"),
+        params=cooling_params(d, "km.yml", "kernel_mean"),
         want2=None,
     )
     row(
@@ -1833,24 +1854,13 @@ def own_transmission_cases(d, snap_with, args, own_ratio, lw, dark_lw, r, cap):
             ),
             "non-finite",
         )
-    f_max, pop_log = cap
-    capped = np.full_like(own_ratio, 1.6)
-    pop_extra = ("--startup-log", pop_log, "--population-factor", str(f_max))
-
-    def capped_at(limit):
-        def fn(mean, own_e, matrix):
-            e = mean[0]
-            t = np.where(e > 0.0, limit, 1.0)
-            return e, limit * e, t
-
-        return fn
-
+    f_max, capped, pop_extra = capped_fixture(own_ratio, cap)
     for name, limit, want in (
         ("O15 own ratios above F_MAX, capped at F_MAX", f_max, "PASS"),
         ("O16 own ratios above F_MAX, capped at 1", 1.0, "FAIL"),
     ):
         snap = snap_with(
-            f"{name.split()[0]}.hdf5", capped, lw=lw, mean_fn=capped_at(limit)
+            f"{name.split()[0]}.hdf5", capped, lw=lw, mean_fn=capped_means(limit)
         )
         tier_row(
             name,
@@ -1860,8 +1870,28 @@ def own_transmission_cases(d, snap_with, args, own_ratio, lw, dark_lw, r, cap):
             want,
             want_code=1,
         )
-    own_field_params = params_with("field.yml", "own_field")
-    log_params = params_with("log.yml", "log_mean_transmission")
+    good = snap_with("o_good.hdf5", own_ratio, lw=lw, mean_fn=identity(lw))
+    for name, value in (
+        ("O12 unknown input value (void)", "own_transmision"),
+        ("O14 input absent from the parameters (void)", None),
+    ):
+        record(
+            name,
+            4,
+            args(good, p=cooling_params(d, f"o_{value}.yml", value)),
+            "ISRF_cooling_field",
+        )
+
+
+def own_field_and_log_mean_cases(d, snap_with, args, own_ratio, lw, dark_lw, r, cap):
+    """Add rows for ISRF_cooling_field own_field and log_mean_transmission.
+
+    The synthetic values follow radiation_packet_couple_field. The rows expect tier 2 to
+    be reported as not applicable (INFO).
+    """
+    f_max, capped, pop_extra = capped_fixture(own_ratio, cap)
+    own_field_params = cooling_params(d, "field.yml", "own_field")
+    log_params = cooling_params(d, "log.yml", "log_mean_transmission")
 
     def own_values(plant=None):
         def fn(mean, own_e, matrix):
@@ -2014,9 +2044,9 @@ def own_transmission_cases(d, snap_with, args, own_ratio, lw, dark_lw, r, cap):
         ("LM8 log_mean without the clip", split,
          log_mean(ratio=split, clip=np.inf), log_params, "FAIL", "FAIL", None),
         ("LM9 log_mean above F_MAX, capped at F_MAX", capped,
-         capped_at(f_max), log_params, "PASS", "PASS", pop_extra),
+         capped_means(f_max), log_params, "PASS", "PASS", pop_extra),
         ("LM10 log_mean above F_MAX, capped at 1", capped,
-         capped_at(1.0), log_params, "FAIL", "FAIL", pop_extra),
+         capped_means(1.0), log_params, "FAIL", "FAIL", pop_extra),
         ("LM11 log_mean, wrong D only where not decidable", dim,
          lambda m, o, w: undecided_wrong(m, o, w, tiny), log_params, "PASS", "PASS", None),
     ):  # fmt: skip
@@ -2069,17 +2099,6 @@ def own_transmission_cases(d, snap_with, args, own_ratio, lw, dark_lw, r, cap):
         "INFO",
         "FAIL",
     )
-    good = snap_with("o_good.hdf5", own_ratio, lw=lw, mean_fn=identity(lw))
-    for name, value in (
-        ("O12 unknown input value (void)", "own_transmision"),
-        ("O14 input absent from the parameters (void)", None),
-    ):
-        record(
-            name,
-            4,
-            args(good, p=params_with(f"o_{value}.yml", value)),
-            "ISRF_cooling_field",
-        )
 
 
 def lit_neighbour_fixture(offsets, products):
