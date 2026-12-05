@@ -1860,10 +1860,218 @@ def own_transmission_cases(d, snap_with, args, own_ratio, lw, dark_lw, r, cap):
             want,
             want_code=1,
         )
+    own_field_params = params_with("field.yml", "own_field")
+    log_params = params_with("log.yml", "log_mean_transmission")
+
+    def own_values(plant=None):
+        def fn(mean, own_e, matrix):
+            d_own = np.minimum(own_e * own_ratio, own_e)
+            t = np.where(own_e > 0.0, d_own / np.where(own_e > 0.0, own_e, 1.0), 1.0)
+            out = (own_e.copy(), d_own, t)
+            return plant(*out) if plant else out
+
+        return fn
+
+    def one_up(column):
+        def plant(*out):
+            values = [v.copy() for v in out]
+            values[column][one] = np.nextafter(values[column][one], np.inf)
+            return tuple(values)
+
+        return plant
+
+    one = int(np.argsort(r)[len(r) // 20])
+
+    def log_mean(clip=3.0, of_t=False, self_term=True, ratio=own_ratio):
+        def fn(mean, own_e, matrix):
+            e, d_kernel, t_kernel = mean
+            lit = own_e > 0.0
+            ln_own = np.log(np.where(lit, ratio, 1.0))
+            exponent = np.zeros(len(e))
+            for i in np.flatnonzero(lit):
+                row = matrix.getrow(i)
+                keep = lit[row.indices] & (self_term | (row.indices != i))
+                j, w = row.indices[keep], row.data[keep]
+                if of_t:
+                    exponent[i] = np.log(w @ np.exp(ln_own[j]) / w.sum())
+                else:
+                    diff = np.clip(ln_own[j] - ln_own[i], -clip, clip)
+                    exponent[i] = ln_own[i] + w @ diff / w.sum()
+            dd = np.where(lit, np.minimum(e * np.exp(exponent), e), d_kernel)
+            t = np.where(e > 0.0, dd / np.where(e > 0.0, e, 1.0), 1.0)
+            return e, dd, np.where(lit, t, t_kernel)
+
+        return fn
+
+    for name, mean_fn, yml, want, light in (
+        (
+            "OF1 own_field, the identity of the code",
+            own_values(),
+            own_field_params,
+            "PASS",
+            lw,
+        ),
+        (
+            "OF2 kernel means read as own_field",
+            lambda m, o, w: m,
+            own_field_params,
+            "FAIL",
+            lw,
+        ),
+        (
+            "OF3 own_field, one E one double step up",
+            own_values(one_up(0)),
+            own_field_params,
+            "FAIL",
+            lw,
+        ),
+        (
+            "OF4 own_field, one D one double step up",
+            own_values(one_up(1)),
+            own_field_params,
+            "FAIL",
+            lw,
+        ),
+        ("LM1 log_mean, the identity of the code", log_mean(), log_params, "PASS", lw),
+        (
+            "LM2 own_transmission values (clip 0) read as log_mean",
+            log_mean(clip=0.0),
+            log_params,
+            "FAIL",
+            lw,
+        ),
+        (
+            "LM3 log_mean as the mean of t, not of ln t",
+            log_mean(of_t=True),
+            log_params,
+            "FAIL",
+            lw,
+        ),
+        (
+            "LM4 log_mean without the self term",
+            log_mean(self_term=False),
+            log_params,
+            "FAIL",
+            lw,
+        ),
+        (
+            "LM5 kernel means read as log_mean",
+            lambda m, o, w: m,
+            log_params,
+            "FAIL",
+            lw,
+        ),
+        ("LM6 log_mean with unlit particles", log_mean(), log_params, "PASS", dark_lw),
+    ):
+        snap = snap_with(
+            f"{name.split()[0]}.hdf5",
+            own_ratio,
+            lw=light,
+            mean_fn=mean_fn,
+            **({"time": 3.0} if light is dark_lw else {}),
+        )
+        want1 = None if want == "FAIL" else "PASS"
+        tier_row(
+            name,
+            args(snap, p=yml),
+            want1,
+            "INFO",
+            "PASS" if want == "PASS" else "FAIL",
+        )
+
+    def own_field_t_up(e, dd, t):
+        return e, dd, np.where(np.arange(len(t)) == one, t * (1.0 + 8.0 * 2.0**-53), t)
+
+    def own_field_capped_at(limit):
+        def fn(mean, own_e, matrix):
+            t = np.where(own_e > 0.0, limit, 1.0)
+            return own_e.copy(), limit * own_e, t
+
+        return fn
+
+    def undecided_wrong(mean, own_e, matrix, tiny):
+        """The log mean, with a wrong D wherever a tiny own D is in the kernel."""
+        e, dd, t = log_mean()(mean, own_e, matrix)
+        near = np.asarray(matrix[:, tiny].sum(axis=1)).ravel() > 0.0
+        dd = np.where(near, 0.5 * e, dd)
+        return e, dd, np.where(near, 0.5, t)
+
+    # one particle in five far darker than its neighbours, beyond the clip of 3
+    split = np.where(np.arange(len(r)) % 5 == 0, own_ratio * np.exp(-6.0), own_ratio)
+    tiny = np.arange(len(r)) == one
+    dim = np.where(tiny, 1e-300, own_ratio)
+
+    # name, ratio, snapshot values, parameters, tier 1, tier 3, extra arguments
+    for name, ratio, mean_fn, yml, want1, want3, extra in (
+        ("OF5 own_field, T alone 8 double roundings up", own_ratio,
+         own_values(own_field_t_up), own_field_params, "FAIL", "PASS", None),
+        ("OF6 own_field above F_MAX, capped at F_MAX", capped,
+         own_field_capped_at(f_max), own_field_params, "PASS", "PASS", pop_extra),
+        ("OF7 own_field above F_MAX, capped at 1", capped,
+         own_field_capped_at(1.0), own_field_params, "PASS", "FAIL", pop_extra),
+        ("LM7 log_mean with differences beyond the clip", split,
+         log_mean(ratio=split), log_params, "PASS", "PASS", None),
+        ("LM8 log_mean without the clip", split,
+         log_mean(ratio=split, clip=np.inf), log_params, "FAIL", "FAIL", None),
+        ("LM9 log_mean above F_MAX, capped at F_MAX", capped,
+         capped_at(f_max), log_params, "PASS", "PASS", pop_extra),
+        ("LM10 log_mean above F_MAX, capped at 1", capped,
+         capped_at(1.0), log_params, "FAIL", "FAIL", pop_extra),
+        ("LM11 log_mean, wrong D only where not decidable", dim,
+         lambda m, o, w: undecided_wrong(m, o, w, tiny), log_params, "PASS", "PASS", None),
+    ):  # fmt: skip
+        snap = snap_with(f"{name.split()[0]}.hdf5", ratio, lw=lw, mean_fn=mean_fn)
+        kwargs = {} if extra is None else {"extra": extra}
+        # rows with another ratio than the fixture fail the own-transmission check
+        code = None if ratio is own_ratio else 1
+        tier_row(
+            name,
+            args(snap, p=yml, **kwargs),
+            want1,
+            "INFO",
+            want3,
+            want_code=code,
+        )
+    dark_all = np.full_like(own_ratio, 1e-300)
+    record(
+        "LM12 log_mean, no particle decidable (void)",
+        4,
+        args(
+            snap_with("LM12.hdf5", dark_all, lw=lw, mean_fn=log_mean(ratio=dark_all)),
+            p=log_params,
+        ),
+        "decided",
+    )
+
+    # one D moved by twice the limit of its particle
+    path = os.path.join(d, "LM13.hdf5")
+    snap_with("LM13.hdf5", own_ratio, lw=lw, mean_fn=log_mean())
+    stored = gate.load_snapshot(
+        path,
+        ("Coordinates", "SmoothingLengths", "Masses", "LWSpecificEnergies"),
+    )
+    for i, j, w, rel in gate.kernel_neighbour_weights(stored):
+        if i == one:
+            keep = lw[j] > 0.0
+            exponent, bar, _ = gate.log_mean_exponent(
+                np.log(own_ratio), i, j[keep], w[keep], rel[keep]
+            )
+            break
+    with h5py.File(path, "r+") as f:
+        gas = f["PartType0"]
+        e_one = gas["LWSpecificEnergies"][one]
+        gas["LWDissociatingSpecificEnergies"][one] = e_one * np.exp(exponent + 2 * bar)
+        gas["LWLineTransmissions"][one] = np.exp(exponent + 2 * bar)
+    tier_row(
+        "LM13 log_mean, one D moved by twice its limit",
+        args(path, p=log_params),
+        "FAIL",
+        "INFO",
+        "FAIL",
+    )
     good = snap_with("o_good.hdf5", own_ratio, lw=lw, mean_fn=identity(lw))
     for name, value in (
         ("O12 unknown input value (void)", "own_transmision"),
-        ("O13 input own_field, which the gate does not test (void)", "own_field"),
         ("O14 input absent from the parameters (void)", None),
     ):
         record(
