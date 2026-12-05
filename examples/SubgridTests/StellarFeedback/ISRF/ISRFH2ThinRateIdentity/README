@@ -5,9 +5,9 @@ the box. The box is thin: the H2 column is too small for the lines to absorb a v
 of the light. The check compares the star's luminosity with the radiation table and the
 H2 dissociation rate with the field that the cooling is given.
 
-The run uses geajay cooling with `h2_self_shielding: line_absorption_background_Jeans` and
+The run uses geajay cooling with `h2_self_shielding: transported_column_background_Jeans` and
 `ISRF_packet_light_speed: unlimited` (one hop per step). Official Grackle refuses the
-line absorption.
+transported column.
 
 # Configure
 ```

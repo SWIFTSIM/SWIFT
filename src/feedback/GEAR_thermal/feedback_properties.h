@@ -182,7 +182,7 @@ struct feedback_props {
   /*! Do the H2 lines absorb the Lyman-Werner light along its path? The packet
    * carries the H2 column it crossed and the H2 dissociation rate is read
    * from the dissociating part of the light. Needs ISRF_propagation. */
-  char ISRF_H2_line_absorption;
+  char ISRF_H2_transported_column;
 
   /*! Band-edge weights lambda_E(PE), lambda_E(LW), lambda_N(LW). Never 0 or
    * 1. */
@@ -459,8 +459,8 @@ __attribute__((always_inline)) INLINE static void feedback_props_print(
             feedback_props->ISRF_packet_minimum_hop_speed);
       message("ISRF packet field read mean time (internal units, 0 = off) = %g",
               feedback_props->ISRF_packet_read_mean_time);
-      message("ISRF H2 line absorption along the packet path              = %s",
-              feedback_props->ISRF_H2_line_absorption ? "ON" : "OFF");
+      message("ISRF transported H2 column along the packet path           = %s",
+              feedback_props->ISRF_H2_transported_column ? "ON" : "OFF");
       message(
           "ISRF packet octant frame rotation (row-major)              = "
           "%g %g %g, %g %g %g, %g %g %g",
@@ -908,15 +908,16 @@ __attribute__((always_inline)) INLINE static void feedback_props_init(
             packet_constants->LW_dissociating_factor_max);
 
     char H2_length[PARSER_MAX_LINE_SIZE];
-    const int H2_line_absorption =
+    const int H2_transported_column =
         radiation_selection_read_H2_shielding(params, H2_length);
-    fp->ISRF_H2_line_absorption = (char)H2_line_absorption;
+    fp->ISRF_H2_transported_column = (char)H2_transported_column;
 
     char cooling_field[PARSER_MAX_LINE_SIZE];
     parser_get_opt_param_string(
         params, "GEARFeedback:ISRF_cooling_field", cooling_field,
-        H2_line_absorption ? radiation_dissociating_input_name_own_transmission
-                           : radiation_dissociating_input_name_kernel_mean);
+        H2_transported_column
+            ? radiation_dissociating_input_name_own_transmission
+            : radiation_dissociating_input_name_kernel_mean);
     if (strcmp(cooling_field, radiation_cooling_field_name_own_field) == 0)
       packet_constants->cooling_reads_own_field = 1;
     else if (strcmp(cooling_field,
@@ -948,28 +949,29 @@ __attribute__((always_inline)) INLINE static void feedback_props_init(
           cooling_field);
     if (packet_constants->cooling_dissociating_input !=
             radiation_dissociating_input_kernel_mean &&
-        !H2_line_absorption)
+        !H2_transported_column)
       error(
-          "GEARFeedback:ISRF_cooling_field: %s needs the H2 line absorption "
+          "GEARFeedback:ISRF_cooling_field: %s needs the transported H2 column "
           "(" RADIATION_SELECTION_H2_SHIELDING_KEY
-          ": " RADIATION_SELECTION_LINE_ABSORPTION_PREFIX "<length>).",
+          ": " RADIATION_SELECTION_TRANSPORTED_COLUMN_PREFIX "<length>).",
           cooling_field);
 
-    if (fp->ISRF_H2_line_absorption && !fp->ISRF_propagation)
-      error(RADIATION_SELECTION_H2_SHIELDING_KEY
-            ": line absorption acts on the transported light, which needs "
-            "GEARFeedback:ISRF_propagation: 1.");
+    if (fp->ISRF_H2_transported_column && !fp->ISRF_propagation)
+      error(
+          RADIATION_SELECTION_H2_SHIELDING_KEY
+          ": the transported column acts on the transported light, which needs "
+          "GEARFeedback:ISRF_propagation: 1.");
 #ifdef GEAR_CHEMISTRY_ELEMENT_COUNT
     const int n_elements = GEAR_CHEMISTRY_ELEMENT_COUNT;
 #else
     const int n_elements = 0;
 #endif
-    if (fp->ISRF_H2_line_absorption && sizeof(struct part) == 4096)
+    if (fp->ISRF_H2_transported_column && sizeof(struct part) == 4096)
       error(
           "sizeof(struct part) is 4096 B in this build (%d chemistry "
           "elements). A particle of exactly 4096 bytes costs about 7 per cent "
-          "more CPU time in a test without H2 line absorption; the cost with "
-          "it on was not measured. Pad feedback_part_data or change the "
+          "more CPU time in a test without the transported H2 column; the cost "
+          "with it on was not measured. Pad feedback_part_data or change the "
           "number of chemistry elements.",
           n_elements);
 

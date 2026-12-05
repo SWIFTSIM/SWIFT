@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the H2 line absorption of the ISRF transport at a limited light speed.
+"""Check the transported H2 column of the ISRF at a limited light speed.
 
 All checks read runs of the star-lit box (`ISRFH2StarLit`) with `ISRF_packet_light_speed: cap`,
 a non-periodic box and `--temperature` instead of `--cooling`. The cooling is initialised but never
@@ -141,7 +141,7 @@ def premise_parameters(params: Dict[str, str], rep: Report, log_path: str) -> No
         ("InitialConditions:periodic", "0", None),
     ]
     bad = [k for k, v, d in wanted if not base.param_equals(params, k, v, d)]
-    if not base.has_line_absorption(params):
+    if not base.has_transported_column(params):
         bad.append("GeajayCooling:h2_self_shielding")
     if bad:
         raise GateExit(
@@ -158,7 +158,7 @@ def premise_parameters(params: Dict[str, str], rep: Report, log_path: str) -> No
         )
     rep.info(
         "premise parameters",
-        "HII, winds, SN off, cap light speed, isolated box, line absorption on",
+        "HII, winds, SN off, cap light speed, isolated box, transported column on",
     )
 
 

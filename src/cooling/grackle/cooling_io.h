@@ -418,7 +418,7 @@ __attribute__((always_inline)) INLINE static void cooling_read_parameters(
   else if (strcmp(H2_shielding, "kernel_radius") != 0)
     error(
         "%s must be none, kernel_radius, kernel_diameter or Jeans, got '%s'. "
-        "H2 line absorption needs the geajay cooling.",
+        "The transported H2 column needs the geajay cooling.",
         H2_key, H2_shielding);
 
   /* With the ISRF on and H2 tracked, the local LW dissociation rate

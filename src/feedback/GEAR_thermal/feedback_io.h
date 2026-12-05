@@ -460,10 +460,10 @@ INLINE static int feedback_read_particles(struct part *parts,
  * @param xparts The extended data particle array.
  * @param list The list of i/o properties to write.
  * @param with_cosmology Are we running with cosmology switched on?
- * @param feedback_props The #feedback_props. The H2 line absorption fields are
- * written only if it is on. NULL lists every field, as the field-list
- * tools need; the stand-alone FoF tool passes none, so a gas snapshot of it
- * would carry these fields with their default values.
+ * @param feedback_props The #feedback_props. The fields of the transported H2
+ * column are written only if it is on. NULL lists every field, as the
+ * field-list tools need; the stand-alone FoF tool passes none, so a gas
+ * snapshot of it would carry these fields with their default values.
  *
  * @return Returns the number of fields to write.
  */
@@ -508,7 +508,7 @@ __attribute__((always_inline)) INLINE static int feedback_write_particles(
       "RT schemes' PhotonEnergies, which are raw per-group energies, not "
       "mass-specific and not band-prefixed. DOUBLE: see LWSpecificEnergies.");
 
-  if (feedback_props == NULL || feedback_props->ISRF_H2_line_absorption ||
+  if (feedback_props == NULL || feedback_props->ISRF_H2_transported_column ||
       feedback_props->ISRF_packet_constants.LW_population_track) {
     list[num++] = io_make_output_field_convert_part(
         "LWDissociatingSpecificEnergies", DOUBLE, 1,

@@ -474,20 +474,21 @@ double radiation_get_part_isrf_habing(const struct phys_const *phys_const,
 double radiation_get_part_LW_dissociation_rate_internal(
     const struct phys_const *phys_const, const struct unit_system *us,
     const struct cosmology *cosmo, const struct part *p);
-double radiation_get_part_LW_dissociation_rate_with_lines_internal(
+double radiation_get_part_LW_dissociation_rate_with_dissociating_internal(
     const struct phys_const *phys_const, const struct unit_system *us,
     const struct cosmology *cosmo, const struct part *p);
 
 /**
- * @brief Is the H2 line absorption of the transported LW light on for a
+ * @brief Is the transported H2 column of the LW light on for a
  * particle?
  *
  * @param p The #part.
- * @return Non-zero if GeajayCooling:h2_self_shielding selects line absorption.
+ * @return Non-zero if GeajayCooling:h2_self_shielding selects the transported
+ * column.
  */
 __attribute__((always_inline)) INLINE static int
-radiation_get_part_H2_line_absorption(const struct part *p) {
-  return feedback_part_has_H2_lines(&p->feedback_data);
+radiation_get_part_H2_transported_column(const struct part *p) {
+  return feedback_part_has_H2_transported_column(&p->feedback_data);
 }
 
 /**
@@ -495,7 +496,7 @@ radiation_get_part_H2_line_absorption(const struct part *p) {
  * LW energy rather than from its LW energy?
  *
  * @param p The #part.
- * @return Non-zero with H2 line absorption or the population factor on.
+ * @return Non-zero with the transported H2 column or the population factor on.
  */
 __attribute__((always_inline)) INLINE static int
 radiation_get_part_LW_dissociating_track(const struct part *p) {
@@ -603,13 +604,13 @@ radiation_get_part_LW_dissociation_rate_internal(
   return 0.;
 }
 __attribute__((always_inline)) INLINE static double
-radiation_get_part_LW_dissociation_rate_with_lines_internal(
+radiation_get_part_LW_dissociation_rate_with_dissociating_internal(
     const struct phys_const *phys_const, const struct unit_system *us,
     const struct cosmology *cosmo, const struct part *p) {
   return 0.;
 }
 __attribute__((always_inline)) INLINE static int
-radiation_get_part_H2_line_absorption(const struct part *p) {
+radiation_get_part_H2_transported_column(const struct part *p) {
   return 0;
 }
 __attribute__((always_inline)) INLINE static int

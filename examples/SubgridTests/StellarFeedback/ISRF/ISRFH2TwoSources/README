@@ -1,7 +1,7 @@
 # Intro
 Two 29.7 Msun stars in a periodic box of molecular gas, with the ISRF transport on
-(`ISRF_propagation: 1`) and the H2 line absorption of the transport on
-(`GeajayCooling:h2_self_shielding: line_absorption_background_none`). A dense slab (density
+(`ISRF_propagation: 1`) and the transported H2 column on
+(`GeajayCooling:h2_self_shielding: transported_column_background_none`). A dense slab (density
 contrast 300 at a uniform H2 ratio)
 shadows star A. Star B sits in clear gas on the other side of the slab. A reception slot
 spans about 90 degrees, and two lights share a slot only where their directions fall in
@@ -80,8 +80,9 @@ with the linear model) and the run takes both stars in one swift call, for 21 st
 so that the step does not depend on how a compiler rounds a limit that sits on a power
 of two of the time line. `input` sets `GEARFeedback:ISRF_cooling_field`: `kernel_mean` (default),
 `own` (`own_field`, the particle's own light), `own_transmission` or `log_mean_transmission`; or
-`kernel_radius` sets `GeajayCooling:h2_self_shielding: kernel_radius` (no line absorption in
-the transport; the library shields with the H2 density times the kernel radius). The run is kept in `lit_<input>`.
+`kernel_radius` sets `GeajayCooling:h2_self_shielding: kernel_radius` (no transported
+column; the library shields with the H2 density times the kernel radius). The run is kept in
+`lit_<input>`.
 
 `check_lit_gas_rate.py --run lit_<input>` reads the last snapshot. It takes the gas
 between 0.5 h and 3 h from the nearest star, outside the slab and more than 1.5 h from

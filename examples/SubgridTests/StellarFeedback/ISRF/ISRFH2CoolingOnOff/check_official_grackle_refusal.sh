@@ -2,11 +2,11 @@
 # Check that a SWIFT built with the official Grackle (--with-cooling=grackle_2
 # or grackle_3 and the ISRF compiled in) stops at start-up when
 # GrackleCooling:H2_self_shielding or GeajayCooling:h2_self_shielding asks for
-# line absorption, and starts with the Jeans length although the file also has
+# the transported H2 column, and starts with the Jeans length although the file also has
 # a GeajayCooling section with a plain length.
 #
 # Usage: check_official_grackle_refusal.sh <swift> <ICs.hdf5> <cloudy.h5> <yields.hdf5> <workdir>
-# Exit status: 0 if each line-absorption run exits non-zero with its refusal
+# Exit status: 0 if each transported-column run exits non-zero with its refusal
 # text and the Jeans run prints neither and gets past start-up, 1 otherwise,
 # 2 for bad arguments.
 
@@ -26,9 +26,9 @@ swift=$(realpath "$1"); ics=$(realpath "$2"); cloudy=$(realpath "$3")
 yields=$(realpath "$4"); work=$5
 here=$(dirname "$(realpath "$0")")
 params="$here/../../../../SinkParticles/HomogeneousBox/params.yml"
-lines=line_absorption_background_Jeans
-refusal="got '$lines'. H2 line absorption needs the geajay cooling"
-geajay_refusal="GeajayCooling:h2_self_shielding is '$lines', but this build has no geajay cooling"
+column=transported_column_background_Jeans
+refusal="got '$column'. The transported H2 column needs the geajay cooling"
+geajay_refusal="GeajayCooling:h2_self_shielding is '$column', but this build has no geajay cooling"
 mkdir -p "$work"
 cp -f "$ics" "$work/ICs_homogeneous_box.hdf5"
 cp -f "$cloudy" "$yields" "$work/"
@@ -51,8 +51,8 @@ run_leg() {
   echo $? > "$d/rc"
 }
 
-run_leg grackle_lines $lines Jeans
-run_leg geajay_lines Jeans $lines
+run_leg grackle_column $column Jeans
+run_leg geajay_column Jeans $column
 run_leg Jeans Jeans Jeans
 
 status=0
@@ -63,8 +63,8 @@ check_refused() {
   echo "$1: exit $rc, refusal text lines $n"
   if [ "$rc" -eq 0 ] || [ "$n" -eq 0 ]; then status=1; fi
 }
-check_refused grackle_lines "$refusal"
-check_refused geajay_lines "$geajay_refusal"
+check_refused grackle_column "$refusal"
+check_refused geajay_column "$geajay_refusal"
 
 log="$work/Jeans/output.log"
 n=$(grep -cF -e "$refusal" -e "$geajay_refusal" "$log")

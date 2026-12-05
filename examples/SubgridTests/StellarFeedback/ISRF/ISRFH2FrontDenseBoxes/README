@@ -2,7 +2,7 @@
 One 29.7 Msun star in a periodic box of molecular gas, as in `ISRFH2FrontCoarseBox`, at three high
 densities: n_H = 1e4, 1e5 and 1e6 cm^-3. The star's Lyman-Werner (LW) light dissociates the H2
 around it. The light is dimmed by dust and by the H2 lines on its way to each gas particle
-(`GeajayCooling:h2_self_shielding: line_absorption_background_Jeans`), and the cooling reads the
+(`GeajayCooling:h2_self_shielding: transported_column_background_Jeans`), and the cooling reads the
 light that each particle receives from the star itself
 (`GEARFeedback:ISRF_cooling_field: own_transmission`).
 
@@ -24,9 +24,9 @@ does not change. Only the H2 changes.
 ./configure --with-chemistry=GEAR_10 --with-feedback=GEAR --with-cooling=geajay_3 --with-stars=GEAR --with-sink=GEAR --with-star-formation=GEAR --with-tracers=GEAR --with-kernel=wendland-C2 --with-geajay=path/to/geajay --with-chealpix=path/to/chealpix
 make -j
 ```
-Line absorption works with geajay only, not with Grackle. The packet transport needs a radiation
-table whose `Data/Radiation` group carries the stellar LW luminosity; see the README of
-`ISRFH2Photodissociation` for how to obtain it. The check refuses a run whose star luminosity
+The transported column works with geajay only, not with Grackle. The packet
+transport needs a radiation table whose `Data/Radiation` group carries the stellar LW luminosity;
+see the README of `ISRFH2Photodissociation` for how to obtain it. The check refuses a run whose star luminosity
 differs from the reference by more than 1e-3.
 
 `params.yml` holds the physics settings. The end time, the time step, the snapshot interval and

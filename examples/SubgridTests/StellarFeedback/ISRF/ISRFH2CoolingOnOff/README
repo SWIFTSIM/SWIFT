@@ -1,17 +1,17 @@
 # Intro
-Compares the H2 abundance of two runs of the same box: one with the H2 line absorption of the
-light transport switched on (`GeajayCooling:h2_self_shielding: line_absorption_background_Jeans`)
+Compares the H2 abundance of two runs of the same box: one with the transported H2 column
+switched on (`GeajayCooling:h2_self_shielding: transported_column_background_Jeans`)
 and one with it off (`h2_self_shielding: Jeans`). One
 29.7 Msun star sits in a uniform, periodic box of 30 pc side, filled with gas of hydrogen
 density 30 cm^-3 and 0.08 solar metallicity, so that H2 forms on dust. The star's
-Lyman-Werner (LW) light dissociates the H2. Cooling is geajay; line absorption does not work with
-Grackle.
+Lyman-Werner (LW) light dissociates the H2. Cooling is geajay; the transported column does
+not work with Grackle.
 
 With the switch on, the run also takes the default
 `GEARFeedback:ISRF_cooling_field: own_transmission`: the H2 rate uses the kernel-mean LW
 energy times the particle's own line transmission. The run with the switch off reads the
-kernel mean, because `own_transmission` needs the line absorption. The two runs thus differ
-in two settings: the line absorption and the field that the H2 rate reads.
+kernel mean, because `own_transmission` needs the transported column. The two runs thus differ
+in two settings: the transported column and the field that the H2 rate reads.
 
 With the switch on, the star's dissociation rate is multiplied by the line transmission
 `T_line` that the cooling reads (written as `LWLineTransmissions`). With the switch off, the library
@@ -30,7 +30,7 @@ make -j
 ```
 The geajay library must have the chemistry option `h2_transported_lw_rate_shielding`.
 `configure` detects it. Without it SWIFT stops at start-up with
-"line absorption is not supported". No build flag is needed otherwise. The packet
+"the transported column is not supported". No build flag is needed otherwise. The packet
 transport reads a radiation table with the `Data/Radiation` group, which `run.sh` fetches.
 Resolution, density and particle mass are the `level`, `gas_density`, `gas_mass` and
 `h2_ratio` variables of `run.sh`; `params.yml` holds the parameters.

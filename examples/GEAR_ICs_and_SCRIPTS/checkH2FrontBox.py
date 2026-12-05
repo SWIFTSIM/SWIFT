@@ -99,7 +99,7 @@ COMMON_SETTINGS = {
     "GEARFeedback:ISRF_LW_population_dissociation": 0,
     "GEARFeedback:ISRF_packet_light_speed": "cap",
     "GEARFeedback:with_photoionization": 0,
-    "GeajayCooling:h2_self_shielding": "line_absorption_background_Jeans",
+    "GeajayCooling:h2_self_shielding": "transported_column_background_Jeans",
     "GeajayCooling:solver": 1,
     "GeajayCooling:initial_h2i_to_h_ratio": 0.49,
     "GeajayCooling:dust_to_gas_model": "linear",

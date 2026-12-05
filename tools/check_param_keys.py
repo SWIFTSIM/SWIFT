@@ -100,7 +100,7 @@ RETIRED_KEYS: Dict[str, str] = {
     "GEARFeedback:ISRF_extinction_path": "GEARFeedback:ISRF_dust_extinction_path (acts only with ISRF_propagation 0)",
     "GEARFeedback:ISRF_extinction_path_in_kernel_radii": "GEARFeedback:ISRF_dust_extinction_path_in_kernel_radii (acts only with ISRF_propagation 0)",
     "GEARFeedback:ISRF_extinction_jeans_temperature_cap_K": "GEARFeedback:ISRF_dust_extinction_jeans_temperature_cap_K (acts only with ISRF_propagation 0)",
-    "GEARFeedback:ISRF_H2_line_absorption": "GeajayCooling:h2_self_shielding: line_absorption_background_<length or none>",
+    "GEARFeedback:ISRF_H2_line_absorption": "GeajayCooling:h2_self_shielding: transported_column_background_<length or none>",
     "GEARFeedback:ISRF_cooling_reads_own_field": "GEARFeedback:ISRF_cooling_field: own_field (0 needs no key)",
     "GEARFeedback:ISRF_cooling_dissociating_input": "GEARFeedback:ISRF_cooling_field",
     "GeajayCooling:h2_shielding_length_method": "GeajayCooling:h2_self_shielding",

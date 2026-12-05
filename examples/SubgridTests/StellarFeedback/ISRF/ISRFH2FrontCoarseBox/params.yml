@@ -59,7 +59,7 @@ GeajayCooling:
   redshift: -1                                 # Time based redshift
   with_metal_cooling: 1                        # Required by the dust chemistry of the ISRF
   thermal_time_myr: 0                          # No adiabatic-cooling time after a feedback event
-  h2_self_shielding: line_absorption_background_Jeans  # H2 lines shield the starlight; the background length is Jeans
+  h2_self_shielding: transported_column_background_Jeans  # H2 lines shield the starlight; the background length is Jeans
   with_radiative_cooling: 0
   solver: 1
   isrf_habing: 0
