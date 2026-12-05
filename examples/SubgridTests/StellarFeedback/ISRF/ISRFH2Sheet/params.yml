@@ -61,6 +61,7 @@ GEARChemistry:
 
 GeajayCooling:
   dust_to_gas_model: linear                    # Dust-to-gas ratio proportional to Z: dust opacity and H2 formation on dust scale with Z
+  photoelectric_heating_model: constant_efficiency # Photoelectric efficiency 0.05 (Wolfire et al. 1995 Eq. 1)
   cloudy_table_file: CloudyData_UVB=HM2012.h5  # Name of the Cloudy table
   primordial_chemistry_network: H_He_H2        # H2 is tracked
   with_uv_background: 0                        # No metagalactic background: the stars are the only LW sources
