@@ -18,7 +18,8 @@ the particle moves by that distance. With `--rule median_se` (default) the leg p
 `--rule median` drops the standard errors; with `--rule fraction` it passes if at least
 `--fraction-min` of the particles have |ln(k_run / k_ref)| within their own yardstick.
 
-Exit status: 0 passed, 1 failed, 2 missing input, 3 non-finite value,
+Exit status: 0 passed, 1 failed, 2 missing input, 3 non-finite value or no
+GeajayCooling:h2_self_shielding in used_parameters.yml,
 4 not judgeable (light not steady, H2 not frozen, too few particles, far images not dark),
 7 the reader stopped on an unexpected error (not judged), 8 inputs that disagree.
 """
@@ -107,6 +108,10 @@ def snapshot(path, lines=True):
             s["unit_mass"] * s["unit_length"] ** 2 / s["unit_time"] ** 3
         )
         s["dust"] = np.asarray(f["PartType0"]["DustToGasRatios"][:], float)[order]
+    # Whole box, ahead of the region pick: a non-finite position drops out of it.
+    read = FIELDS + (LINE_FIELDS if lines else ()) + ("star_pos", "star_L", "dust")
+    for key in read:
+        finite(f"{os.path.basename(path)} {key}", s[key])
     return s
 
 
@@ -119,7 +124,12 @@ def param(params, key, default=None):
 
 def h2_shielding(params):
     """Value of GeajayCooling:h2_self_shielding, and whether it carries the line absorption."""
-    value = str(param(params, "GeajayCooling:h2_self_shielding"))
+    # A used file with only the retired keys must not read as plain missing input.
+    if "GeajayCooling:h2_self_shielding" not in params:
+        raise State(
+            EXIT_NONFINITE, "used_parameters.yml lacks GeajayCooling:h2_self_shielding"
+        )
+    value = str(params["GeajayCooling:h2_self_shielding"])
     return value, value.startswith("line_absorption_")
 
 
