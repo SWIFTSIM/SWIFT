@@ -27,9 +27,14 @@ pe_model=${pe_model:=""} #Photoelectric heating model of the cooling library (se
 extra_args=${extra_args:=""} #Further swift arguments, e.g. "-P GEARFeedback:ISRF_propagation:0"
 
 # The cooling library is read from the binary's configure line.
-cooling_library=$(strings "$swift_bin" | grep -o 'with-cooling=[a-z_0-9]*' | head -1 | cut -d= -f2 || true)
-if [ -z "$cooling_library" ] && strings "$swift_bin" | grep -q 'with-subgrid=GEAR'; then
-    cooling_library=grackle_0  # --with-subgrid=GEAR selects grackle_0
+configure_line=$("$swift_bin" -h | grep 'Config. options' || true)
+cooling_library=$(echo "$configure_line" | grep -o 'with-cooling=[a-z_0-9]*' | cut -d= -f2 || true)
+if [ -z "$cooling_library" ]; then
+    # The cooling that configure.ac gives each GEAR master switch
+    case $(echo "$configure_line" | grep -o 'with-subgrid=[A-Za-z0-9_-]*') in
+        with-subgrid=GEAR | with-subgrid=GEAR-BH) cooling_library=grackle_0 ;;
+        with-subgrid=GEAR-G3) cooling_library=grackle_3 ;;
+    esac
 fi
 if [ -z "$cooling_library" ]; then
     echo "Cannot read the cooling library from $swift_bin: its configure line" \
