@@ -1039,6 +1039,16 @@ void stellar_evolution_compute_SN_feedback_individual_star(
   /* If the star has not reached its death time, don't start the firework */
   if (lifetime_myr > star_age_end_step_myr) return;
 
+  /* The star ends its life now, with or without a supernova. Latch it dead
+     here rather than only relying on a later age check. */
+  sp->feedback_data.is_dead = 1;
+
+  /* Only the progenitor mass range of the yields table explodes */
+  const float birth_mass_Msun =
+      sp->sf_data.birth_mass / phys_const->const_solar_mass;
+  if (!supernovae_ii_can_explode(&sm->snii, birth_mass_Msun, birth_mass_Msun))
+    return;
+
   message(
       "(%lld) lifetime_myr=%g %g star_age_beg_step=%g star_age_end_step=%g "
       "(%g)",
@@ -1054,15 +1064,11 @@ void stellar_evolution_compute_SN_feedback_individual_star(
   const int number_snia = 0;
   const int number_snii = 1;
 
-  /* A single star has now had its one core-collapse SN: latch it dead here,
-     at the injection itself, rather than only relying on a later age check. */
-  sp->feedback_data.is_dead = 1;
-
   /* Save the number of supernovae */
   sp->feedback_data.number_snia = number_snia;
   sp->feedback_data.number_snii = number_snii;
 
-  /* Record this star's own SN-event history (single_star always fires
+  /* Record this star's own SN-event history (an exploding single_star fires
      exactly one SNII, never SNIa; see stellar_evolution_evolve_spart()'s
      own population-only counterpart for the SNIa channel). */
   tracers_after_snii_event_spart(sp, number_snii,
