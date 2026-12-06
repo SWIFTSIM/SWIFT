@@ -347,9 +347,8 @@ __attribute__((always_inline)) INLINE static int sym_matrix_invert(
   const double ev_small = det / ev_big;
 
   /* Abort if the condition number is bad */
-  const double cond_number = fabs(ev_small) > 1e-15 * fabs(ev_big)
-                                 ? fabs(ev_big / ev_small)
-                                 : DBL_MAX;
+  const double cond_number =
+      fabs(ev_small) > 1e-15 * fabs(ev_big) ? fabs(ev_big / ev_small) : DBL_MAX;
   if (!(cond_number <= max_cond_num)) {
     zero_sym_matrix(M_inv);
     return 1;
