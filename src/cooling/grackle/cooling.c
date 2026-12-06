@@ -384,6 +384,10 @@ void cooling_first_init_part(const struct phys_const *phys_const,
   if (cooling->initial_nH2I_to_nH_ratio >= 0.f) {
     double nH2I = nH * cooling->initial_nH2I_to_nH_ratio;
     xp->cooling_data.H2I_frac = nH2I * 2.f;
+
+    /* The hydrogen locked in H2 is not atomic: take it out of HI. */
+    xp->cooling_data.HI_frac -= xp->cooling_data.H2I_frac;
+    Xtot -= xp->cooling_data.H2I_frac;
   } else
     xp->cooling_data.H2I_frac = zero;
 
