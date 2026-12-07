@@ -474,6 +474,21 @@ void engine_unskip(struct engine *e) {
     }
   }
 
+  /* With a zoom region, move the active zoom cells to the front so they are
+   * unskipped before the other cells. */
+  int num_active_zoom_cells = 0;
+  if (s->with_zoom_region) {
+    for (int k = 0; k < num_active_cells; k++) {
+      if (s->cells_top[local_cells[k]].type == cell_type_zoom) {
+        if (num_active_zoom_cells != k)
+          memswap(&local_cells[k], &local_cells[num_active_zoom_cells],
+                  sizeof(int));
+        num_active_zoom_cells += 1;
+      }
+    }
+  }
+  const int num_active_other_cells = num_active_cells - num_active_zoom_cells;
+
   /* What kind of tasks do we have? */
   struct unskip_data data;
   bzero(&data, sizeof(struct unskip_data));
@@ -516,10 +531,14 @@ void engine_unskip(struct engine *e) {
           "Couldn't allocate memory for duplicated list of local active "
           "cells.");
 
-    /* Make blind copies of the list */
+    /* Make blind copies of the zoom cells followed by copies of the others */
     for (int m = 0; m < multiplier; m++) {
-      memcpy(local_active_cells + m * num_active_cells, local_cells,
-             num_active_cells * sizeof(int));
+      memcpy(local_active_cells + m * num_active_zoom_cells, local_cells,
+             num_active_zoom_cells * sizeof(int));
+      memcpy(local_active_cells + multiplier * num_active_zoom_cells +
+                 m * num_active_other_cells,
+             local_cells + num_active_zoom_cells,
+             num_active_other_cells * sizeof(int));
     }
   } else {
     local_active_cells = local_cells;
@@ -529,13 +548,23 @@ void engine_unskip(struct engine *e) {
    * we have broad task types. We can now release all the threads on the list */
 
   data.e = e;
-  data.list_base = local_active_cells;
-  data.num_active_cells = num_active_cells;
   data.multiplier = multiplier;
 
-  /* Activate all the regular tasks */
-  threadpool_map(&e->threadpool, engine_do_unskip_mapper, local_active_cells,
-                 num_active_cells * multiplier, sizeof(int), /*chunk=*/1,
+  /* Activate the tasks of the zoom cells first (the void cells stop at the
+   * top-level zoom cells) */
+  if (num_active_zoom_cells > 0) {
+    data.list_base = local_active_cells;
+    data.num_active_cells = num_active_zoom_cells;
+    threadpool_map(&e->threadpool, engine_do_unskip_mapper, data.list_base,
+                   num_active_zoom_cells * multiplier, sizeof(int),
+                   /*chunk=*/1, &data);
+  }
+
+  /* Activate all the other regular tasks */
+  data.list_base = local_active_cells + multiplier * num_active_zoom_cells;
+  data.num_active_cells = num_active_other_cells;
+  threadpool_map(&e->threadpool, engine_do_unskip_mapper, data.list_base,
+                 num_active_other_cells * multiplier, sizeof(int), /*chunk=*/1,
                  &data);
 
   /* Clear the flags used to avoid treating cells twice in the activation
