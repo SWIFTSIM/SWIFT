@@ -74,7 +74,9 @@ static float feedback_compute_spart_HII_timestep(
       feedback_props->HII_rebuild_time <= 0.f)
     return FLT_MAX;
 
-  return feedback_props->HII_rebuild_time;
+  const timebin_t bin = radiation_hii_rebuild_time_bin(
+      feedback_props->HII_rebuild_time, cosmo->time_step_factor, time_base);
+  return radiation_hii_rebuild_dt_max(bin, cosmo->time_step_factor, time_base);
 #else
   return FLT_MAX;
 #endif
@@ -331,8 +333,8 @@ void feedback_will_do_feedback(
       sp->feedback_data.supernovae.mass_ejected != 0. ||
       !sp->feedback_data.is_dead;
 
-  feedback_will_do_HII_ionization(sp, feedback_props, star_age_beg_step,
-                                  star_age_end_step);
+  feedback_will_do_HII_ionization(sp, feedback_props, cosmo, star_age_beg_step,
+                                  star_age_end_step, ti_current, time_base);
 }
 
 #ifdef GEAR_SUBGRID_RADIATION_HII
@@ -341,52 +343,45 @@ void feedback_will_do_feedback(
  * @brief Determines whether this star does HII ionization feedback during
  * the next time-step, and retires its HII region once it stops doing so.
  *
+ * A newborn star rebuilds at its first step (see feedback_will_do_feedback()).
+ * Later, all stars rebuild in the same steps: the ends of the steps of the
+ * rebuild bin. A rebuild time <= 0 means "every step".
+ *
  * @param sp The particle to act upon.
  * @param feedback_props The #feedback_props structure.
+ * @param cosmo The current cosmological model.
  * @param star_age_beg_step The star's age at the start of the step (internal
  * units).
  * @param star_age_end_step The star's age at the end of the step (internal
  * units).
+ * @param ti_current The current integer time.
+ * @param time_base The time base.
  */
 void feedback_will_do_HII_ionization(
     struct spart *sp, const struct feedback_props *feedback_props,
-    const double star_age_beg_step, const double star_age_end_step) {
+    const struct cosmology *cosmo, const double star_age_beg_step,
+    const double star_age_end_step, const integertime_t ti_current,
+    const double time_base) {
 
-  /* Do we need to do HII ionization feedback? */
-  const char do_photoionization =
-      feedback_props_do_photoionization(feedback_props);
-  /* A rate question, asked before the pass opens its photon budget: is this
-     star emitting at all? */
-  const char has_enough_photons =
-      feedback_get_star_ionization_rate(sp, 0) > 0.0;
-  const char is_HII_eligible = star_age_beg_step <= feedback_props->HII_max_age;
+  const char is_HII_eligible = star_age_end_step <= feedback_props->HII_max_age;
 
-  /* Only rebuild every HII_rebuild_time (internal units) and at the
-     first timestep the star is born. A negative rebuild time means "every
-     step". */
+  /* Gated on HII_region_last_attempt, not HII_region_last_rebuild: only the
+     attempt also advances on a gas-free pass (see
+     runner_radiation_feedback.c). */
   const double HII_region_last_attempt = feedback_get_star_HII_last_attempt(sp);
   const float HII_rebuild_time = feedback_props->HII_rebuild_time;
 
-  char need_HII_region_rebuild = 0;
-  if (HII_rebuild_time < 0.0) {
-    need_HII_region_rebuild = 1;
-  } else {
-    /* Gated on HII_region_last_attempt, not HII_region_last_rebuild: both
-       zero-init the same way (0.0 = never yet, covering a brand-new star,
-       whose first rebuild is triggered separately by the
-       star_age_end_step == 0.0 case above) and coincide after any real
-       rebuild, but only last_attempt also advances on a gas-free pass
-       (see runner_radiation_feedback.c). Gating on last_rebuild would
-       leave this latched true every step for as long as a local void
-       persists, instead of re-arming once per HII_rebuild_time like a
-       real rebuild does. */
-    const double next_rebuild_target =
-        HII_region_last_attempt + HII_rebuild_time;
-    const double eps = 1e-4 * HII_rebuild_time;
+  char need_HII_region_rebuild = 1;
+  if (HII_rebuild_time > 0.f) {
+    const timebin_t bin = radiation_hii_rebuild_time_bin(
+        HII_rebuild_time, cosmo->time_step_factor, time_base);
 
-    if (star_age_end_step >= next_rebuild_target - eps) {
-      need_HII_region_rebuild = 1;
-    }
+    /* sp->time_bin already holds the next step, at whose end the pass runs. */
+    const integertime_t ti_pass =
+        ti_current + get_integer_timestep(sp->time_bin);
+    need_HII_region_rebuild = radiation_hii_rebuild_is_due(
+        ti_pass, bin, star_age_end_step - HII_region_last_attempt,
+        HII_rebuild_time);
   }
 
 #ifdef SWIFT_DEBUG_CHECKS_VERBOSE
@@ -401,8 +396,8 @@ void feedback_will_do_HII_ionization(
 #endif
 
   sp->feedback_data.will_do_HII_ionization =
-      do_photoionization && (!sp->feedback_data.is_dead && has_enough_photons &&
-                             is_HII_eligible && need_HII_region_rebuild);
+      feedback_star_has_HII_region(sp, feedback_props, star_age_end_step) &&
+      need_HII_region_rebuild;
 
   /* This star stopped doing HII for the rest of its life. Its region is no
      longer maintained and will lapse, so freeze both of its extent measures

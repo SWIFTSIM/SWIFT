@@ -83,7 +83,9 @@ __attribute__((always_inline)) INLINE static int feedback_HII_tags_expire(
 
 void feedback_will_do_HII_ionization(
     struct spart *sp, const struct feedback_props *feedback_props,
-    const double star_age_beg_step, const double star_age_end_step);
+    const struct cosmology *cosmo, const double star_age_beg_step,
+    const double star_age_end_step, const integertime_t ti_current,
+    const double time_base);
 int feedback_is_HII_ionization_active(const struct spart *sp,
                                       const struct engine *e);
 double feedback_get_star_ionization_rate(const struct spart *sp, int pixel);
@@ -148,8 +150,11 @@ double feedback_get_star_HII_issue_until_age(double issued_age, double star_age,
 __attribute__((always_inline)) INLINE static void
 feedback_will_do_HII_ionization(struct spart *sp,
                                 const struct feedback_props *feedback_props,
+                                const struct cosmology *cosmo,
                                 const double star_age_beg_step,
-                                const double star_age_end_step) {}
+                                const double star_age_end_step,
+                                const integertime_t ti_current,
+                                const double time_base) {}
 __attribute__((always_inline)) INLINE static double
 feedback_get_star_HII_last_rebuild(const struct spart *sp) {
   return 0.;
