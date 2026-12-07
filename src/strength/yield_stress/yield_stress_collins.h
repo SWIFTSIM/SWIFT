@@ -78,9 +78,10 @@ yield_apply_damage_to_tensile_pressure(float *pressure,
   const float mu_d = mp->yield_stress_collins_mu_d;
   const float Y_0d = mp->yield_stress_collins_Y_0d;
 
+  /* Y_0d > 0 requires mu_d > 0 (checked with the material parameters). */
   float pressure_zero_damaged = 0.f;
-  if (Y_0d > 0.f) {
-    pressure_zero_damaged = (mu_d > 0.f) ? -Y_0d / mu_d : -FLT_MAX;
+  if ((Y_0d > 0.f) && (mu_d > 0.f)) {
+    pressure_zero_damaged = -Y_0d / mu_d;
   }
 
   /* Tensile strength weakens like the yield stress. */

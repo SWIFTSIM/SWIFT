@@ -414,6 +414,12 @@ INLINE static void check_material_params(
   if ((mat_params->yield_stress_collins_mu_i < 0.f) ||
       (mat_params->yield_stress_collins_mu_d < 0.f))
     error("Material %d: YieldStressCollins:mu_i and mu_d must be >= 0", mat_id);
+  if ((mat_params->yield_stress_collins_Y_0d > 0.f) &&
+      (mat_params->yield_stress_collins_mu_d == 0.f))
+    error(
+        "Material %d: YieldStressCollins needs mu_d > 0 if Y_0d > 0, so that "
+        "damaged material has a finite tensile strength",
+        mat_id);
   if ((mat_params->yield_stress_collins_Y_Mi <
        mat_params->yield_stress_collins_Y_0i) ||
       (mat_params->yield_stress_collins_Y_Md <

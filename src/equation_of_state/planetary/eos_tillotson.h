@@ -204,7 +204,8 @@ INLINE static void set_Til_ice(struct Til_params *Til,
         beta:           (-)
         eta_min:        (-)
         eta_zero:       (-)
-        P_min:          (Pa) Optional, default -FLT_MAX
+        P_min:          (Pa) Optional, default -FLT_MAX with material strength,
+                        or 0 without
         C_V:            (J kg^-1 K^-1)
         rho_cold_min:   (kg m^-3)
         rho_cold_max:   (kg m^-3)
@@ -234,8 +235,12 @@ INLINE static void set_Til_custom(struct Til_params *Til,
   Til->beta = parser_get_param_float(file_params, "Tillotson:beta");
   Til->eta_min = parser_get_param_float(file_params, "Tillotson:eta_min");
   Til->eta_zero = parser_get_param_float(file_params, "Tillotson:eta_zero");
+#ifdef MATERIAL_STRENGTH
   Til->P_min =
       parser_get_opt_param_float(file_params, "Tillotson:P_min", -FLT_MAX);
+#else
+  Til->P_min = parser_get_opt_param_float(file_params, "Tillotson:P_min", 0.f);
+#endif /* MATERIAL_STRENGTH */
   Til->C_V = parser_get_param_float(file_params, "Tillotson:C_V");
   Til->rho_cold_min =
       parser_get_param_float(file_params, "Tillotson:rho_cold_min");

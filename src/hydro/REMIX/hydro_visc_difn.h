@@ -316,14 +316,12 @@ __attribute__((always_inline)) INLINE static void hydro_set_Qi_Qj(
       phi_i_v = 0.f;
       phi_j_v = 0.f;
     } else {
-      /* Slope limiter (Sandnes+2025 Eqn. 37) */
-      phi_i_v = min(1.f, 4.f * A_i_v / A_j_v / (1.f + A_i_v / A_j_v) /
-                             (1.f + A_i_v / A_j_v));
-      phi_i_v = max(0.f, phi_i_v);
-
-      phi_j_v = min(1.f, 4.f * A_j_v / A_i_v / (1.f + A_j_v / A_i_v) /
-                             (1.f + A_j_v / A_i_v));
-      phi_j_v = max(0.f, phi_j_v);
+      /* Slope limiter (Sandnes+2025 Eqn. 37). 4q/(1+q)^2 is unchanged by
+       * q -> 1/q, so phi_i = phi_j; take |q| <= 1 so it cannot overflow */
+      const float q_v = (fabsf(A_i_v) < fabsf(A_j_v)) ? A_i_v / A_j_v
+                                                       : A_j_v / A_i_v;
+      phi_i_v = fmaxf(0.f, fminf(1.f, 4.f * q_v / ((1.f + q_v) * (1.f + q_v))));
+      phi_j_v = phi_i_v;
     }
 
     /* exp in slope limiter (middle case in Sandnes+2025 Eqn. 37) */
@@ -463,14 +461,12 @@ __attribute__((always_inline)) INLINE static void hydro_set_u_rho_difn(
     phi_i_u = 0.f;
     phi_j_u = 0.f;
   } else {
-    /* Slope limiter (Sandnes+2025 Eqn. 37) */
-    phi_i_u = min(1.f, 4.f * A_i_u / A_j_u / (1.f + A_i_u / A_j_u) /
-                           (1.f + A_i_u / A_j_u));
-    phi_i_u = max(0.f, phi_i_u);
-
-    phi_j_u = min(1.f, 4.f * A_j_u / A_i_u / (1.f + A_j_u / A_i_u) /
-                           (1.f + A_j_u / A_i_u));
-    phi_j_u = max(0.f, phi_j_u);
+    /* Slope limiter (Sandnes+2025 Eqn. 37). 4q/(1+q)^2 is unchanged by
+     * q -> 1/q, so phi_i = phi_j; take |q| <= 1 so it cannot overflow */
+    const float q_u =
+        (fabsf(A_i_u) < fabsf(A_j_u)) ? A_i_u / A_j_u : A_j_u / A_i_u;
+    phi_i_u = fmaxf(0.f, fminf(1.f, 4.f * q_u / ((1.f + q_u) * (1.f + q_u))));
+    phi_j_u = phi_i_u;
   }
 
   /* Slope limiter (Sandnes+2025 Eqn. 37) special cases */
@@ -483,14 +479,13 @@ __attribute__((always_inline)) INLINE static void hydro_set_u_rho_difn(
     phi_i_rho = 0.f;
     phi_j_rho = 0.f;
   } else {
-    /* Slope limiter (Sandnes+2025 Eqn. 37) */
-    phi_i_rho = min(1.f, 4.f * A_i_rho / A_j_rho / (1.f + A_i_rho / A_j_rho) /
-                             (1.f + A_i_rho / A_j_rho));
-    phi_i_rho = max(0.f, phi_i_rho);
-
-    phi_j_rho = min(1.f, 4.f * A_j_rho / A_i_rho / (1.f + A_j_rho / A_i_rho) /
-                             (1.f + A_j_rho / A_i_rho));
-    phi_j_rho = max(0.f, phi_j_rho);
+    /* Slope limiter (Sandnes+2025 Eqn. 37). 4q/(1+q)^2 is unchanged by
+     * q -> 1/q, so phi_i = phi_j; take |q| <= 1 so it cannot overflow */
+    const float q_rho = (fabsf(A_i_rho) < fabsf(A_j_rho)) ? A_i_rho / A_j_rho
+                                                           : A_j_rho / A_i_rho;
+    phi_i_rho =
+        fmaxf(0.f, fminf(1.f, 4.f * q_rho / ((1.f + q_rho) * (1.f + q_rho))));
+    phi_j_rho = phi_i_rho;
   }
 
   /* exp in slope limiter (middle case in Sandnes+2025 Eqn. 37) */
