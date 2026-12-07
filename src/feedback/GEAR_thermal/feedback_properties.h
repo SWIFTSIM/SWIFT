@@ -26,6 +26,7 @@
 #include "chemistry.h"
 #include "hydro_properties.h"
 #include "minmax.h"
+#include "stars/GEAR/stars_timestep.h"
 
 #include <math.h>
 #include <string.h>
@@ -764,16 +765,12 @@ __attribute__((always_inline)) INLINE static void feedback_props_init(
 
   fp->event_dt_floor_Myr *= Myr_internal_units;
 
-  /* The floor must exceed dt_min to avoid get_spart_timestep()'s error. */
   const double dt_min =
       parser_get_param_double(params, "TimeIntegration:dt_min");
-  if (fp->event_dt_floor_Myr <= dt_min)
-    error(
-        "GEARFeedback:event_dt_floor_Myr (%g, internal units) must exceed "
-        "TimeIntegration:dt_min (%g, internal units): otherwise the floor "
-        "itself can still trip get_spart_timestep()'s dt_min error() at a "
-        "single_star's death.",
-        fp->event_dt_floor_Myr, dt_min);
+  const double dt_limit_factor =
+      stars_timestep_limit_factor(cosmo->H0, cosmo->time_step_factor);
+  stars_check_timestep_limit("GEARFeedback:event_dt_floor_Myr",
+                             fp->event_dt_floor_Myr, dt_limit_factor, dt_min);
 
   /* ------------- Subgrid Radiation properties ------------- */
   fp->radiation_policy = 0;
@@ -1148,6 +1145,12 @@ __attribute__((always_inline)) INLINE static void feedback_props_init(
     fp->HII_max_age *= Myr_internal_units;
     fp->HII_rebuild_time *= Myr_internal_units;
     fp->HII_rebuild_floor_Myr *= Myr_internal_units;
+
+    /* The floor is the time-step of a star with an HII region in this mode. */
+    if (fp->HII_rebuild_time <= 0.f)
+      stars_check_timestep_limit("GEARFeedback:HII_rebuild_floor_Myr",
+                                 fp->HII_rebuild_floor_Myr, dt_limit_factor,
+                                 dt_min);
   }
 
   /* -------------------------------------------- */

@@ -159,6 +159,19 @@ static void test_windows(void) {
               (float)caps.old);
 }
 
+static void test_dt_min(void) {
+  check_equal("factor without cosmology", stars_timestep_limit_factor(0., 1.),
+              1.);
+  check_equal("factor with cosmology is H0",
+              stars_timestep_limit_factor(0.07, 3.), 0.07);
+  check_equal("limit above dt_min",
+              stars_timestep_limit_below_dt_min(1e-5, 1., 1e-10), 0);
+  check_equal("limit below dt_min",
+              stars_timestep_limit_below_dt_min(1e-5, 1., 1e-4), 1);
+  check_equal("limit below dt_min after the cosmology factor",
+              stars_timestep_limit_below_dt_min(1e-5, 0.07, 1e-6), 1);
+}
+
 static void test_floor(void) {
   const float floor = 0.01f;
   check_equal("floor does not clip a cap",
@@ -308,6 +321,7 @@ int main(int argc, char *argv[]) {
 
   test_windows();
   test_floor();
+  test_dt_min();
   test_rebuild_bin();
   test_schedule();
   test_tag_cover();

@@ -29,6 +29,7 @@
 #include <config.h>
 
 /* Local headers. */
+#include "error.h"
 #include "inline.h"
 #include "minmax.h"
 
@@ -107,6 +108,55 @@ __attribute__((always_inline)) INLINE static float stars_combine_timesteps(
     const float dt_caps, const float dt_event, const float dt_cfl,
     const float dt_floor) {
   return min3(dt_caps, dt_event, max(dt_cfl, dt_floor));
+}
+
+/**
+ * @brief Factor that turns a time-step limit into the units of
+ * TimeIntegration:dt_min.
+ *
+ * With cosmology it is H(a) >= H0 up to a = 1, so H0 gives the smallest
+ * time-step a limit can become in a run that ends by a = 1.
+ *
+ * @param H0 The Hubble constant, 0 without cosmology.
+ * @param time_step_factor The cosmology factor of the time-steps.
+ */
+__attribute__((always_inline)) INLINE static double stars_timestep_limit_factor(
+    const double H0, const double time_step_factor) {
+  return H0 > 0. ? H0 : time_step_factor;
+}
+
+/**
+ * @brief Is a star time-step limit below TimeIntegration:dt_min?
+ *
+ * @param limit The limit (internal units).
+ * @param factor See stars_timestep_limit_factor().
+ * @param dt_min TimeIntegration:dt_min.
+ */
+__attribute__((always_inline)) INLINE static int
+stars_timestep_limit_below_dt_min(const double limit, const double factor,
+                                  const double dt_min) {
+  return limit * factor < dt_min;
+}
+
+/**
+ * @brief Stop at start-up if a star time-step limit is below
+ * TimeIntegration:dt_min.
+ *
+ * @param name The parameter of the limit.
+ * @param limit The limit (internal units).
+ * @param factor See stars_timestep_limit_factor().
+ * @param dt_min TimeIntegration:dt_min.
+ */
+INLINE static void stars_check_timestep_limit(const char *name,
+                                              const double limit,
+                                              const double factor,
+                                              const double dt_min) {
+  if (stars_timestep_limit_below_dt_min(limit, factor, dt_min))
+    error(
+        "%s (%e internal units, %e after the cosmology factor) is below "
+        "TimeIntegration:dt_min (%e): a star limited by it would stop the "
+        "run.",
+        name, limit, limit * factor, dt_min);
 }
 
 #endif /* SWIFT_GEAR_STARS_TIMESTEP_H */

@@ -398,6 +398,23 @@ INLINE static void stars_props_init(struct stars_props *sp,
       age_threshold_unlimited_Myr * Myr_internal_units;
   sp->min_star_timestep = min_star_timestep_Myr * Myr_internal_units;
 
+  const double dt_min =
+      parser_get_param_double(params, "TimeIntegration:dt_min");
+  const double factor =
+      stars_timestep_limit_factor(cosmo->H0, cosmo->time_step_factor);
+  stars_check_timestep_limit("Stars:max_timestep_SN_Myr", caps->SN, factor,
+                             dt_min);
+  stars_check_timestep_limit("Stars:max_timestep_wind_Myr", caps->wind, factor,
+                             dt_min);
+  if (max_time_step_young_Myr != FLT_MAX)
+    stars_check_timestep_limit("Stars:max_timestep_young_Myr", caps->young,
+                               factor, dt_min);
+  if (max_time_step_old_Myr != FLT_MAX)
+    stars_check_timestep_limit("Stars:max_timestep_old_Myr", caps->old, factor,
+                               dt_min);
+  stars_check_timestep_limit("Stars:min_star_timestep_Myr",
+                             sp->min_star_timestep, factor, dt_min);
+
   /* CFL condition for stars_compute_dt_cfl() (dt_cfl), mirroring
      GEARSink:CFL_condition. Not radiation-gated: dt_cfl applies to every
      star type regardless of feedback/radiation configuration. */
