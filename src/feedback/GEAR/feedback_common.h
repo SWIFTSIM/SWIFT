@@ -127,6 +127,9 @@ double feedback_get_star_HII_nominal_interval(
     const struct feedback_props *feedback_props, const double dt_enrichment);
 double feedback_get_star_HII_budget_interval_ceiling(
     const struct feedback_props *feedback_props, const double dt_enrichment);
+double feedback_get_star_HII_tag_interval(
+    const struct feedback_props *feedback_props, const struct cosmology *cosmo,
+    const double time_base, const double dt_gap, const double dt_ceiling);
 void feedback_open_star_ionizing_photon_budget(struct spart *sp,
                                                double dt_back);
 void feedback_resync_star_ionizing_photon_rate_cache(struct spart *sp);

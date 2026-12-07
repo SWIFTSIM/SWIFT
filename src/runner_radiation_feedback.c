@@ -866,15 +866,16 @@ static int runner_hii_open_star_pass(const struct engine *e,
         si->id, dt_issued, dt_back);
 #endif
 
-  /* A tag must outlive the gap to the star's next pass, which the gap since
-     its last attempt measures. For a first pass that gap is 0 and the floor
-     stands in, so the tag lasts 2 x floor and the next pass comes one
-     cadence later. The issued interval can be much shorter: the first pass
-     past the floor interval in "rebuild every step" mode. */
+  /* A tag must outlive the gap to the star's next pass: the gap since its
+     last attempt, and at least one rebuild interval. For a first pass that
+     gap is 0 and the floor stands in. The issued interval can be much
+     shorter: the first pass past the floor interval in "rebuild every step"
+     mode. */
   const double dt_gap = dt_since_attempt > 0.0 ? dt_since_attempt : dt_floor;
 
   pass->dt_back = dt_back;
-  pass->dt_tag = min(dt_gap, dt_ceiling);
+  pass->dt_tag = feedback_get_star_HII_tag_interval(
+      feedback_props, cosmo, time_base, dt_gap, dt_ceiling);
   pass->star_age_safe = star_age_safe;
   pass->pass_index = pass_index;
   pass->last_tree_reach = last_tree_reach;

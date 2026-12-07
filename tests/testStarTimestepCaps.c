@@ -270,12 +270,47 @@ static void test_schedule(void) {
   check_equal("star not due", radiation_hii_rebuild_is_due(1, T, T, 1., 1.), 0);
 }
 
+/**
+ * @brief Check that the tags of every pass outlive the gap to the star's next
+ * pass, for stars born at any time between two rebuild steps.
+ */
+static void test_tag_cover(void) {
+  const double time_base = 1.;
+  const double T = 1000.;
+  const double floor = 1.;
+  const double interval = radiation_hii_rebuild_interval(T, 1., time_base);
+  const integertime_t dti_T = (integertime_t)interval;
+
+  int n_short = 0;
+  for (integertime_t ti_birth = 0; ti_birth < dti_T; ti_birth++) {
+    /* The birth pass, then the passes at the rebuild steps. */
+    double t_last = (double)ti_birth;
+    double tag_end =
+        t_last + 2. * radiation_hii_tag_interval(floor, interval, 2. * T);
+    for (int k = 1; k <= 3; k++) {
+      const double t_pass = (double)(k * dti_T);
+      if (tag_end < t_pass) n_short++;
+      tag_end = t_pass + 2. * radiation_hii_tag_interval(t_pass - t_last,
+                                                         interval, 2. * T);
+      t_last = t_pass;
+    }
+  }
+  check_equal("tags that end before the next pass", n_short, 0);
+  check_equal("no rebuild interval at every step",
+              radiation_hii_rebuild_interval(-1., 1., time_base), 0.);
+  check_equal("every-step tag keeps the gap",
+              radiation_hii_tag_interval(3., 0., 10.), 3.);
+  check_equal("tag at most the ceiling",
+              radiation_hii_tag_interval(30., interval, 10.), 10.);
+}
+
 int main(int argc, char *argv[]) {
 
   test_windows();
   test_floor();
   test_rebuild_bin();
   test_schedule();
+  test_tag_cover();
 
   if (fail_count) printf("%d check(s) failed\n", fail_count);
   return fail_count ? 1 : 0;

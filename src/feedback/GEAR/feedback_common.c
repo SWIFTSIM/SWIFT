@@ -1262,6 +1262,24 @@ double feedback_get_star_HII_budget_interval_ceiling(
          feedback_get_star_HII_nominal_interval(feedback_props, dt_enrichment);
 }
 
+/**
+ * @brief Interval the gas tags of one star pass must cover, see
+ * #radiation_hii_tag_interval.
+ *
+ * @param feedback_props The #feedback_props.
+ * @param cosmo The current cosmological model.
+ * @param time_base The time base.
+ * @param dt_gap Time since the star's last pass, or the first-pass floor.
+ * @param dt_ceiling Ceiling of the budget interval.
+ */
+double feedback_get_star_HII_tag_interval(
+    const struct feedback_props *feedback_props, const struct cosmology *cosmo,
+    const double time_base, const double dt_gap, const double dt_ceiling) {
+  const double rebuild_interval = radiation_hii_rebuild_interval(
+      feedback_props->HII_rebuild_time, cosmo->time_step_factor, time_base);
+  return radiation_hii_tag_interval(dt_gap, rebuild_interval, dt_ceiling);
+}
+
 #endif /* GEAR_SUBGRID_RADIATION_HII */
 
 /**

@@ -246,6 +246,26 @@ radiation_hii_rebuild_time_bin(const double rebuild_time,
 }
 
 /**
+ * @brief Interval between two scheduled HII rebuilds: the step of the
+ * rebuild bin.
+ *
+ * @param rebuild_time The HII rebuild time; <= 0 means "every step".
+ * @param time_step_factor The cosmology factor of the time-steps.
+ * @param time_base The time base.
+ * @return The interval, 0 for a rebuild at every step.
+ */
+__attribute__((always_inline)) INLINE static double
+radiation_hii_rebuild_interval(const double rebuild_time,
+                               const double time_step_factor,
+                               const double time_base) {
+  if (rebuild_time <= 0.) return 0.;
+
+  const timebin_t bin =
+      radiation_hii_rebuild_time_bin(rebuild_time, time_step_factor, time_base);
+  return get_timestep(bin, time_base) / time_step_factor;
+}
+
+/**
  * @brief Maximal time-step of a star with an HII region.
  *
  * Half a step above the step of the rebuild bin, so that the conversion to
@@ -263,9 +283,25 @@ __attribute__((always_inline)) INLINE static float radiation_hii_rebuild_dt_max(
     const double time_step_factor, const double time_base) {
   if (rebuild_time <= 0.) return every_step_dt;
 
-  const timebin_t bin =
-      radiation_hii_rebuild_time_bin(rebuild_time, time_step_factor, time_base);
-  return (float)(1.5 * get_timestep(bin, time_base) / time_step_factor);
+  return (float)(1.5 * radiation_hii_rebuild_interval(
+                           rebuild_time, time_step_factor, time_base));
+}
+
+/**
+ * @brief Interval the gas tags of an HII pass must cover: the gap since the
+ * star's last pass, at least one rebuild interval, at most the ceiling.
+ *
+ * The first scheduled pass after the birth pass comes after a shorter gap,
+ * but the next pass still comes one rebuild interval later.
+ *
+ * @param dt_gap Time since the star's last pass, or the first-pass floor.
+ * @param rebuild_interval See #radiation_hii_rebuild_interval.
+ * @param dt_ceiling Ceiling of the budget interval.
+ */
+__attribute__((always_inline)) INLINE static double radiation_hii_tag_interval(
+    const double dt_gap, const double rebuild_interval,
+    const double dt_ceiling) {
+  return fmin(fmax(dt_gap, rebuild_interval), dt_ceiling);
 }
 
 /**
