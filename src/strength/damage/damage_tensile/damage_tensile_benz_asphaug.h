@@ -157,8 +157,9 @@ damage_tensile_compute_cbrtD_dt(struct strength_damage_rates *damage_rates,
 
   /* Estimate the crack velocity based on the longitudinal wave speed,
    * Schäfer+2016 Eqn. 24. */
-  const float longitudinal_wave_speed = sqrtf(
-      (bulk_mod + (4.f / 3.f) * (1.f - s->damage.total) * shear_mod) / density);
+  const float longitudinal_wave_speed =
+      sqrtf((bulk_mod + (4.f / 3.f) * (1.f - s->damage.total) * shear_mod) /
+            strength_state_get_intrinsic_density(s));
   const float crack_velocity =
       mp->damage_tensile_benz_asphaug_crack_velocity_factor *
       longitudinal_wave_speed;

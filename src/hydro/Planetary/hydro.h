@@ -178,7 +178,9 @@ __attribute__((always_inline)) INLINE static float hydro_get_physical_pressure(
 __attribute__((always_inline)) INLINE static float hydro_get_comoving_entropy(
     const struct part *restrict p, const struct xpart *restrict xp) {
 
-  return gas_entropy_from_internal_energy(p->rho, xp->u_full, p->mat_id);
+  const float entropy =
+      gas_entropy_from_internal_energy(p->rho, xp->u_full, p->mat_id);
+  return hydro_get_comoving_entropy_strength(p, xp, entropy);
 }
 
 /**
@@ -199,7 +201,9 @@ __attribute__((always_inline)) INLINE static float hydro_get_physical_entropy(
 
   /* Note: no cosmological conversion required here with our choice of
    * coordinates. */
-  return gas_entropy_from_internal_energy(p->rho, xp->u_full, p->mat_id);
+  const float entropy =
+      gas_entropy_from_internal_energy(p->rho, xp->u_full, p->mat_id);
+  return hydro_get_comoving_entropy_strength(p, xp, entropy);
 }
 
 /**
@@ -211,7 +215,9 @@ __attribute__((always_inline)) INLINE static float hydro_get_physical_entropy(
 __attribute__((always_inline)) INLINE static float
 hydro_get_drifted_comoving_entropy(const struct part *restrict p) {
 
-  return gas_entropy_from_internal_energy(p->rho, p->u, p->mat_id);
+  const float entropy =
+      gas_entropy_from_internal_energy(p->rho, p->u, p->mat_id);
+  return hydro_get_drifted_comoving_entropy_strength(p, entropy);
 }
 
 /**
@@ -227,7 +233,9 @@ hydro_get_drifted_physical_entropy(const struct part *restrict p,
 
   /* Note: no cosmological conversion required here with our choice of
    * coordinates. */
-  return gas_entropy_from_internal_energy(p->rho, p->u, p->mat_id);
+  const float entropy =
+      gas_entropy_from_internal_energy(p->rho, p->u, p->mat_id);
+  return hydro_get_drifted_comoving_entropy_strength(p, entropy);
 }
 
 /**
@@ -717,6 +725,10 @@ __attribute__((always_inline)) INLINE static void hydro_prepare_force(
     const struct cosmology *cosmo, const struct hydro_props *hydro_props,
     const struct pressure_floor_props *pressure_floor, const float dt_alpha,
     const float dt_therm) {
+
+#if defined(PLANETARY_FIXED_ENTROPY) && defined(STRENGTH_POROSITY)
+#error "Strength porosity is not compatible with PLANETARY_FIXED_ENTROPY"
+#endif
 
 #ifdef PLANETARY_FIXED_ENTROPY
   /* Override the internal energy to satisfy the fixed entropy */

@@ -30,6 +30,7 @@
 #include "hydro_parameters.h"
 #include "math.h"
 #include "strength/damage/damage_data.h"
+#include "strength/porosity/porosity_data.h"
 #include "symmetric_matrix.h"
 
 /**
@@ -48,6 +49,11 @@ struct strength_xpart_data {
 #ifdef STRENGTH_DAMAGE
   // Accumulated damage at the last full step
   struct strength_damage damage_full;
+#endif
+
+#ifdef STRENGTH_POROSITY
+  // Porosity state at the last full step
+  struct strength_porosity porosity_full;
 #endif
 };
 
@@ -93,6 +99,17 @@ struct strength_part_data {
 
   // Rates of damage accumulation
   struct strength_damage_rates damage_rates;
+#endif
+
+#ifdef STRENGTH_POROSITY
+  // Porosity state
+  struct strength_porosity porosity;
+
+  // Mechanical volumetric strain rate
+  float vol_strain_rate;
+
+  // Initial distension, from the ICs and constant
+  float initial_distension;
 #endif
 
 #ifdef STRENGTH_DAMAGE_TENSILE_BENZ_ASPHAUG

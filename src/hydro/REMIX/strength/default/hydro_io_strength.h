@@ -50,6 +50,13 @@ INLINE static void hydro_read_particles_strength(struct part *parts,
                           parts, strength_data.initial_damage);
   *num_fields += 1;
 
+#ifdef STRENGTH_POROSITY
+  const float default_initial_distension = 1.f;
+  list[*num_fields] = io_make_input_field_default(
+      "Distension", FLOAT, 1, OPTIONAL, UNIT_CONV_NO_UNITS, parts,
+      strength_data.initial_distension, default_initial_distension);
+  *num_fields += 1;
+#endif
 #ifdef STRENGTH_DAMAGE_TENSILE_BENZ_ASPHAUG
   list[*num_fields] =
       io_make_input_field("NumFlaws", INT, 1, COMPULSORY, UNIT_CONV_NO_UNITS,
@@ -136,6 +143,17 @@ INLINE static void hydro_write_particles_strength(const struct part *parts,
   list[*num_fields + 1] = io_make_output_field(
       "ShearDamage", FLOAT, 1, UNIT_CONV_NO_UNITS, 0.f, parts,
       strength_data.damage.shear, "Damage of the particles due to shear");
+  *num_fields += 2;
+#endif
+#ifdef STRENGTH_POROSITY
+  list[*num_fields] = io_make_output_field(
+      "Distension", FLOAT, 1, UNIT_CONV_NO_UNITS, 0.f, parts,
+      strength_data.porosity.alpha,
+      "Distensions of the particles (ratio of matrix to bulk density)");
+  list[*num_fields + 1] = io_make_output_field(
+      "MechanicalVolumetricStrain", FLOAT, 1, UNIT_CONV_NO_UNITS, 0.f, parts,
+      strength_data.porosity.vol_strain,
+      "Volumetric strains of the particles due to mechanical compression");
   *num_fields += 2;
 #endif
 #ifdef STRENGTH_OBJECT_IDS

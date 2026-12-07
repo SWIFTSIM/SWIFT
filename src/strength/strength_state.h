@@ -26,6 +26,7 @@
  */
 
 #include "strength/damage/damage_data.h"
+#include "strength/porosity/porosity_data.h"
 #include "symmetric_matrix.h"
 
 #include <stdbool.h>
@@ -105,6 +106,9 @@ struct strength_state {
   /*! Density */
   float density;
 
+  /*! Porosity */
+  struct strength_porosity porosity;
+
   /*! Specific internal energy */
   float u;
 
@@ -146,6 +150,9 @@ struct strength_state {
  */
 __attribute__((always_inline)) INLINE static enum mat_phase
 strength_state_get_phase(struct strength_state *s, const struct mat_params *mp);
+
+__attribute__((always_inline)) INLINE static float
+strength_state_get_intrinsic_density(const struct strength_state *s);
 
 __attribute__((always_inline)) INLINE static float strength_state_get_pressure(
     struct strength_state *s, const struct mat_params *mp);

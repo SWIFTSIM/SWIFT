@@ -70,7 +70,7 @@ yield_weakening_apply_density_to_yield_stress(float *Y,
   const float rho_0 = strength_state_get_rho_0(s, mp);
   const float a = mp->yield_weakening_density_power_law_mult_param;
   const float rho_weak = a * rho_0;
-  const float density = s->density;
+  const float density = strength_state_get_intrinsic_density(s);
 
   /* Only apply weakening below a density threshold. */
   if (density < rho_weak) {

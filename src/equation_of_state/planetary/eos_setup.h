@@ -325,6 +325,15 @@ struct mat_params {
   float damage_shear_collins_plastic_strain_at_failure[4];
 #endif
 
+#if defined(STRENGTH_POROSITY_EPSILON_ALPHA)
+  float porosity_epsilon_alpha_eps_e;
+  float porosity_epsilon_alpha_kappa;
+  float porosity_epsilon_alpha_alpha_X;
+  float porosity_epsilon_alpha_chi;
+  float porosity_epsilon_alpha_c_s0;
+  float porosity_epsilon_alpha_Gamma_s0;
+#endif
+
 #if defined(STRENGTH_ARTIFICIAL_STRESS_BASIS_INDEPENDENT)
   float artif_stress_basis_independent_transition_factor;
 #elif defined(STRENGTH_ARTIFICIAL_STRESS_CARTESIAN_COMPONENTS)

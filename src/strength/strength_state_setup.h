@@ -73,6 +73,7 @@ __attribute__((always_inline)) INLINE static int strength_reverts_to_fluid(
  * @param density The density.
  * @param u The specific internal energy.
  * @param damage The damage.
+ * @param porosity The porosity.
  * @param deviatoric_stress_tensor The deviatoric stress tensor.
  * @param strain_rate_tensor The strain rate tensor.
  * @param phase The current phase of the particle.
@@ -83,6 +84,7 @@ __attribute__((always_inline)) INLINE static void strength_state_init(
     struct strength_state *s, const enum eos_planetary_material_id mat_id,
     const float mass, const float density, const float u,
     const struct strength_damage damage,
+    const struct strength_porosity porosity,
     const struct sym_matrix deviatoric_stress_tensor,
     const struct sym_matrix strain_rate_tensor, const enum mat_phase phase,
     const int is_h_max, const struct mat_params *mp) {
@@ -91,6 +93,7 @@ __attribute__((always_inline)) INLINE static void strength_state_init(
   s->mat_id = mat_id;
   s->mass = mass;
   s->density = density;
+  s->porosity = porosity;
   s->u = u;
   s->damage = damage;
   s->deviatoric_stress_tensor = deviatoric_stress_tensor;
@@ -143,6 +146,20 @@ strength_state_get_phase(struct strength_state *s,
 }
 
 /**
+ * @brief Get the intrinsic density, the density of the material itself at
+ * which its EoS and material response are evaluated.
+ *
+ * @param s The strength state of the particle.
+ */
+__attribute__((always_inline)) INLINE static float
+strength_state_get_intrinsic_density(const struct strength_state *s) {
+
+  float density = s->density;
+  porosity_apply_to_density(&density, &s->porosity);
+  return density;
+}
+
+/**
  * @brief Get the pressure, from the EoS, with tension limited by the minimum
  * pressure and by damage, depending on the yield stress method.
  *
@@ -153,8 +170,9 @@ __attribute__((always_inline)) INLINE static float strength_state_get_pressure(
     struct strength_state *s, const struct mat_params *mp) {
 
   if (!s->cache.pressure_computed) {
-    float pressure =
-        gas_pressure_from_internal_energy(s->density, s->u, s->mat_id);
+    float pressure = gas_pressure_from_internal_energy(
+        strength_state_get_intrinsic_density(s), s->u, s->mat_id);
+    porosity_apply_to_pressure(&pressure, &s->porosity);
     pressure = fmaxf(pressure, strength_state_get_P_min(s, mp));
 
     /* Methods for solids. */
@@ -180,7 +198,8 @@ __attribute__((always_inline)) INLINE static float
 strength_state_get_soundspeed(struct strength_state *s,
                               const struct mat_params *mp) {
 
-  return gas_soundspeed_from_internal_energy(s->density, s->u, s->mat_id);
+  return gas_soundspeed_from_internal_energy(
+      strength_state_get_intrinsic_density(s), s->u, s->mat_id);
 }
 
 /**
@@ -194,11 +213,24 @@ strength_state_get_temperature(struct strength_state *s,
                                const struct mat_params *mp) {
 
   if (!s->cache.temperature_computed) {
-    s->cache.temperature =
-        gas_temperature_from_internal_energy(s->density, s->u, s->mat_id);
+    s->cache.temperature = gas_temperature_from_internal_energy(
+        strength_state_get_intrinsic_density(s), s->u, s->mat_id);
     s->cache.temperature_computed = true;
   }
   return s->cache.temperature;
+}
+
+/**
+ * @brief Get the entropy, from the EoS.
+ *
+ * @param s The strength state of the particle.
+ * @param mp The material parameters.
+ */
+__attribute__((always_inline)) INLINE static float strength_state_get_entropy(
+    struct strength_state *s, const struct mat_params *mp) {
+
+  return gas_entropy_from_internal_energy(
+      strength_state_get_intrinsic_density(s), s->u, s->mat_id);
 }
 
 /**
@@ -388,7 +420,8 @@ strength_state_get_principal_stresses(struct strength_state *s,
 #elif defined(HYDRO_DIMENSION_1D)
     /* Uniaxial strain */
     const float pressure = strength_state_get_pressure(s, mp);
-    stress_tensor_3x3[1][1] = -0.5f * (stress_tensor_array[0][0] + 3.f * pressure);
+    stress_tensor_3x3[1][1] =
+        -0.5f * (stress_tensor_array[0][0] + 3.f * pressure);
     stress_tensor_3x3[2][2] = stress_tensor_3x3[1][1];
 #endif
 

@@ -58,6 +58,34 @@ hydro_get_comoving_soundspeed_strength(const struct part *restrict p,
 }
 
 /**
+ * @brief Without strength, the entropy from the EoS is used unchanged.
+ *
+ * @param p The particle of interest.
+ * @param entropy The entropy from the EoS.
+ */
+__attribute__((always_inline)) INLINE static float
+hydro_get_drifted_comoving_entropy_strength(const struct part *restrict p,
+                                            const float entropy) {
+
+  return entropy;
+}
+
+/**
+ * @brief Without strength, the entropy from the EoS is used unchanged.
+ *
+ * @param p The particle of interest.
+ * @param xp The extended data of the particle of interest.
+ * @param entropy The entropy from the EoS.
+ */
+__attribute__((always_inline)) INLINE static float
+hydro_get_comoving_entropy_strength(const struct part *restrict p,
+                                    const struct xpart *restrict xp,
+                                    const float entropy) {
+
+  return entropy;
+}
+
+/**
  * @brief Updates the hydro (+ strength) time-step based on strength methods.
  *
  *

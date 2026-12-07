@@ -141,6 +141,15 @@ INLINE static void set_material_params_default(struct mat_params *mat_params) {
   mat_params->damage_shear_collins_plastic_strain_at_failure[3] = 1.f;
 #endif
 
+#if defined(STRENGTH_POROSITY_EPSILON_ALPHA)
+  mat_params->porosity_epsilon_alpha_eps_e = 0.f;
+  mat_params->porosity_epsilon_alpha_kappa = 1.f;
+  mat_params->porosity_epsilon_alpha_alpha_X = 1.f;
+  mat_params->porosity_epsilon_alpha_chi = -1.f;
+  mat_params->porosity_epsilon_alpha_c_s0 = -1.f;
+  mat_params->porosity_epsilon_alpha_Gamma_s0 = -1.f;
+#endif
+
 #if defined(STRENGTH_ARTIFICIAL_STRESS_BASIS_INDEPENDENT)
   mat_params->artif_stress_basis_independent_transition_factor = 5.f;
 #elif defined(STRENGTH_ARTIFICIAL_STRESS_CARTESIAN_COMPONENTS)
@@ -253,6 +262,46 @@ INLINE static void set_material_params_from_file(struct mat_params *mat_params,
       mat_params->damage_shear_collins_plastic_strain_at_failure);
 #endif
 
+#if defined(STRENGTH_POROSITY_EPSILON_ALPHA)
+  const int porosity_epsilon_alpha_given =
+      parser_get_section_id(file_params, "PorosityEpsilonAlpha") >= 0;
+  mat_params->porosity_epsilon_alpha_eps_e =
+      parser_get_opt_param_float(file_params, "PorosityEpsilonAlpha:eps_e",
+                                 mat_params->porosity_epsilon_alpha_eps_e);
+  mat_params->porosity_epsilon_alpha_kappa =
+      parser_get_opt_param_float(file_params, "PorosityEpsilonAlpha:kappa",
+                                 mat_params->porosity_epsilon_alpha_kappa);
+  mat_params->porosity_epsilon_alpha_alpha_X =
+      parser_get_opt_param_float(file_params, "PorosityEpsilonAlpha:alpha_X",
+                                 mat_params->porosity_epsilon_alpha_alpha_X);
+  mat_params->porosity_epsilon_alpha_chi =
+      parser_get_opt_param_float(file_params, "PorosityEpsilonAlpha:chi",
+                                 mat_params->porosity_epsilon_alpha_chi);
+  mat_params->porosity_epsilon_alpha_c_s0 =
+      parser_get_opt_param_float(file_params, "PorosityEpsilonAlpha:c_s0",
+                                 mat_params->porosity_epsilon_alpha_c_s0);
+  mat_params->porosity_epsilon_alpha_Gamma_s0 =
+      parser_get_opt_param_float(file_params, "PorosityEpsilonAlpha:Gamma_s0",
+                                 mat_params->porosity_epsilon_alpha_Gamma_s0);
+  if (porosity_epsilon_alpha_given) {
+    if (mat_params->porosity_epsilon_alpha_eps_e > 0.f)
+      error("%s: PorosityEpsilonAlpha:eps_e must be <= 0", param_file);
+    if (mat_params->porosity_epsilon_alpha_kappa <= 0.f)
+      error("%s: PorosityEpsilonAlpha:kappa must be > 0", param_file);
+    if (mat_params->porosity_epsilon_alpha_alpha_X < 1.f)
+      error("%s: PorosityEpsilonAlpha:alpha_X must be >= 1", param_file);
+    if (mat_params->porosity_epsilon_alpha_c_s0 <= 0.f)
+      error("%s: PorosityEpsilonAlpha:c_s0 must be > 0", param_file);
+    if (mat_params->porosity_epsilon_alpha_Gamma_s0 < 0.f)
+      error("%s: PorosityEpsilonAlpha:Gamma_s0 must be >= 0", param_file);
+    if ((mat_params->porosity_epsilon_alpha_eps_e < 0.f) &&
+        ((mat_params->porosity_epsilon_alpha_chi <= 0.f) ||
+         (mat_params->porosity_epsilon_alpha_chi > 1.f)))
+      error("%s: PorosityEpsilonAlpha:chi must be in (0, 1] when eps_e < 0",
+            param_file);
+  }
+#endif
+
 #if defined(STRENGTH_ARTIFICIAL_STRESS_BASIS_INDEPENDENT)
   mat_params->artif_stress_basis_independent_transition_factor =
       parser_get_opt_param_float(
@@ -344,6 +393,16 @@ INLINE static void convert_units_material_params(struct mat_params *mat_params,
       units_cgs_conversion_factor(us, UNIT_CONV_PRESSURE);
   mat_params->damage_shear_collins_brittle_to_plastic_pressure /=
       units_cgs_conversion_factor(us, UNIT_CONV_PRESSURE);
+#endif
+
+#if defined(STRENGTH_POROSITY_EPSILON_ALPHA)
+  // SI to cgs
+  mat_params->porosity_epsilon_alpha_c_s0 *=
+      units_cgs_conversion_factor(&si, UNIT_CONV_SPEED);
+
+  // cgs to internal
+  mat_params->porosity_epsilon_alpha_c_s0 /=
+      units_cgs_conversion_factor(us, UNIT_CONV_SPEED);
 #endif
 #endif /* MATERIAL_STRENGTH */
 }

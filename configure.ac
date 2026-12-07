@@ -658,6 +658,28 @@ if test "$with_strength_damage_tensile" != "none" -o "$with_strength_damage_shea
    AC_DEFINE([STRENGTH_DAMAGE], [1], [Any strength damage])
 fi
 
+#  Strength: porosity
+AC_ARG_WITH([strength-porosity],
+   [AS_HELP_STRING([--with-strength-porosity=<method>],
+      [strength porosity @<:@none, epsilon-alpha, default: none@:>@]
+   )],
+   [with_strength_porosity="$withval"],
+   [with_strength_porosity="none"]
+)
+case "$with_strength_porosity" in
+   none)
+   ;;
+   epsilon-alpha)
+      AC_DEFINE([STRENGTH_POROSITY_EPSILON_ALPHA], [1], [Epsilon-alpha porosity])
+   ;;
+   *)
+      AC_MSG_ERROR([Unknown strength porosity: $with_strength_porosity])
+   ;;
+esac
+if test "$with_strength_porosity" != "none"; then
+   AC_DEFINE([STRENGTH_POROSITY], [1], [Any strength porosity])
+fi
+
 #  Strength: object IDs
 AC_ARG_ENABLE([strength-object-ids],
    [AS_HELP_STRING([--enable-strength-object-ids],
@@ -678,6 +700,7 @@ if test "$enable_material_strength" != "yes"; then
            "$with_strength_yield_stress_weakening_density" != "none" -o \
            "$with_strength_damage_tensile" != "none" -o \
            "$with_strength_damage_shear" != "none" -o \
+           "$with_strength_porosity" != "none" -o \
            "$enable_strength_object_ids" = "yes"; then
       AC_MSG_ERROR([The strength options need --enable-material-strength])
    fi
@@ -701,6 +724,7 @@ if test "$enable_material_strength" = "yes"; then
    Strength density weakening  : $with_strength_yield_stress_weakening_density
    Strength tensile damage     : $with_strength_damage_tensile
    Strength shear damage       : $with_strength_damage_shear
+   Strength porosity           : $with_strength_porosity
    Strength object IDs         : $enable_strength_object_ids"
 else
    material_strength_summary="no"
@@ -2604,6 +2628,10 @@ case "$with_hydro" in
       AC_MSG_ERROR([Unknown hydrodynamics scheme: $with_hydro])
    ;;
 esac
+
+if test "$with_strength_porosity" != "none" -a "$with_hydro" != "remix" -a "$with_hydro" != "planetary"; then
+   AC_MSG_ERROR([--with-strength-porosity needs --with-hydro=remix or --with-hydro=planetary])
+fi
 
 # SPMHD scheme.
 AC_ARG_WITH([spmhd],

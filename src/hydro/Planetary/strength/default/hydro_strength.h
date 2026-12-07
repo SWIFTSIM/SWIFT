@@ -43,10 +43,11 @@ hydro_strength_state_init_drift(struct strength_state *s,
                                 const struct part *restrict p,
                                 const struct mat_params *mp) {
 
-  strength_state_init(
-      s, p->mat_id, p->mass, p->strength_data.rho_evol, p->u,
-      strength_get_damage(p), p->strength_data.deviatoric_stress_tensor,
-      p->strength_data.strain_rate_tensor, p->phase, p->is_h_max, mp);
+  strength_state_init(s, p->mat_id, p->mass, p->strength_data.rho_evol, p->u,
+                      strength_get_damage(p), strength_get_porosity(p),
+                      p->strength_data.deviatoric_stress_tensor,
+                      p->strength_data.strain_rate_tensor, p->phase,
+                      p->is_h_max, mp);
   strength_state_set_method_fields(s, p, mp);
 }
 
@@ -64,11 +65,11 @@ hydro_strength_state_init_kick(struct strength_state *s,
                                const struct xpart *restrict xp,
                                const struct mat_params *mp) {
 
-  strength_state_init(s, p->mat_id, p->mass, xp->strength_data.rho_evol_full,
-                      xp->u_full, strength_get_damage_full(p, xp),
-                      xp->strength_data.deviatoric_stress_tensor_full,
-                      p->strength_data.strain_rate_tensor, p->phase,
-                      p->is_h_max, mp);
+  strength_state_init(
+      s, p->mat_id, p->mass, xp->strength_data.rho_evol_full, xp->u_full,
+      strength_get_damage_full(p, xp), strength_get_porosity_full(p, xp),
+      xp->strength_data.deviatoric_stress_tensor_full,
+      p->strength_data.strain_rate_tensor, p->phase, p->is_h_max, mp);
   strength_state_set_method_fields(s, p, mp);
 }
 /**
@@ -133,6 +134,49 @@ hydro_get_comoving_soundspeed_strength(const struct part *restrict p,
   hydro_strength_state_init_drift(&s, p, mp);
 
   return strength_state_get_soundspeed(&s, mp);
+}
+
+/**
+ * @brief Gets the entropy from the strength state.
+ *
+ * @param p The particle of interest.
+ * @param entropy The entropy from the EoS.
+ */
+__attribute__((always_inline)) INLINE static float
+hydro_get_drifted_comoving_entropy_strength(const struct part *restrict p,
+                                            const float entropy) {
+
+  /* Strength state from the drifted values. */
+  const struct mat_params *mp = material_params(p->mat_id);
+  struct strength_state s;
+  hydro_strength_state_init_drift(&s, p, mp);
+
+  return strength_state_get_entropy(&s, mp);
+}
+
+/**
+ * @brief Gets the entropy from the strength state, with the kicked internal
+ * energy.
+ *
+ * @param p The particle of interest.
+ * @param xp The extended data of the particle of interest.
+ * @param entropy The entropy from the EoS.
+ */
+__attribute__((always_inline)) INLINE static float
+hydro_get_comoving_entropy_strength(const struct part *restrict p,
+                                    const struct xpart *restrict xp,
+                                    const float entropy) {
+
+  /* Strength state from the drifted values, with the kicked internal energy. */
+  const struct mat_params *mp = material_params(p->mat_id);
+  struct strength_state s;
+  strength_state_init(
+      &s, p->mat_id, p->mass, p->strength_data.rho_evol, xp->u_full,
+      strength_get_damage(p), strength_get_porosity(p),
+      p->strength_data.deviatoric_stress_tensor,
+      p->strength_data.strain_rate_tensor, p->phase, p->is_h_max, mp);
+
+  return strength_state_get_entropy(&s, mp);
 }
 
 /**
@@ -263,6 +307,10 @@ __attribute__((always_inline)) INLINE static void hydro_end_force_strength(
 
   /* Rates of damage accumulation, for the drift, kicks and time-step. */
   damage_compute_rates(p, &s, mp);
+
+  /* Mechanical volumetric strain rate, for the drift and kicks. */
+  porosity_compute_rate(
+      p, -p->strength_data.drho_dt / p->strength_data.rho_evol, mp);
 }
 
 /**
@@ -281,6 +329,7 @@ hydro_reset_predicted_values_strength(struct part *restrict p,
 
   strength_reset_predicted_values_stress_tensor(p, xp);
   strength_reset_predicted_values_damage(p, xp);
+  strength_reset_predicted_values_porosity(p, xp);
 
   /* Store the quantities derived from the state with the reset values. */
   const struct mat_params *mp = material_params(p->mat_id);
@@ -311,6 +360,9 @@ hydro_predict_strength_beginning(struct part *restrict p,
 
   /* Evolve damage. */
   damage_predict_evolve(p, dt_therm);
+
+  /* Evolve porosity. */
+  porosity_predict_evolve(p, dt_therm);
 
   /* Evolve deviatoric stress tensor. */
   stress_tensor_evolve_deviatoric_stress_tensor(
@@ -377,6 +429,9 @@ __attribute__((always_inline)) INLINE static void hydro_kick_strength_beginning(
   /* Evolve damage. */
   damage_kick_evolve(p, xp, dt_therm);
 
+  /* Evolve porosity. */
+  porosity_kick_evolve(p, xp, dt_therm);
+
   /* Evolve deviatoric stress tensor. */
   stress_tensor_evolve_deviatoric_stress_tensor(
       &xp->strength_data.deviatoric_stress_tensor_full, p->strength_data.dS_dt,
@@ -442,6 +497,7 @@ hydro_first_init_part_strength(struct part *restrict p,
 
   strength_first_init_part_stress_tensor(p, xp);
   strength_first_init_part_damage(p, xp);
+  strength_first_init_part_porosity(p, xp);
 
   /* Store the quantities derived from the initial state. */
   const struct mat_params *mp = material_params(p->mat_id);
