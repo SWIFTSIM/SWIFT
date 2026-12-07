@@ -70,13 +70,11 @@ static float feedback_compute_spart_HII_timestep(
     const struct cosmology *cosmo, const double time_base,
     const double star_age) {
 #ifdef GEAR_SUBGRID_RADIATION_HII
-  if (!feedback_star_has_HII_region(sp, feedback_props, star_age) ||
-      feedback_props->HII_rebuild_time <= 0.f)
+  if (!feedback_star_has_HII_region(sp, feedback_props, star_age))
     return FLT_MAX;
 
-  const timebin_t bin = radiation_hii_rebuild_time_bin(
-      feedback_props->HII_rebuild_time, cosmo->time_step_factor, time_base);
-  return radiation_hii_rebuild_dt_max(bin, cosmo->time_step_factor, time_base);
+  return radiation_hii_rebuild_dt_max(feedback_props->HII_rebuild_time,
+                                      cosmo->time_step_factor, time_base);
 #else
   return FLT_MAX;
 #endif
@@ -371,18 +369,11 @@ void feedback_will_do_HII_ionization(
   const double HII_region_last_attempt = feedback_get_star_HII_last_attempt(sp);
   const float HII_rebuild_time = feedback_props->HII_rebuild_time;
 
-  char need_HII_region_rebuild = 1;
-  if (HII_rebuild_time > 0.f) {
-    const timebin_t bin = radiation_hii_rebuild_time_bin(
-        HII_rebuild_time, cosmo->time_step_factor, time_base);
-
-    /* sp->time_bin already holds the next step, at whose end the pass runs. */
-    const integertime_t ti_pass =
-        ti_current + get_integer_timestep(sp->time_bin);
-    need_HII_region_rebuild = radiation_hii_rebuild_is_due(
-        ti_pass, bin, star_age_end_step - HII_region_last_attempt,
-        HII_rebuild_time);
-  }
+  /* sp->time_bin already holds the next step, at whose end the pass runs. */
+  const integertime_t ti_pass = ti_current + get_integer_timestep(sp->time_bin);
+  const char need_HII_region_rebuild = radiation_hii_rebuild_is_due(
+      ti_pass, star_age_end_step - HII_region_last_attempt, HII_rebuild_time,
+      cosmo->time_step_factor, time_base);
 
 #ifdef SWIFT_DEBUG_CHECKS_VERBOSE
   message(

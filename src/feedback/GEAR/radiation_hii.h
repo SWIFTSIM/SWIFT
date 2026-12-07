@@ -28,6 +28,7 @@
 
 /* Config parameters. */
 #include <config.h>
+#include <float.h>
 #include <math.h>
 
 #if defined(HAVE_CHEALPIX)
@@ -251,13 +252,18 @@ radiation_hii_rebuild_time_bin(const double rebuild_time,
  * the integer time line of get_spart_timestep() falls in that bin and not in
  * the one below.
  *
- * @param bin The rebuild bin, see radiation_hii_rebuild_time_bin().
+ * @param rebuild_time The HII rebuild time; <= 0 means "every step".
  * @param time_step_factor The cosmology factor of the time-steps.
  * @param time_base The time base.
+ * @return The cap, FLT_MAX for a rebuild at every step.
  */
 __attribute__((always_inline)) INLINE static float radiation_hii_rebuild_dt_max(
-    const timebin_t bin, const double time_step_factor,
+    const double rebuild_time, const double time_step_factor,
     const double time_base) {
+  if (rebuild_time <= 0.) return FLT_MAX;
+
+  const timebin_t bin =
+      radiation_hii_rebuild_time_bin(rebuild_time, time_step_factor, time_base);
   return (float)(1.5 * get_timestep(bin, time_base) / time_step_factor);
 }
 
@@ -268,13 +274,19 @@ __attribute__((always_inline)) INLINE static float radiation_hii_rebuild_dt_max(
  * test catches a star that missed them.
  *
  * @param ti_pass Integer time at which the pass would run.
- * @param bin The rebuild bin, see radiation_hii_rebuild_time_bin().
  * @param dt_since_attempt Time since the last pass of the star.
- * @param rebuild_time The HII rebuild time.
+ * @param rebuild_time The HII rebuild time; <= 0 means "every step".
+ * @param time_step_factor The cosmology factor of the time-steps.
+ * @param time_base The time base.
  */
 __attribute__((always_inline)) INLINE static int radiation_hii_rebuild_is_due(
-    const integertime_t ti_pass, const timebin_t bin,
-    const double dt_since_attempt, const double rebuild_time) {
+    const integertime_t ti_pass, const double dt_since_attempt,
+    const double rebuild_time, const double time_step_factor,
+    const double time_base) {
+  if (rebuild_time <= 0.) return 1;
+
+  const timebin_t bin =
+      radiation_hii_rebuild_time_bin(rebuild_time, time_step_factor, time_base);
   return ti_pass % get_integer_timestep(bin) == 0 ||
          dt_since_attempt >= 2. * rebuild_time;
 }
