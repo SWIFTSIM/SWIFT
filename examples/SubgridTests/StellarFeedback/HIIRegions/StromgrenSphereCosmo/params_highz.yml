@@ -160,7 +160,7 @@ Stars:
   timestep_age_threshold_Myr:           7.
   max_timestep_young_Myr:               0.5
   max_timestep_old_Myr:                 1
-  min_star_timestep_Myr: 1e-4        # Floor (in Myr) applied to the star's final time-step, after combining the age-based bound above with the feedback module's own criteria (stellar-evolution stage, HII rebuild cadence, ...). (Default: 1e-4)
+  min_star_timestep_Myr: 1e-4        # Floor (in Myr) on the gas CFL term of the star time-step. (Default: 0.01)
   HII_max_search_radius: 3.0         # comoving; physical reach = a * value = 0.3,
                                      # 2x the physical boxsize (same margin as
                                      # the other tiers' 0.1 reach vs. their 0.05

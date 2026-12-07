@@ -559,7 +559,10 @@ Star particles with ages above the unlimited threshold only use the
 gravity condition. Star particles with ages below that limit use
 either the young or old time-step sizes based on their ages. These
 parameters effectively allow for three different age brackets with the
-last age bracket imposing no time-step length.
+last age bracket imposing no time-step length. The GEAR stars switch
+from young to old at the earlier of ``timestep_age_threshold_Myr`` and
+their last SNII, and add the time-step limits of their active physics,
+described in :ref:`gear_star_timestep`.
 
 The remaining parameters can be used to overwrite the birth time (or
 scale-factor), birth density and birth temperatures (if these

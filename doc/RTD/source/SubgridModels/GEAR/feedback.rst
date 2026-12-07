@@ -214,10 +214,23 @@ The first two parameters relate to the quantity of energy injected and are avail
 
 * ``GEARStellarWind:interpolation_size_metallicity`` Size of the metallicity array of the grid used in stellar winds yields.
 
-Two further parameters bound a star's own timestep, parsed for every GEAR feedback build, not only for a star running a radiation channel:
+* ``event_dt_floor_Myr``: floor, in Myr, on the time of a star to its first SNII or its death, see :ref:`gear_star_timestep`. Must exceed ``TimeIntegration:dt_min``. Default: 0.01.
 
-* ``dt_evolution_factor_max``: timestep refinement factor for a Single Stellar Population (SSP) or continuous-IMF star particle. Its timestep is tightened by up to this factor while the population is young, transitioning logistically down to a factor of 1 as it ages. Not used for an individual (``single_star``) particle, which instead takes an exact, zero-tuning-parameter step to its own death. Default: 300.
-* ``event_dt_floor_Myr``: floor, in Myr, on every star's event-anchored timestep terms: an individual star's exact death/supernova moment, and ``dt_HII_safe`` (the HII rebuild-cadence bound described on the :ref:`gear_radiation_hii` page) for every star type. Must stay above ``TimeIntegration:dt_min``, since it is the last guard against a star's timestep collapsing to zero at its death. Default: 1e-4.
+.. _gear_star_timestep:
+
+Star time-step
+--------------
+
+The time-step of a star is the smallest maximal step of the physics that is active for it now, and of the gas CFL term set by ``Stars:CFL_condition``. The supernova window comes from the lifetime table at the metallicity of the star. The first SNII happens at the lifetime of the most massive star of the particle: ``Mmax`` of the table for an SSP star, the minimal discrete mass of the sink scheme for a continuous star, and the star itself for an individual star. The last SNII happens at the lifetime of the lightest SNII progenitor, or of the star itself for an individual star. The maximal steps are:
+
+* ``Stars:max_timestep_SN_Myr``: between the first and the last SNII. Default: 0.1.
+* ``Stars:max_timestep_wind_Myr``: while the stellar winds are on, up to the last SNII. Default: 0.25.
+* The HII rebuild time ``GEARFeedback:HII_rebuild_time_Myr`` sets the maximal step while the star has an HII region, see :ref:`gear_radiation_hii`.
+* ``Stars:max_timestep_young_Myr`` and ``Stars:max_timestep_old_Myr`` (optional): before and after the earlier of ``Stars:timestep_age_threshold_Myr`` and the last SNII. Neither applies above ``Stars:timestep_age_threshold_unlimited_Myr``.
+
+A star never steps past its first SNII: when no channel is active, it steps to that age. An individual star steps to its death. This time to the next event is floored by ``GEARFeedback:event_dt_floor_Myr``. The gas CFL term is floored by ``Stars:min_star_timestep_Myr`` (default: 0.01). The maximal steps are never floored.
+
+In dense gas whose free-fall time approaches 0.1 Myr, lower ``max_timestep_SN_Myr`` and ``max_timestep_wind_Myr``. A maximal step below the time-step of the gas adds global steps.
 
 Here is the whole feedback section:
 
@@ -233,8 +246,7 @@ Here is the whole feedback section:
 	    elements: [Fe, Mg, O, S, Zn, Sr, Y, Ba, Eu]              # Elements to read in the yields table. The number of elements should be one less than the number of elements (N) requested during the configuration (--with-chemistry=GEAR_N).
 	    discrete_star_minimal_gravity_mass_Msun: 0.1             # Minimal gravity mass after a discrete star completely explodes. In M_sun. (Default: 0.1)
 	    enable_multiple_SN_momentum_correction_factor: 0         # Correct the momentum and the thermal energy of a gas particle that several supernovae or winds reach in one timestep. (Default: 0)
-	    dt_evolution_factor_max: 300                             # Timestep refinement factor for a young SSP/continuous-IMF star, easing to 1 as it ages. Every star, not only radiation ones. (Default: 300)
-	    event_dt_floor_Myr: 1e-4                                 # Floor (Myr) on every star's event-anchored timestep terms (death moment, dt_HII_safe). Must exceed TimeIntegration:dt_min. (Default: 1e-4)
+	    event_dt_floor_Myr: 0.01                                 # Floor (Myr) on the time of a star to its first SNII or its death. Must exceed TimeIntegration:dt_min. (Default: 0.01)
 
 	  GEARSupernovaeII:
 	    interpolation_size:  200                                 # Number of elements to keep in the interpolation of the data. (Default: 200)

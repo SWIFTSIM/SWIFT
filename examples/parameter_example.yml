@@ -76,7 +76,9 @@ Stars:
   timestep_age_threshold_Myr:           10.          # (Optional) Age at which stars switch from young to old for time-stepping purposes (in Mega-years). Defaults to FLT_MAX.
   max_timestep_young_Myr:               0.1          # (Optional) Maximal time-step length of young stars (in Mega-years). Defaults to FLT_MAX.
   max_timestep_old_Myr:                 1.0          # (Optional) Maximal time-step length of old stars (in Mega-years). Defaults to FLT_MAX.
-  min_star_timestep_Myr:                1e-4         # (Optional) Floor (in Myr) applied to the star's non-event-anchored time-step terms (dt_cfl, dt_evolution_ssp, dt_age). Guards against a near-zero remainder violating dt_min. (Default: 1e-4)
+  max_timestep_SN_Myr:                  0.1          # (Optional) GEAR: maximal time-step (in Myr) between the first and the last SNII of the star. (Default: 0.1)
+  max_timestep_wind_Myr:                0.25         # (Optional) GEAR: maximal time-step (in Myr) while the stellar winds are on, up to the last SNII. (Default: 0.25)
+  min_star_timestep_Myr:                0.01         # (Optional) GEAR: floor (in Myr) on the gas CFL term of the star time-step. Never applied to the maximal time-steps. (Default: 0.01)
   CFL_condition:                        0.1          # (Optional) CFL condition for the star's dt_cfl criterion (gas neighbours' sound speed/velocity), mirroring GEARSink:CFL_condition. (Default: 0.1)
   luminosity_filename:                  ./photometry # In the EAGLE model, directory where the photometry tables are stored.
   HII_max_search_radius: 0.1                    # Maximal search radius for the Fire-like HII ionization algorithm
@@ -1035,8 +1037,7 @@ GEARFeedback:
   discrete_yields: 0                                       # Should we use discrete yields or the IMF integrated one?
   elements: [Fe, Mg, O, S, Zn, Sr, Y, Ba, Eu]              # Elements to read in the yields table. The number of element should be one less than the number of elements (N) requested during the configuration (--with-chemistry=GEAR_N).
   discrete_star_minimal_gravity_mass_Msun: 0.1             # Minimal gravity mass after a discrete star completely explodes. In M_sun. (Default: 0.1)
-  dt_evolution_factor_max: 300                            # Timestep refinement factor of a young SSP population, falling to 1 as it ages. (Default: 300)
-  event_dt_floor_Myr: 1e-4                                # Floor (Myr) on the event-anchored timestep terms. Must exceed TimeIntegration:dt_min. (Default: 1e-4)
+  event_dt_floor_Myr: 0.01                                # Floor (Myr) on the time of a star to its first SNII or its death. Must exceed TimeIntegration:dt_min. (Default: 0.01)
 
   # Supernovae
   supernovae_Ia_energy_erg: 1e51                           # Energy released by a single supernovae of type Ia.
@@ -1065,9 +1066,9 @@ GEARFeedback:
                                                     # (in nucleons/cm^3: the density divided by the proton mass). The
                                                     # default suits cosmological runs; an idealised low-density box
                                                     # needs a lower value. (Default: 1)
-  HII_max_age_Myr:        50                        # Age (in Myr) at which stars stop doing HII ionization. This is particularly relevant for the SSP star particles. (Default: 50)
-  HII_rebuild_time_Myr:   0.1                             # Time between HII region rebuilds (Myr); also a star timestep
-                                                          # constraint. Negative: every step. A coarse value (0.5)
+  HII_max_age_Myr:        20                        # Age (in Myr) at which stars stop doing HII ionization. This is particularly relevant for the SSP star particles. (Default: 20)
+  HII_rebuild_time_Myr:   0.1                             # Upper bound (Myr) of the interval between HII region rebuilds, which all stars
+                                                          # do at the same times; also a star timestep limit. Negative: every step. A coarse value (0.5)
                                                           # under-fills the region between rebuilds and shrinks the
                                                           # front. (Default: 0.1)
   HII_angular_nside:             0                        # HEALPix nside of the angular budget split: 0 = spherical, N>=1 = 12*N^2 pixels. Needs --with-chealpix and --with-number-of-hii-angular-pixels. (Default: 0)
