@@ -320,8 +320,7 @@ static float space_get_current_hmax(
     /* Can we use the list of local non-empty top-level cells? */
     if (local_cells_with_particles_top != NULL) {
       for (int k = 0; k < nr_local_cells_with_particles; ++k) {
-        const struct cell *c =
-            &s->cells_top[local_cells_with_particles_top[k]];
+        const struct cell *c = &s->cells_top[local_cells_with_particles_top[k]];
         if (c->hydro.h_max > h_max_no_hii) {
           h_max_no_hii = c->hydro.h_max;
         }
