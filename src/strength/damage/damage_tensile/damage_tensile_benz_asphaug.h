@@ -115,12 +115,31 @@ damage_tensile_compute_cbrtD_dt(struct strength_damage_rates *damage_rates,
     return;
   }
 
-  /* Calculate maximum principal stress. */
-  const float *principal_stress_eigen =
-      strength_state_get_principal_stresses(s, mp);
-  const float max_principal_stress =
-      fmaxf(principal_stress_eigen[0],
-            fmaxf(principal_stress_eigen[1], principal_stress_eigen[2]));
+  /* Maximum principal stress of the undamaged elastic stress, i.e. the stress
+     that intact material would carry at the current deformation: the stored
+     deviatoric stress tensor (never scaled by damage) and the EoS pressure,
+     without the damage or P_min limits on tension.
+
+     Note: this differs from Benz&Asphaug95 Eqn. 21, eps = sigma / ((1 - D) E),
+     which uses the damaged stress and divides by (1 - D) to recover this same
+     undamaged stress. That is only exact when damage scales the whole stress
+     tensor by (1 - D), as with the Benz&Asphaug yield stress method in
+     tension, where the two are identical (unless P_min is limiting).*/
+  const float pressure_eos =
+      gas_pressure_from_internal_energy(s->density, s->u, s->mat_id);
+  float stress_tensor_array[3][3];
+  get_matrix_from_sym_matrix(stress_tensor_array, &s->deviatoric_stress_tensor);
+  double stress_tensor_3x3[3][3];
+  for (int i = 0; i < 3; i++) {
+    for (int j = 0; j < 3; j++) {
+      stress_tensor_3x3[i][j] = stress_tensor_array[i][j];
+    }
+    stress_tensor_3x3[i][i] -= pressure_eos;
+  }
+  double principal_stresses[3];
+  matrix_3x3_symmetric_eigenvalues(stress_tensor_3x3, principal_stresses);
+  const float max_principal_stress = (float)fmax(
+      principal_stresses[0], fmax(principal_stresses[1], principal_stresses[2]));
 
   /* Tensile damage will only accumulate if particle is in tension. */
   if (max_principal_stress <= 0.f) {
@@ -132,9 +151,9 @@ damage_tensile_compute_cbrtD_dt(struct strength_damage_rates *damage_rates,
   const float bulk_mod = mp->bulk_mod;
   const float E = 9.f * bulk_mod * shear_mod / (3.f * bulk_mod + shear_mod);
 
-  /* Compute local scalar strain, Benz&Asphaug95 Eqn. 21. */
-  const float local_scalar_strain =
-      max_principal_stress / ((1.f - s->damage.total) * E);
+  /* Compute local scalar strain, Benz&Asphaug95 Eqn. 21, from the undamaged
+   * stress, so with no (1 - D) factor (see above). */
+  const float local_scalar_strain = max_principal_stress / E;
 
   /* The number of activated flaws is defined as the number of flaws for which
    * the local scalar strain has reached or exceeded the flaw's activation
