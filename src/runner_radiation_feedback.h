@@ -523,6 +523,40 @@ __attribute__((always_inline)) INLINE static void
 feedback_radiation_hii_coverage_report(void) {}
 #endif
 
+/**
+ * @brief Time of the next HII pass of a star.
+ *
+ * @param sp The #spart.
+ * @param e The #engine.
+ * @param ti_end End of the current step of the star, where a pass runs.
+ * @return @p ti_end if the star runs a pass then, max_nr_timesteps otherwise.
+ */
+__attribute__((always_inline)) INLINE static integertime_t
+runner_hii_star_pass_time(const struct spart *sp, const struct engine *e,
+                          const integertime_t ti_end) {
+#ifdef IONIZATION_FEEDBACK_LOOP
+  return feedback_is_HII_ionization_active(sp, e) ? ti_end : max_nr_timesteps;
+#else
+  return max_nr_timesteps;
+#endif
+}
+
+/**
+ * @brief Set the time of the next HII pass of any star on any rank from the
+ * local top-level cells. Collective: called on every rank from
+ * engine_collect_end_of_step().
+ *
+ * A no-op when the HII loop is not compiled.
+ *
+ * @param e The #engine.
+ */
+#ifdef IONIZATION_FEEDBACK_LOOP
+void runner_hii_collect_next_pass(struct engine *e);
+#else
+__attribute__((always_inline)) INLINE static void runner_hii_collect_next_pass(
+    struct engine *e) {}
+#endif
+
 void runner_dosub_stars_hii_ionization_feedback(struct runner *r,
                                                 struct cell *c,
                                                 const float interaction_limit);

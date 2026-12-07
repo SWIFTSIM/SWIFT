@@ -271,6 +271,7 @@ void engine_collect_end_of_step(struct engine *e, int apply) {
       data.csds_file_size_gb);
 
   feedback_radiation_hii_coverage_reduce();
+  runner_hii_collect_next_pass(e);
 
 /* Aggregate collective data from the different nodes for this step. */
 #ifdef WITH_MPI

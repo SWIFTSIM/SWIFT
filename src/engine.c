@@ -3687,6 +3687,7 @@ void engine_init(
   e->nr_proxies = 0;
   e->ti_old = 0;
   e->ti_current = 0;
+  e->ti_hii_pass_min = 0;
   e->ti_earliest_undrifted = 0;
   e->time_step = 0.;
   e->time_base = 0.;

@@ -1055,6 +1055,24 @@ void feedback_radiation_hii_coverage_reduce(void) {
 #endif
 }
 
+void runner_hii_collect_next_pass(struct engine *e) {
+
+  const struct space *s = e->s;
+  long long ti_pass_min = max_nr_timesteps;
+  for (int k = 0; k < s->nr_local_cells; k++) {
+    const struct cell *c = &s->cells_top[s->local_cells_top[k]];
+    if (c->stars.count > 0)
+      ti_pass_min = min(ti_pass_min, (long long)c->stars.ti_hii_pass_min);
+  }
+
+#ifdef WITH_MPI
+  if (MPI_Allreduce(MPI_IN_PLACE, &ti_pass_min, 1, MPI_LONG_LONG_INT, MPI_MIN,
+                    MPI_COMM_WORLD) != MPI_SUCCESS)
+    error("Failed to aggregate the time of the next HII pass.");
+#endif
+  e->ti_hii_pass_min = ti_pass_min;
+}
+
 /**
  * @brief Print the HII coverage stops of the run when a step added some.
  * Rank 0 only.
@@ -1552,6 +1570,10 @@ void runner_dosub_stars_hii_ionization_feedback(struct runner *r,
             si->h_hii * kernel_gamma);
 #endif
 #ifdef SWIFT_DEBUG_CHECKS
+    if (e->ti_hii_pass_min != e->ti_current)
+      error("Star %lld passes at %lld, but the next HII pass was set at %lld.",
+            si->id, e->ti_current, e->ti_hii_pass_min);
+
     /* Check that particles have been drifted to the current time */
     if (si->ti_drift != e->ti_current)
       error(
