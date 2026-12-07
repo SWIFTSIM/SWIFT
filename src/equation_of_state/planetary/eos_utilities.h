@@ -85,39 +85,50 @@ __attribute__((always_inline)) INLINE static int material_index_from_mat_id(
 
     /* Ideal gas EoS */
     case eos_type_idg:
-      return eos_cumul_count_idg + unit_id;
+      if (unit_id < eos_count_idg) return eos_cumul_count_idg + unit_id;
+      break;
 
     /* Tillotson EoS */
     case eos_type_Til:
-      return eos_cumul_count_Til + unit_id;
+      if (unit_id < eos_count_Til) return eos_cumul_count_Til + unit_id;
+      break;
 
     /* Custom user-provided Tillotson EoS */
     case eos_type_Til_custom:
-      return eos_cumul_count_Til_custom + unit_id;
+      if (unit_id < eos_count_Til_custom)
+        return eos_cumul_count_Til_custom + unit_id;
+      break;
 
     /* Hubbard & MacFarlane (1980) EoS */
     case eos_type_HM80:
-      return eos_cumul_count_HM80 + unit_id;
+      if (unit_id < eos_count_HM80) return eos_cumul_count_HM80 + unit_id;
+      break;
 
     /* SESAME EoS */
     case eos_type_SESAME:
-      return eos_cumul_count_SESAME + unit_id;
+      if (unit_id < eos_count_SESAME) return eos_cumul_count_SESAME + unit_id;
+      break;
 
     /* ANEOS -- using SESAME-style tables */
     case eos_type_ANEOS:
-      return eos_cumul_count_ANEOS + unit_id;
+      if (unit_id < eos_count_ANEOS) return eos_cumul_count_ANEOS + unit_id;
+      break;
 
     /*! Linear EoS -- user-provided parameters */
     case eos_type_linear:
-      return eos_cumul_count_linear + unit_id;
+      if (unit_id < eos_count_linear) return eos_cumul_count_linear + unit_id;
+      break;
 
     /*! Generic user-provided custom tables */
     case eos_type_custom:
-      return eos_cumul_count_custom + unit_id;
+      if (unit_id < eos_count_custom) return eos_cumul_count_custom + unit_id;
+      break;
 
     default:
-      return -1;
+      break;
   }
+
+  error("Unknown material ID %d", mat_id);
 }
 
 #endif /* SWIFT_PLANETARY_EOS_UTILITIES_H */

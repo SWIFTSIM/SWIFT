@@ -403,6 +403,16 @@ INLINE static void check_material_params(
         mat_id);
 #endif
 
+#if defined(STRENGTH_DAMAGE_SHEAR_COLLINS)
+  if ((mat_params->damage_shear_collins_brittle_to_ductile_pressure <= 0.f) ||
+      (mat_params->damage_shear_collins_brittle_to_plastic_pressure <
+       mat_params->damage_shear_collins_brittle_to_ductile_pressure))
+    error(
+        "Material %d: DamageShearCollins needs 0 < brittle_to_ductile_pressure "
+        "<= brittle_to_plastic_pressure",
+        mat_id);
+#endif
+
 // Yield stress
 #if defined(STRENGTH_YIELD_STRESS_BENZ_ASPHAUG)
   if (mat_params->yield_stress_benz_asphaug_Y_0 < 0.f)
