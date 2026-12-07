@@ -935,10 +935,12 @@ INLINE static float SESAME_temperature_from_internal_energy(
   // Intersect line passing through (log_rho_1, log_T_1), (log_rho_2, log_T_2)
   // with line density = log_rho
 
-  // Check for log_T_1 == log_T_2
+  // Check for log_T_1 == log_T_2, or duplicate densities (as intp_rho = 1)
   float log_T;
   if (log_T_1 == log_T_2) {
     log_T = log_T_1;
+  } else if (log_rho_1 == log_rho_2) {
+    log_T = log_T_2;
   } else {
     // log_rho = slope*log_T + intercept
     const float slope = (log_rho_1 - log_rho_2) / (log_T_1 - log_T_2);
@@ -1058,6 +1060,11 @@ INLINE static float SESAME_density_from_pressure_and_internal_energy(
   // search
   int idx_rho_ref = find_value_in_monot_incr_array(
       log_rho_ref, SESAME->table_log_rho, SESAME->num_rho);
+  if (idx_rho_ref <= -1) {
+    idx_rho_ref = 0;
+  } else if (idx_rho_ref >= SESAME->num_rho - 1) {
+    idx_rho_ref = SESAME->num_rho - 2;
+  }
 
   // If no roots are found in the current search range, we increase search range
   // by search_factor_log_rho above and below the reference density each
@@ -1090,9 +1097,9 @@ INLINE static float SESAME_density_from_pressure_and_internal_energy(
   idx_rho_below_min = find_value_in_monot_incr_array(
       log_rho_min, SESAME->table_log_rho, SESAME->num_rho);
 
-  // Ensure not outside the table
-  if (idx_rho_above_max >= SESAME->num_rho) {
-    idx_rho_above_max = SESAME->num_rho - 1;
+  // Ensure not outside the table (row idx_rho + 1 is also read)
+  if (idx_rho_above_max >= SESAME->num_rho - 1) {
+    idx_rho_above_max = SESAME->num_rho - 2;
   }
   if (idx_rho_below_min <= -1) {
     idx_rho_below_min = 0;
@@ -1244,6 +1251,9 @@ INLINE static float SESAME_density_from_pressure_and_internal_energy(
     log_rho_min = log_rho_ref - (logf(closest_root) - log_rho_ref);
     idx_rho_below_min = find_value_in_monot_incr_array(
         log_rho_min, SESAME->table_log_rho, SESAME->num_rho);
+    if (idx_rho_below_min <= -1) {
+      idx_rho_below_min = 0;
+    }
   }
 
   // Now look for roots below rho_ref
