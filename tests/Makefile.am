@@ -30,7 +30,7 @@ AM_LDFLAGS = ../src/.libs/libswiftsim.a $(COMMON_LIBS)
 TESTS = testGreetings testMaths testReading.sh testKernel testKernelAccuracy \
         testKernelLongGrav \
         testActivePair.sh test27cells.sh test27cellsPerturbed.sh testExp \
-        testParser.sh test125cells.sh test125cellsPerturbed.sh testFFT \
+        testParser.sh test125cells.sh test125cellsPerturbed.sh test125cellsInactive.sh testFFT \
         testAdiabaticIndex testRandom testRandomSpacing testRandomPoisson testErfc \
         testPartitionSpaceToSpace \
         testThreadpool testDump testCSDS testInteractions.sh \
@@ -48,7 +48,8 @@ TESTS = testGreetings testMaths testReading.sh testKernel testKernelAccuracy \
         testNeutrinoFermiDirac \
         testCoolingSplit \
         testLog testDistance testTimeline testSubsetRecursion testBoxWrapCellIndex testCellDxOutsideCheck \
-        testForeignPairFlux testSortShiftBound  # testMatrixInversion
+        testForeignPairFlux testSymmetricMatrix testHydroLinearGradients \
+        testSymmetry testFuseConservation testFusePrepareForce testSortShiftBound testCompression
 
 # List of test programs to compile
 check_PROGRAMS = testGreetings testReading testTimeIntegration testKernelLongGrav \
@@ -58,7 +59,7 @@ check_PROGRAMS = testGreetings testReading testTimeIntegration testKernelLongGra
          testPartitionSpaceToSpace \
          testSymmetry testDistance testThreadpool testRandomSpacing testErfc \
          testAdiabaticIndex testRiemannExact testRiemannTRRS testRandomPoisson testRandomCone \
-         testRiemannHLLC testMatrixInversion testDump testCSDS \
+         testRiemannHLLC testDump testCSDS \
 		 testPeriodicBC testGravityDerivatives testPotentialSelf testPotentialPair testEOS \
 		 testUtilities testSelectOutput testCbrt testCosmologyAccuracy testOutputList \
 		 test27cellsStars test27cellsStars_subset test27cellsHydroSinks testCooling testCoolingSplit testComovingCooling testFeedback \
@@ -70,10 +71,14 @@ check_PROGRAMS = testGreetings testReading testTimeIntegration testKernelLongGra
 		 testIOOptionalFieldDefaultWidth \
 		 testNeutrinoCosmology \
 		 testNeutrinoFermiDirac testLog testTimeline testSubsetRecursion testBoxWrapCellIndex testCellDxOutsideCheck \
-		 testForeignPairFlux testSortShiftBound
+		 testForeignPairFlux testSymmetricMatrix \
+		 testHydroLinearGradients testFuseConservation testFusePrepareForce testSortShiftBound testCompression
 
 # Rebuild tests when SWIFT is updated.
 $(check_PROGRAMS): ../src/.libs/libswiftsim.a
+
+# Files written by the tests that are not removed when a test fails
+CLEANFILES = testCompression.hdf5
 
 # Sources for the individual programs
 testGreetings_SOURCES = testGreetings.c
@@ -111,6 +116,8 @@ testSelectOutput_SOURCES = testSelectOutput.c
 testBoxWrapCellIndex_SOURCES = testBoxWrapCellIndex.c
 
 testCellDxOutsideCheck_SOURCES = testCellDxOutsideCheck.c
+
+testCompression_SOURCES = testCompression.c
 
 testCosmologyAccuracy_SOURCES = testCosmologyAccuracy.c
 
@@ -182,7 +189,13 @@ testRiemannTRRS_SOURCES = testRiemannTRRS.c
 
 testRiemannHLLC_SOURCES = testRiemannHLLC.c
 
-testMatrixInversion_SOURCES = testMatrixInversion.c
+testSymmetricMatrix_SOURCES = testSymmetricMatrix.c
+
+testHydroLinearGradients_SOURCES = testHydroLinearGradients.c
+
+testFuseConservation_SOURCES = testFuseConservation.c
+
+testFusePrepareForce_SOURCES = testFusePrepareForce.c
 
 testThreadpool_SOURCES = testThreadpool.c
 
@@ -255,7 +268,7 @@ endif
 # Files necessary for distribution
 EXTRA_DIST = testReading.sh makeInput.py testActivePair.sh \
              test27cells.sh test27cellsPerturbed.sh testParser.sh testPeriodicBC.sh \
-             testPeriodicBCPerturbed.sh test125cells.sh test125cellsPerturbed.sh testParserInput.yaml \
+             testPeriodicBCPerturbed.sh test125cells.sh test125cellsPerturbed.sh test125cellsInactive.sh testParserInput.yaml \
              difffloat.py tolerance_125_normal.dat tolerance_125_perturbed.dat \
              tolerance_27_normal.dat tolerance_27_perturbed.dat tolerance_27_perturbed_h.dat tolerance_27_perturbed_h2.dat \
              tolerance_testInteractions.dat tolerance_pair_active.dat tolerance_pair_force_active.dat \
@@ -271,4 +284,5 @@ EXTRA_DIST = testReading.sh makeInput.py testActivePair.sh \
              testGeajayCosmicRaysFire2Cosmology.sh testGeajayDustToGasRatios.sh \
              testGeajayCosmicRayRecipe.c testGeajayCosmicRayRecipe.sh \
              testGeajayRadiativeCoolingKey.sh \
-             testGeajayKeys.yml testGeajayStatusFlagsAndRestart.sh
+             testGeajayKeys.yml testGeajayStatusFlagsAndRestart.sh \
+             testNeighbourRecursion.sh makeNeighbourRecursionIC.py neighbourRecursion.yml

@@ -38,6 +38,7 @@ doc/man/
 doc/Doxyfile
 doc/RTD/source/SubgridModels/*/*.png
 doc/RTD/source/TimeStepping/figures/*.png
+doc/RTD/source/Task/figures/*.png
 doc/RTD/source/RadiativeTransfer/full_dependency_graph_RT.png
 
 examples/*/*/*.xmf
@@ -157,6 +158,10 @@ tests/brute_force_125_standard.dat
 tests/swift_dopair_125_standard.dat
 tests/brute_force_125_perturbed.dat
 tests/swift_dopair_125_perturbed.dat
+tests/brute_force_125_inactive.dat
+tests/swift_dopair_125_inactive.dat
+tests/swift_active_all_125_inactive.dat
+tests/swift_active_subset_125_inactive.dat
 tests/brute_force_pair_active.dat
 tests/brute_force_dopair2_active.dat
 tests/swift_dopair2_force_active.dat
@@ -172,6 +177,9 @@ tests/test_nonsym_force_2_vec.dat
 tests/potential.dat
 tests/testGreetings
 tests/testSelectOutput
+tests/testCompression
+tests/testCompression.hdf5
+tests/testSortShiftBound
 tests/testReading
 tests/testSingle
 tests/testTimeIntegration
@@ -186,6 +194,7 @@ tests/testFFT
 tests/testInteractions
 tests/testInteractions.sh
 tests/testSymmetry
+tests/testHydroLinearGradients
 tests/testDistance
 tests/testHydroMPIrules
 tests/testMaths
@@ -207,9 +216,11 @@ tests/test27cellsStars.sh
 tests/test27cellsStarsPerturbed.sh
 tests/test125cells.sh
 tests/test125cellsPerturbed.sh
+tests/test125cellsInactive.sh
 tests/testParser.sh
 tests/testReading.sh
 tests/testNeutrinoCosmology.sh
+tests/testNeighbourRecursion.sh
 tests/testSelectOutput.sh
 tests/unused_parser_output.yml
 tests/used_parser_output.yml
@@ -219,7 +230,7 @@ tests/testAdiabaticIndex
 tests/testRiemannExact
 tests/testRiemannTRRS
 tests/testRiemannHLLC
-tests/testMatrixInversion
+tests/testSymmetricMatrix
 tests/testVoronoi1D
 tests/testVoronoi2D
 tests/testVoronoi3D
