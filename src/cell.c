@@ -2057,48 +2057,21 @@ static int cell_check_grav_mesh_pairs_recursive(struct cell *ci,
 }
 
 /**
- * @brief Check if gravity mesh pairs from a top-level cell can still be
- * skipped.
- *
- * This function finds all top-level pairs involving the given cell (using
- * the same logic as engine_make_self_gravity_tasks_mapper) and recursively
- * checks if pairs that were skipped due to the mesh at rebuild can still
- * be skipped. If any pair can no longer use the mesh, a rebuild is triggered.
+ * @brief Check the gravity mesh pairs of a top-level cell with the cells of
+ * its top-level grid.
  *
  * @param c The top-level #cell.
  * @param e The #engine.
+ * @param cells The top-level cells of the grid @c c belongs to.
+ * @param cdim The dimensions of that grid.
+ * @param delta_m The search range below the cell (in cells).
+ * @param delta_p The search range above the cell (in cells).
  */
-void cell_check_grav_mesh_pairs(struct cell *c, struct engine *e) {
-
-  struct space *s = e->s;
-  const int cdim[3] = {s->cdim[0], s->cdim[1], s->cdim[2]};
-  struct cell *cells = s->cells_top;
-
-  /* Skip cells without gravity particles */
-  if (c->grav.count == 0) return;
-
-  /* Early exit if not doing self-gravity */
-  if (!(e->policy & engine_policy_self_gravity)) {
-    return;
-  }
-
-  /* Early exit if not using mesh */
-  if (!s->periodic) {
-    return;
-  }
-
-  /* Early exit if forcerebuild already set */
-  if (e->forcerebuild) {
-    return;
-  }
-
-  /* Check the same range used to create the gravity pair tasks. */
-#ifdef SWIFT_DEBUG_CHECKS
-  if (s->grav_P2P_search_delta_m == 0)
-    error("Gravity pair search range has not been set");
-#endif
-  const int delta_m = s->grav_P2P_search_delta_m;
-  const int delta_p = s->grav_P2P_search_delta_p;
+static void cell_check_grav_mesh_pairs_grid(struct cell *c, struct engine *e,
+                                            struct cell *cells,
+                                            const int cdim[3],
+                                            const int delta_m,
+                                            const int delta_p) {
 
   /* Get the cell index and integer indices in the top-level grid */
   const int cid = c - cells;
@@ -2139,6 +2112,51 @@ void cell_check_grav_mesh_pairs(struct cell *c, struct engine *e) {
       }
     }
   }
+}
+
+/**
+ * @brief Check if gravity mesh pairs from a top-level cell can still be
+ * skipped.
+ *
+ * This function finds all top-level pairs involving the given cell (using
+ * the same logic as engine_make_self_gravity_tasks_mapper) and recursively
+ * checks if pairs that were skipped due to the mesh at rebuild can still
+ * be skipped. If any pair can no longer use the mesh, a rebuild is triggered.
+ *
+ * @param c The top-level #cell.
+ * @param e The #engine.
+ */
+void cell_check_grav_mesh_pairs(struct cell *c, struct engine *e) {
+
+  struct space *s = e->s;
+
+  /* Skip cells without gravity particles */
+  if (c->grav.count == 0) return;
+
+  /* Early exit if not doing self-gravity */
+  if (!(e->policy & engine_policy_self_gravity)) {
+    return;
+  }
+
+  /* Early exit if not using mesh */
+  if (!s->periodic) {
+    return;
+  }
+
+  /* Early exit if forcerebuild already set */
+  if (e->forcerebuild) {
+    return;
+  }
+
+  /* Check the same range used to create the gravity pair tasks. */
+#ifdef SWIFT_DEBUG_CHECKS
+  if (s->grav_P2P_search_delta_m == 0)
+    error("Gravity pair search range has not been set");
+#endif
+
+  cell_check_grav_mesh_pairs_grid(c, e, s->cells_top, s->cdim,
+                                  s->grav_P2P_search_delta_m,
+                                  s->grav_P2P_search_delta_p);
 }
 
 /**
