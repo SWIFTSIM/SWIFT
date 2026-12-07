@@ -89,67 +89,116 @@ __attribute__((always_inline)) INLINE static int radiation_selection_get_switch(
   return parser_get_opt_param_int(params, name, 0);
 }
 
-/*! Value of GeajayCooling:h2_shielding_path that selects the Sobolev length
-    rho / |grad rho|. */
-#define RADIATION_SELECTION_SOBOLEV_PATH "sobolev"
+/*! The H2 self-shielding choice of the geajay cooling. */
+#define RADIATION_SELECTION_H2_SHIELDING_KEY "GeajayCooling:h2_self_shielding"
+
+/*! A value of that key with this start selects the transported H2 column: the
+    packet carries the H2 column of its path, which shields the light of the
+    stars, and the H2 lines absorb light on that path. The rest of the value
+    names the length that shields the background. */
+#define RADIATION_SELECTION_TRANSPORTED_COLUMN_PREFIX \
+  "transported_column_background_"
+
+/*! The length of that key that is rho / |grad rho|. */
+#define RADIATION_SELECTION_SOBOLEV_LENGTH "sobolev"
 
 /**
- * @brief Does the H2 self-shielding of the cooling use the Sobolev length,
- * which needs the density gradient of the gradient loop?
+ * @brief Read the H2 self-shielding choice of the geajay cooling.
  *
- * Read here so that the feedback, which sums the gradient, and the cooling,
- * which reads it, agree. An absent key is not saved as a default.
+ * Read here so that the feedback, which needs the transported column and the
+ * Sobolev length, and the cooling agree. An absent key reads as "none" and is
+ * not saved as a default, so that the cooling can still require it. Another
+ * cooling does not use the key, but stops the run if its value asks for the
+ * transported column.
  *
  * @param params The parsed parameters.
- * @return 1 if GeajayCooling:h2_shielding_path is sobolev, 0 otherwise.
+ * @param length (return) The shielding length, of the background alone with
+ * the transported column. Not checked here. Size PARSER_MAX_LINE_SIZE.
+ * @return 1 if the value selects the transported H2 column, 0 otherwise.
  */
 __attribute__((always_inline)) INLINE static int
-radiation_selection_wants_density_gradient(struct swift_params *params) {
+radiation_selection_read_H2_shielding(struct swift_params *params,
+                                      char *length) {
+  strcpy(length, "none");
 #if defined(COOLING_GEAJAY)
-  const char *key = "GeajayCooling:h2_shielding_path";
-  if (!parser_does_param_exist(params, key)) return 0;
-  char path[PARSER_MAX_LINE_SIZE];
-  parser_get_param_string(params, key, path);
-  return strcmp(path, RADIATION_SELECTION_SOBOLEV_PATH) == 0;
+  if (!parser_does_param_exist(params, RADIATION_SELECTION_H2_SHIELDING_KEY))
+    return 0;
+  char value[PARSER_MAX_LINE_SIZE];
+  parser_get_param_string(params, RADIATION_SELECTION_H2_SHIELDING_KEY, value);
+  const size_t prefix = strlen(RADIATION_SELECTION_TRANSPORTED_COLUMN_PREFIX);
+  const int transported_column =
+      strncmp(value, RADIATION_SELECTION_TRANSPORTED_COLUMN_PREFIX, prefix) ==
+      0;
+  strcpy(length, transported_column ? value + prefix : value);
+  return transported_column;
 #else
+  /* Read in place: parser_get_*() would list this ignored key as used */
+  for (int i = 0; i < params->paramCount; i++) {
+    if (strcmp(params->data[i].name, RADIATION_SELECTION_H2_SHIELDING_KEY) ==
+            0 &&
+        strncmp(params->data[i].value,
+                RADIATION_SELECTION_TRANSPORTED_COLUMN_PREFIX,
+                strlen(RADIATION_SELECTION_TRANSPORTED_COLUMN_PREFIX)) == 0)
+      error(RADIATION_SELECTION_H2_SHIELDING_KEY
+            " is '%s', but this build has no geajay cooling. The "
+            "transported H2 column needs ./configure --with-cooling=geajay_N. "
+            "With another cooling, "
+            "remove the key or give it a plain length or "
+            "none.",
+            params->data[i].value);
+  }
   return 0;
 #endif
 }
 
 /**
- * @brief Stop the run if H2 line absorption is on and the cooling cannot
+ * @brief Does the H2 self-shielding of the cooling use the Sobolev length,
+ * which needs the density gradient of the gradient loop?
+ *
+ * @param params The parsed parameters.
+ * @return 1 for the Sobolev length, 0 otherwise.
+ */
+__attribute__((always_inline)) INLINE static int
+radiation_selection_wants_density_gradient(struct swift_params *params) {
+  char length[PARSER_MAX_LINE_SIZE];
+  radiation_selection_read_H2_shielding(params, length);
+  return strcmp(length, RADIATION_SELECTION_SOBOLEV_LENGTH) == 0;
+}
+
+/**
+ * @brief Stop the run if the transported H2 column is on and the cooling cannot
  * support it.
  *
  * The packet carries the H2 column and the cooling library must not shield the
  * transported rate a second time. Called by the cooling module when it reads
  * its switches.
  *
- * @param params The parsed parameters.
+ * @param transported_column Is the transported H2 column selected?
  * @param with_ISRF Is the ISRF on?
  * @param network Level of the chemistry network of the cooling (0 to 3).
  * @param library_refusal Why the library cannot leave the transported rate
  * unshielded, or NULL if it can.
  */
 __attribute__((always_inline)) INLINE static void
-radiation_selection_refuse_H2_line_absorption(struct swift_params *params,
-                                              const int with_ISRF,
-                                              const int network,
-                                              const char *library_refusal) {
-  if (!radiation_selection_get_switch(params,
-                                      "GEARFeedback:ISRF_H2_line_absorption",
-                                      RADIATION_COMPILED_ISRF))
-    return;
+radiation_selection_refuse_H2_transported_column(const int transported_column,
+                                                 const int with_ISRF,
+                                                 const int network,
+                                                 const char *library_refusal) {
+  if (!transported_column) return;
   if (!with_ISRF)
-    error(
-        "GEARFeedback:ISRF_H2_line_absorption: 1 needs "
-        "GEARFeedback:with_interstellar_radiation_field: 1.");
+    error(RADIATION_SELECTION_H2_SHIELDING_KEY
+          ": the transported column needs the ISRF: a build with the isrf part "
+          "of "
+          "--with-subgrid-radiation and "
+          "GEARFeedback:with_interstellar_radiation_field: 1.");
   if (network < 2)
-    error(
-        "GEARFeedback:ISRF_H2_line_absorption: 1 needs a cooling network that "
-        "tracks H2 (level 2 or above), this cooling has level %d.",
-        network);
+    error(RADIATION_SELECTION_H2_SHIELDING_KEY
+          ": the transported column needs a cooling network that tracks H2 "
+          "(level 2 or above), this cooling has level %d.",
+          network);
   if (library_refusal != NULL)
-    error("GEARFeedback:ISRF_H2_line_absorption: 1 is not supported: %s",
+    error(RADIATION_SELECTION_H2_SHIELDING_KEY
+          ": the transported column is not supported: %s",
           library_refusal);
 }
 

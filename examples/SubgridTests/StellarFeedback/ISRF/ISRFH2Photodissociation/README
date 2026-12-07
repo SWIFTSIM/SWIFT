@@ -40,15 +40,13 @@ period of 8 gas steps, and the check integrates the rate over the snapshots. If 
 
 ## Self-shielding modes
 `h2_self_shielding` sets `GrackleCooling:H2_self_shielding`:
-- 0: no shielding.
-- 2: `l_shield` is half the column path set by `h2_self_shielding_path`
-  (`GrackleCooling:H2_self_shielding_path`): `l_shield = path/2`, with
-  `path = kernel_radius` (`gamma_K h`, the default) or `kernel_diameter`
-  (`2 gamma_K h`), so the default gives `l_shield = gamma_K h / 2` and
-  `kernel_diameter` doubles that. The column depends on resolution.
-- 3: `l_shield` is the local Jeans length (4 pc in this setup).
+- `none`: no shielding.
+- `kernel_radius`: the column path is one kernel support radius, `gamma_K h`. Grackle's
+  length is half the path, `l_shield = gamma_K h / 2`. The column depends on resolution.
+- `kernel_diameter`: the path is `2 gamma_K h`, so `l_shield` doubles.
+- `Jeans` (default): `l_shield` is the local Jeans length (4 pc in this setup).
 
-SWIFT rejects mode 1, which needs neighbouring grid cells.
+Grackle's mode that needs neighbouring grid cells is not available in SWIFT.
 
 ## Metallicity and ionization
 Zero metallicity removes dust, so there is no H2 formation on grains, no
@@ -88,11 +86,11 @@ config=thin  run_name=thin  ./run.sh
 config=thick run_name=thick ./run.sh
 ```
 With a geajay build, add `library=geajay`: `run.sh` then reads `params_geajay.yml` and
-shields with the Jeans length (`h2_self_shielding=3` only). The run takes about five minutes on 8
+shields with the Jeans length (`h2_self_shielding=Jeans` only). The run takes about five minutes on 8
 threads. The thick run is 200 steps long (`run.sh` passes `-n 199` for it by default);
 set `extra_swift_args=""` to run to `time_end` instead.
-Add `h2_self_shielding=0` for the unshielded reference, or
-`h2_self_shielding=2` for the kernel-length column. Resolution is set
+Add `h2_self_shielding=none` for the unshielded reference, or
+`h2_self_shielding=kernel_radius` for the kernel-length column. Resolution is set
 by `level` (`N = (2**level)**3` gas particles) and `gas_mass` (Msun). Change
 them together to keep the box size: `level=5 gas_mass=0.1` (the default)
 and `level=6 gas_mass=0.0125` give the same 5.1 pc box. Level 5 is the
@@ -109,8 +107,8 @@ For a geajay run (`library=geajay`), set `H2_SHIELDING_LIBRARY=geajay` (default
 `grackle`) when you run the check: the libraries differ in the column,
 `N_H2 = 2 n_H2 l` for Grackle and `n_H2 l` for geajay, and in the Doppler mass,
 `m_H` and `2 m_H`.
-Pass the run's `--h2-self-shielding` (0, 2 or 3) and, for mode 2,
-`--h2-self-shielding-path`, and check a mode-0 run
+Pass the run's `--h2-self-shielding` (`none`, `kernel_radius`, `kernel_diameter` or `Jeans`,
+the default), and check a `none` run
 with `--config thin`, since no shielding applies. For `thin`, the median relative
 error on the H2 abundance must be at most 8% where the predicted
 destruction reaches two e-folds. For `thick`, the measured ratio of the

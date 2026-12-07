@@ -88,7 +88,7 @@ void radiation_first_init_part(struct part *restrict p) {
   fd->rho_prev = 1.0f;
   fd->dt_prev = 0.f;
   fd->ISRF_packet_transport = 0;
-  fd->ISRF_H2_line_absorption = 0;
+  fd->ISRF_LW_dissociation_bits = 0;
   /* An LW field of the ICs has no source: it dissociates at the constant. */
   fd->LW_dissociating_u = fd->isrf_moment[ISRF_MOMENT_LW].u;
   fd->H2_column_per_length = 0.f;
@@ -118,9 +118,10 @@ static void radiation_set_part_transport(struct part *p,
                                          const struct engine *e) {
   struct feedback_part_data *fd = &p->feedback_data;
   fd->ISRF_packet_transport = e->feedback_props->ISRF_propagation;
-  fd->ISRF_H2_line_absorption =
-      (e->feedback_props->ISRF_H2_line_absorption ? RADIATION_ISRF_H2_LINES
-                                                  : 0) |
+  fd->ISRF_LW_dissociation_bits =
+      (e->feedback_props->ISRF_H2_transported_column
+           ? RADIATION_ISRF_H2_TRANSPORTED_COLUMN
+           : 0) |
       (e->feedback_props->ISRF_packet_constants.LW_population_track
            ? RADIATION_ISRF_LW_POPULATION
            : 0);
@@ -142,10 +143,10 @@ static void radiation_set_part_transport(struct part *p,
  * @param e The #engine.
  * @param set_fit Also set the fit (exponent, line width, velocity limit)?
  */
-static void radiation_cache_H2_line_absorption(struct part *p,
-                                               const struct xpart *xp,
-                                               const struct engine *e,
-                                               const int set_fit) {
+static void radiation_cache_H2_transported_column(struct part *p,
+                                                  const struct xpart *xp,
+                                                  const struct engine *e,
+                                                  const int set_fit) {
   struct feedback_part_data *fd = &p->feedback_data;
   double X_H2 = 0., mu = 0., T = 0.;
 #if defined(GEAR_COOLING) && COOLING_NETWORK > 1
@@ -224,10 +225,12 @@ void radiation_snapshot_part_propagation(struct part *p, const struct xpart *xp,
 
   /* The fit is frozen over the particle's step (#H2_shielding_exponent). A
      particle with no fit yet takes it before its test beams and its merge. */
-  const int with_lines = e->feedback_props->ISRF_H2_line_absorption;
+  const int with_transported_column =
+      e->feedback_props->ISRF_H2_transported_column;
   const int first_fit =
-      with_lines && !(p->feedback_data.H2_line_width_km_s > 0.f);
-  if (with_lines) radiation_cache_H2_line_absorption(p, xp, e, first_fit);
+      with_transported_column && !(p->feedback_data.H2_line_width_km_s > 0.f);
+  if (with_transported_column)
+    radiation_cache_H2_transported_column(p, xp, e, first_fit);
 
   /* Physical time since the last merge. Can be exactly 0 before its first
    * step: cached unfloored so readers can detect that case. */
@@ -278,10 +281,10 @@ void radiation_snapshot_part_propagation(struct part *p, const struct xpart *xp,
                            packet_constants);
     radiation_packet_reset_field_mean(p);
 
-    if (with_lines && !first_fit) {
+    if (with_transported_column && !first_fit) {
       const float old_alpha = p->feedback_data.H2_shielding_exponent;
       const float old_b5 = p->feedback_data.H2_line_width_km_s;
-      radiation_cache_H2_line_absorption(p, xp, e, /*set_fit=*/1);
+      radiation_cache_H2_transported_column(p, xp, e, /*set_fit=*/1);
       if (p->feedback_data.H2_shielding_exponent != old_alpha ||
           p->feedback_data.H2_line_width_km_s != old_b5)
         radiation_packet_line_refit(p, old_alpha, old_b5);

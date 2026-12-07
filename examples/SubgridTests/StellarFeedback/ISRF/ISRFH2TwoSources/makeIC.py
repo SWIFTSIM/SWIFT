@@ -102,6 +102,8 @@ def main():
         slab_x_kpc=[x0, x1],
         n_h2_clear_cm3=n_clear,
         n_h2_slab_cm3=n_clear * o.contrast,
+        n_atom_clear_cm3=o.rho,
+        contrast=o.contrast,
         n_gas=n,
     )
     print(f"Box {box:.4f} kpc, {n} gas, stars {o.stars}")

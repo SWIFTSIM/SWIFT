@@ -72,7 +72,7 @@ enum cooling_uv_self_shielding {
 
 /**
  * @brief What the geajay H2 self-shielding factor multiplies
- * (set from GEARFeedback:ISRF_H2_line_absorption).
+ * (set from the transported column choice of GeajayCooling:h2_self_shielding).
  *
  * The values are those of geajay_h2_transported_lw_shielding.
  */
@@ -85,7 +85,7 @@ enum cooling_transported_lw_shielding {
 
 /**
  * @brief Length of the H2 self-shielding column
- * (GeajayCooling:h2_shielding_length_method).
+ * (GeajayCooling:h2_self_shielding).
  *
  * The values 0 to 3 are those of geajay_h2_shielding_length_method. The value
  * hybrid_chimes exists only in SWIFT: geajay receives the length per particle,
@@ -94,7 +94,7 @@ enum cooling_transported_lw_shielding {
 enum cooling_h2_shielding_length {
   /*! No H2 self-shielding */
   cooling_h2_shielding_length_none = 0,
-  /*! Sobolev-like length (rejected at start-up) */
+  /*! Sobolev-like length (not selectable) */
   cooling_h2_shielding_length_Sobolev = 1,
   /*! Length supplied per particle */
   cooling_h2_shielding_length_given = 2,
@@ -402,23 +402,22 @@ struct cooling_function_data {
 
   /*! H2 self-shielding mode (chemistry_data.H2_self_shielding):
    * 0 = off, 2 = shielding length supplied per particle, the full column
-   * path set by h2_shielding_path (one kernel support radius
-   * kernel_gamma * h, physical, by default), 3 = local Jeans length
-   * (computed internally by geajay).
-   * Mode 1 (Sobolev-like, differences neighbouring grid cells) is rejected
-   * at start-up, since SWIFT calls geajay on a single particle. Unrelated
+   * path, 3 = local Jeans length (computed internally by geajay).
+   * Mode 1 (Sobolev-like, differences neighbouring grid cells) is not
+   * selectable, since SWIFT calls geajay on a single particle. Unrelated
    * to uv_self_shielding above, which is a separate field
    * gating UV-background self-shielding. */
   enum cooling_h2_shielding_length h2_shielding_length_method;
 
   /*! What the geajay H2 self-shielding factor multiplies
-   * (set from GEARFeedback:ISRF_H2_line_absorption). Forwarded to geajay when
-   * the library has the option. */
+   * (set from the transported column choice of
+   * GeajayCooling:h2_self_shielding). Forwarded to geajay when the library has
+   * the option. */
   enum cooling_transported_lw_shielding h2_transported_lw_rate_shielding;
 
-  /*! Mode-2 H2 shielding path in kernel support radii kernel_gamma * h: 1
-   * for "kernel_radius" (default), 2 for "kernel_diameter"
-   * (GeajayCooling:h2_shielding_path). The length handed to geajay is
+  /*! Mode-2 H2 shielding path in kernel support radii kernel_gamma * h
+   * (physical): 1 for "kernel_radius", 2 for "kernel_diameter". The length
+   * handed to geajay is
    * this path, and geajay forms N_H2 = n_H2 l from it. The dust column of the
    * backgrounds uses the same path. 1 for "sobolev", where it is the
    * cap above the floor. */
@@ -426,7 +425,7 @@ struct cooling_function_data {
 
   /*! Is the mode-2 length the Sobolev length rho / |grad rho| of the gas,
    * between the particle spacing h / eta and one kernel support radius
-   * (GeajayCooling:h2_shielding_path: sobolev)? */
+   * (the sobolev length of GeajayCooling:h2_self_shielding)? */
   int h2_shielding_sobolev;
 
   /*! Source of the length of the column shielding, with the method 4

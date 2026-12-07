@@ -31,6 +31,7 @@
 #define _GNU_SOURCE
 
 /* Config parameters. */
+/* clang-format off */
 #include <config.h>
 
 /* System headers. */
@@ -50,6 +51,7 @@
 /* geajay library headers. */
 #include "geajay_cosmic_ray.h"
 #include "geajay_options.h"
+/* clang-format on */
 
 /* ---- dump of an options struct ---------------------------------------- */
 #define P_INT(n) printf("LIB %s=%d\n", #n, o->n);
@@ -60,9 +62,11 @@
 
 static void dump_options(const char *via, const geajay_options *o) {
   printf("LIBPATH %s\n", via);
+  /* clang-format off */
 #include "geajay_options_fields.def"
 /* The print order is part of the output: keep this order. */
 #include "geajay_background_fields.def"
+  /* clang-format on */
 }
 
 static void dump_chemistry(const geajay_chemistry_data *c) {

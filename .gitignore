@@ -38,6 +38,7 @@ doc/man/
 doc/Doxyfile
 doc/RTD/source/SubgridModels/*/*.png
 doc/RTD/source/TimeStepping/figures/*.png
+doc/RTD/source/Task/figures/*.png
 doc/RTD/source/RadiativeTransfer/full_dependency_graph_RT.png
 
 examples/*/*/*.xmf
@@ -223,6 +224,7 @@ tests/test125cellsInactive.sh
 tests/testParser.sh
 tests/testReading.sh
 tests/testNeutrinoCosmology.sh
+tests/testNeighbourRecursion.sh
 tests/testSelectOutput.sh
 tests/unused_parser_output.yml
 tests/used_parser_output.yml
@@ -483,6 +485,7 @@ black_formatting_env
 
 # vscode
 *.json
+!examples/SubgridTests/StellarFeedback/ISRF/ISRFH2Front*/ref_*.json
 
 # YouCompleteMe
 .ycm_extra_conf.py

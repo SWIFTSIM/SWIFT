@@ -466,10 +466,10 @@ INLINE static int feedback_read_particles(struct part *parts,
  * @param xparts The extended data particle array.
  * @param list The list of i/o properties to write.
  * @param with_cosmology Are we running with cosmology switched on?
- * @param feedback_props The #feedback_props. The H2 line absorption fields are
- * written only if it is on. NULL lists every field, as the field-list
- * tools need; the stand-alone FoF tool passes none, so a gas snapshot of it
- * would carry these fields with their default values.
+ * @param feedback_props The #feedback_props. The fields of the transported H2
+ * column are written only if it is on. NULL lists every field, as the
+ * field-list tools need; the stand-alone FoF tool passes none, so a gas
+ * snapshot of it would carry these fields with their default values.
  *
  * @return Returns the number of fields to write.
  */
@@ -514,7 +514,7 @@ __attribute__((always_inline)) INLINE static int feedback_write_particles(
       "RT schemes' PhotonEnergies, which are raw per-group energies, not "
       "mass-specific and not band-prefixed. DOUBLE: see LWSpecificEnergies.");
 
-  if (feedback_props == NULL || feedback_props->ISRF_H2_line_absorption ||
+  if (feedback_props == NULL || feedback_props->ISRF_H2_transported_column ||
       feedback_props->ISRF_packet_constants.LW_population_track) {
     list[num++] = io_make_output_field_convert_part(
         "LWDissociatingSpecificEnergies", DOUBLE, 1,
@@ -538,16 +538,15 @@ __attribute__((always_inline)) INLINE static int feedback_write_particles(
         "Lyman-Werner-band specific energy of the light that crosses the "
         "particle itself, before the kernel mean that gives "
         "LWSpecificEnergies (equal to it with "
-        "GEARFeedback:ISRF_cooling_reads_own_field 1). Physical.");
+        "GEARFeedback:ISRF_cooling_field: own_field). Physical.");
 
     list[num++] = io_make_output_field_convert_part(
         "LWOwnDissociatingSpecificEnergies", FLOAT, 1,
         UNIT_CONV_ENERGY_PER_UNIT_MASS, 0.f, parts, xparts,
         convert_part_u_LW_dissociating_own,
         "LWOwnSpecificEnergies weighted by the H2 line transmission, "
-        "the input of LWDissociatingSpecificEnergies: its kernel mean by "
-        "default, or replaced by GEARFeedback:ISRF_cooling_dissociating_input. "
-        "Physical.");
+        "from which GEARFeedback:ISRF_cooling_field forms "
+        "LWDissociatingSpecificEnergies. Physical.");
 
     list[num++] = io_make_output_field_convert_part(
         "LWLineH2ColumnDensities", DOUBLE, 1, UNIT_CONV_INV_AREA, 0.f, parts,
@@ -566,7 +565,7 @@ __attribute__((always_inline)) INLINE static int feedback_write_particles(
         "particle spacing and the kernel support radius, from the last "
         "gradient loop of the particle. "
         "Times the scale factor, the H2 self-shielding length of "
-        "GeajayCooling:h2_shielding_path: sobolev.");
+        "GeajayCooling:h2_self_shielding with the sobolev length.");
 
 #ifdef SWIFT_DEBUG_CHECKS_ISRF
   list[num++] = io_make_output_field_convert_part(
@@ -725,7 +724,7 @@ __attribute__((always_inline)) INLINE static int feedback_write_particles(
       "PacketSlotInboxDirections", FLOAT, 3 * RADIATION_PACKET_SLOTS,
       UNIT_CONV_NO_UNITS, 0.f, parts, xparts,
       convert_part_packet_slot_inbox_directions,
-      "Unit direction from the energy-weighted mean origin of the inbox of "
+      "Unit direction from the LW-weighted mean origin of the inbox of "
       "each reception slot to the particle: slot 0 first, then x, y, z. Zero "
       "for an empty inbox.");
 #endif /* SWIFT_DEBUG_CHECKS_ISRF */

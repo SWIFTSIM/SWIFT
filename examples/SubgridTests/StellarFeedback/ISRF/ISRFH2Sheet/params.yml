@@ -61,6 +61,7 @@ GEARChemistry:
 
 GeajayCooling:
   dust_to_gas_model: linear                    # Dust-to-gas ratio proportional to Z: dust opacity and H2 formation on dust scale with Z
+  photoelectric_heating_model: constant_efficiency # Photoelectric efficiency 0.05 (Wolfire et al. 1995 Eq. 1)
   cloudy_table_file: CloudyData_UVB=HM2012.h5  # Name of the Cloudy table
   primordial_chemistry_network: H_He_H2        # H2 is tracked
   with_uv_background: 0                        # No metagalactic background: the stars are the only LW sources
@@ -70,7 +71,7 @@ GeajayCooling:
   with_radiative_cooling: 0                    # The chemistry evolves, the internal energy stays: the gas stays at rest
   solver: 1                                    # Accurate solver
   thermal_time_myr: 0                          # No adiabatic-cooling time after a feedback event
-  h2_shielding_length_method: Jeans            # Not used for the transported light (ISRF_H2_line_absorption: 1)
+  h2_self_shielding: transported_column_background_Jeans # H2 lines shield the starlight; the background length is Jeans
   initial_h2i_to_h_ratio: 1e-6                 # Atomic start
   initial_hii_to_h_ratio: 1e-8                 # Residual ionization keeps H2 formation through H- negligible
 
@@ -88,9 +89,7 @@ GEARFeedback:
   HII_couple_ionization_rate: 0                             # No ionization rate to the cooling
   with_interstellar_radiation_field: 1                      # ISRF feedback master switch
   ISRF_propagation: 1                                       # Transport the ISRF from the stars
-  ISRF_H2_line_absorption: 1                                # The H2 lines absorb the LW band along the packet path
   ISRF_LW_population_dissociation: 1                        # Each star dissociates at the rate of its own LW spectrum
-  ISRF_cooling_reads_own_field: 0                           # 0: the cooling reads the kernel mean, 1: the particle's own light
   ISRF_packet_light_speed: cap
 
 Stars:

@@ -47,7 +47,10 @@ run() {
   if [ "$no_dtg_key" != 1 ] && [[ "$extra" != *dust_to_gas_model* ]]; then
     extra="dust_to_gas_model: linear${extra:+;}$extra"
   fi
-  awk -v extra="$extra" '/^  dust_to_gas_model:/ {next} {print} /^GeajayCooling:/ {n = split(extra, a, ";"); for (i = 1; i <= n; i++) if (a[i] != "") print "  " a[i]}' \
+  # a case that names an H2 shielding replaces the one of the fixture
+  local drop='^  dust_to_gas_model:'
+  [[ "$extra" == *h2_self_shielding* ]] && drop="$drop|^  h2_self_shielding:"
+  awk -v extra="$extra" -v drop="$drop" '$0 ~ drop {next} {print} /^GeajayCooling:/ {n = split(extra, a, ";"); for (i = 1; i <= n; i++) if (a[i] != "") print "  " a[i]}' \
     "$fixture"/coolingBox.yml > "$dir"/coolingBox.yml
   # metallicity, when set, replaces GEARChemistry:initial_metallicity
   [ -n "$metallicity" ] &&
@@ -161,7 +164,7 @@ expect_refused dtg_missing_recomb "GeajayCooling:dust_to_gas_model is required" 
 expect_refused dtg_missing_pe "GeajayCooling:dust_to_gas_model is required" "photoelectric_heating_model: constant_efficiency"
 
 # The per_band dust attenuation counts as a dust switch of the module.
-attenuation_only="background_mode: per_band;isrf_background_model: constant;isrf_background_habing: 1;isrf_from_field: 1;h2_shielding_length_method: given_length;dust_background_attenuation: per_band"
+attenuation_only="background_mode: per_band;isrf_background_model: constant;isrf_background_habing: 1;isrf_from_field: 1;h2_self_shielding: kernel_radius;dust_background_attenuation: per_band"
 expect_refused dtg_missing_attenuation "GeajayCooling:dust_to_gas_model is required" "$attenuation_only"
 no_dtg_key=0
 expect_ok dtg_given_attenuation dust_to_gas_model=0 "$attenuation_only"
@@ -169,7 +172,7 @@ expect_refused from_field_name "SWIFT has no per-particle dust field" "dust_to_g
 expect_refused from_field_values "linear (0) or remy_ruyer_2014 (1), got 2" "dust_to_gas_model: from_field"
 
 # The dust column of the per_band attenuation needs a given H2 shielding length.
-per_band="background_mode: per_band;isrf_background_model: constant;isrf_background_habing: 1;dust_background_attenuation: per_band;h2_shielding_length_method: given_length;isrf_from_field: 1;$basic"
+per_band="background_mode: per_band;isrf_background_model: constant;isrf_background_habing: 1;dust_background_attenuation: per_band;h2_self_shielding: kernel_radius;isrf_from_field: 1;$basic"
 expect_ok xs_default "local_dust_to_gas_ratio=0.00939" "$per_band"
 expect_refused xs_lw_nan "dust_cross_section_lw_cm2 must be a finite number >= 0, got nan" "$per_band;dust_cross_section_lw_cm2: nan"
 expect_refused xs_pe_nan "dust_cross_section_pe_cm2 must be a finite number >= 0, got nan" "$per_band;dust_cross_section_pe_cm2: nan"

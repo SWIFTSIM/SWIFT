@@ -109,10 +109,9 @@ struct feedback_part_data {
 
   /*! LW specific energy weighted by the H2 line transmission, the fraction of
       the dissociation rate that the lines let through. The kernel mean of the
-      packet field, the own value with
-      GEARFeedback:ISRF_cooling_reads_own_field 1, or the input of
-      GEARFeedback:ISRF_cooling_dissociating_input. Written with #isrf_moment,
-      read for the H2 dissociation rate with H2 line absorption on. */
+      packet field, or the value that GEARFeedback:ISRF_cooling_field selects.
+      Written with #isrf_moment,
+      read for the H2 dissociation rate with the transported H2 column on. */
   double LW_dissociating_u;
 
   /*! H2 column per unit internal length of path, in cm^-2, of the gas of this
@@ -178,16 +177,18 @@ struct feedback_part_data {
   char ISRF_log_mean_transmission_input;
 
   /*! Bits of the LW dissociation transport, set at the drift:
-      #RADIATION_ISRF_H2_LINES (#feedback_props.ISRF_H2_line_absorption) and
+      #RADIATION_ISRF_H2_TRANSPORTED_COLUMN (the switch
+      #feedback_props.ISRF_H2_transported_column) and
       #RADIATION_ISRF_LW_POPULATION
       (#radiation_packet_constants.LW_population_track).
       Any bit set turns on the dissociating energy bookkeeping. Read through
-      #feedback_part_has_H2_lines and #feedback_part_tracks_LW_dissociating. */
-  char ISRF_H2_line_absorption;
+      #feedback_part_has_H2_transported_column and
+      #feedback_part_tracks_LW_dissociating. */
+  char ISRF_LW_dissociation_bits;
 
   /*! H2 column in cm^-2 of the own LW light, weighted by its dissociating
       energy, from the end of the gradient loop. 0 without dissociating light
-      or without H2 line absorption. */
+      or without the transported H2 column. */
   float LW_line_H2_column;
 
   /*! Natural log of the H2 transmission of the own light of this step, own
@@ -218,8 +219,8 @@ struct feedback_part_data {
   /* With 10 chemistry elements, #LW_line_H2_column,
      #ISRF_log_mean_transmission_input and the fields after them keep
      sizeof(struct part) at 4256 B. Other builds can still reach 4096 B, where
-     a stride was measured to cost 7 per cent more CPU time without H2 line
-     absorption; the start-up refuses that with H2 line absorption on
+     a stride was measured to cost 7 per cent more CPU time without the
+     transported H2 column; the start-up refuses that with the column on
      (#feedback_props_init). */
 #endif
 };
