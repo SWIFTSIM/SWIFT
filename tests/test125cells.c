@@ -655,8 +655,8 @@ void swift_step(struct runner *r, struct cell **cells,
 
           const ticks sub_tic = getticks();
 
-          runner_dopair2_branch_force(r, main_cell, cj,
-                                      /*h_lo=*/0.f, /*h_hi=*/FLT_MAX);
+          runner_dopair2_branch_force(r, main_cell, cj, /*h_lo=*/0.f,
+                                      /*h_hi=*/FLT_MAX);
 
           timings[ctr++] += getticks() - sub_tic;
         }

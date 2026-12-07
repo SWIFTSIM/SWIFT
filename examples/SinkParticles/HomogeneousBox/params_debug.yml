@@ -75,6 +75,7 @@ GrackleCooling:
   cmb_temperature_floor: 1                             # Grackle's internal CMB temperature floor on or off (Default: 1)
   agora_cmb_temperature_floor: 0                       # AGORA redshift-dependent CMB floor T_CMB,0 (1+z) applied by SWIFT (Default: 0)
   HydrogenFractionByMass: 0.76                         # Hydrogen mass fraction (Default: 0.76)
+  photoelectric_heating_efficiency: constant           # With the ISRF on: constant (0.05) or wolfire1995 (Default: constant)
 
   # Self-shielding.
   self_shielding_method: -1                            # Continuum self-shielding: -1 GEAR, 0 none, 1 to 3 Grackle (Default: 0)
@@ -89,7 +90,7 @@ GrackleCooling:
 
 GeajayCooling:
   dust_to_gas_model: linear                      # Dust-to-gas ratio model (required): linear or remy_ruyer_2014
-  h2_shielding_length_method: Jeans                    # H2 self-shielding length: none, given_length or Jeans. Set Jeans or given_length when the ISRF is on and H2 is tracked
+  h2_self_shielding: Jeans                             # H2 self-shielding of the background and the starlight
   cloudy_table_file: CloudyData_UVB=HM2012_high_density.h5 # Name of the Cloudy table
   with_uv_background: 0                                # Enable or not the UV background
   redshift: -1                                         # Redshift to use (-1 means time based redshift)
@@ -121,8 +122,8 @@ GEARFeedback:
   with_interstellar_radiation_field: 0                     # ISRF master switch: photoelectric heating + dust chemistry (any Grackle mode); H2 photodissociation additionally needs COOLING_GRACKLE_MODE > 1
                                                            # (grackle_2 or grackle_3). 1: on, 0: off. (Default: 0)
   ISRF_propagation: 0                                       # 1: transport the ISRF from the stars (needs --with-chealpix), 0: dose added at once
-  ISRF_extinction_path: pair_separation                     # Receiver-side LW/PE dust extinction column path: the star-to-particle separation of each injected pair (default)
-  ISRF_extinction_path_in_kernel_radii: 1.0                 # Extinction path length, in kernel support radii. Read only when ISRF_extinction_path is constant_kernel_path. (Default: 1.0)
+  ISRF_dust_extinction_path: pair_separation                # Receiver-side LW/PE dust extinction column path: the star-to-particle separation of each injected pair (default)
+  ISRF_dust_extinction_path_in_kernel_radii: 1.0            # Extinction path length, in kernel support radii. Read only when ISRF_dust_extinction_path is constant_kernel_path. (Default: 1.0)
   with_photoionization:          0                         # Whether to run with the subgrid photoionization model to mimick Strömgren sphere. 1: Run with photoionization, 0: Run without. (Default: 0)
   HII_min_density_Hpcm3: 1                  # Minimal density to consider a particle eligible for HII ionization (in nucleons/cm^3: the density divided by the proton mass)
   HII_max_age_Myr:        50                        # Age (in Myr) at which stars stop doing HII ionization. This is particularly relevant for the SSP star particles. (Default: 50)

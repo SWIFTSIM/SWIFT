@@ -21,9 +21,9 @@ run_name=${run_name:=""}
 extra_args=${extra_args:=""}                   # Further swift arguments, e.g. "-P Snapshots:delta_time:1e-5"
 
 # The cooling library is read from the binary's configure line.
-cooling_library=$(strings "$swift_bin" | grep -o 'with-cooling=[a-z_0-9]*' | head -1 | cut -d= -f2 || true)
+cooling_library=$("$swift_bin" -h | grep 'Config. options' | grep -o 'with-cooling=[a-z_0-9]*' | cut -d= -f2 || true)
 if [ -z "$cooling_library" ]; then
-    echo "No with-cooling= string in $swift_bin: set swift_bin to a swift binary built from this tree." >&2
+    echo "No with-cooling= in the configure line of $swift_bin: set swift_bin to a swift binary built from this tree." >&2
     exit 1
 fi
 params_file=params.yml

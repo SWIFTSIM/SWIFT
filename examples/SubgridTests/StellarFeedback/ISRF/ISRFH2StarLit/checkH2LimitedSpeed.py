@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the H2 line absorption of the ISRF transport at a limited light speed.
+"""Check the transported H2 column of the ISRF at a limited light speed.
 
 All checks read runs of the star-lit box (`ISRFH2StarLit`) with `ISRF_packet_light_speed: cap`,
 a non-periodic box and `--temperature` instead of `--cooling`. The cooling is initialised but never
@@ -133,7 +133,6 @@ def last_snapshot_index(run: str) -> int:
 def premise_parameters(params: Dict[str, str], rep: Report, log_path: str) -> None:
     """Void the run unless the parameters are those of a limited-speed, frozen-species leg."""
     wanted = [
-        ("GEARFeedback:ISRF_H2_line_absorption", "1", None),
         ("GEARFeedback:with_photoionization", "0", "0"),
         ("GEARFeedback:HII_couple_ionization_rate", "0", "0"),
         ("GEARFeedback:with_stellar_wind_feedback", "0", None),
@@ -142,6 +141,8 @@ def premise_parameters(params: Dict[str, str], rep: Report, log_path: str) -> No
         ("InitialConditions:periodic", "0", None),
     ]
     bad = [k for k, v, d in wanted if not base.param_equals(params, k, v, d)]
+    if not base.has_transported_column(params):
+        bad.append("GeajayCooling:h2_self_shielding")
     if bad:
         raise GateExit(
             EXIT_VOID, f"void run, premise parameters not as required: {bad}"
@@ -157,7 +158,7 @@ def premise_parameters(params: Dict[str, str], rep: Report, log_path: str) -> No
         )
     rep.info(
         "premise parameters",
-        "HII, winds, SN off, cap light speed, isolated box, line absorption on",
+        "HII, winds, SN off, cap light speed, isolated box, transported column on",
     )
 
 

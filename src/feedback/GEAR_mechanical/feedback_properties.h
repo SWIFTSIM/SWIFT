@@ -117,7 +117,7 @@ struct feedback_props {
   /*! Do the H2 lines absorb the Lyman-Werner light along its path? The packet
    * carries the H2 column it crossed and the H2 dissociation rate is read
    * from the dissociating part of the light. Needs ISRF_propagation. */
-  char ISRF_H2_line_absorption;
+  char ISRF_H2_transported_column;
 
   /*! Band-edge weights lambda_E(PE), lambda_E(LW), lambda_N(LW). Never 0 or
    * 1. */
@@ -125,15 +125,16 @@ struct feedback_props {
   double band_edge_weight_lw;
   double band_edge_photon_weight_lw;
 
-  /*! Active #isrf_extinction_path_mechanism. */
-  char ISRF_extinction_path_mechanism;
+  /*! Active #isrf_dust_extinction_path_mechanism. */
+  char ISRF_dust_extinction_path_mechanism;
 
-  /*! Path R of #isrf_extinction_path_constant_kernel_path, in kernel support
-   * radii. Only parsed for that mechanism. */
-  float ISRF_extinction_path_in_kernel_radii;
+  /*! Path R of #isrf_dust_extinction_path_constant_kernel_path, in kernel
+   * support radii. Only parsed for that mechanism. */
+  float ISRF_dust_extinction_path_in_kernel_radii;
 
-  /*! Temperature cap in K of #isrf_extinction_path_temperature_capped_jeans. */
-  float ISRF_extinction_jeans_temperature_cap_K;
+  /*! Temperature cap in K of
+   * #isrf_dust_extinction_path_temperature_capped_jeans. */
+  float ISRF_dust_extinction_jeans_temperature_cap_K;
 
   /*! Margin `f_dt` of the step bound `f_dt a h_i / v` of the packet transport
    * with the fixed light speed, see feedback_props_init() for its range. */

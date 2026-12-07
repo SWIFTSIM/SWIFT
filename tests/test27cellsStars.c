@@ -160,7 +160,8 @@ struct cell *make_cell(size_t n, size_t n_stars, double *offset, double size,
 
         spart->time_bin = 1;
 
-#if defined(FEEDBACK_GEAR) || defined(FEEDBACK_AGORA)
+#if defined(FEEDBACK_GEAR) || defined(FEEDBACK_AGORA) || \
+    defined(FEEDBACK_GEAR_MECHANICAL)
         /* These modules gate the stars density loop on this flag, and a
            zeroed star never sets it, so both the loop and the brute-force
            reference would skip every star. Flagging a deterministic half of

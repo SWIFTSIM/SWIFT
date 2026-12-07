@@ -342,4 +342,5 @@ EXTRA_DIST = testReading.sh makeInput.py testActivePair.sh \
              testGeajayCosmicRaysFire2Cosmology.sh testGeajayDustToGasRatios.sh \
              testGeajayCosmicRayRecipe.c testGeajayCosmicRayRecipe.sh \
              testGeajayRadiativeCoolingKey.sh \
-             testGeajayKeys.yml testGeajayStatusFlagsAndRestart.sh
+             testGeajayKeys.yml testGeajayStatusFlagsAndRestart.sh \
+             testNeighbourRecursion.sh makeNeighbourRecursionIC.py neighbourRecursion.yml

@@ -42,6 +42,13 @@
  */
 #include <config.h>
 
+/* NaN and infinity are fed to the functions on purpose */
+#ifdef __clang__
+#if __has_warning("-Wnan-infinity-disabled")
+#pragma clang diagnostic ignored "-Wnan-infinity-disabled"
+#endif
+#endif
+
 /* Some standard headers. */
 #include <fenv.h>
 #include <math.h>

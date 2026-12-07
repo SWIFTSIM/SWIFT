@@ -716,9 +716,8 @@ GrackleCooling:
   thermal_time_myr: 5                          # Time (in Myr) for adiabatic cooling after a feedback event.
   self_shielding_method: -1                    # (optional) Grackle (1->3 for Grackle's ones, 0 for none and -1 for GEAR)
   self_shielding_threshold_atom_per_cm3: 0.007 # Required only with GEAR's self shielding. Density threshold of the self shielding
-  H2_self_shielding: 0                         # (optional) H2 self-shielding mode: 0 = off, 2 = column set by H2_self_shielding_path, 3 = local Jeans length. Mode 1 is rejected.
-                                                # Use 2 or 3 with the ISRF and primordial_chemistry >= 2, or the Lyman-Werner field is unshielded (start-up warning). (Default: 0)
-  H2_self_shielding_path: kernel_radius        # (optional) Mode 2 only: H2 column path, kernel_radius = kernel_gamma h or kernel_diameter = 2 kernel_gamma h. Any other value is an error. (Default: kernel_radius)
+  H2_self_shielding: none                      # How H2 shields itself from all the Lyman-Werner light: none, kernel_radius (kernel_gamma h), kernel_diameter or Jeans (local Jeans length). Numbers are refused.
+                                                # Required with the ISRF and primordial_chemistry >= 2, where none leaves the H2 unshielded (start-up warning). The transported column needs the geajay cooling. (Default: none)
   cmb_temperature_floor: 1                     # (optional) Enable/disable Grackle's internal CMB temperature floor
   agora_cmb_temperature_floor: 0               # (optional) Enable/disable the AGORA redshift-dependent CMB temperature floor (T_CMB,0 * (1+z), applied by SWIFT rather than internally by Grackle)
   maximal_density_Hpcm3:   1e4                 # Maximal density (in hydrogen atoms/cm^3) for cooling. Higher densities are floored to this value to ensure
@@ -788,17 +787,14 @@ GeajayCooling:
   uv_shielding_length_factor: 1                # (optional) Factor R_sh on the length, above 0 (default: 1)
   uv_shielding_path: kernel_radius             # (optional) Read only with uv_shielding_length_method: given_length. Path in kernel support radii: kernel_radius or kernel_diameter (default: kernel_radius)
   # uv_shielding_threshold_nucleon_per_cm3: 0.007 # Required only with uv_self_shielding: density_threshold. Nucleon density rho / m_p [cm^-3] above which the UV background is switched off
-  h2_shielding_length_method: none             # (optional) H2 self-shielding length: none, given_length (the full path
-                                               # below, N_H2 = n_H2 * path), Jeans (local Jeans length) or hybrid_chimes
-                                               # (HYBRID-CHIMES length per particle), or 0, 2, 3, 4 (default: none).
-                                               # The grid Sobolev length of geajay (1) is not supported: use given_length with h2_shielding_path: sobolev.
-                                               # With GEARFeedback:with_interstellar_radiation_field on and primordial_chemistry_network H_He_H2 or above, none leaves the H2 unshielded
-                                               # against the local LW rate and the run warns: set given_length or Jeans for an ISRF run.
-                                               # With GEARFeedback:ISRF_H2_line_absorption 1 the length shields only the background rate: the packet column shields the transported rate, so the kernel-radius length does not act on it.
-  h2_shielding_path: kernel_radius             # (optional) Path for given_length, also the path of the dust column of the backgrounds: kernel_radius (kernel_gamma * h),
-                                               # kernel_diameter, or sobolev (rho / |grad rho| of the gas, at least the particle spacing h / resolution_eta and at most kernel_gamma * h;
-                                               # the dust column of the backgrounds then uses it too; needs --with-feedback=GEAR with the isrf part, a hydro scheme with a gradient loop and the feedback on) (default: kernel_radius)
-  h2_hybrid_chimes_factor: 0.5                 # (optional) Read only with h2_shielding_length_method: hybrid_chimes. Factor R_sh on the HYBRID-CHIMES length, above 0 (default: 0.5)
+  h2_self_shielding: none                      # How H2 shields itself from the Lyman-Werner light. No default when the network tracks H2. A length shields the background and the starlight with one factor:
+                                               # kernel_radius (kernel_gamma h), kernel_diameter, sobolev (rho / |grad rho|, from h / resolution_eta to kernel_gamma h), Jeans (local Jeans length)
+                                               # or hybrid_chimes (HYBRID-CHIMES length, h2_hybrid_chimes_* keys). none: no H2 self-shielding.
+                                               # transported_column_background_<length or none>: the H2 column that the light packets carry shields the starlight and the H2 lines absorb light on that path; the named length shields the background.
+                                               # Needs geajay, an H2 network, the ISRF and GEARFeedback:ISRF_propagation 1. With the transported column, see GEARFeedback:ISRF_cooling_field.
+                                               # sobolev needs --with-feedback=GEAR with the isrf part, a hydro scheme with a gradient loop and the feedback on.
+                                               # With dust_background_attenuation: per_band the background length is also the dust path of the backgrounds: Jeans and none are refused there.
+  h2_hybrid_chimes_factor: 0.5                 # (optional) Read only when h2_self_shielding names hybrid_chimes. Factor R_sh on the HYBRID-CHIMES length, above 0 (default: 0.5)
   h2_hybrid_chimes_turbulent_velocity_km_per_s: 6 # (optional) Read only with hybrid_chimes. 1D turbulent velocity of the column [km/s], 0 or above (default: 6)
   h2_hybrid_chimes_max_length_low_z_kpc: 50    # (optional) Read only with hybrid_chimes. Cap of the length at low redshift [kpc], 0 for no cap (default: 50)
   h2_hybrid_chimes_max_length_high_z_kpc: 10   # (optional) Read only with hybrid_chimes. Cap of the length at high redshift [kpc], 0 for no cap (default: 10)
@@ -910,7 +906,7 @@ GeajayCooling:
   # lw_rates_file: CloudyData_UVB=HM2012.h5      # (optional) Read only with background_mode: per_band. HDF5 file of the Lyman-Werner band (k27, k28, k31). Needs lw_background_model: uv_table or a Brown
                                                # model. Leave the line out to use uv_rates_file (default: uv_rates_file)
   # isrf_rates_file: CloudyData_UVB=HM2012.h5    # (optional) Read only with background_mode: per_band. HDF5 file of the background G_0. Needs isrf_background_model: uv_table. Leave the line out to use uv_rates_file (default: uv_rates_file)
-  dust_background_attenuation: none            # (optional) Read only with background_mode: per_band. Dust attenuation of the backgrounds: none or per_band; per_band needs h2_shielding_length_method: given_length (default: none)
+  dust_background_attenuation: none            # (optional) Read only with background_mode: per_band. Dust attenuation of the backgrounds: none or per_band; per_band refuses an h2_self_shielding length Jeans or none (default: none)
   # The dust cross-sections per H nucleon set the dust attenuation exp(-sigma (D/D_sun) N_H) of the LW and PE backgrounds, with N_H the column of the H2 shielding. They do not change uv_self_shielding.
   # D is the dust-to-gas ratio of dust_to_gas_model, the one the heating uses.
   # Defaults: Kim et al. 2023, Table 3 (WD01 R_V = 3.1, per H nucleon, mu_H = 1.4). D/D_sun uses the reference dust-to-gas ratio 0.009387 (Grackle's) as Kim's Zd' = 1, which is 0.0081 by mass.
@@ -1097,9 +1093,9 @@ GEARFeedback:
                                                     # needs a lower value. (Default: 1)
   HII_max_age_Myr:        50                        # Age (in Myr) at which stars stop doing HII ionization. This is particularly relevant for the SSP star particles. (Default: 50)
   HII_rebuild_time_Myr:   0.1                             # Time between HII region rebuilds (Myr); also a star timestep
-                                                          # constraint. Negative: every step. A coarse value (0.5)
-                                                          # under-fills the region between rebuilds and shrinks the
-                                                          # front. (Default: 0.1)
+                                                          # constraint. Negative: every step. The region grows only
+                                                          # at a rebuild. A long value (0.5) gave a front that is
+                                                          # too small in a test. (Default: 0.1)
   HII_angular_nside:             0                        # HEALPix nside of the angular budget split: 0 = spherical, N>=1 = 12*N^2 pixels. Needs --with-chealpix and --with-number-of-hii-angular-pixels. (Default: 0)
   HII_random_cone_frame_per_star: 1                       # 1: rotate each star's HEALPix cone frame randomly, set by its ID, 0: cones fixed to the box axes. Ignored for HII_angular_nside 0. (Default: 1)
   HII_cone_frame_redraw_period:   0                       # With HII_random_cone_frame_per_star 1: N > 0 draws a new random frame every N HII passes of each star, 0 keeps the frame for the star's life. (Default: 0)
@@ -1117,15 +1113,17 @@ GEARFeedback:
   # ISRF (local interstellar radiation field: photoelectric heating and H2 photodissociation; --with-subgrid-radiation part isrf)
   with_interstellar_radiation_field: 0                    # Master switch of the ISRF module (photoelectric heating, H2 photodissociation). H2 photodissociation needs COOLING_GRACKLE_MODE > 1, or geajay with an H2 network. (Default: 0)
   ISRF_propagation:            0                           # 1: transport the ISRF from the stars (needs --with-chealpix), 0: a star adds its dose to the receivers at once. (Default: 0)
-  ISRF_H2_line_absorption:     0                           # 1: the H2 lines absorb the LW band along the packet path and the H2 dissociation rate follows the line transmission. Needs ISRF_propagation 1, an H2 network and geajay. (Default: 0)
   ISRF_LW_population_dissociation: 1                      # 1: each star dissociates H2 at the rate of its own LW spectrum, from L_LW_dissociating in the yields table. 0, or a table without it: the constant rate per unit LW energy. (Default: 1)
-  ISRF_cooling_reads_own_field: 0                         # 1: own field (needs ISRF_propagation 1), 0: kernel mean (cooling input). (Default: 0)
-  ISRF_cooling_dissociating_input: kernel_mean            # Dissociating LW energy the cooling reads: kernel_mean; own_transmission (mean energy times own transmission);
-                                                          # log_mean_transmission (clipped log mean). The last two need ISRF_H2_line_absorption 1 and
-                                                          # ISRF_cooling_reads_own_field 0; log_mean_transmission also needs ISRF_packet_read_mean_time_Myr 0. (Default: kernel_mean)
-  ISRF_extinction_path: pair_separation                   # Dust path: pair_separation, constant_kernel_path or temperature_capped_jeans. (Default: pair_separation)
-  ISRF_extinction_path_in_kernel_radii: 1.0                # Path in kernel support radii, constant_kernel_path only. (Default: 1.0)
-  ISRF_extinction_jeans_temperature_cap_K: 40              # Temperature cap in K of the Jeans length, temperature_capped_jeans only. (Default: 40)
+  # ISRF_cooling_field: kernel_mean                      # ISRF field that the cooling reads. kernel_mean: heating and H2 rate from the mean field of the neighbours.
+                                                          # own_field: from the particle's own light. It changes the H2 rate AND the photoelectric heating AND the LW photon output. Needs ISRF_propagation 1.
+                                                          # own_transmission or log_mean_transmission: heating from the kernel mean; H2 rate from the kernel-mean LW energy times the own or the log-mean
+                                                          # H2 line transmission. Both need the transported column (GeajayCooling:h2_self_shielding); log_mean_transmission also needs
+                                                          # ISRF_packet_read_mean_time_Myr 0. Recommended with the transported column: own_transmission.
+                                                          # (Default: own_transmission with the transported column, else kernel_mean)
+  # The next three keys act only with ISRF_propagation 0. With transport on, the dust absorbs along the hop path and the keys have no effect.
+  ISRF_dust_extinction_path: pair_separation               # Dust path: pair_separation, constant_kernel_path or temperature_capped_jeans. (Default: pair_separation)
+  ISRF_dust_extinction_path_in_kernel_radii: 1.0           # Path in kernel support radii, constant_kernel_path only. (Default: 1.0)
+  ISRF_dust_extinction_jeans_temperature_cap_K: 40         # Temperature cap in K of the Jeans length, temperature_capped_jeans only. (Default: 40)
   ISRF_packet_light_speed_time_step_margin: 0.5            # Margin of the time step bound with ISRF_packet_light_speed fixed, in (0, 1.69]. (Default: 0.5)
   # ISRF_packet_light_speed: cap                           # cap: delay limited to the 0.99 c value, but light moves one
                                                            # kernel per gas step at most, so the gas step sets its

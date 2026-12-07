@@ -29,6 +29,7 @@
 #endif
 
 /* Local headers. */
+/* clang-format off */
 #include "swift.h"
 
 /* System headers. */
@@ -40,6 +41,7 @@
 /* geajay library headers. */
 #include "geajay.h"
 #include "geajay_particle.h"
+/* clang-format on */
 
 #ifndef COOLING_GEAJAY_MODE
 #error "This test needs --with-cooling=geajay_3 or geajay_4."

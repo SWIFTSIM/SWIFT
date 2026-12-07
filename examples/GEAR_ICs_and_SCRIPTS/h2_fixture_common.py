@@ -1,4 +1,4 @@
-"""Shared helpers of the H2 line-absorption fixtures: gas box, one or two stars, geometry file."""
+"""Shared helpers of the transported-H2-column fixtures: gas box, one or two stars, geometry file."""
 
 import json
 import os

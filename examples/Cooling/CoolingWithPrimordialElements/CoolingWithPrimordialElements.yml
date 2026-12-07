@@ -73,10 +73,9 @@ GrackleCooling:
   agora_cmb_temperature_floor: 0                # AGORA redshift-dependent CMB floor T_CMB,0 (1+z) applied by SWIFT (Default: 0)
   HydrogenFractionByMass: 0.76                  # Hydrogen mass fraction (Default: 0.76)
 
-  # H2 and self-shielding. The ISRF needs H2_self_shielding 2 or 3 with primordial_chemistry >= 2,
+  # H2 and self-shielding. The ISRF with primordial_chemistry >= 2 needs a length, not none:
   # otherwise the Lyman-Werner field reaches Grackle unshielded.
-  H2_self_shielding: 0                          # 0 off, 2 column set by H2_self_shielding_path, 3 local Jeans length (1 is rejected) (Default: 0)
-  H2_self_shielding_path: kernel_radius         # Mode 2 only: column path kernel_radius or kernel_diameter (Default: kernel_radius)
+  H2_self_shielding: none                       # H2 self-shielding: none, kernel_radius, kernel_diameter or Jeans
   H2_on_dust: 0                                 # H2 formation on dust grains (Default: -1, which acts as 0 without the ISRF)
   H2_three_body_rate: 1                         # (optional) H2 formation three body rate (see grackle documentation) (Default: 0)
   H2_cie_cooling: 0                             # Enable/disable H2 collision-induced emission cooling from Ripamonti & Abel (2004) (Default: 0)
@@ -120,6 +119,7 @@ GeajayCooling:
   redshift: -1                                 # Redshift to use (-1 means time based redshift)
   with_metal_cooling: 0                        # Enable or not the metal cooling
   thermal_time_myr: 5                          # Time (in Myr) for adiabatic cooling after a feedback event.
+  h2_self_shielding: none                      # H2 self-shielding, required when the network tracks H2
   uv_self_shielding: none                      # Self shielding: none, HI, HI_HeI, HI_HeI_no_HeII or density_threshold (GEAR's)
   # uv_shielding_threshold_nucleon_per_cm3: 0.007 # Required only with GEAR's self shielding. Nucleon density rho / m_p [cm^-3] above which the UV background is switched off
   hydrogen_mass_fraction: 0.76                 # Hydrogen fraction by mass

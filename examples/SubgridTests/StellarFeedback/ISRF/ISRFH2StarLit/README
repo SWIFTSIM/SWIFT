@@ -1,7 +1,8 @@
 # Intro
 One 29.7 Msun star in a uniform, periodic box of cold (50 K), zero-metallicity
-molecular gas, with the ISRF transport on (`ISRF_propagation: 1`) and the H2 line
-absorption of the transport on (`ISRF_H2_line_absorption: 1`). The star's
+molecular gas, with the ISRF transport on (`ISRF_propagation: 1`) and the transported
+H2 column on (`GeajayCooling:h2_self_shielding:
+transported_column_background_none`). The star's
 Lyman-Werner (LW) light is absorbed by the H2 lines along its path. The check compares,
 for every gas particle, the fraction of its own LW energy that the lines let through
 (`LWOwnDissociatingSpecificEnergies` over `LWOwnSpecificEnergies`) with the shielding
@@ -9,9 +10,10 @@ function at the column `N_H2 = n_H2 r`,
 where `n_H2` is the particle's own H2 density and `r` its distance to the star. The
 shielding function is the Wolcott-Green and Haiman (2019) fit that geajay uses.
 
-The run is cooling with geajay only: with `ISRF_H2_line_absorption: 1` SWIFT tells the
-library not to shield the transported LW rate a second time, so no cooling parameter is
-needed for it. Official Grackle refuses `ISRF_H2_line_absorption: 1`.
+The run is cooling with geajay only: with the transported column SWIFT tells the library not to
+shield the transported LW rate a second time. The value after `transported_column_background_`
+shields the background rate; this box has no background. The transported column does not work
+with Grackle.
 
 ## What the run holds fixed
 The check reads the end of a short run in which H2 and the temperature stay frozen. The
@@ -90,9 +92,37 @@ reads that bound from the line `ISRF LW dissociation factor bound` of the start-
 The reference is `snapshot_0001`, the first snapshot written after the first whole step
 of `dt_max` (two steps at half `dt_max`), before any probe is lit. The last snapshot is the
 last file of `snap/`: `snapshot_0006` after 6 steps at `dt_max`, `snapshot_0003` at half `dt_max`. The check compares, for every probe, the transmission of the
-own LW light with the shielding function at the column `n_H2 r`, the kernel mean of that
-transmission and of the LW energies that the cooling reads, the number and extent of the lit
-probes, and the carried H2 column.
+own LW light with the shielding function at the column `n_H2 r`, the number and extent of the
+lit probes, and the carried H2 column. It also makes three comparisons in tiers, which use
+kernel means (the SPH-weighted mean over the neighbours of a particle). `T` is
+`LWDissociatingSpecificEnergies` over `LWSpecificEnergies`, the ratio that the cooling reads.
+The check reads `GEARFeedback:ISRF_cooling_field` from `used_parameters.yml` and tests tiers 1
+and 3 for the value of the run:
+
+| Tier | `kernel_mean` | `own_transmission` (default of `params.yml`) |
+|---|---|---|
+| 1 | `T` is the kernel mean of the neighbours' own dissociating energy over that of their own LW energy | `T` is the particle's own transmission, `LWOwnDissociatingSpecificEnergies` over `LWOwnSpecificEnergies`, capped at the largest dissociation factor |
+| 3 | both energies that the cooling reads are the kernel means of the own energies | the LW energy is the kernel mean of the own LW energy; the dissociating energy is the written LW energy times the transmission of tier 1 |
+
+With `own_transmission`, a particle with no own LW light keeps the `kernel_mean` statements.
+For the other particles the two statements are exact up to the rounding of doubles.
+
+`log_mean_transmission` has the same two statements, with `ln T` equal to the particle's own
+`ln t_i` plus the weighted mean of `ln t_j - ln t_i`, clipped to +-3, over the particle and its
+neighbours with own LW light (`t` is own dissociating over own LW energy, the weights are
+mass times kernel). The limit follows from the single-precision storage of the code. A particle
+with an own field below the smallest normal float in its kernel is counted and not decided.
+
+With `own_field` nothing is averaged. The LW energy must equal the own LW energy, and the
+dissociating energy the own one capped at the largest dissociation factor times the LW energy,
+both exactly. The PE energy and the LW photon number also take the own values, but no own field
+of either is written, so the check does not test them.
+
+Tier 2 compares `T` with the kernel mean of the shielding function. It applies to
+`kernel_mean` only; for the other values it is an `INFO` line with no effect on the exit
+status. The check refuses a run with any other value of the key.
+`testCheckH2Attenuation.py <scratch directory>` runs the check on synthetic snapshots with
+planted errors.
 
 The check exits with a non-zero status when it fails.
 

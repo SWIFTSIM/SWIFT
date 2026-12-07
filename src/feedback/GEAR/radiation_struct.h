@@ -123,7 +123,7 @@ struct feedback_isrf_operator_data {
 
 /*! What the cooling reads as the LW energy that dissociates H2, for the
     kernel-mean field (#radiation_packet_constants.cooling_reads_own_field 0).
-    Set by GEARFeedback:ISRF_cooling_dissociating_input. */
+    Set by GEARFeedback:ISRF_cooling_field. */
 enum radiation_dissociating_input {
 
   /*! Kernel mean of the dissociating energy of the neighbours. */
@@ -139,7 +139,10 @@ enum radiation_dissociating_input {
   radiation_dissociating_input_log_mean_transmission
 };
 
-/*! Values of GEARFeedback:ISRF_cooling_dissociating_input. */
+/*! Values of GEARFeedback:ISRF_cooling_field: the first sets
+    #radiation_packet_constants.cooling_reads_own_field, the others are those
+    of #radiation_dissociating_input. */
+#define radiation_cooling_field_name_own_field "own_field"
 #define radiation_dissociating_input_name_kernel_mean "kernel_mean"
 #define radiation_dissociating_input_name_own_transmission "own_transmission"
 #define radiation_dissociating_input_name_log_mean_transmission \
@@ -205,17 +208,17 @@ struct radiation_packet_constants {
   float LW_dissociating_factor_max;
 
   /*! Does the cooling read the particle's own field, not its kernel mean?
-      Set by GEARFeedback:ISRF_cooling_reads_own_field. */
+      Set by GEARFeedback:ISRF_cooling_field: own_field. */
   int cooling_reads_own_field;
 
   /*! The H2-dissociating energy that the cooling reads, as an
-      #radiation_dissociating_input. Set by
-      GEARFeedback:ISRF_cooling_dissociating_input. */
+      #radiation_dissociating_input. Set by GEARFeedback:ISRF_cooling_field.
+   */
   int cooling_dissociating_input;
 
   /*! Does the gradient loop sum the density gradient of the gas, for the
-      Sobolev length rho / |grad rho| of the H2 self-shielding? Set by
-      GeajayCooling:h2_shielding_path: sobolev. */
+      Sobolev length rho / |grad rho| of the H2 self-shielding? Set by the
+      sobolev length of GeajayCooling:h2_self_shielding. */
   int density_gradient;
 
   /*! Floor of the Sobolev length in units of h: the particle spacing h / eta,
@@ -460,8 +463,8 @@ struct feedback_isrf_packet_slot_data {
   /*! Comoving distance from the origin to this particle. */
   float origin_distance;
 
-  /*! Sum over the inbox shares of their energy times the comoving offset
-      from this particle to their origin. */
+  /*! Sum over the inbox shares of their origin weight (LW energy, PE as a
+      fallback) times the comoving offset from this particle to their origin. */
   double inbox_origin_offset[3];
 
   /*! Sum of the transmission weights over the downstream neighbours, from
@@ -559,7 +562,8 @@ struct feedback_isrf_packet_data {
   float ngb_field_weight_sum;
 
   /*! Own field of the LW dissociating energy, as the LW #field_energy with
-      the transmission of the H2 lines. Zero without H2 line absorption. */
+      the transmission of the H2 lines. Zero without the transported H2
+      column. */
   float field_dissociating_energy;
 
   /*! Kernel mean of #field_dissociating_energy. A double: the sum of
@@ -771,6 +775,13 @@ struct feedback_spart_radiation_data {
     /*! Sum of the receivers' weights in each emission cone, from the star
         density loop. */
     double cone_weight[RADIATION_PACKET_EMISSION_CONES];
+
+    /*! Sum over the gas neighbours, from the star density loop, of
+        `m / rho W(r, h)` times their H2 column per length. */
+    double H2_column_per_length_sum;
+
+    /*! Sum over the gas neighbours of `m / rho W(r, h)`. */
+    double H2_volume_weight_sum;
 
     /*! `E_lo / E_bar` per band, the photon number (as `N E_lo`) emitted
         per unit energy. Indexed by #radiation_isrf_operator. */

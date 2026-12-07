@@ -1176,12 +1176,12 @@ void cooling_print_backend(const struct cooling_function_data *cooling) {
           cooling->chemistry_data.self_shielding_method);
   message("chemistry_data.H2_self_shielding = %d",
           cooling->chemistry_data.H2_self_shielding);
-  message("h2_shielding_length_method = %d",
+  message("H2 self-shielding length method = %d",
           (int)cooling->h2_shielding_length_method);
   if (cooling->h2_shielding_sobolev)
     message(
-        "h2_shielding_path = sobolev: rho / |grad rho|, between the particle "
-        "spacing and kernel_gamma h");
+        "H2 shielding length = sobolev: rho / |grad rho|, between the "
+        "particle spacing and kernel_gamma h");
   message("h2_transported_lw_rate_shielding = %d",
           (int)cooling->h2_transported_lw_rate_shielding);
   if (cooling->h2_shielding_length_method ==
@@ -1925,8 +1925,8 @@ void cooling_cool_part(const struct phys_const *phys_const,
 #ifdef GEAR_SUBGRID_RADIATION_ISRF
   if (cooling->h2_shielding_sobolev && !radiation_part_has_sobolev_length(p))
     error(
-        "Particle %lld has no density gradient for "
-        "GeajayCooling:h2_shielding_path: " RADIATION_SELECTION_SOBOLEV_PATH
+        "Particle %lld has no density gradient for the sobolev length "
+        "of " RADIATION_SELECTION_H2_SHIELDING_KEY
         ". Run with the feedback on.",
         p->id);
 #endif

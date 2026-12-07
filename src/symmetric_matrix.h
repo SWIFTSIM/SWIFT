@@ -267,7 +267,8 @@ __attribute__((always_inline)) INLINE static int sym_matrix_is_finite(
  * @param M_inv (return) The inverse of M.
  * @param M The symmetric matrix to invert.
  * @param max_cond_num Maximal 2-norm condition number to attempt an inversion.
- * Larger values will trigger the singular matrix case.
+ * Larger values will trigger the singular matrix case. A singular matrix is
+ * always rejected, even if max_cond_num is DBL_MAX.
  * @return 1 if the inversion has failed. The matrix M_inv is then the null
  * matrix. 0 otherwise.
  */
@@ -297,7 +298,7 @@ __attribute__((always_inline)) INLINE static int sym_matrix_invert(
 
   /* Abort if the condition number is bad */
   const double cond_number = matrix_3x3_symmetric_2norm_condition_number(A_d);
-  if (!(cond_number <= max_cond_num)) {
+  if (cond_number == DBL_MAX || !(cond_number <= max_cond_num)) {
     zero_sym_matrix(M_inv);
     return 1;
   }
@@ -347,10 +348,9 @@ __attribute__((always_inline)) INLINE static int sym_matrix_invert(
   const double ev_small = det / ev_big;
 
   /* Abort if the condition number is bad */
-  const double cond_number = fabs(ev_small) > 1e-15 * fabs(ev_big)
-                                 ? fabs(ev_big / ev_small)
-                                 : INFINITY;
-  if (!(cond_number <= max_cond_num)) {
+  const double cond_number =
+      fabs(ev_small) > 1e-15 * fabs(ev_big) ? fabs(ev_big / ev_small) : DBL_MAX;
+  if (cond_number == DBL_MAX || !(cond_number <= max_cond_num)) {
     zero_sym_matrix(M_inv);
     return 1;
   }

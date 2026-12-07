@@ -850,8 +850,8 @@ double radiation_get_part_LW_dissociation_rate_internal(
 }
 
 /**
- * @brief H2 Lyman-Werner photodissociation rate of a particle with H2 line
- * absorption or the population factor: the rate of
+ * @brief H2 Lyman-Werner photodissociation rate of a particle with the
+ * transported H2 column or the population factor: the rate of
  * #radiation_get_part_LW_dissociation_rate_internal
  * with the dissociating specific energy in place of the LW-band specific
  * energy.
@@ -862,7 +862,7 @@ double radiation_get_part_LW_dissociation_rate_internal(
  * @param p The particle.
  * @return H2 photodissociation rate, internal 1/time, never negative.
  */
-double radiation_get_part_LW_dissociation_rate_with_lines_internal(
+double radiation_get_part_LW_dissociation_rate_with_dissociating_internal(
     const struct phys_const *phys_const, const struct unit_system *us,
     const struct cosmology *cosmo, const struct part *p) {
 

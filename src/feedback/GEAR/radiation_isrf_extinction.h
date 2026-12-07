@@ -47,7 +47,7 @@
 
 /**
  * @brief Comoving path length of the receiver-side LW/PE dust extinction
- * column, chosen by #isrf_extinction_path_mechanism.
+ * column, chosen by #isrf_dust_extinction_path_mechanism.
  *
  * The arguments are the union over all mechanisms; each case uses a subset.
  * The call is inside the star-gas pair loop. The temperature_capped_jeans
@@ -75,16 +75,16 @@ radiation_get_comoving_extinction_path(
    * degenerate gas state. */
   const float h_gas = p->h * kernel_gamma;
 
-  switch ((enum isrf_extinction_path_mechanism)
-              fb_props->ISRF_extinction_path_mechanism) {
+  switch ((enum isrf_dust_extinction_path_mechanism)
+              fb_props->ISRF_dust_extinction_path_mechanism) {
 
-    case isrf_extinction_path_constant_kernel_path:
-      return fb_props->ISRF_extinction_path_in_kernel_radii * h_gas;
+    case isrf_dust_extinction_path_constant_kernel_path:
+      return fb_props->ISRF_dust_extinction_path_in_kernel_radii * h_gas;
 
-    case isrf_extinction_path_pair_separation:
+    case isrf_dust_extinction_path_pair_separation:
       return r;
 
-    case isrf_extinction_path_temperature_capped_jeans: {
+    case isrf_dust_extinction_path_temperature_capped_jeans: {
       const float T = cooling_get_temperature(phys_const, hydro_props, us,
                                               cosmo, cooling, p, xp);
       const float rho_phys = hydro_get_physical_density(p, cosmo);
@@ -95,7 +95,7 @@ radiation_get_comoving_extinction_path(
       /* c_s^2 scales with T, so the cap multiplies it by T_cap/T. */
       const float cs = hydro_get_physical_soundspeed(p, cosmo);
       const float T_ratio =
-          min(1.f, fb_props->ISRF_extinction_jeans_temperature_cap_K / T);
+          min(1.f, fb_props->ISRF_dust_extinction_jeans_temperature_cap_K / T);
       const float cs2_capped = cs * cs * T_ratio;
 
       /* lambda_J = sqrt(pi c_s^2 / (G rho)), physical, then comoving. */
@@ -105,8 +105,8 @@ radiation_get_comoving_extinction_path(
     }
   }
 
-  error("Unknown GEARFeedback:ISRF_extinction_path mechanism %d.",
-        (int)fb_props->ISRF_extinction_path_mechanism);
+  error("Unknown GEARFeedback:ISRF_dust_extinction_path mechanism %d.",
+        (int)fb_props->ISRF_dust_extinction_path_mechanism);
   return 0.f;
 }
 
