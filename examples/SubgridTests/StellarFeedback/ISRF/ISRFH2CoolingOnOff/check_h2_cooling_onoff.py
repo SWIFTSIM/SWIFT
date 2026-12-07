@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare the H2 abundance of two legs, line absorption on and off.
+"""Compare the H2 abundance of two legs, transported column on and off.
 
 The on leg writes the line transmission T_line of every gas particle. In
 photodissociation equilibrium, with x = n_H2 / n_H, the formation rate per H

@@ -160,6 +160,12 @@ static void engine_do_unskip_black_holes(struct cell *c, struct engine *e) {
   /* Early abort (are we below the level where tasks are)? */
   if (!cell_get_flag(c, cell_flag_has_tasks)) return;
 
+  /* Ignore empty cells. */
+  if (c->black_holes.count == 0) return;
+
+  /* Skip inactive cells. */
+  if (!cell_is_active_black_holes(c, e)) return;
+
   /* Recurse */
   if (c->split) {
     for (int k = 0; k < 8; k++) {
@@ -406,6 +412,10 @@ void engine_unskip(struct engine *e) {
   ProfilerStart(filename);
 #endif  // WITH_PROFILER
 
+  /* Make room for all the cells in the list of cells whose gravity unskip
+   * flags are cleared at the end */
+  if (with_self_grav || with_ext_grav) cell_grav_unskip_list_reserve(s);
+
   /* Move the active local cells to the top of the list. */
   int *local_cells = e->s->local_cells_with_tasks_top;
   int num_active_cells = 0;
@@ -493,6 +503,10 @@ void engine_unskip(struct engine *e) {
   threadpool_map(&e->threadpool, engine_do_unskip_mapper, local_active_cells,
                  num_active_cells * multiplier, sizeof(int), /*chunk=*/1,
                  &data);
+
+  /* Clear the flags used to avoid treating cells twice in the activation
+   * of the gravity tasks */
+  cell_clear_grav_unskip_flags(e->s, &e->threadpool);
 
 #ifdef WITH_PROFILER
   ProfilerStop();

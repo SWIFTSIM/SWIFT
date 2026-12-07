@@ -504,8 +504,11 @@ void feedback_will_do_HII_ionization(
     sp->feedback_data.radiation.mass_HII_region = 0.f;
   }
 
-  /* A star with no region can still hold a search request. */
-  if (sp->feedback_data.is_dead || !is_HII_eligible) sp->h_hii_request = 0.f;
+  /* A star with no region can still hold a search request and a carry. */
+  if (sp->feedback_data.is_dead || !is_HII_eligible) {
+    sp->h_hii_request = 0.f;
+    sp->feedback_data.radiation.HII_carry_tree_reach = 0.f;
+  }
 }
 
 #endif /* GEAR_SUBGRID_RADIATION_HII */
@@ -894,6 +897,7 @@ __attribute__((always_inline)) INLINE static void feedback_hii_claim_part(
   }
 #endif
   timestep_sync_part(pj);
+  radiation_mark_part_claimed_since_drift(pj);
 
   /* A candidate costing more than the budget takes what is left. */
   radiation_consume_ionizing_photons(si, pixel, cost);
@@ -1301,6 +1305,62 @@ void feedback_reset_star_HII_mass(struct spart *sp) {
   sp->feedback_data.radiation.mass_HII_region = 0.f;
 }
 
+/**
+ * @brief Tree reach of the last coverage stop of this star: positive if its
+ * photons are carried to the next pass, negative if they were released or
+ * spent, 0 if none.
+ *
+ * @param sp The star.
+ */
+float feedback_get_star_HII_carry_tree_reach(const struct spart *sp) {
+  return sp->feedback_data.radiation.HII_carry_tree_reach;
+}
+
+/**
+ * @brief Keep the unspent photons of a pass stopped at the edge of the gas
+ * the tree covers, for the next pass of the star, or release them.
+ *
+ * The stop asks for a wider tree. The photons are kept only if the tree reach
+ * is larger than at the star's last coverage stop, carried or released. The
+ * tree reach does not depend on where the star sits, so a star that drifts
+ * inside a tree that cannot widen releases its photons instead of piling them
+ * up or carrying every other pass.
+ *
+ * @param sp The star.
+ * @param feedback_props The #feedback_props.
+ * @param tree_reach cell_radiation_tree_reach() of the cell of this pass.
+ * @param last_tree_reach feedback_get_star_HII_carry_tree_reach() before the
+ * budget of this pass opened.
+ * @return The photons released (escaped), 0 if they are kept.
+ */
+double feedback_carry_star_HII_unspent_photons(
+    struct spart *sp, const struct feedback_props *feedback_props,
+    const float tree_reach, const float last_tree_reach) {
+
+  if (feedback_props->HII_carry_photons_at_coverage_stop &&
+      tree_reach > fabsf(last_tree_reach)) {
+    sp->feedback_data.radiation.HII_carry_tree_reach = tree_reach;
+    return 0.;
+  }
+
+  sp->feedback_data.radiation.HII_carry_tree_reach = -tree_reach;
+  return feedback_get_star_ionization_budget_total(sp);
+}
+
+/**
+ * @brief Ceiling on the interval the photon budget of one star pass is
+ * integrated over: #HII_DT_BACK_MAX_INTERVALS nominal cadences.
+ *
+ * @param feedback_props The #feedback_props.
+ * @param dt_enrichment This star's current enrichment timestep.
+ * @return The ceiling of the budget interval.
+ */
+double feedback_get_star_HII_budget_interval_ceiling(
+    const struct feedback_props *feedback_props, const double dt_enrichment) {
+  return HII_DT_BACK_MAX_INTERVALS *
+         feedback_get_star_HII_nominal_interval(feedback_props, dt_enrichment);
+}
+
 #endif /* GEAR_SUBGRID_RADIATION_HII */
 
 /**
@@ -1380,10 +1440,10 @@ double feedback_get_part_u_LW_PHOTON(const struct part *p) {
  * @brief Local Lyman-Werner-band specific energy weighted by the H2 line
  * transmission, the fraction of the dissociation rate that the lines let
  * through, see #feedback_get_part_u_PE. It is the field that sets the
- * dissociation rate with H2 line absorption.
+ * dissociation rate with the transported H2 column.
  *
  * @param p The #part to query.
- * @return The specific energy, 0 without H2 line absorption.
+ * @return The specific energy, 0 without the transported H2 column.
  */
 double feedback_get_part_u_LW_dissociating(const struct part *p) {
   return p->feedback_data.LW_dissociating_u;
@@ -1489,6 +1549,7 @@ static INLINE void feedback_seed_star_HII_state(struct spart *sp,
   for (int p = 0; p < HII_MAX_ANGULAR_PIXELS; p++) {
     sp->feedback_data.radiation.N_ion_budget_pix[p] = 0.0;
   }
+  sp->feedback_data.radiation.HII_carry_tree_reach = 0.f;
 
   /* No previous pass to average against yet; -1 is the sentinel
      radiation_open_ionizing_photon_budget() checks for. */
@@ -1775,10 +1836,11 @@ void feedback_clean(struct feedback_props *feedback) {
 }
 
 /**
- * @brief Radiation timestep bound of a particle, see
- * #radiation_isrf_part_timestep.
+ * @brief Radiation timestep bound of a particle: the smaller of the ISRF
+ * bound (#radiation_isrf_part_timestep) and the bound of a fresh HII claim
+ * (#radiation_hii_claim_part_timestep).
  *
- * Stops the run if the bound is below TimeIntegration:dt_min.
+ * Stops the run if the ISRF bound is below TimeIntegration:dt_min.
  *
  * @param p The particle to consider.
  * @param e The #engine.
@@ -1792,18 +1854,23 @@ float feedback_radiation_compute_part_timestep(const struct part *restrict p,
    * candidates in get_part_timestep(). */
   const float dt_isrf_scaled = dt_isrf * e->cosmology->time_step_factor;
   if (dt_isrf_scaled < e->dt_min) {
+    const char *remedy =
+        e->feedback_props->ISRF_packet_light_speed ==
+                isrf_packet_light_speed_fixed
+            ? "GEARFeedback:ISRF_packet_light_speed=fixed forces "
+              "dt_rad = margin*a*h/(f*c) below dt_min for this particle's h. "
+              "Lower GEARFeedback:ISRF_packet_light_speed_fraction_of_c "
+              "(dt_rad grows as 1/f), use the mode cap, or lower dt_min."
+            : "GEARFeedback:ISRF_packet_minimum_hop_speed_km_s forces "
+              "dt_rad = a*h/v_min below dt_min for this particle's h. Lower "
+              "it (dt_rad grows as 1/v_min), set it to 0, or lower dt_min.";
     error(
         "part (id=%lld) wants an ISRF radiation time-step (%e, %e after "
-        "the cosmology factor) below TimeIntegration:dt_min (%e): "
-        "GEARFeedback:ISRF_packet_light_speed=fixed with "
-        "GEARFeedback:ISRF_packet_light_speed_fraction_of_c=%g forces "
-        "dt_rad = margin*a*h/(f*c) below dt_min for this particle's h. "
-        "Lower the fraction (dt_rad grows as 1/f), use the mode cap, or "
-        "lower dt_min.",
-        p->id, dt_isrf, dt_isrf_scaled, e->dt_min,
-        e->feedback_props->ISRF_packet_light_speed_fraction_of_c);
+        "the cosmology factor) below TimeIntegration:dt_min (%e): %s",
+        p->id, dt_isrf, dt_isrf_scaled, e->dt_min, remedy);
   }
-  return dt_isrf;
+
+  return min(dt_isrf, radiation_hii_claim_part_timestep(p, e));
 }
 
 /**
@@ -1854,6 +1921,7 @@ void feedback_reset_part(struct part *p, struct xpart *xp,
                          const struct engine *e) {
   radiation_snapshot_part_propagation(p, xp, e);
   radiation_reset_part_ISRF_illumination_tag(p, e);
+  radiation_clear_part_claimed_since_drift(p);
 }
 
 /**
@@ -1870,6 +1938,7 @@ void feedback_reset_part(struct part *p, struct xpart *xp,
  */
 void feedback_first_init_part(struct part *restrict p) {
   radiation_first_init_part(p);
+  radiation_clear_part_claimed_since_drift(p);
 #if defined(WITH_MPI) && defined(GEAR_SUBGRID_RADIATION_HII)
   p->feedback_data.mu_eligibility = -1.f;
 #endif

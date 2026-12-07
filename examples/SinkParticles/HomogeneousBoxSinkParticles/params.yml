@@ -71,6 +71,7 @@ GrackleCooling:
   cmb_temperature_floor: 1                      # Grackle's internal CMB temperature floor on or off (Default: 1)
   agora_cmb_temperature_floor: 0                # AGORA redshift-dependent CMB floor T_CMB,0 (1+z) applied by SWIFT (Default: 0)
   HydrogenFractionByMass: 0.76                  # Hydrogen mass fraction (Default: 0.76)
+  photoelectric_heating_efficiency: constant    # With the ISRF on: constant (0.05) or wolfire1995 (Default: constant)
 
   # Self-shielding.
   self_shielding_method: -1                     # Continuum self-shielding: -1 GEAR, 0 none, 1 to 3 Grackle (Default: 0)
@@ -85,7 +86,7 @@ GrackleCooling:
 
 GeajayCooling:
   dust_to_gas_model: linear                      # Dust-to-gas ratio model (required): linear or remy_ruyer_2014
-  h2_shielding_length_method: Jeans              # H2 self-shielding length: none, given_length or Jeans. Set Jeans or given_length when the ISRF is on and H2 is tracked
+  h2_self_shielding: Jeans                       # H2 self-shielding of the background and the starlight
   cloudy_table_file: CloudyData_UVB=HM2012.h5    # Name of the Cloudy table
   with_uv_background: 0                          # Enable or not the UV background
   redshift: -1                                   # Redshift to use (-1 means time based redshift)
@@ -122,7 +123,9 @@ GEARFeedback:
   HII_rebuild_time_Myr:   0.5                       # Time between rebuilding the HII region (in Myr). This values also enforce a timestep constraint on the stars. Negative values rebuild every step. (Default: 0.1)
 
 GEARSink:
-  use_fixed_cut_off_radius: 1                    # Are we using a fixed cutoff radius? If we are, in GEAR the cutoff radius is fixed at the value specified below, and the sink smoothing length is fixed at this value divided by kernel_gamma. If not, the
+  use_fixed_cut_off_radius: 1                    # Are we using a fixed cutoff radius? If we are, in GEAR the cutoff
+                                                 # radius is fixed at the value specified below, and the sink smoothing
+                                                 # length is fixed at this value divided by kernel_gamma. If not, the
                                                  # cutoff radius varies with the sink smoothing length as r_cut = h*kernel_gamma.
   cut_off_radius: 5e-3                           # Cut off radius of all the sinks in internal units. Ignored if use_fixed_cut_off_radius is 0. 
   f_acc: 0.1

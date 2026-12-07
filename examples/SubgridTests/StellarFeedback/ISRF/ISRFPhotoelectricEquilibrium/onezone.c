@@ -90,6 +90,11 @@ int main(int argc, char **argv) {
   c->max_iterations = 10000;
   c->exit_after_iterations_exceeded = 1;
   c->grackle_data_file = argv[9];
+#ifdef USE_GEAJAY
+  /* No geajay default; linear is the model of params_geajay.yml */
+  c->dust_to_gas_model = GEAJAY_DUST_TO_GAS_LINEAR;
+  c->interstellar_radiation_field = G0;
+#endif
   rates_t r;
   if (!init_chem(c, &r, &u)) return 4;
 
@@ -97,7 +102,9 @@ int main(int argc, char **argv) {
   real_t d = rho, e, vx = 0, vy = 0, vz = 0, isrf = G0, metal = Z * rho;
   real_t HI = X * rho * (1 - xe0), HII = X * rho * xe0, HeI = Y * rho, HeII = 0,
          HeIII = 0;
-  real_t de = xe0 * X * rho, zero = 0;
+  const real_t trace = 1e-20 * rho; /* SWIFT's seed for absent species */
+  real_t de = xe0 * X * rho, HM = trace, H2I = trace, H2II = trace,
+         DI = c->DeuteriumToHydrogenRatio * X * rho, DII = trace, HDI = trace;
   const double mu = 1. / (X * (1 + xe0) + Y / 4);
   e = kb * T0 / ((5. / 3 - 1) * mu * mp) / vel2;
   fields_t f;
@@ -123,14 +130,17 @@ int main(int argc, char **argv) {
     f.e_density = &de;
   }
   if (network >= 2) {
-    f.HM_density = &zero;
-    f.H2I_density = &zero;
-    f.H2II_density = &zero;
+    /* Grackle's H2 networks crash on an ion of exactly 0 */
+    HeII = HeIII = trace;
+    HII = fmax(HII, X * trace);
+    f.HM_density = &HM;
+    f.H2I_density = &H2I;
+    f.H2II_density = &H2II;
   }
   if (network >= 3) {
-    f.DI_density = &zero;
-    f.DII_density = &zero;
-    f.HDI_density = &zero;
+    f.DI_density = &DI;
+    f.DII_density = &DII;
+    f.HDI_density = &HDI;
   }
 
   real_t tc = 0, T = 0, P = 0;

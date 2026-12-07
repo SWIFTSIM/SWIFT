@@ -82,24 +82,23 @@ mass density, so ``H2I / m_H`` is ``2 n_H2``, not ``n_H2``. SWIFT stores the
 same quantity as the mass fraction ``H2I`` in the snapshots, so
 ``n_H2 = H2I * rho / (2 m_H)``.
 
-Mode 3 uses the local Jeans length,
+``Jeans`` uses the local Jeans length,
 
     l_shield = sqrt(gamma * pi * k_B * T / (G * mu * m_H * rho)) ,        (5)
 
-and mode 2 uses the length SWIFT supplies per particle, the kernel support
-radius
+and ``kernel_radius`` uses the length SWIFT supplies per particle, the kernel
+support radius
 
     l_shield = gamma_K * h ,                                             (5b)
 
 with ``h`` the snapshot's ``SmoothingLengths`` and ``gamma_K`` the kernel's
 support-to-smoothing ratio (``--kernel-gamma``, 1.936492 for the Wendland C2
-kernel in 3D). With Eq. (4), mode 2 is the H2 column through a path of
-``gamma_K h``, the default ``GrackleCooling:H2_self_shielding_path:
-kernel_radius``. With ``kernel_diameter`` (``--h2-self-shielding-path``)
-SWIFT supplies twice that length, a path of ``2 gamma_K h``. SWIFT rejects
-mode 1 (Sobolev-like) at start-up: it reads six neighbouring grid points
-that do not exist when Grackle is called on one particle. Mode 0 disables
-shielding altogether, ``f_shield = 1``, and is the unshielded reference.
+kernel in 3D). With Eq. (4), ``kernel_radius`` is the H2 column through a
+path of ``gamma_K h``. With ``kernel_diameter`` SWIFT supplies twice that
+length, a path of ``2 gamma_K h``. Grackle's Sobolev-like mode 1 is not
+selectable: it reads six neighbouring grid points that do not exist when
+Grackle is called on one particle. ``none`` disables shielding altogether,
+``f_shield = 1``, and is the unshielded reference.
 
 The mean molecular weight follows Grackle's own definition
 (``cool1d_multi_g.F``),
@@ -173,6 +172,29 @@ what the run happens to produce.
   trapezoid/lag error (see the thin budget above) is a larger relative
   error on the numerator.
 
+* Self-shielded configuration, rate identity. The median bar above cannot see a
+  coefficient error below 25 per cent. The identity gate holds every particle to
+
+      |q - 1| <= (L + 1/2) max(S_0, S_1) / I + (n + 1) 2^-24 / I ,
+
+  with ``q`` the per-particle quotient above (measured drop over the
+  predicted integral ``I``), ``n`` the snapshots in its window, ``S_0`` and
+  ``S_1`` the larger of the two trapezoid segments of ``k_diss,0 f_shield``
+  next to the first and the last snapshot of the window, and ``L`` =
+  ``--thick-lag-steps`` (default 1). The first term is the boundary of the
+  window. The snapshot field and the field the chemistry used differ by up to
+  ``L`` gas steps, which moves ``integral g(t - L dt) - g(t) dt`` by at most
+  the segment at either end, and the chemistry holds the field constant over
+  a step where the check uses the trapezoid, which adds half a step. Inside the
+  window the two integrals telescope, so no per-snapshot error enters: with
+  the rate pulsing with a period of 8 gas steps, a per-snapshot bar would
+  be tens of per cent. The second term is the float32 of ``x_H2`` at both ends
+  and one rounding per step, in the ln. H2 formation (H- route, 1e-8
+  ionization) is below it. The gate fails on any particle outside and on a
+  non-finite value (exit status 3). ``--plant-coefficient`` multiplies the
+  measured drop, as a coefficient error in the code would, to show that the
+  gate fails.
+
 Rate normalisation (reported, never gated)
 ------------------------------------------
 
@@ -194,8 +216,8 @@ error depends on where the snapshots fall.
 
 Mode-choice diagnostic (reported, never gated)
 ----------------------------------------------
-The quantity that decides which ``H2_self_shielding`` mode to use is not a
-pass bar but the ratio of the mode's own column, Eq. (4), to the H2 column
+The quantity that decides which ``H2_self_shielding`` length to use is not a
+pass bar but the ratio of the length's own column, Eq. (4), to the H2 column
 actually present between the particle and the star,
 
     N_H2,geom(r) = integral_0^r n_H2 dl ,                               (10)
@@ -205,7 +227,7 @@ is ``2 l_shield / r``: the factor 2 is the convention of Eq. (4), the rest is
 how far the local length is from the true path. Printed per radial shell,
 alongside the shielding length itself, for a shielding mode only; it is
 meaningful while the H2 profile is still close to uniform, as in the
-self-shielded configuration, and is not printed for mode 0.
+self-shielded configuration, and is not printed for ``none``.
 """
 
 import argparse
@@ -495,8 +517,9 @@ if H2_SHIELDING_LIBRARY not in ("grackle", "geajay"):
     )
 COLUMN_PER_N_H2_LENGTH: float = 2.0 if H2_SHIELDING_LIBRARY == "grackle" else 1.0
 DOPPLER_MASS_CGS: float = M_H_CGS * (1.0 if H2_SHIELDING_LIBRARY == "grackle" else 2.0)
-# SWIFT hands Grackle half the mode-2 path and geajay the whole path
+# SWIFT hands Grackle half the kernel path and geajay the whole path
 MODE2_LENGTH_PER_PATH: float = 0.5 if H2_SHIELDING_LIBRARY == "grackle" else 1.0
+KERNEL_PATH_IN_RADII: Dict[str, float] = {"kernel_radius": 1.0, "kernel_diameter": 2.0}
 
 
 def parse_options() -> argparse.Namespace:
@@ -524,24 +547,16 @@ def parse_options() -> argparse.Namespace:
     )
     parser.add_argument(
         "--h2-self-shielding",
-        type=int,
-        default=3,
-        help="GrackleCooling:H2_self_shielding the run used: 0, 2 or 3 "
-        "(default: %(default)s)",
+        choices=["none", "kernel_radius", "kernel_diameter", "Jeans"],
+        default="Jeans",
+        help="GrackleCooling:H2_self_shielding the run used (default: %(default)s)",
     )
     parser.add_argument(
         "--kernel-gamma",
         type=float,
         default=KERNEL_GAMMA_WENDLAND_C2,
-        help="Kernel support-to-smoothing ratio, mode 2 only "
+        help="Kernel support-to-smoothing ratio, kernel lengths only "
         "(default: %(default)s, Wendland C2 in 3D)",
-    )
-    parser.add_argument(
-        "--h2-self-shielding-path",
-        choices=["kernel_radius", "kernel_diameter"],
-        default="kernel_radius",
-        help="GrackleCooling:H2_self_shielding_path the run used, mode 2 only "
-        "(default: %(default)s)",
     )
     parser.add_argument(
         "--thin-tol",
@@ -577,6 +592,25 @@ def parse_options() -> argparse.Namespace:
         default=1e-2,
         help="Max f_shield for the thick configuration to count as strongly "
         "shielded (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--thick-lag-steps",
+        type=float,
+        default=1.0,
+        help="Thick configuration, rate identity: gas steps between the field the "
+        "snapshot records and the field the chemistry used (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--plant-coefficient",
+        type=float,
+        default=1.0,
+        help="Multiply the measured drop of x_H2 by this factor, as a wrong rate "
+        "coefficient in the code would (default: %(default)s, no plant)",
+    )
+    parser.add_argument(
+        "--plant-nan",
+        action="store_true",
+        help="Set one x_H2 value to NaN, to show that the check refuses it",
     )
     parser.add_argument(
         "--field-arrival-fraction",
@@ -803,9 +837,8 @@ def shielding_factor(
 
 def build_history(
     filenames: List[str],
-    self_shielding_mode: int,
+    self_shielding: str,
     kernel_gamma: float,
-    path_in_kernel_radii: float,
 ) -> Dict[str, np.ndarray]:
     """Assemble the per-particle time series this check compares.
 
@@ -816,13 +849,10 @@ def build_history(
     ----------
     filenames : list of str
         Snapshot paths in time order.
-    self_shielding_mode : int
+    self_shielding : str
         ``GrackleCooling:H2_self_shielding`` the run used.
     kernel_gamma : float
-        Kernel support-to-smoothing ratio, for the mode-2 length.
-    path_in_kernel_radii : float
-        Mode-2 H2 column path in kernel support radii: 1 for
-        ``kernel_radius``, 2 for ``kernel_diameter``.
+        Kernel support-to-smoothing ratio, for the kernel lengths.
 
     Returns
     -------
@@ -863,23 +893,18 @@ def build_history(
         temperature = take("temperature")
         mu = take("mu")
         n_H2 = take("n_H2")
-        if self_shielding_mode == 2:
+        if self_shielding in KERNEL_PATH_IN_RADII:
             length = (
                 MODE2_LENGTH_PER_PATH
-                * path_in_kernel_radii
+                * KERNEL_PATH_IN_RADII[self_shielding]
                 * kernel_gamma
                 * take("smoothing_length")
             )
-        elif self_shielding_mode in (0, 3):
-            length = jeans_shielding_length(temperature, density, mu)
         else:
-            raise RuntimeError(
-                f"H2_self_shielding={self_shielding_mode} is not a mode SWIFT "
-                "runs. Use 0, 2 or 3."
-            )
+            length = jeans_shielding_length(temperature, density, mu)
         column = COLUMN_PER_N_H2_LENGTH * n_H2 * length
         number_density = density / (mu * M_H_CGS)
-        if self_shielding_mode == 0:
+        if self_shielding == "none":
             factor = np.ones_like(column)
         else:
             factor = shielding_factor(column, temperature, number_density)
@@ -1030,6 +1055,55 @@ def cumulative_integral(times: np.ndarray, values: np.ndarray) -> np.ndarray:
     return np.vstack([np.zeros((1, values.shape[1])), np.cumsum(segments, axis=0)])
 
 
+FLOAT32_EPS = 2.0**-24
+EXIT_NON_FINITE = 3
+
+
+def rate_identity_bar(
+    cumulative: np.ndarray,
+    start: np.ndarray,
+    end: np.ndarray,
+    integral: np.ndarray,
+    lag_steps: float,
+) -> np.ndarray:
+    """Return the per-particle bar on |q - 1|, q the measured over the predicted drop.
+
+    Parameters
+    ----------
+    cumulative : numpy.ndarray
+        Running trapezoid integral of the predicted rate, shape ``(n_snapshots, n_particles)``,
+        from :func:`cumulative_integral`.
+    start, end : numpy.ndarray
+        First and last snapshot of the window of each particle.
+    integral : numpy.ndarray
+        Predicted integral over the window of each particle.
+    lag_steps : float
+        Gas steps between the field the snapshot records and the field the chemistry used.
+
+    Returns
+    -------
+    numpy.ndarray
+        The bar: the boundary term ``(lag_steps + 1/2) max(S_0, S_1) / I`` plus the float32 term
+        ``(n + 1) 2^-24 / I``, with ``S`` the larger trapezoid segment next to a window end.
+    """
+    segments = np.diff(cumulative, axis=0)
+    columns = np.arange(cumulative.shape[1])
+    last_segment = segments.shape[0] - 1
+
+    def end_segment(index: np.ndarray) -> np.ndarray:
+        before = np.where(index > 0, segments[np.maximum(index - 1, 0), columns], 0.0)
+        after = np.where(
+            index <= last_segment,
+            segments[np.minimum(index, last_segment), columns],
+            0.0,
+        )
+        return np.maximum(before, after)
+
+    boundary = np.maximum(end_segment(start), end_segment(end))
+    n_steps = (end - start + 2).astype(float)
+    return ((lag_steps + 0.5) * boundary + n_steps * FLOAT32_EPS) / integral
+
+
 def report_shells(
     history: Dict[str, np.ndarray], index: int, n_shells: int, shielded: bool
 ) -> None:
@@ -1156,19 +1230,17 @@ def main() -> int:
         print(f"Need at least 4 snapshots, found {len(filenames)}")
         return 1
 
-    path_in_kernel_radii = (
-        2.0 if options.h2_self_shielding_path == "kernel_diameter" else 1.0
-    )
     history = build_history(
         filenames,
         options.h2_self_shielding,
         options.kernel_gamma,
-        path_in_kernel_radii,
     )
+    if options.plant_nan:
+        history["x_H2"][history["x_H2"].shape[0] // 2, 0] = np.nan
     non_finite = non_finite_history_fields(history)
     if non_finite:
         print(f"FAIL: non-finite values in {', '.join(non_finite)}")
-        return 1
+        return EXIT_NON_FINITE
     times = history["time"]
     n_particles = history["x_H2"].shape[1]
     columns = np.arange(n_particles)
@@ -1184,7 +1256,7 @@ def main() -> int:
     unshielded = cumulative_integral(times, rate)
     shielded_integral = shielded[end, columns] - shielded[start, columns]
     unshielded_integral = unshielded[end, columns] - unshielded[start, columns]
-    measured_drop = -np.log(
+    measured_drop = options.plant_coefficient * -np.log(
         history["x_H2"][end, columns] / history["x_H2"][start, columns]
     )
 
@@ -1246,7 +1318,7 @@ def main() -> int:
         history,
         len(filenames) - 1,
         options.n_shells,
-        options.h2_self_shielding != 0,
+        options.h2_self_shielding != "none",
     )
     print()
 
@@ -1336,6 +1408,25 @@ def main() -> int:
         ):
             if message is not None:
                 failures.append(message)
+        identity_q = measured_drop[qualifies] / shielded_integral[qualifies]
+        identity_bar = rate_identity_bar(
+            shielded, start, end, shielded_integral, options.thick_lag_steps
+        )[qualifies]
+        if not (np.all(np.isfinite(identity_q)) and np.all(np.isfinite(identity_bar))):
+            print("FAIL: non-finite quotient or bar in the rate identity")
+            return EXIT_NON_FINITE
+        identity_dev = np.abs(identity_q - 1.0)
+        n_outside = int(np.sum(identity_dev > identity_bar))
+        print(
+            f"THICK identity: {n_outside} of {identity_q.size} particles outside "
+            f"|q - 1| <= bar; q median {np.median(identity_q):.4g}, bar median "
+            f"{np.median(identity_bar):.4g}, largest |q - 1| / bar "
+            f"{np.max(identity_dev / identity_bar):.4g}"
+        )
+        if n_outside:
+            failures.append(
+                f"rate identity: {n_outside} particles outside the per-particle bar"
+            )
         predicted_plot = predicted_ratio
         measured_plot = np.maximum(measured_ratio, 1e-12)
 

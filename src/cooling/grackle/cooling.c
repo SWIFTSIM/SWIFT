@@ -37,9 +37,11 @@
 #include <grackle.h>
 
 /* Local includes. */
+#include "../cooling_catch_up.h"
 #include "atomic.h"
 #include "chemistry.h"
 #include "cooling_io.h"
+#include "engine.h"
 #include "entropy_floor.h"
 #include "error.h"
 #include "hydro.h"
@@ -148,6 +150,12 @@ void cooling_update(const struct phys_const *phys_const,
     cooling->units.a_value = cosmo->a;
   else
     cooling->units.a_value = 1. / (1. + cooling->redshift);
+
+  if (s != NULL) {
+    cooling->ti_current = s->e->ti_current;
+    cooling->time_base = s->e->time_base;
+    cooling->with_cosmology = (s->e->policy & engine_policy_cosmology);
+  }
 
   /* Report the Grackle failures of the previous step */
   long long failed, recovered;
@@ -1192,9 +1200,13 @@ static gr_float cooling_new_energy_or_keep_previous(
          sizeof(species_densities_before));
   const gr_float metal_density_before = *data.metal_density;
 
+  const double dt_skipped =
+      cooling_get_catch_up_time_subgrid(cooling, p, xp, cosmo);
+  const double dt_solve = dt + dt_skipped;
+
   /* solve chemistry */
   int solved = local_solve_chemistry(&chemistry_grackle, &rates_grackle, &units,
-                                     &data, dt) != 0;
+                                     &data, dt_solve) != 0;
 
   for (int retry = 1; !solved && retry <= cooling->subcycle_on_failure;
        retry++) {
@@ -1207,7 +1219,7 @@ static gr_float cooling_new_energy_or_keep_previous(
     solved = 1;
     for (int i = 0; solved && i < n_sub_steps; i++)
       solved = local_solve_chemistry(&chemistry_grackle, &rates_grackle, &units,
-                                     &data, dt / n_sub_steps) != 0;
+                                     &data, dt_solve / n_sub_steps) != 0;
 
     if (solved) atomic_inc(&cooling_grackle_recovered_solves);
   }
@@ -1225,6 +1237,11 @@ static gr_float cooling_new_energy_or_keep_previous(
 
   /* copy from grackle data to particle */
   cooling_copy_from_grackle(&data, p, xp, density, cooling);
+
+  /* The kicks already applied the energy change of the cut stretch: keep
+     only this step's share of the solved change. */
+  if (dt_skipped > 0.)
+    energy = energy_before + (energy - energy_before) * dt / dt_solve;
 
   /* Expire the tag only once a solve has consumed it. */
   cooling_expire_rate_coupled_tag_subgrid(cooling, p, xp, time);
@@ -1898,6 +1915,11 @@ void cooling_init_backend(struct swift_params *parameter_file,
 
   /* Set up grackle */
   cooling_init_grackle(cooling);
+
+  /* No skipped time until the engine sets its time-line (e.g. unit tests) */
+  cooling->ti_current = 0;
+  cooling->time_base = 0.;
+  cooling->with_cosmology = 0;
 }
 
 /**

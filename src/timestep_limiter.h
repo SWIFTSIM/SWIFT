@@ -23,6 +23,7 @@
 #include <config.h>
 
 /* Local headers. */
+#include "active.h"
 #include "kick.h"
 
 /**
@@ -49,6 +50,37 @@ __attribute__((always_inline)) INLINE static void timestep_limiter_end_force(
   if (p->limiter_data.min_ngb_time_bin == 0)
     error("Minimal time-bin of neighbours is 0");
 #endif
+}
+
+/**
+ * @brief Physical time between the end of the last full time-step of an
+ * active particle and the start of its current step.
+ *
+ * It is 0 unless the sync or the limiter cut the previous step short. The
+ * kicks of the cut step were redone, but the processes integrated over a
+ * step (e.g. a chemistry network) have not covered that stretch.
+ *
+ * @param p The active #part, before its time-step task.
+ * @param ti_current The current integer time.
+ * @param time_base The minimal time-step size of the simulation.
+ * @param cosmo The #cosmology.
+ * @param with_cosmology Are we running with cosmology?
+ */
+__attribute__((always_inline)) INLINE static double
+timestep_limiter_get_skipped_time(const struct part *restrict p,
+                                  const integertime_t ti_current,
+                                  const double time_base,
+                                  const struct cosmology *cosmo,
+                                  const int with_cosmology) {
+
+  const integertime_t ti_begin =
+      get_integer_time_begin(ti_current - 1, p->time_bin);
+
+  if (with_cosmology)
+    return cosmology_get_delta_time(cosmo, p->limiter_data.ti_step_end,
+                                    ti_begin);
+  else
+    return (ti_begin - p->limiter_data.ti_step_end) * time_base;
 }
 
 /**

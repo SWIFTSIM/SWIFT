@@ -22,18 +22,21 @@ import numpy as np
 import scipy.sparse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
+SHARED = os.path.join(HERE, "../../../../GEAR_ICs_and_SCRIPTS")
+sys.path.insert(0, SHARED)
 import checkH2Attenuation as gate  # noqa: E402
 import h2_fixture_common as gate_common  # noqa: E402
 
 ROOT = os.path.dirname(HERE)
-GOOD_PARAMS = """GEARFeedback:
-  ISRF_H2_line_absorption: 1
+GOOD_PARAMS = """GeajayCooling:
+  h2_self_shielding: transported_column_background_none
+GEARFeedback:
   with_photoionization: 0
   HII_couple_ionization_rate: 0
   with_stellar_wind_feedback: 0
   supernovae_efficiency: 0
   ISRF_packet_light_speed: unlimited
+  ISRF_cooling_field: kernel_mean
 """
 START_UP_LOG = ""
 TIMESTEPS = ""
@@ -41,7 +44,7 @@ GAS_MASS = 1.0e-11
 GAMMA = 1.9364916731
 W_ZERO = 21.0 / (2.0 * np.pi * GAMMA**3)
 KERNELS = {}
-GATES = ("starlit", "twosource", "velocity")
+GATES = ("starlit", "twosource", "velocity", "merge")
 ROWS = []
 U_L = 3.0856775814913673e21
 
@@ -49,7 +52,7 @@ U_L = 3.0856775814913673e21
 def run_gate(argv):
     if argv[0] in GATES and "--startup-log" not in argv:
         argv = [*argv, "--startup-log", START_UP_LOG]
-    if argv[0] == "starlit" and "--timesteps" not in argv:
+    if argv[0] in ("starlit", "twosource") and "--timesteps" not in argv:
         argv = [*argv, "--timesteps", TIMESTEPS]
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
@@ -111,8 +114,12 @@ def kernel_fields(pos, h, box, own_e, own_d, variant="code", fmax=1.0):
     return e_mean, d_mean, t
 
 
-def tier_row(name, argv, want1, want2=None, want3=None):
-    """Record a row that names the verdict of each kernel-mean tier; None leaves a tier unasserted."""
+def tier_row(name, argv, want1, want2=None, want3=None, want_code=None):
+    """Record a row that names the verdict of each kernel-mean tier; None leaves a tier unasserted.
+
+    The expected exit code follows the tiers, unless want_code names it: a row whose data fail
+    other lines of the check by construction.
+    """
     code, text = run_gate(argv)
     lines = text.splitlines()
     verdict = []
@@ -121,9 +128,12 @@ def tier_row(name, argv, want1, want2=None, want3=None):
         verdict.append((line.split() or ["-"])[0])
     wants = (want1, want2, want3)
     ok = all(w is None or v == w for v, w in zip(verdict, wants))
-    want = 0 if all(w in ("PASS", None) for w in wants) else 1
+    want = 0 if all(w in ("PASS", "INFO", None) for w in wants) else 1
+    want = want if want_code is None else want_code
     margin = next((ln for ln in lines if "(tier 2)" in ln), "")
     margin = margin.split("worst margin ")[-1].split(" of the bar")[0]
+    if verdict[1] == "INFO":
+        margin = "not applicable"
     ROWS.append(
         (
             name,
@@ -134,12 +144,16 @@ def tier_row(name, argv, want1, want2=None, want3=None):
     )
 
 
-def make_ic(work, name, level=4):
-    d = os.path.join(work, name)
+def make_ic(work, name, level=4, extra=(), subdir=None):
+    d = os.path.join(work, subdir or name)
     os.makedirs(d, exist_ok=True)
-    script = os.path.join(ROOT, f"ISRFH2{name}", "makeIC.py")
+    script = (
+        os.path.join(SHARED, "makeH2StarLitIC.py")
+        if name == "StarLit"
+        else os.path.join(ROOT, f"ISRFH2{name}", "makeIC.py")
+    )
     subprocess.run(
-        [sys.executable, script, "--level", str(level)],
+        [sys.executable, script, "--level", str(level), *extra],
         cwd=d,
         check=True,
         capture_output=True,
@@ -250,14 +264,14 @@ def tool_args(cmd, d, last, first, params, extra=()):
     ]
 
 
-def write_timesteps(d, n_gas, updates=None, name="timesteps.txt"):
-    """Write a timesteps.txt with one step per unit of time, 8 steps, each updating all gas."""
+def write_timesteps(d, n_gas, updates=None, name="timesteps.txt", step=1.0):
+    """Write a timesteps.txt of 8 steps of length step, each updating all gas."""
     path = os.path.join(d, name)
     with open(path, "w") as f:
         f.write("#   Step  Time Scale-factor Redshift Time-step Time-bins Updates\n")
         for k in range(9):
             f.write(
-                f"{k:7d} {float(k):.6e} 1.0 0.0 1.0e+00 1 1 "
+                f"{k:7d} {k * step:.6e} 1.0 0.0 {step:.6e} 1 1 "
                 f"{n_gas if updates is None else updates} 0 0\n"
             )
     return path
@@ -458,7 +472,7 @@ def starlit_cases(work):
     bad[5] = np.nan
     record("NaN in the ratio", 3, args(snap_with("nan.hdf5", bad)), "non-finite")
     record(
-        "L3 t = 1 everywhere on lit probes (no line absorption)",
+        "L3 t = 1 everywhere on lit probes (no transported column)",
         1,
         args(snap_with("void.hdf5", np.ones(len(pos)))),
         "FAIL  count of lit",
@@ -506,6 +520,57 @@ def starlit_cases(work):
         args(snap_with("reach.hdf5", good, time=2.0)),
         "FAIL  lit count",
     )
+    half = write_timesteps(d, len(pos), name="timesteps_half.txt", step=0.5)
+    t_first, t_last = {"time": 1.0}, {"time": 3.0}
+    ROWS.append(
+        (
+            "H1 step 0.5, snapshots at 1 and 3: the timesteps file gives 6 hops",
+            6,
+            gate.light_hops(t_first, t_last, half),
+            "step number of the row that ends at the snapshot time",
+        )
+    )
+    ROWS.append(
+        (
+            "H2 same run, time ratio of the snapshots (old fallback): 3 hops, wrong",
+            3,
+            gate.light_hops(t_first, t_last),
+            "ratio of the snapshot times",
+        )
+    )
+    record(
+        "H3 step 0.5, 6 hops, only the 3-hop ball lit: incomplete",
+        1,
+        [
+            *args(
+                snap_with(
+                    "half.hdf5", good, lw=np.where(r < r_full3, lw, 0.0), time=3.0
+                )
+            ),
+            "--timesteps",
+            half,
+        ],
+        "FAIL  lit set complete",
+    )
+    try:
+        with contextlib.redirect_stderr(io.StringIO()):
+            gate.main(
+                [
+                    "starlit",
+                    "--first",
+                    first,
+                    "--last",
+                    first,
+                    "--fixture",
+                    os.path.join(d, "fixture.json"),
+                    "--params",
+                    params,
+                ]
+            )
+        missing = 0
+    except SystemExit as e:
+        missing = e.code
+    ROWS.append(("H4 starlit without --timesteps", 2, missing, "required option"))
     record(
         "void run: no LW light",
         4,
@@ -883,6 +948,17 @@ def starlit_cases(work):
         ),
         "non-finite",
     )
+    for cases in (own_transmission_cases, own_field_and_log_mean_cases):
+        cases(
+            d,
+            snap_with,
+            args,
+            own_ratio,
+            steep,
+            np.where(r < r_full3, steep, 0.0),
+            r,
+            (f_max, pop_log),
+        )
     ts_short = write_timesteps(d, len(pos) - 1, name="timesteps_short.txt")
     record(
         "V1 not every particle updated in the last step",
@@ -1622,6 +1698,465 @@ def velocity_cases(work):
     )
 
 
+def cooling_params(d, name, value):
+    """Write the good parameters with ISRF_cooling_field set to value (None: absent)."""
+    line = "" if value is None else f"  ISRF_cooling_field: {value}\n"
+    text = GOOD_PARAMS.replace("  ISRF_cooling_field: kernel_mean\n", line)
+    return _write(d, name, text, text=True)
+
+
+def capped_means(limit):
+    """Return the snapshot values of a run whose D / E sits at limit wherever E > 0."""
+
+    def fn(mean, own_e, matrix):
+        e = mean[0]
+        t = np.where(e > 0.0, limit, 1.0)
+        return e, limit * e, t
+
+    return fn
+
+
+def capped_fixture(own_ratio, cap):
+    """Return F_MAX, own ratios above it and the check arguments that set it."""
+    f_max, pop_log = cap
+    extra = ("--startup-log", pop_log, "--population-factor", str(f_max))
+    return f_max, np.full_like(own_ratio, 1.6), extra
+
+
+def own_transmission_cases(d, snap_with, args, own_ratio, lw, dark_lw, r, cap):
+    """Add rows for GEARFeedback:ISRF_cooling_field own_transmission.
+
+    The synthetic dissociating energy follows radiation_packet_couple_field: E_mean times
+    the own ratio of the particle, the kernel mean for a particle with no own LW light.
+    The rows expect tier 2 to be reported as not applicable (INFO): it compares T with a
+    kernel mean, which this input does not form.
+    """
+
+    own_params = cooling_params(d, "own.yml", "own_transmission")
+
+    def identity(own, plant=None):
+        def fn(mean, own_e, matrix):
+            e, d_kernel, t_kernel = mean
+            lit = own_e > 0.0
+            ratio = (own_e * own_ratio) / np.where(lit, own_e, 1.0)
+            dd = np.where(lit, np.minimum(e * ratio, e), d_kernel)
+            t = np.where(e > 0.0, dd / np.where(e > 0.0, e, 1.0), 1.0)
+            out = (e, dd, np.where(lit, t, t_kernel))
+            return plant(*out, lit) if plant else out
+
+        return fn
+
+    def row(
+        name,
+        plant,
+        want1,
+        want3,
+        light=lw,
+        params=own_params,
+        mean_fn=None,
+        want2="INFO",
+    ):
+        snap = snap_with(
+            f"{name.split()[0]}.hdf5",
+            own_ratio,
+            lw=light,
+            mean_fn=mean_fn or identity(light, plant),
+            **({"time": 3.0} if light is dark_lw else {}),
+        )
+        tier_row(name, args(snap, p=params), want1, want2, want3)
+
+    row(
+        "O1 own_transmission, the identity of the code",
+        None,
+        "PASS",
+        "PASS",
+        want2="INFO",
+    )
+    row(
+        "O2 kernel means read as own_transmission",
+        None,
+        "FAIL",
+        "FAIL",
+        mean_fn=lambda m, o, w: m,
+    )
+    row(
+        "O3 own_transmission values read as kernel_mean",
+        None,
+        "FAIL",
+        "FAIL",
+        params=cooling_params(d, "km.yml", "kernel_mean"),
+        want2=None,
+    )
+    row(
+        "O4 transmission x(1 + 1e-12) in D and T",
+        lambda e, dd, t, lit: (e, dd * (1.0 + 1e-12), t * (1.0 + 1e-12)),
+        "FAIL",
+        "FAIL",
+    )
+    row(
+        "O5 the transmission of another particle",
+        lambda e, dd, t, lit: (
+            e,
+            np.where(lit, e * np.roll(own_ratio, 1), dd),
+            np.where(lit, np.roll(own_ratio, 1), t),
+        ),
+        "FAIL",
+        "FAIL",
+    )
+    row(
+        "O6 D alone x(1 + 1e-12), T intact",
+        lambda e, dd, t, lit: (e, dd * (1.0 + 1e-12), t),
+        "PASS",
+        "FAIL",
+    )
+    row(
+        "O7 E_mean and D x1.005, identity intact",
+        lambda e, dd, t, lit: (1.005 * e, 1.005 * dd, t),
+        "PASS",
+        "FAIL",
+    )
+    row(
+        "O8 own_transmission with unlit particles",
+        None,
+        "PASS",
+        "PASS",
+        dark_lw,
+        want2="INFO",
+    )
+
+    def dark_plant(e, dd, t, lit):
+        hit = ~lit & (e > 0.0)
+        ROWS.append(
+            ("(planted particles)", 0, 0 if hit.any() else 1, f"{int(hit.sum())} dark")
+        )
+        return e, np.where(hit, 0.5 * dd, dd), np.where(hit, 0.5 * t, t)
+
+    row("O9 particles with no own light: D x0.5", dark_plant, "FAIL", "FAIL", dark_lw)
+    one = int(np.argsort(r)[len(r) // 20])
+    for name, column in (("O10 NaN in D", 1), ("O11 NaN in T", 2)):
+
+        def nan_plant(*out, column=column):
+            values = list(out[:3])
+            values[column] = np.where(np.arange(len(r)) == one, np.nan, values[column])
+            return tuple(values)
+
+        record(
+            name,
+            3,
+            args(
+                snap_with(
+                    f"o_nan{column}.hdf5",
+                    own_ratio,
+                    lw=lw,
+                    mean_fn=identity(lw, nan_plant),
+                ),
+                p=own_params,
+            ),
+            "non-finite",
+        )
+    f_max, capped, pop_extra = capped_fixture(own_ratio, cap)
+    for name, limit, want in (
+        ("O15 own ratios above F_MAX, capped at F_MAX", f_max, "PASS"),
+        ("O16 own ratios above F_MAX, capped at 1", 1.0, "FAIL"),
+    ):
+        snap = snap_with(
+            f"{name.split()[0]}.hdf5", capped, lw=lw, mean_fn=capped_means(limit)
+        )
+        tier_row(
+            name,
+            args(snap, p=own_params, extra=pop_extra),
+            want,
+            "INFO",
+            want,
+            want_code=1,
+        )
+    good = snap_with("o_good.hdf5", own_ratio, lw=lw, mean_fn=identity(lw))
+    for name, value in (
+        ("O12 unknown input value (void)", "own_transmision"),
+        ("O14 input absent from the parameters (void)", None),
+    ):
+        record(
+            name,
+            4,
+            args(good, p=cooling_params(d, f"o_{value}.yml", value)),
+            "ISRF_cooling_field",
+        )
+
+
+def own_field_and_log_mean_cases(d, snap_with, args, own_ratio, lw, dark_lw, r, cap):
+    """Add rows for ISRF_cooling_field own_field and log_mean_transmission.
+
+    The synthetic values follow radiation_packet_couple_field. The rows expect tier 2 to
+    be reported as not applicable (INFO).
+    """
+    f_max, capped, pop_extra = capped_fixture(own_ratio, cap)
+    own_field_params = cooling_params(d, "field.yml", "own_field")
+    log_params = cooling_params(d, "log.yml", "log_mean_transmission")
+
+    def own_values(plant=None):
+        def fn(mean, own_e, matrix):
+            d_own = np.minimum(own_e * own_ratio, own_e)
+            t = np.where(own_e > 0.0, d_own / np.where(own_e > 0.0, own_e, 1.0), 1.0)
+            out = (own_e.copy(), d_own, t)
+            return plant(*out) if plant else out
+
+        return fn
+
+    def one_up(column):
+        def plant(*out):
+            values = [v.copy() for v in out]
+            values[column][one] = np.nextafter(values[column][one], np.inf)
+            return tuple(values)
+
+        return plant
+
+    one = int(np.argsort(r)[len(r) // 20])
+
+    def log_mean(clip=3.0, of_t=False, self_term=True, ratio=own_ratio):
+        def fn(mean, own_e, matrix):
+            e, d_kernel, t_kernel = mean
+            lit = own_e > 0.0
+            ln_own = np.log(np.where(lit, ratio, 1.0))
+            exponent = np.zeros(len(e))
+            for i in np.flatnonzero(lit):
+                row = matrix.getrow(i)
+                keep = lit[row.indices] & (self_term | (row.indices != i))
+                j, w = row.indices[keep], row.data[keep]
+                if of_t:
+                    exponent[i] = np.log(w @ np.exp(ln_own[j]) / w.sum())
+                else:
+                    diff = np.clip(ln_own[j] - ln_own[i], -clip, clip)
+                    exponent[i] = ln_own[i] + w @ diff / w.sum()
+            dd = np.where(lit, np.minimum(e * np.exp(exponent), e), d_kernel)
+            t = np.where(e > 0.0, dd / np.where(e > 0.0, e, 1.0), 1.0)
+            return e, dd, np.where(lit, t, t_kernel)
+
+        return fn
+
+    for name, mean_fn, yml, want, light in (
+        (
+            "OF1 own_field, the identity of the code",
+            own_values(),
+            own_field_params,
+            "PASS",
+            lw,
+        ),
+        (
+            "OF2 kernel means read as own_field",
+            lambda m, o, w: m,
+            own_field_params,
+            "FAIL",
+            lw,
+        ),
+        (
+            "OF3 own_field, one E one double step up",
+            own_values(one_up(0)),
+            own_field_params,
+            "FAIL",
+            lw,
+        ),
+        (
+            "OF4 own_field, one D one double step up",
+            own_values(one_up(1)),
+            own_field_params,
+            "FAIL",
+            lw,
+        ),
+        ("LM1 log_mean, the identity of the code", log_mean(), log_params, "PASS", lw),
+        (
+            "LM2 own_transmission values (clip 0) read as log_mean",
+            log_mean(clip=0.0),
+            log_params,
+            "FAIL",
+            lw,
+        ),
+        (
+            "LM3 log_mean as the mean of t, not of ln t",
+            log_mean(of_t=True),
+            log_params,
+            "FAIL",
+            lw,
+        ),
+        (
+            "LM4 log_mean without the self term",
+            log_mean(self_term=False),
+            log_params,
+            "FAIL",
+            lw,
+        ),
+        (
+            "LM5 kernel means read as log_mean",
+            lambda m, o, w: m,
+            log_params,
+            "FAIL",
+            lw,
+        ),
+        ("LM6 log_mean with unlit particles", log_mean(), log_params, "PASS", dark_lw),
+    ):
+        snap = snap_with(
+            f"{name.split()[0]}.hdf5",
+            own_ratio,
+            lw=light,
+            mean_fn=mean_fn,
+            **({"time": 3.0} if light is dark_lw else {}),
+        )
+        want1 = None if want == "FAIL" else "PASS"
+        tier_row(
+            name,
+            args(snap, p=yml),
+            want1,
+            "INFO",
+            "PASS" if want == "PASS" else "FAIL",
+        )
+
+    def own_field_t_up(e, dd, t):
+        return e, dd, np.where(np.arange(len(t)) == one, t * (1.0 + 8.0 * 2.0**-53), t)
+
+    def own_field_capped_at(limit):
+        def fn(mean, own_e, matrix):
+            t = np.where(own_e > 0.0, limit, 1.0)
+            return own_e.copy(), limit * own_e, t
+
+        return fn
+
+    def undecided_wrong(mean, own_e, matrix, tiny):
+        """The log mean, with a wrong D wherever a tiny own D is in the kernel."""
+        e, dd, t = log_mean()(mean, own_e, matrix)
+        near = np.asarray(matrix[:, tiny].sum(axis=1)).ravel() > 0.0
+        dd = np.where(near, 0.5 * e, dd)
+        return e, dd, np.where(near, 0.5, t)
+
+    # one particle in five far darker than its neighbours, beyond the clip of 3
+    split = np.where(np.arange(len(r)) % 5 == 0, own_ratio * np.exp(-6.0), own_ratio)
+    tiny = np.arange(len(r)) == one
+    dim = np.where(tiny, 1e-300, own_ratio)
+
+    # name, ratio, snapshot values, parameters, tier 1, tier 3, extra arguments
+    for name, ratio, mean_fn, yml, want1, want3, extra in (
+        ("OF5 own_field, T alone 8 double roundings up", own_ratio,
+         own_values(own_field_t_up), own_field_params, "FAIL", "PASS", None),
+        ("OF6 own_field above F_MAX, capped at F_MAX", capped,
+         own_field_capped_at(f_max), own_field_params, "PASS", "PASS", pop_extra),
+        ("OF7 own_field above F_MAX, capped at 1", capped,
+         own_field_capped_at(1.0), own_field_params, "PASS", "FAIL", pop_extra),
+        ("LM7 log_mean with differences beyond the clip", split,
+         log_mean(ratio=split), log_params, "PASS", "PASS", None),
+        ("LM8 log_mean without the clip", split,
+         log_mean(ratio=split, clip=np.inf), log_params, "FAIL", "FAIL", None),
+        ("LM9 log_mean above F_MAX, capped at F_MAX", capped,
+         capped_means(f_max), log_params, "PASS", "PASS", pop_extra),
+        ("LM10 log_mean above F_MAX, capped at 1", capped,
+         capped_means(1.0), log_params, "FAIL", "FAIL", pop_extra),
+        ("LM11 log_mean, wrong D only where not decidable", dim,
+         lambda m, o, w: undecided_wrong(m, o, w, tiny), log_params, "PASS", "PASS", None),
+    ):  # fmt: skip
+        snap = snap_with(f"{name.split()[0]}.hdf5", ratio, lw=lw, mean_fn=mean_fn)
+        kwargs = {} if extra is None else {"extra": extra}
+        # rows with another ratio than the fixture fail the own-transmission check
+        code = None if ratio is own_ratio else 1
+        tier_row(
+            name,
+            args(snap, p=yml, **kwargs),
+            want1,
+            "INFO",
+            want3,
+            want_code=code,
+        )
+    dark_all = np.full_like(own_ratio, 1e-300)
+    record(
+        "LM12 log_mean, no particle decidable (void)",
+        4,
+        args(
+            snap_with("LM12.hdf5", dark_all, lw=lw, mean_fn=log_mean(ratio=dark_all)),
+            p=log_params,
+        ),
+        "decided",
+    )
+
+    # one D moved by twice the limit of its particle
+    path = os.path.join(d, "LM13.hdf5")
+    snap_with("LM13.hdf5", own_ratio, lw=lw, mean_fn=log_mean())
+    stored = gate.load_snapshot(
+        path,
+        ("Coordinates", "SmoothingLengths", "Masses", "LWSpecificEnergies"),
+    )
+    for i, j, w, rel in gate.kernel_neighbour_weights(stored):
+        if i == one:
+            keep = lw[j] > 0.0
+            exponent, bar, _ = gate.log_mean_exponent(
+                np.log(own_ratio), i, j[keep], w[keep], rel[keep]
+            )
+            break
+    with h5py.File(path, "r+") as f:
+        gas = f["PartType0"]
+        e_one = gas["LWSpecificEnergies"][one]
+        gas["LWDissociatingSpecificEnergies"][one] = e_one * np.exp(exponent + 2 * bar)
+        gas["LWLineTransmissions"][one] = np.exp(exponent + 2 * bar)
+    tier_row(
+        "LM13 log_mean, one D moved by twice its limit",
+        args(path, p=log_params),
+        "FAIL",
+        "INFO",
+        "FAIL",
+    )
+
+
+def lit_neighbour_fixture(offsets, products):
+    """Return a snapshot dict of a dark particle 0 and one lit neighbour per offset.
+
+    The neighbours sit at the signed distances offsets (in units of h of particle 0) along
+    x; their own support is too small to reach each other or particle 0. The own LW energy
+    of each is set so that its term w E in the sum of particle 0 equals products.
+    """
+    box, c_over_h = 100.0, 17.4
+    n = len(offsets) + 1
+    centre = np.array([50.0, 50.0, 50.0])
+    pos = np.array([centre] + [centre + [x, 0.0, 0.0] for x in offsets])
+    h = np.full(n, 0.01)
+    h[0] = 1.0
+    u, _ = gate.kernel_weight_with_error(np.abs(offsets), c_over_h)
+    e = np.zeros(n)
+    e[1:] = np.asarray(products) / u
+    return {
+        "Coordinates": pos,
+        "box": box,
+        "SmoothingLengths": h,
+        "Masses": np.ones(n),
+        "cell_width": c_over_h,
+        "LWOwnSpecificEnergies": e,
+        "LWOwnDissociatingSpecificEnergies": 0.5 * e,
+    }
+
+
+def run_kernel_mean(base, e_mean, d_mean, t_snap):
+    """Run check_kernel_mean on base with the given snapshot means and return its report and tier 1 line."""
+    base.update(
+        kernel_name=gate.KERNEL_NAME,
+        LWSpecificEnergies=e_mean.astype(np.float32),
+        LWDissociatingSpecificEnergies=d_mean.astype(np.float32),
+        LWLineTransmissions=t_snap,
+    )
+    n = len(e_mean)
+    probes = np.arange(n) > 0
+    buf = io.StringIO()
+    rep = gate.Report()
+    with contextlib.redirect_stdout(buf):
+        gate.check_kernel_mean(base, rep, probes, np.full(n, 0.5), np.ones(n))
+    line = next(ln for ln in buf.getvalue().splitlines() if "(tier 1)" in ln)
+    return rep, line
+
+
+def lit_neighbour_means(base):
+    """Return the kernel mean of E over each particle's own neighbours, and its weights by particle."""
+    e = base["LWOwnSpecificEnergies"]
+    weights = {i: (j, w, rel) for i, j, w, rel in gate.kernel_neighbour_weights(base)}
+    e_mean = np.zeros(len(e))
+    for i in range(1, len(e)):
+        jj, ww, _ = weights[i]
+        e_mean[i] = (ww * e[jj]).sum() / ww.sum()
+    return e_mean, weights
+
+
 def dropped_neighbour_case():
     """Add rows for a lit neighbour whose term lies below FLT_MIN and carries 8 per cent of D.
 
@@ -1629,55 +2164,22 @@ def dropped_neighbour_case():
     the edge of the support with a term of 0.66 FLT_MIN, which the code dropped. T of the
     snapshot sits at the dropped end of the window and is 2.75e-6 above it.
     """
-    box, c_over_h = 100.0, 17.4
     tiny = gate.FLOAT32_TINY
-    centre = np.array([50.0, 50.0, 50.0])
-    # the neighbours sit at u = 0.5 and u = 1.9 from particle 0; their own support is too
-    # small to reach each other or particle 0
-    pos = np.array([centre, centre + [0.5, 0.0, 0.0], centre + [-1.9, 0.0, 0.0]])
-    h = np.array([1.0, 0.01, 0.01])
-    u, _ = gate.kernel_weight_with_error(np.array([0.5, 1.9]), c_over_h)
-    e = np.zeros(3)
-    e[1] = 1.0e-37 / u[0]
-    e[2] = 0.66 * tiny / u[1]
-    d = 0.5 * e
-    base = {
-        "Coordinates": pos,
-        "box": box,
-        "SmoothingLengths": h,
-        "Masses": np.ones(3),
-        "cell_width": c_over_h,
-        "LWOwnSpecificEnergies": e,
-        "LWOwnDissociatingSpecificEnergies": d,
-    }
-    weights = {i: (j, w, rel) for i, j, w, rel in gate.kernel_neighbour_weights(base)}
+    base = lit_neighbour_fixture([0.5, -1.9], [1.0e-37, 0.66 * tiny])
+    e, d = base["LWOwnSpecificEnergies"], base["LWOwnDissociatingSpecificEnergies"]
+    e_mean, weights = lit_neighbour_means(base)
     j, w, rel = weights[0]
     terms = w * e[j]
     kept = terms[terms >= tiny].sum()
     total = terms.sum()
     d_total = (w * d[j]).sum()
     t_drop = d_total / kept
-    e_mean = np.zeros(3)
-    d_mean = np.zeros(3)
+    e_mean[0] = kept / w.sum()
+    d_mean = 0.5 * e_mean
+    d_mean[0] = min(d_total, kept) / w.sum()
     t_snap = np.full(3, 0.5)
-    e_mean[0], d_mean[0] = kept / w.sum(), min(d_total, kept) / w.sum()
     t_snap[0] = t_drop * (1.0 + 2.75e-6)
-    for i in (1, 2):
-        jj, ww, _ = weights[i]
-        e_mean[i] = (ww * e[jj]).sum() / ww.sum()
-        d_mean[i] = 0.5 * e_mean[i]
-    base.update(
-        kernel_name=gate.KERNEL_NAME,
-        LWSpecificEnergies=e_mean.astype(np.float32),
-        LWDissociatingSpecificEnergies=d_mean.astype(np.float32),
-        LWLineTransmissions=t_snap,
-    )
-    probes = np.array([False, True, True])
-    buf = io.StringIO()
-    rep = gate.Report()
-    with contextlib.redirect_stdout(buf):
-        gate.check_kernel_mean(base, rep, probes, np.full(3, 0.5), np.ones(3))
-    line = next(ln for ln in buf.getvalue().splitlines() if "(tier 1)" in ln)
+    rep, line = run_kernel_mean(base, e_mean, d_mean, t_snap)
     margin = float(line.split("worst margin ")[1].split()[0])
     old_bar = (len(j) + 2.0) * gate.FLOAT32_EPS + float(
         np.sum(np.abs((w * d[j]) / d_total - terms / total) * rel)
@@ -1691,6 +2193,184 @@ def dropped_neighbour_case():
             f"margin {margin:.3g}; a bar from the full-sum shares alone gives margin {old_margin:.3g}",
         )
     )
+
+
+def empty_kept_window_cases():
+    """Add rows for a lit neighbour whose term lies within its own error of FLT_MIN.
+
+    Particle 0 has one lit neighbour with a term of FLT_MIN (1 - slack / 2), so no term is
+    certainly kept and the term is not certainly dropped. The window of the LW sum is
+    [0, total] and a nonzero float sum is at least FLT_MIN, so T lies in [D / total, F_MAX]
+    with D / total = 0.5 here. K21 holds T inside it and must pass. K22 gives an E_mean
+    10 per cent low with a correct D, so T = D / E_mean = 0.556 lies above the window, and
+    must fail.
+    """
+    _, rel = gate.kernel_weight_with_error(np.array([0.5]), 17.4)
+    slack = rel[0] + 2.0 * gate.FLOAT32_EPS
+    product = gate.FLOAT32_TINY * (1.0 - 0.5 * slack)
+    for name, want, e_factor in (
+        ("K21 no term certainly kept, T inside its window: tier 1 passes", 0, 1.0),
+        ("K22 no term certainly kept, E_mean 10 per cent low: tier 1 fails", 1, 0.9),
+    ):
+        base = lit_neighbour_fixture([0.5], [product])
+        e_mean, weights = lit_neighbour_means(base)
+        j, w, _ = weights[0]
+        terms = w * base["LWOwnSpecificEnergies"][j]
+        e_mean[0] = e_factor * terms.sum() / w.sum()
+        d_mean = 0.5 * terms.sum() / w.sum()
+        d_snap = np.array([d_mean, 0.5 * e_mean[1]])
+        t_snap = d_snap / np.maximum(e_mean, 1e-300)
+        rep, line = run_kernel_mean(base, e_mean, d_snap, t_snap)
+        no_kept = not np.any(terms * (1.0 - slack) >= gate.FLOAT32_TINY)
+        undecided = np.any(terms * (1.0 + slack) >= gate.FLOAT32_TINY)
+        tier1_failed = "FAIL" in line.split()[0]
+        ROWS.append(
+            (
+                name,
+                want,
+                int(tier1_failed) if no_kept and undecided else -1,
+                f"no kept term {no_kept}, undecided {undecided}, tier 1 failed {tier1_failed}",
+            )
+        )
+
+
+def merge_cases(work):
+    """Run the merge gate on a synthetic in-line world, clean and with each planted error.
+
+    Star B sits 2 d behind star A. Each light is 1 / r^2 within a front radius with the
+    transmission of the uniform column; the merged light of the two-star run carries the
+    energy-weighted mean of the two transmissions (no merge effect) at even particles and the
+    larger of the two, the limit of a merged column equal to the smaller one, at odd particles.
+    The H2 of the star A run is 0.5 per cent above the other runs, which sets the float bar e
+    near 0.5 per cent as in a real run.
+    """
+    d, pos, rho, h, box = make_ic(
+        work,
+        "TwoSources",
+        level=5,
+        extra=("--contrast", "1", "--in_line_pc", "0.2"),
+        subdir="TwoSourcesMerge",
+    )
+    fix = json.load(open(os.path.join(d, "fixture.json")))
+    n_gas = len(pos)
+    dens = rho * 1.988409870698051e43 / U_L**3 / gate.M_H
+    x_h2 = np.full(n_gas, 2.0 * 3e-6 * 0.76)
+    temp = np.full(n_gas, 163.4)
+    n_h2_cm3 = float(np.mean(x_h2 * dens / 2.0))
+    stars = {"A": np.array(fix["star_a_kpc"]), "B": np.array(fix["star_b_kpc"])}
+    ids_star = {"A": n_gas, "B": n_gas + 1}
+    h0 = float(h[0])
+
+    def light(star, radius):
+        dv = pos - star[None, :]
+        dv -= box * np.round(dv / box)
+        r = np.linalg.norm(dv, axis=1)
+        energy = np.where(r < radius, 1.0 / np.maximum(r, 1e-12) ** 2, 0.0)
+        column = n_h2_cm3 * r * U_L
+        return energy, gate.transmission(np.maximum(column, 1.0), temp, dens), column
+
+    def write_run(name, kinds, h2_scale=1.0):
+        run_dir = os.path.join(d, name)
+        os.makedirs(os.path.join(run_dir, "snap"), exist_ok=True)
+        open(os.path.join(run_dir, "used_parameters.yml"), "w").write(
+            GOOD_PARAMS + "  ISRF_packet_read_mean_time_Myr: 0\n"
+        )
+        open(os.path.join(run_dir, "output.log"), "w").write(RUN_LOG)
+        star_pos = [stars[s] for s in kinds]
+        star_ids = [ids_star[s] for s in kinds]
+        for time, num, radius in ((7.0, 8, 9.5 * h0), (8.0, 9, 10.5 * h0)):
+            lights = [light(stars[s], radius) for s in kinds]
+            energy = sum(lt[0] for lt in lights)
+            lit = [lt[0] > 0.0 for lt in lights]
+            share = sum(lt[0] * np.where(m, lt[1], 0.0) for m, lt in zip(lit, lights))
+            share = np.where(
+                energy > 0.0, share / np.where(energy > 0.0, energy, 1.0), 0.0
+            )
+            largest = np.max(
+                [np.where(m, lt[1], 0.0) for m, lt in zip(lit, lights)], axis=0
+            )
+            trans = share + (np.arange(n_gas) % 2) * (largest - share)
+            ratio = np.where(energy > 0.0, trans, 1.0)
+            snap = os.path.join(run_dir, "snap", f"snapshot_{num:04d}.hdf5")
+            write_snap(
+                snap,
+                pos,
+                rho,
+                h,
+                box,
+                temp,
+                x_h2 * h2_scale,
+                energy,
+                ratio,
+                time=time,
+                column=lights[0][2] * U_L**2,
+            )
+            with h5py.File(snap, "a") as f:
+                g = f.create_group("PartType4")
+                g.create_dataset("Coordinates", data=np.array(star_pos))
+                g.create_dataset("ParticleIDs", data=np.array(star_ids, dtype=np.int64))
+        zero = np.zeros(n_gas)
+        write_snap(
+            os.path.join(run_dir, "snap", "snapshot_0001.hdf5"),
+            pos,
+            rho,
+            h,
+            box,
+            temp,
+            x_h2,
+            zero,
+            zero,
+            time=1.0,
+        )
+        with h5py.File(os.path.join(run_dir, "snap", "snapshot_0001.hdf5"), "a") as f:
+            g = f.create_group("PartType4")
+            g.create_dataset("Coordinates", data=np.array(star_pos))
+            g.create_dataset("ParticleIDs", data=np.array(star_ids, dtype=np.int64))
+
+    write_run("merge", "AB")
+    write_run("only_a", "A", h2_scale=1.005)
+    write_run("only_b", "B")
+    argv = [
+        "merge",
+        "--first", os.path.join(d, "merge/snap/snapshot_0001.hdf5"),
+        "--last", os.path.join(d, "merge/snap/snapshot_0009.hdf5"),
+        "--fixture", os.path.join(d, "fixture.json"),
+        "--params", os.path.join(d, "merge/used_parameters.yml"),
+        "--startup-log", os.path.join(d, "merge/output.log"),
+        "--timesteps", write_timesteps(d, n_gas),
+        "--only-a", os.path.join(d, "only_a"),
+        "--only-b", os.path.join(d, "only_b"),
+        "--slots", "12",
+    ]  # fmt: skip
+    for name, want, extra, key in (
+        ("M1 merge: correct world", 0, [], "PASS  merged transmission"),
+        (
+            "M2 merge: transmission x1.02, a bound fails while the controls stay void",
+            1,
+            ["--plant-transmission", "1.02"],
+            "FAIL  merged transmission",
+        ),
+        (
+            "M3 merge: transmission x0.98",
+            1,
+            ["--plant-transmission", "0.98"],
+            "FAIL  merged transmission",
+        ),
+        (
+            "M4 merge: transmission x0.995",
+            1,
+            ["--plant-transmission", "0.995"],
+            "FAIL  merged transmission",
+        ),
+        (
+            "M5 merge: merged column x1.05",
+            1,
+            ["--plant-column", "1.05"],
+            "FAIL  merged transmission",
+        ),
+        ("M6 merge: NaN in the two-star field", 3, ["--plant-nan"], "FAIL  two-star"),
+    ):
+        record(name, want, [*argv, *extra], key)
 
 
 def main(work):
@@ -1721,7 +2401,9 @@ def main(work):
     parity_cases(work, d, data)
     twosource_cases(work)
     velocity_cases(work)
+    merge_cases(work)
     dropped_neighbour_case()
+    empty_kept_window_cases()
     width = max(len(r[0]) for r in ROWS)
     print(f"{'case':<{width}}  want  got  verdict  line the check printed")
     bad = 0

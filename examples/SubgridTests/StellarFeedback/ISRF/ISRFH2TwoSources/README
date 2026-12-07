@@ -1,7 +1,8 @@
 # Intro
 Two 29.7 Msun stars in a periodic box of molecular gas, with the ISRF transport on
-(`ISRF_propagation: 1`) and the H2 line absorption of the transport on
-(`ISRF_H2_line_absorption: 1`). A dense slab (density contrast 300 at a uniform H2 ratio)
+(`ISRF_propagation: 1`) and the transported H2 column on
+(`GeajayCooling:h2_self_shielding: transported_column_background_none`). A dense slab (density
+contrast 300 at a uniform H2 ratio)
 shadows star A. Star B sits in clear gas on the other side of the slab. A reception slot
 spans about 90 degrees, and two lights share a slot only where their directions fall in
 the same slot. Where the two lights fall in different slots (the check verifies this and
@@ -22,7 +23,11 @@ alone again, and both stars. Each run is kept in its own directory (`only_a`, `o
 `only_a2`, `main`). A star keeps its particle ID in the one-star runs, because the ID seeds the
 random frame of the emission pixels. `run.sh` reads the number of reception slots from
 `config.h` next to the `swift` executable. `contrast` (default 300), `level`, `gas_density`,
-`gas_mass`, `h2_ratio` and `n_threads` override the defaults.
+`gas_mass`, `h2_ratio`, `n_steps` and `n_threads` override the defaults. `run.sh` stops swift
+after `n_steps` steps (default 6; at 8 a lit particle lies within reach of two
+images of one star and the check stops). A snapshot is written every `dt_max` (every second
+step at half `dt_max`), 1e-18 after a step end, so each snapshot holds the state after a whole
+number of steps. The check takes the number of light hops from `timesteps.txt`.
 
 # Checking
 `checkH2Attenuation.py twosource` reads the first and last snapshot of the two-star run,
@@ -40,3 +45,59 @@ It tests that:
 - where both stars are lit, the column of the two-star run is the mean of the one-star
   columns weighted by their dissociating energies. This needs
   `ISRF_packet_read_mean_time_Myr = 0` (the default).
+
+# Merge leg
+```
+leg=merge ./run.sh
+```
+Star B sits behind star A on one line, in uniform gas without the slab. A receiver at
+distance d in front of A is at 3 d from B, so the lights of the two stars reach it in one
+reception slot and merge there, each with its own H2 column. The run takes three swift calls (`only_a`,
+`only_b` and `merge`). `in_line_pc` (d in pc, default 0.2), `star_mass` and `star_mass_b` (Msun,
+defaults 10 and 50), `h2_ratio` (default 3e-6, thin enough that the transmission differs between
+the two columns), `dt_max` (default 2.5e-14, small so that the H2 stays frozen while the light
+arrives) and `n_steps` (default 7) override the defaults.
+
+`checkH2Attenuation.py merge` reads the first and the last snapshot of the `merge` run, the last
+snapshots of `only_a` and `only_b`, `fixture.json`, the parameters, the logs and `--slots`. It
+takes the gas that all three runs lit, ahead of star A, whose receiving slot holds the whole segment
+between the stars, and at most `--max-subtended-deg` (default 10) apart as seen from the receiver. There it tests
+that the ratio R of the merged transmission to the transmission of the two lights kept apart
+(the one-star transmissions weighted by their energies) lies between 1 and 1 over the energy
+fraction of the least-shielded light, and that the merged transmission lies between the
+transmissions of the two stars, each within a float term that the check prints. It stops with exit status 4 if
+the merge changes the transmission at fewer than 10 receivers, or if a planted error stays inside the bar
+(a failed bound check gives exit status 1 before the controls run), and prints how many receivers lie
+beyond the angle limit.
+
+# Lit-gas leg
+```
+leg=lit input=kernel_mean ./run.sh
+```
+The gas carries dust (`params_lit.yml`: Z = 0.01295, a Milky-Way dust-to-gas ratio
+with the linear model) and the run takes both stars in one swift call, for 21 steps of
+1.6e-12. `dt_max` and the young-star step limit lie 1.25 and 1.5 times above that step,
+so that the step does not depend on how a compiler rounds a limit that sits on a power
+of two of the time line. `input` sets `GEARFeedback:ISRF_cooling_field`: `kernel_mean` (default),
+`own` (`own_field`, the particle's own light), `own_transmission` or `log_mean_transmission`; or
+`kernel_radius` sets `GeajayCooling:h2_self_shielding: kernel_radius` (no transported
+column; the library shields with the H2 density times the kernel radius). The run is kept in
+`lit_<input>`.
+
+`check_lit_gas_rate.py --run lit_<input>` reads the last snapshot. It takes the gas
+between 0.5 h and 3 h from the nearest star, outside the slab and more than 1.5 h from
+its faces, and compares the rate that the cooling reads with the rate of the straight
+ray from each star through the dust and H2 of the nominal gas. The bias is the median of
+ln(k_run / k_ref). The yardstick of a particle is `--shift-h` (default 0.5) smoothing
+lengths times |d ln k_ref / dr| along the ray from the nearest star. With `--rule
+median_se` (default) the leg passes when |bias| is at most the median yardstick plus three
+bootstrap standard errors of the bias; `--rule median` drops the standard errors and
+`--rule fraction` counts the particles within their own yardstick. The check stops with exit status 4 (not judged) if the region holds
+fewer than 50 particles, if a region particle has no light or a rate of zero or below, if the
+light still changes, if the H2 has changed, or if a far periodic image adds light. Exit status 1
+means failed, 2 a missing input or a usage error of `run.sh`, 3 a non-finite value or a
+parameter record (`used_parameters.yml`) without the key `GeajayCooling:h2_self_shielding`,
+7 an unexpected error of the reader (not judged), and 8 inputs that disagree (the dust ratio of the
+run and its parameters, the stars or the segment column of the fixture against the snapshot and
+the shared check).
+

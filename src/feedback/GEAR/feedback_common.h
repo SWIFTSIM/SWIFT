@@ -66,6 +66,23 @@ double feedback_get_enrichment_timestep(const struct spart *sp,
                                         const double dt_star);
 
 #ifdef GEAR_SUBGRID_RADIATION_HII
+/**
+ * @brief Can an ionization tag expire, so held gas needs its upkeep charged?
+ *
+ * False in the test build where tagged gas never cools
+ * (IONIZATION_FEEDBACK_DEBUG_NO_COOLING): tags are then permanent.
+ *
+ * @return True if tags expire.
+ */
+__attribute__((always_inline)) INLINE static int feedback_HII_tags_expire(
+    void) {
+#ifdef IONIZATION_FEEDBACK_DEBUG_NO_COOLING
+  return 0;
+#else
+  return 1;
+#endif
+}
+
 void feedback_will_do_HII_ionization(
     struct spart *sp, const struct feedback_props *feedback_props,
     const double star_age_beg_step, const double star_age_end_step);
@@ -108,10 +125,16 @@ int64_t feedback_count_star_HII_pass(struct spart *sp);
 double feedback_get_star_HII_last_rebuild(const struct spart *sp);
 double feedback_get_star_HII_nominal_interval(
     const struct feedback_props *feedback_props, const double dt_enrichment);
+double feedback_get_star_HII_budget_interval_ceiling(
+    const struct feedback_props *feedback_props, const double dt_enrichment);
 void feedback_open_star_ionizing_photon_budget(struct spart *sp,
                                                double dt_back);
 void feedback_resync_star_ionizing_photon_rate_cache(struct spart *sp);
 void feedback_reset_star_HII_mass(struct spart *sp);
+float feedback_get_star_HII_carry_tree_reach(const struct spart *sp);
+double feedback_carry_star_HII_unspent_photons(
+    struct spart *sp, const struct feedback_props *feedback_props,
+    const float tree_reach, const float last_tree_reach);
 void feedback_set_star_HII_last_rebuild(struct spart *sp,
                                         double star_age_beg_step);
 double feedback_get_star_HII_last_attempt(const struct spart *sp);

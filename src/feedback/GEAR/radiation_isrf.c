@@ -88,7 +88,7 @@ void radiation_first_init_part(struct part *restrict p) {
   fd->rho_prev = 1.0f;
   fd->dt_prev = 0.f;
   fd->ISRF_packet_transport = 0;
-  fd->ISRF_H2_line_absorption = 0;
+  fd->ISRF_LW_dissociation_bits = 0;
   /* An LW field of the ICs has no source: it dissociates at the constant. */
   fd->LW_dissociating_u = fd->isrf_moment[ISRF_MOMENT_LW].u;
   fd->H2_column_per_length = 0.f;
@@ -96,6 +96,14 @@ void radiation_first_init_part(struct part *restrict p) {
   fd->H2_line_width_km_s = 0.f;
   fd->H2_velocity_limit = 0.f;
   fd->LW_line_H2_column = 0.f;
+  fd->ISRF_log_mean_transmission_input = 0;
+  fd->LW_ln_transmission = 0.f;
+  fd->ngb_ln_transmission_sum = 0.f;
+  fd->ngb_ln_transmission_weight = 0.f;
+  fd->density_gradient_sum[0] = 0.f;
+  fd->density_gradient_sum[1] = 0.f;
+  fd->density_gradient_sum[2] = 0.f;
+  fd->sobolev_length = -1.f;
   memset(&fd->isrf_packet, 0, sizeof(struct feedback_isrf_packet_data));
 }
 
@@ -110,12 +118,16 @@ static void radiation_set_part_transport(struct part *p,
                                          const struct engine *e) {
   struct feedback_part_data *fd = &p->feedback_data;
   fd->ISRF_packet_transport = e->feedback_props->ISRF_propagation;
-  fd->ISRF_H2_line_absorption =
-      (e->feedback_props->ISRF_H2_line_absorption ? RADIATION_ISRF_H2_LINES
-                                                  : 0) |
+  fd->ISRF_LW_dissociation_bits =
+      (e->feedback_props->ISRF_H2_transported_column
+           ? RADIATION_ISRF_H2_TRANSPORTED_COLUMN
+           : 0) |
       (e->feedback_props->ISRF_packet_constants.LW_population_track
            ? RADIATION_ISRF_LW_POPULATION
            : 0);
+  fd->ISRF_log_mean_transmission_input =
+      e->feedback_props->ISRF_packet_constants.cooling_dissociating_input ==
+      radiation_dissociating_input_log_mean_transmission;
 }
 
 /**
@@ -131,10 +143,10 @@ static void radiation_set_part_transport(struct part *p,
  * @param e The #engine.
  * @param set_fit Also set the fit (exponent, line width, velocity limit)?
  */
-static void radiation_cache_H2_line_absorption(struct part *p,
-                                               const struct xpart *xp,
-                                               const struct engine *e,
-                                               const int set_fit) {
+static void radiation_cache_H2_transported_column(struct part *p,
+                                                  const struct xpart *xp,
+                                                  const struct engine *e,
+                                                  const int set_fit) {
   struct feedback_part_data *fd = &p->feedback_data;
   double X_H2 = 0., mu = 0., T = 0.;
 #if defined(GEAR_COOLING) && COOLING_NETWORK > 1
@@ -213,25 +225,37 @@ void radiation_snapshot_part_propagation(struct part *p, const struct xpart *xp,
 
   /* The fit is frozen over the particle's step (#H2_shielding_exponent). A
      particle with no fit yet takes it before its test beams and its merge. */
-  const int with_lines = e->feedback_props->ISRF_H2_line_absorption;
+  const int with_transported_column =
+      e->feedback_props->ISRF_H2_transported_column;
   const int first_fit =
-      with_lines && !(p->feedback_data.H2_line_width_km_s > 0.f);
-  if (with_lines) radiation_cache_H2_line_absorption(p, xp, e, first_fit);
+      with_transported_column && !(p->feedback_data.H2_line_width_km_s > 0.f);
+  if (with_transported_column)
+    radiation_cache_H2_transported_column(p, xp, e, first_fit);
 
-  /* Physical timestep of this particle. Can be exactly 0 before its first
+  /* Physical time since the last merge. Can be exactly 0 before its first
    * step: cached unfloored so readers can detect that case. */
   const int with_cosmology = (e->policy & engine_policy_cosmology);
   const integertime_t ti_step = get_integer_timestep(p->time_bin);
-  /* Start of the step ending now. Using `ti_current` instead would
+  /* Start of the current time bin. Using `ti_current` instead would
    * over-drain one sub-step early. */
-  const integertime_t ti_begin =
+  const integertime_t ti_bin_begin =
       get_integer_time_begin(e->ti_current, p->time_bin);
+  const integertime_t ti_end = ti_bin_begin + ti_step;
+
+  /* The held light has arrived since the last merge. A synchronisation
+   * (timestep_sync_part) or the time-step limiter (timestep_limiter.h) cuts
+   * the step of an inactive particle without a merge, so its time bin can
+   * start after that merge. */
+  const struct feedback_isrf_packet_data *pk = &p->feedback_data.isrf_packet;
+  const integertime_t ti_last_merge = pk->step_end_ti - pk->step_ti;
+  const integertime_t ti_begin =
+      pk->has_merged_step && ti_last_merge < ti_bin_begin ? ti_last_merge
+                                                          : ti_bin_begin;
   float dt_phys;
   if (with_cosmology) {
-    dt_phys = (float)cosmology_get_delta_time(e->cosmology, ti_begin,
-                                              ti_begin + ti_step);
+    dt_phys = (float)cosmology_get_delta_time(e->cosmology, ti_begin, ti_end);
   } else {
-    dt_phys = (float)get_timestep(p->time_bin, e->time_base);
+    dt_phys = (float)((ti_end - ti_begin) * e->time_base);
   }
   p->feedback_data.dt_prev = dt_phys;
 
@@ -257,10 +281,10 @@ void radiation_snapshot_part_propagation(struct part *p, const struct xpart *xp,
                            packet_constants);
     radiation_packet_reset_field_mean(p);
 
-    if (with_lines && !first_fit) {
+    if (with_transported_column && !first_fit) {
       const float old_alpha = p->feedback_data.H2_shielding_exponent;
       const float old_b5 = p->feedback_data.H2_line_width_km_s;
-      radiation_cache_H2_line_absorption(p, xp, e, /*set_fit=*/1);
+      radiation_cache_H2_transported_column(p, xp, e, /*set_fit=*/1);
       if (p->feedback_data.H2_shielding_exponent != old_alpha ||
           p->feedback_data.H2_line_width_km_s != old_b5)
         radiation_packet_line_refit(p, old_alpha, old_b5);
@@ -269,16 +293,20 @@ void radiation_snapshot_part_propagation(struct part *p, const struct xpart *xp,
 }
 
 /**
- * @brief Radiation timestep bound `f_dt a h_i / v` of the packet transport,
- * with `f_dt` the time step margin
- * (#feedback_props.ISRF_packet_light_speed_time_step_margin) and `v` the limit
- * speed (#feedback_props.ISRF_packet_light_speed_fraction_of_c times c).
+ * @brief Radiation timestep bound of the packet transport.
  *
  * A packet makes one hop per own step, so its light is too slow unless the
- * step is short. Only the `fixed` light speed mode asks for that, for every
- * gas particle. The cap and the unlimited mode give FLT_MAX, and so does
- * ISRF_propagation off. Above `f_dt` of about 0.8 the bulk of the light lags
- * behind `v` while its front keeps the speed.
+ * step is short. With the `fixed` light speed the bound is `f_dt a h_i / v`,
+ * with `f_dt` the time step margin
+ * (#feedback_props.ISRF_packet_light_speed_time_step_margin) and `v` the limit
+ * speed (#feedback_props.ISRF_packet_light_speed_fraction_of_c times c). Above
+ * `f_dt` of about 0.8 the bulk of the light lags behind `v` while its front
+ * keeps the speed.
+ *
+ * With the `cap` light speed the bound is `a h_i / v_min`, with `v_min` the
+ * minimum hop speed (#feedback_props.ISRF_packet_minimum_hop_speed). It has no
+ * margin, as `v_min` is the speed the user asks for. The unlimited mode gives
+ * FLT_MAX, and so does ISRF_propagation off.
  *
  * @param p The #part to consider.
  * @param e The #engine.
@@ -286,17 +314,22 @@ void radiation_snapshot_part_propagation(struct part *p, const struct xpart *xp,
  */
 float radiation_isrf_part_timestep(const struct part *restrict p,
                                    const struct engine *e) {
-  if (!e->feedback_props->ISRF_propagation) return FLT_MAX;
-  if (e->feedback_props->ISRF_packet_light_speed !=
-      isrf_packet_light_speed_fixed)
-    return FLT_MAX;
+  const struct feedback_props *fp = e->feedback_props;
+  if (!fp->ISRF_propagation) return FLT_MAX;
+
   const float h_hop = (float)e->cosmology->a * p->h;
   if (h_hop <= 0.f) return FLT_MAX;
-  const float c_limit =
-      e->feedback_props->ISRF_packet_light_speed_fraction_of_c *
-      (float)e->physical_constants->const_speed_light_c;
-  return e->feedback_props->ISRF_packet_light_speed_time_step_margin * h_hop /
-         c_limit;
+
+  if (fp->ISRF_packet_light_speed == isrf_packet_light_speed_cap &&
+      fp->ISRF_packet_minimum_hop_speed > 0.f)
+    return h_hop / fp->ISRF_packet_minimum_hop_speed;
+
+  if (fp->ISRF_packet_light_speed != isrf_packet_light_speed_fixed)
+    return FLT_MAX;
+
+  const float c_limit = fp->ISRF_packet_light_speed_fraction_of_c *
+                        (float)e->physical_constants->const_speed_light_c;
+  return fp->ISRF_packet_light_speed_time_step_margin * h_hop / c_limit;
 }
 
 /**
@@ -317,14 +350,17 @@ void radiation_end_force_propagation(struct part *p, const struct engine *e) {
 }
 
 /**
- * @brief Close the gradient pass of the packet transport, once per step in the
- * extra ghost. No-op when propagation is off.
+ * @brief Close the gradient pass, once per step in the extra ghost: the
+ * density gradient of the Sobolev length if the run asks for it, then the
+ * packet transport if propagation is on.
  *
  * @param p The particle to act upon.
  * @param e The #engine.
  */
 void radiation_end_gradient_propagation(struct part *p,
                                         const struct engine *e) {
+
+  radiation_end_density_gradient(p, &e->feedback_props->ISRF_packet_constants);
 
   if (!e->feedback_props->ISRF_propagation) return;
 

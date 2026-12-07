@@ -108,9 +108,10 @@ struct feedback_part_data {
   struct feedback_isrf_operator_data isrf_operator[ISRF_OPERATOR_COUNT];
 
   /*! LW specific energy weighted by the H2 line transmission, the fraction of
-      the dissociation rate that the lines let through; the kernel mean of the
-      packet field. Written with #isrf_moment, read for the H2 dissociation
-      rate with H2 line absorption on. */
+      the dissociation rate that the lines let through. The kernel mean of the
+      packet field, or the value that GEARFeedback:ISRF_cooling_field selects.
+      Written with #isrf_moment,
+      read for the H2 dissociation rate with the transported H2 column on. */
   double LW_dissociating_u;
 
   /*! H2 column per unit internal length of path, in cm^-2, of the gas of this
@@ -136,7 +137,7 @@ struct feedback_part_data {
       transport. Seeded to 1 at first init, never 0. */
   float rho_prev;
 
-  /*! This particle's own physical timestep, cached once per step at the
+  /*! Physical time since the last packet merge, cached once per step at the
       drift. */
   float dt_prev;
 
@@ -147,6 +148,10 @@ struct feedback_part_data {
 #ifdef GEAR_SUBGRID_RADIATION_HII
   /*! Tag to mark the particle as ionized. */
   char is_ionized;
+
+  /*! Set by a fresh HII claim and cleared at the next drift, so that only
+      the time step computed right after the claim is bounded by the tag. */
+  char HII_claimed_since_drift;
 #endif
 
 #if defined(WITH_MPI) && defined(GEAR_SUBGRID_RADIATION_HII)
@@ -165,26 +170,58 @@ struct feedback_part_data {
       ghost, so the neighbour loops read it without the engine. */
   char ISRF_packet_transport;
 
+  /*! Is the log-mean transmission input on
+      (#radiation_dissociating_input_log_mean_transmission)? Set at drift like
+      #ISRF_packet_transport. Gates the neighbour sums of
+      #ngb_ln_transmission_sum. */
+  char ISRF_log_mean_transmission_input;
+
   /*! Bits of the LW dissociation transport, set at the drift:
-      #RADIATION_ISRF_H2_LINES (#feedback_props.ISRF_H2_line_absorption) and
+      #RADIATION_ISRF_H2_TRANSPORTED_COLUMN (the switch
+      #feedback_props.ISRF_H2_transported_column) and
       #RADIATION_ISRF_LW_POPULATION
       (#radiation_packet_constants.LW_population_track).
       Any bit set turns on the dissociating energy bookkeeping. Read through
-      #feedback_part_has_H2_lines and #feedback_part_tracks_LW_dissociating. */
-  char ISRF_H2_line_absorption;
+      #feedback_part_has_H2_transported_column and
+      #feedback_part_tracks_LW_dissociating. */
+  char ISRF_LW_dissociation_bits;
 
   /*! H2 column in cm^-2 of the own LW light, weighted by its dissociating
       energy, from the end of the gradient loop. 0 without dissociating light
-      or without H2 line absorption. */
+      or without the transported H2 column. */
   float LW_line_H2_column;
 
-  /*! Unused. With 10 chemistry elements #LW_line_H2_column and this array
-      together keep sizeof(struct part) at 4256 B. Other builds can still
-      reach 4096 B, where a stride was measured to cost 7 per cent more CPU time
-      without H2 line absorption; the
-      start-up refuses that with H2 line absorption on
-      (#feedback_props_init). */
-  char ISRF_packet_stride_padding[28];
+  /*! Natural log of the H2 transmission of the own light of this step, own
+      dissociating over own LW energy, formed from the double sums at the end
+      of the gradient loop. #RADIATION_PACKET_LN_TRANSMISSION_FLOOR stands for
+      a transmission of 0. Only with #ISRF_log_mean_transmission_input. */
+  float LW_ln_transmission;
+
+  /*! Sum, over the neighbours and the particle with a positive own LW field,
+      of the kernel weight times the clipped difference of #LW_ln_transmission
+      from that of this particle. Scratch of the force loop. */
+  float ngb_ln_transmission_sum;
+
+  /*! Sum of the kernel weights of that sum. Scratch of the force loop. */
+  float ngb_ln_transmission_weight;
+
+  /*! Sum over the neighbours of the comoving density gradient, before the
+      factor h^-(d+1). Scratch of the gradient loop, zeroed when the loop is
+      closed. Only with #radiation_packet_constants.density_gradient. */
+  float density_gradient_sum[3];
+
+  /*! Comoving Sobolev length rho / |grad rho| of the last gradient loop,
+      between the particle spacing and kernel_gamma h. Set to -1 at first
+      init: no gradient summed yet. Only with
+      #radiation_packet_constants.density_gradient. */
+  float sobolev_length;
+
+  /* With 10 chemistry elements, #LW_line_H2_column,
+     #ISRF_log_mean_transmission_input and the fields after them keep
+     sizeof(struct part) at 4256 B. Other builds can still reach 4096 B, where
+     a stride was measured to cost 7 per cent more CPU time without the
+     transported H2 column; the start-up refuses that with the column on
+     (#feedback_props_init). */
 #endif
 };
 

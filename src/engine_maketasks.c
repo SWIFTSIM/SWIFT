@@ -5247,14 +5247,16 @@ static int engine_radiation_hii_tag_recv_cmp(const void *a, const void *b) {
 }
 
 /**
- * @brief Wire @p t_recv -> timestep_limiter and timestep_sync of the super
- * cell of @p c, or of every super cell beneath @p c if it sits above the
- * super level.
+ * @brief Wire @p t_recv -> timestep, timestep_limiter and timestep_sync of
+ * the super cell of @p c, or of every super cell beneath @p c if it sits
+ * above the super level.
  *
  * A claim received from another rank flags its gas for synchronization, so
  * the owner's timestep_sync must run after the unpack to act on it this
  * step, as it does for a claim made on this rank. The timestep_limiter
  * reads and clears the same flag, so it must also run after the unpack.
+ * The claim can also bound the next step of gas that is active this step,
+ * which the owner's timestep computes, so that task waits for the unpack too.
  *
  * @param s The #scheduler.
  * @param c The owner cell of the recv_part_hii_tag task.
@@ -5264,6 +5266,8 @@ static void engine_radiation_wire_hii_tag_recv_timestep(struct scheduler *s,
                                                         struct cell *c,
                                                         struct task *t_recv) {
   if (c->super != NULL) {
+    if (c->super->timestep != NULL)
+      scheduler_addunlock(s, t_recv, c->super->timestep);
     if (c->super->timestep_limiter != NULL)
       scheduler_addunlock(s, t_recv, c->super->timestep_limiter);
     if (c->super->timestep_sync != NULL)
@@ -5292,7 +5296,7 @@ static void engine_radiation_wire_hii_tag_recv_timestep(struct scheduler *s,
  * The first recv is also anchored behind every local hii_ionization_feedback
  * task covering the owner cell, since the unpack is an unlocked
  * read-modify-write of the same parts those tasks write under cell locks.
- * Every recv unlocks the owner's timestep_limiter and timestep_sync.
+ * Every recv unlocks the owner's timestep, timestep_limiter and timestep_sync.
  *
  * @param e The #engine.
  */

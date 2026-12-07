@@ -27,11 +27,11 @@
  */
 
 #ifdef GEAR_SUBGRID_RADIATION_ISRF
-/*! Bit of #feedback_part_data.ISRF_H2_line_absorption: the H2 lines absorb
+/*! Bit of #feedback_part_data.ISRF_LW_dissociation_bits: the H2 lines absorb
     the transported LW light on its path. */
-#define RADIATION_ISRF_H2_LINES 1
+#define RADIATION_ISRF_H2_TRANSPORTED_COLUMN 1
 
-/*! Bit of #feedback_part_data.ISRF_H2_line_absorption: the stars give their
+/*! Bit of #feedback_part_data.ISRF_LW_dissociation_bits: the stars give their
     LW light their own H2 dissociation factor. */
 #define RADIATION_ISRF_LW_POPULATION 2
 
@@ -40,9 +40,10 @@
  *
  * @param fd The feedback data of the particle.
  */
-__attribute__((always_inline)) static inline int feedback_part_has_H2_lines(
-    const struct feedback_part_data *fd) {
-  return (fd->ISRF_H2_line_absorption & RADIATION_ISRF_H2_LINES) != 0;
+__attribute__((always_inline)) static inline int
+feedback_part_has_H2_transported_column(const struct feedback_part_data *fd) {
+  return (fd->ISRF_LW_dissociation_bits &
+          RADIATION_ISRF_H2_TRANSPORTED_COLUMN) != 0;
 }
 
 /**
@@ -52,7 +53,7 @@ __attribute__((always_inline)) static inline int feedback_part_has_H2_lines(
  */
 __attribute__((always_inline)) static inline int
 feedback_part_tracks_LW_dissociating(const struct feedback_part_data *fd) {
-  return fd->ISRF_H2_line_absorption != 0;
+  return fd->ISRF_LW_dissociation_bits != 0;
 }
 #endif
 

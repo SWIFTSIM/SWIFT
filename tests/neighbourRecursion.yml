@@ -1,0 +1,43 @@
+# Parameters for testNeighbourRecursion.sh: a few force steps on a
+# random particle distribution with the cell tree forced to its deepest
+# levels, so that the multi-level neighbour loops are exercised.
+MetaData:
+  run_name: neighbourRecursion
+
+InternalUnitSystem:
+  UnitMass_in_cgs:     1
+  UnitLength_in_cgs:   1
+  UnitVelocity_in_cgs: 1
+  UnitCurrent_in_cgs:  1
+  UnitTemp_in_cgs:     1
+
+TimeIntegration:
+  time_begin: 0.
+  time_end:   1e-2
+  dt_min:     1e-10
+  dt_max:     1e-2
+
+Snapshots:
+  basename:   neighbourRecursion
+  time_first: 0.
+  delta_time: 1.
+
+Statistics:
+  delta_time: 1.
+
+SPH:
+  resolution_eta: 1.2348
+  CFL_condition:  0.1
+
+Scheduler:
+  max_top_level_cells:          4
+  cell_split_size:              16
+  cell_recurse_size_pair_hydro: 1
+  cell_recurse_size_self_hydro: 1
+
+Restarts:
+  enable: 0
+
+InitialConditions:
+  file_name: ./neighbourRecursion.hdf5
+  periodic:  1

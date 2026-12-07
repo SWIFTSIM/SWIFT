@@ -1,7 +1,8 @@
 # Intro
 One 29.7 Msun star in a uniform, periodic box of cold (50 K), zero-metallicity
-molecular gas, with the ISRF transport on (`ISRF_propagation: 1`) and the H2 line
-absorption of the transport on (`ISRF_H2_line_absorption: 1`). The star's
+molecular gas, with the ISRF transport on (`ISRF_propagation: 1`) and the transported
+H2 column on (`GeajayCooling:h2_self_shielding:
+transported_column_background_none`). The star's
 Lyman-Werner (LW) light is absorbed by the H2 lines along its path. The check compares,
 for every gas particle, the fraction of its own LW energy that the lines let through
 (`LWOwnDissociatingSpecificEnergies` over `LWOwnSpecificEnergies`) with the shielding
@@ -9,16 +10,20 @@ function at the column `N_H2 = n_H2 r`,
 where `n_H2` is the particle's own H2 density and `r` its distance to the star. The
 shielding function is the Wolcott-Green and Haiman (2019) fit that geajay uses.
 
-The run is cooling with geajay only: with `ISRF_H2_line_absorption: 1` SWIFT tells the
-library not to shield the transported LW rate a second time, so no cooling parameter is
-needed for it. Official Grackle refuses `ISRF_H2_line_absorption: 1`.
+The run is cooling with geajay only: with the transported column SWIFT tells the library not to
+shield the transported LW rate a second time. The value after `transported_column_background_`
+shields the background rate; this box has no background. The transported column does not work
+with Grackle.
 
 ## What the run holds fixed
 The check reads the end of a short run in which H2 and the temperature stay frozen. The
 parameters therefore switch off photoionization, stellar winds and supernovae, and set the
 light speed to `unlimited`. The light crosses one hop per step, so it needs several steps to
 reach the whole box. The steps are short so that the H2 stays frozen while the light
-arrives; the run stops after 8 steps and the check reads the last snapshot.
+arrives. `run.sh` stops the run after `n_steps` steps (default 6) and the check reads the
+last snapshot. A snapshot is written every `dt_max` (every second step at half `dt_max`),
+1e-18 after a step end, so each snapshot holds the state after a whole number of steps. The
+check takes the number of light hops from `timesteps.txt`.
 The check refuses a run that departs from these settings.
 Only particles at `r < L/2 - 2h` are read, so that the nearest periodic
 image of the star is the right one.
@@ -37,14 +42,39 @@ transport needs a radiation table whose `Data/Radiation` group carries
 # Run
 ```
 ./run.sh                      # the run, then the check
+leg=cap_fine ./run.sh         # limited light speed (cap), isolated box, the star steps every gas step
+leg=cap_coarse ./run.sh       # as cap_fine, the star steps every 8 gas steps
+leg=cap_half ./run.sh         # as cap_fine at half the light speed
 ```
-`level`, `gas_density`, `gas_mass`, `h2_ratio` (initial `nH2/nH`) and `n_threads`
+`level`, `gas_density`, `gas_mass`, `h2_ratio` (initial `nH2/nH`), `n_threads` and `ranks`
+(MPI ranks; more than 1 needs an MPI build named `swift_mpi`)
 override the defaults. The default `h2_ratio` of 3e-4 gives columns from 1e17 to
 about 2e18 cm^-2 over the box.
 
+# Limited light speed
+The legs `cap_fine`, `cap_coarse` and `cap_half` run the same box with `ISRF_packet_light_speed: cap`
+(`params_limited.yml`). The box is isolated (`InitialConditions:periodic: 0`), so no light of periodic
+images reaches the gas, and the runs use `--temperature` in place of `--cooling`: SWIFT initialises the
+cooling but never calls it, so H2 and the temperature stay at their start values while the light
+arrives. Once the light front has passed, the light is in a steady state and the line transmission
+of every particle follows the shielding function at its column `n_H2 r`. The gas step is the
+power-of-two time bin of 2.34375e-10 (set through `SPH:CFL_condition`, so that it does not depend on
+the star), and the legs write one snapshot per gas step.
+
+| Leg | Light speed | Star step | Last snapshot |
+|---|---|---|---|
+| `cap_fine` | 0.99 c | every gas step | 73 |
+| `cap_coarse` | 0.99 c | every 8 gas steps (`Stars:max_timestep_young_Myr: 1.84e-6`) | 73 |
+| `cap_half` | 0.5 c | every gas step | 110 |
+
+Each leg takes about 1.5 to 2.5 minutes on 4 threads. `run.sh` runs `checkH2LimitedSpeed.py limited` on
+every leg, and on `cap_coarse` also `ripple` against `cap_fine`. `run.sh` stops with a refusal
+(status 4) when `cap_coarse` finishes and no `cap_fine` directory exists. These legs need a geajay
+library that reads the key `GeajayCooling:isrf_habing` and a SWIFT built with it.
+
 # Checking
-`checkH2Attenuation.py` reads `used_parameters.yml`, `fixture.json` (written by
-`makeIC.py`), the first and last snapshot, the SWIFT log (`--startup-log output.log`) and
+`checkH2Attenuation.py` (in `examples/GEAR_ICs_and_SCRIPTS`) reads `used_parameters.yml`, `fixture.json` (written by
+`makeH2StarLitIC.py`), the first and last snapshot, the SWIFT log (`--startup-log output.log`) and
 `timesteps.txt` (`--timesteps`). SWIFT does not write the LW shielding option to
 `used_parameters.yml`, so the check reads it from the start-up line
 `h2_transported_lw_rate_shielding = 1` that SWIFT prints. `run.sh` passes the log.
@@ -57,12 +87,71 @@ table that carries `L_LW_dissociating`, it is also multiplied by the dissociatio
 the dissociating energy at the largest factor of the table times the LW energy; `starlit`
 reads that bound from the line `ISRF LW dissociation factor bound` of the start-up log.
 
-`python3 checkH2Attenuation.py starlit --first snap/snapshot_0001.hdf5 --last snap/snapshot_0009.hdf5 --startup-log output.log --timesteps timesteps.txt`
+`python3 ../../../../GEAR_ICs_and_SCRIPTS/checkH2Attenuation.py starlit --first snap/snapshot_0001.hdf5 --last "$(ls snap/snapshot_*.hdf5 | tail -n 1)" --startup-log output.log --timesteps timesteps.txt`
 
-The reference is `snapshot_0001`, the first snapshot written after the first step and
-before any probe is lit. The check compares, for every probe, the transmission of the
-own LW light with the shielding function at the column `n_H2 r`, the kernel mean of that
-transmission and of the LW energies that the cooling reads, the number and extent of the lit
-probes, and the carried H2 column.
+The reference is `snapshot_0001`, the first snapshot written after the first whole step
+of `dt_max` (two steps at half `dt_max`), before any probe is lit. The last snapshot is the
+last file of `snap/`: `snapshot_0006` after 6 steps at `dt_max`, `snapshot_0003` at half `dt_max`. The check compares, for every probe, the transmission of the
+own LW light with the shielding function at the column `n_H2 r`, the number and extent of the
+lit probes, and the carried H2 column. It also makes three comparisons in tiers, which use
+kernel means (the SPH-weighted mean over the neighbours of a particle). `T` is
+`LWDissociatingSpecificEnergies` over `LWSpecificEnergies`, the ratio that the cooling reads.
+The check reads `GEARFeedback:ISRF_cooling_field` from `used_parameters.yml` and tests tiers 1
+and 3 for the value of the run:
+
+| Tier | `kernel_mean` | `own_transmission` (default of `params.yml`) |
+|---|---|---|
+| 1 | `T` is the kernel mean of the neighbours' own dissociating energy over that of their own LW energy | `T` is the particle's own transmission, `LWOwnDissociatingSpecificEnergies` over `LWOwnSpecificEnergies`, capped at the largest dissociation factor |
+| 3 | both energies that the cooling reads are the kernel means of the own energies | the LW energy is the kernel mean of the own LW energy; the dissociating energy is the written LW energy times the transmission of tier 1 |
+
+With `own_transmission`, a particle with no own LW light keeps the `kernel_mean` statements.
+For the other particles the two statements are exact up to the rounding of doubles.
+
+`log_mean_transmission` has the same two statements, with `ln T` equal to the particle's own
+`ln t_i` plus the weighted mean of `ln t_j - ln t_i`, clipped to +-3, over the particle and its
+neighbours with own LW light (`t` is own dissociating over own LW energy, the weights are
+mass times kernel). The limit follows from the single-precision storage of the code. A particle
+with an own field below the smallest normal float in its kernel is counted and not decided.
+
+With `own_field` nothing is averaged. The LW energy must equal the own LW energy, and the
+dissociating energy the own one capped at the largest dissociation factor times the LW energy,
+both exactly. The PE energy and the LW photon number also take the own values, but no own field
+of either is written, so the check does not test them.
+
+Tier 2 compares `T` with the kernel mean of the shielding function. It applies to
+`kernel_mean` only; for the other values it is an `INFO` line with no effect on the exit
+status. The check refuses a run with any other value of the key.
+`testCheckH2Attenuation.py <scratch directory>` runs the check on synthetic snapshots with
+planted errors.
 
 The check exits with a non-zero status when it fails.
+
+`checkH2LimitedSpeed.py` reads one leg directory (`snap/`, `used_parameters.yml`, `output.log`,
+`timesteps.txt`, `fixture.json`). Its exit status is 0 for a pass, 1 for a failed bar, 2 for a
+missing file or field, 3 for a value that is not finite and 4 for a void run (a premise or a
+positive control is not met):
+
+`python3 checkH2LimitedSpeed.py limited --run cap_fine`
+
+`python3 checkH2LimitedSpeed.py ripple --coarse cap_coarse --fine cap_fine`
+
+- `limited` compares the transmission of the own LW light of every particle with the shielding
+  function at the column `n_H2 r`. The run is void unless H2 and the internal energy are bit-equal
+  in the first and last snapshot and H2 is at its start value, every read particle is lit, and the
+  transmission of every particle is steady over the last two intervals. The bar of a particle is the
+  spread of `n_H2` over the read domain, as in `starlit`, plus the float rounding of the fit and
+  the largest change of the transmission over the last two intervals.
+- `ripple` compares `cap_coarse` with `cap_fine` of the same binary, so it sees only faults that
+  depend on the star step. It reads the shell means of the own LW energy over the last 16
+  snapshots (two star steps of `cap_coarse`). The time-mean energy ratio must be 1 within the
+  peak-to-peak range of the fine series. The coarse series must not vary more than the fine
+  series. The amplitude of the coarse series at the star-step period must stay below the half
+  peak-to-peak range of the fine series in the same shell. The run is void unless the two legs
+  differ only in `Stars:max_timestep_young_Myr`, come from the same SWIFT revision, configure line
+  and geajay revision, and keep H2 and the internal energy bit-equal.
+- `front --run cap_fine` tests the light that switches on at the start. No particle may hold light
+  before the travel time `r / (f c)` at the limited speed `f c`. It prints the median delay
+  per shell in snapshot intervals.
+- `--plant-t-scale F` (`limited`), `--plant-coarse-energy F` and `--plant-ripple A` (`ripple`), and
+  `--plant-speed F` (`front`), apply an error to the arrays read from the snapshots, to show that the
+  check fails on it.

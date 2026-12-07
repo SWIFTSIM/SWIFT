@@ -63,8 +63,8 @@ GEARChemistry:
   scale_initial_metallicity: 1
 
 GrackleCooling:
-  # H2 self-shielding: 0 is no shielding. Use 2 or 3 in a run that tracks H2 (grackle_2 or grackle_3).
-  H2_self_shielding: 0                          # 0 off, 2 column set by H2_self_shielding_path, 3 local Jeans length (Default: 0)
+  # H2 self-shielding: choose a length (not none) in a run that tracks H2 (grackle_2 or grackle_3).
+  H2_self_shielding: none                       # H2 self-shielding: none, kernel_radius, kernel_diameter or Jeans
   # Core Grackle settings. Each optional key states its parser default.
   cloudy_table: CloudyData_UVB=HM2012.h5        # Cloudy table file (required)
   with_UV_background: 0                         # Metagalactic UV background on or off (required)
@@ -102,8 +102,8 @@ GrackleCooling:
 
 GEARFeedback:
   # Stellar evolution
-  yields_table: PopII_parsec_spectral_with_pe_photon_energy.hdf5                  # Stellar yields table, with the Data/Radiation group
-  yields_table_first_stars: PopII_parsec_spectral_with_pe_photon_energy.hdf5      # First-star table; the same file, so the ISRF source is Pop II either side of the transition
+  yields_table: PopII_parsec_spectral.hdf5                  # Stellar yields table, with the Data/Radiation group
+  yields_table_first_stars: PopII_parsec_spectral.hdf5      # First-star table; the same file, so the ISRF source is Pop II either side of the transition
   imf_transition_metallicity: -5                            # Pop III/II IMF cutoff, [Fe/H] (default)
   discrete_yields: 1                                        # Use discrete stellar yields
   elements: [Fe, Mg, O, C, Al, Ca, Ba, Zn, Eu]              # Chemical elements read from yields table
@@ -120,7 +120,6 @@ GEARFeedback:
 
   # ISRF
   with_interstellar_radiation_field: 1                      # ISRF feedback master switch
-  ISRF_extinction_path: pair_separation                     # Receiver-side dust extinction path: the star-to-particle separation (default)
   ISRF_propagation: 1                                       # Transport the light of the stars (needs --with-chealpix)
   ISRF_packet_light_speed: cap                              # Speed limit of the light: cap, fixed or unlimited (default)
   ISRF_packet_light_speed_fraction_of_c: 0.99               # Limit speed as a fraction of c (default)

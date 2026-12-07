@@ -25,6 +25,9 @@
 /* include grackle */
 #include <grackle.h>
 
+/* Local includes */
+#include "timeline.h"
+
 /**
  * @file src/cooling/grackle/cooling_properties.h
  * @brief Empty infrastructure for the cases without cooling function
@@ -182,18 +185,17 @@ struct cooling_function_data {
 
   /*! Grackle's H2 self-shielding mode (chemistry_data.H2_self_shielding):
    * 0 = off, 2 = shielding length supplied per particle, half the column
-   * path set by H2_self_shielding_path (one kernel support radius
-   * kernel_gamma * h, physical, by default), 3 = local Jeans length
-   * (computed internally by Grackle).
-   * Mode 1 (Sobolev-like, differences neighbouring grid cells) is rejected
-   * at start-up, since SWIFT calls Grackle on a single particle. Unrelated
+   * path, 3 = local Jeans length (computed internally by Grackle). Set by
+   * GrackleCooling:H2_self_shielding.
+   * Mode 1 (Sobolev-like, differences neighbouring grid cells) is not
+   * selectable, since SWIFT calls Grackle on a single particle. Unrelated
    * to self_shielding_method above, which is a separate Grackle field
    * gating UV-background self-shielding. */
   int H2_self_shielding;
 
-  /*! Mode-2 H2 shielding path in kernel support radii kernel_gamma * h: 1
-   * for "kernel_radius" (default), 2 for "kernel_diameter"
-   * (GrackleCooling:H2_self_shielding_path). Grackle forms N_H2 = 2 n_H2 l,
+  /*! Mode-2 H2 shielding path in kernel support radii kernel_gamma * h
+   * (physical): 1 for "kernel_radius", 2 for "kernel_diameter"
+   * (GrackleCooling:H2_self_shielding). Grackle forms N_H2 = 2 n_H2 l,
    * so the length handed to it is half this path. */
   float H2_self_shielding_path_in_kernel_radii;
 
@@ -208,6 +210,11 @@ struct cooling_function_data {
 
   /*! Duration for switching off cooling after an event (e.g. supernovae) */
   double thermal_time;
+
+  /*! Engine time-line, copied at each step to find a cut step */
+  integertime_t ti_current;
+  double time_base;
+  int with_cosmology;
 
   /*! Maximal allowed density for cooling (in internal units). */
   double cooling_density_max;

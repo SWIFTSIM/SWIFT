@@ -16,7 +16,7 @@ ic_file=ICs_isrf_h2_waiting_light.hdf5
 glass_file="glassCube_$((2**level)).hdf5"
 if [ ! -e "$glass_file" ]; then
     echo "Fetching the glass file ($glass_file)..."
-    ./getGlass.sh $((2**level))
+    "$scripts_location"/getGlass.sh $((2**level))
 fi
 if [ ! -e CloudyData_UVB=HM2012.h5 ]; then
     "$scripts_location"/getGrackleCoolingTable.sh
@@ -38,7 +38,6 @@ run_arm() {
     set +e
     $swift_exe --hydro --stars --external-gravity --feedback --cooling \
         --sync --limiter --verbose=0 --threads=$n_threads \
-        -P GEARFeedback:ISRF_H2_line_absorption:1 \
         -P GeajayCooling:initial_h2i_to_h_ratio:$h2_ratio \
         "$@" params.yml 2>&1 | tee output_$arm.log
     local status=${PIPESTATUS[0]}

@@ -69,13 +69,14 @@ GEARChemistry:
 
 GeajayCooling:
   dust_to_gas_model: linear                      # Dust-to-gas ratio model (required): linear or remy_ruyer_2014
+  isrf_habing: 1.7                             # G_0 [Habing], required: the ISRF turns the dust on. The solve reads the ISRF G_0 of each particle instead
   cloudy_table_file: CloudyData_UVB=HM2012.h5   # Cloudy table file (required)
   primordial_chemistry_network: 3               # 0 tabulated, 1 H/He, 2 + H2, 3 + D; run.sh sets it from the build (required)
   with_uv_background: 0                         # Metagalactic UV background on or off (required)
   redshift: -1                                  # Redshift of the UV background, -1 follows the simulation time (required)
   with_metal_cooling: 1                         # Metal cooling on or off (required)
   thermal_time_myr: 0                           # Adiabatic-cooling time in Myr after a feedback event (required)
-  h2_shielding_length_method: none              # H2 self-shielding length (required with a network that tracks H2)
+  h2_self_shielding: none                       # H2 self-shielding of the background and the starlight
   # Photoelectric heating model: none (0), fixed_rate (1), constant_efficiency (2), grain_charge_epsilon (3) or
   # density_epsilon (4). run.sh sets it from pe_model.
   photoelectric_heating_model: constant_efficiency
@@ -100,7 +101,7 @@ GEARFeedback:
 
   # ISRF
   with_interstellar_radiation_field: 1                             # ISRF feedback master switch
-  ISRF_extinction_path: pair_separation                     # Receiver-side LW/PE dust extinction column path: the star-to-particle separation of each injected pair (default)
+  ISRF_dust_extinction_path: pair_separation                # Receiver-side LW/PE dust extinction column path: the star-to-particle separation of each injected pair (default)
   ISRF_propagation: 0                                       # 1: transport the ISRF from the stars (needs --with-chealpix), 0: dose added at once
 
 Stars:

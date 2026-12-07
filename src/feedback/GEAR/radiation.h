@@ -37,6 +37,8 @@
 #include "stellar_evolution_struct.h"
 #include "units.h"
 
+#include <float.h>
+
 /*! Scale of the dot_N_ion tables: they store (raw value / this factor) to fit
     float, and every reader multiplies back. */
 #define RADIATION_DOT_N_ION_TABLE_SCALING 1e50
@@ -279,6 +281,10 @@ void radiation_tag_part_as_ionized(struct part *p, struct xpart *xp,
 void radiation_reset_part_ionized_tag(struct part *p, struct xpart *xp);
 char radiation_is_part_tagged_as_ionized(const struct part *p,
                                          const struct xpart *xp);
+void radiation_mark_part_claimed_since_drift(struct part *p);
+void radiation_clear_part_claimed_since_drift(struct part *p);
+float radiation_hii_claim_part_timestep(const struct part *p,
+                                        const struct engine *e);
 double radiation_get_part_ionized_end_time(const struct part *p,
                                            const struct xpart *xp);
 long long radiation_get_part_ionized_star_id(const struct part *p,
@@ -339,6 +345,15 @@ radiation_is_part_tagged_as_ionized(const struct part *p,
                                     const struct xpart *xp) {
   return 0;
 }
+__attribute__((always_inline)) INLINE static void
+radiation_mark_part_claimed_since_drift(struct part *p) {}
+__attribute__((always_inline)) INLINE static void
+radiation_clear_part_claimed_since_drift(struct part *p) {}
+__attribute__((always_inline)) INLINE static float
+radiation_hii_claim_part_timestep(const struct part *p,
+                                  const struct engine *e) {
+  return FLT_MAX;
+}
 __attribute__((always_inline)) INLINE static double
 radiation_get_part_ionized_end_time(const struct part *p,
                                     const struct xpart *xp) {
@@ -374,7 +389,81 @@ radiation_set_star_will_do_HII_ionization(struct spart *sp, const char flag) {}
 /* Local LW/PE radiation field (--with-subgrid-radiation part isrf)           */
 /*----------------------------------------------------------------------------*/
 
+/**
+ * @brief Sobolev length rho / |grad rho|, between a floor and a cap.
+ *
+ * The test needs no division, so a zero gradient gives the cap exactly under
+ * -ffast-math. The SPH gradient cannot resolve a density change below the
+ * particle spacing, so no shorter length is returned.
+ *
+ * @param rho Density, above 0.
+ * @param grad_norm Norm of the density gradient, finite and at least 0.
+ * @param floor The particle spacing, in the length unit of rho / grad_norm.
+ * @param cap The cap, above floor, in the same unit.
+ * @return max(min(rho / grad_norm, cap), floor).
+ */
+__attribute__((always_inline)) INLINE static double radiation_sobolev_length(
+    const double rho, const double grad_norm, const double floor,
+    const double cap) {
+  if (grad_norm * cap <= rho) return cap;
+  return fmax(rho / grad_norm, floor);
+}
+
 #ifdef GEAR_SUBGRID_RADIATION_ISRF
+
+/**
+ * @brief Close the density gradient sum of a particle after its gradient loop:
+ * store its comoving Sobolev length, between the particle spacing h / eta and
+ * the kernel support radius kernel_gamma h, and zero the sum for the next
+ * loop.
+ *
+ * @param p The #part.
+ * @param constants The #radiation_packet_constants, or NULL.
+ */
+__attribute__((always_inline)) INLINE static void
+radiation_end_density_gradient(
+    struct part *p, const struct radiation_packet_constants *constants) {
+  if (constants == NULL || !constants->density_gradient) return;
+
+  float *sum = p->feedback_data.density_gradient_sum;
+  const double sum_norm =
+      sqrt((double)sum[0] * sum[0] + (double)sum[1] * sum[1] +
+           (double)sum[2] * sum[2]);
+
+  /* In double: h^-(d+1) overflows a float for a small h. */
+  const double grad_norm =
+      sum_norm * pow(1. / (double)p->h, hydro_dimension + 1.);
+  p->feedback_data.sobolev_length = (float)radiation_sobolev_length(
+      hydro_get_comoving_density(p), grad_norm,
+      constants->sobolev_floor_over_h * p->h, kernel_gamma * p->h);
+
+  sum[0] = 0.f;
+  sum[1] = 0.f;
+  sum[2] = 0.f;
+}
+
+/**
+ * @brief Has a gradient loop set the Sobolev length of a particle?
+ *
+ * @param p The #part.
+ */
+__attribute__((always_inline)) INLINE static int
+radiation_part_has_sobolev_length(const struct part *p) {
+  return p->feedback_data.sobolev_length >= 0.f;
+}
+
+/**
+ * @brief Comoving Sobolev length of a gas particle from its last gradient
+ * loop, between the particle spacing and the kernel support radius
+ * kernel_gamma h. The cap before the first gradient loop.
+ *
+ * @param p The #part.
+ */
+__attribute__((always_inline)) INLINE static double
+radiation_get_part_sobolev_length(const struct part *p) {
+  if (!radiation_part_has_sobolev_length(p)) return kernel_gamma * p->h;
+  return p->feedback_data.sobolev_length;
+}
 
 void radiation_reset_part_ISRF_illumination_tag(struct part *p,
                                                 const struct engine *e);
@@ -385,20 +474,21 @@ double radiation_get_part_isrf_habing(const struct phys_const *phys_const,
 double radiation_get_part_LW_dissociation_rate_internal(
     const struct phys_const *phys_const, const struct unit_system *us,
     const struct cosmology *cosmo, const struct part *p);
-double radiation_get_part_LW_dissociation_rate_with_lines_internal(
+double radiation_get_part_LW_dissociation_rate_with_dissociating_internal(
     const struct phys_const *phys_const, const struct unit_system *us,
     const struct cosmology *cosmo, const struct part *p);
 
 /**
- * @brief Is the H2 line absorption of the transported LW light on for a
+ * @brief Is the transported H2 column of the LW light on for a
  * particle?
  *
  * @param p The #part.
- * @return Non-zero if GEARFeedback:ISRF_H2_line_absorption is on.
+ * @return Non-zero if GeajayCooling:h2_self_shielding selects the transported
+ * column.
  */
 __attribute__((always_inline)) INLINE static int
-radiation_get_part_H2_line_absorption(const struct part *p) {
-  return feedback_part_has_H2_lines(&p->feedback_data);
+radiation_get_part_H2_transported_column(const struct part *p) {
+  return feedback_part_has_H2_transported_column(&p->feedback_data);
 }
 
 /**
@@ -406,7 +496,7 @@ radiation_get_part_H2_line_absorption(const struct part *p) {
  * LW energy rather than from its LW energy?
  *
  * @param p The #part.
- * @return Non-zero with H2 line absorption or the population factor on.
+ * @return Non-zero with the transported H2 column or the population factor on.
  */
 __attribute__((always_inline)) INLINE static int
 radiation_get_part_LW_dissociating_track(const struct part *p) {
@@ -486,7 +576,16 @@ radiation_set_star_packet_photon_fraction(struct spart *sp,
 
 #else /* GEAR_SUBGRID_RADIATION_ISRF */
 
-/* Without the part: the gas carries no LW/PE field. */
+/* Without the part: the gas carries no LW/PE field and no density gradient. */
+
+__attribute__((always_inline)) INLINE static int
+radiation_part_has_sobolev_length(const struct part *p) {
+  return 0;
+}
+__attribute__((always_inline)) INLINE static double
+radiation_get_part_sobolev_length(const struct part *p) {
+  return kernel_gamma * p->h;
+}
 
 __attribute__((always_inline)) INLINE static void
 radiation_reset_part_ISRF_illumination_tag(struct part *p,
@@ -505,13 +604,13 @@ radiation_get_part_LW_dissociation_rate_internal(
   return 0.;
 }
 __attribute__((always_inline)) INLINE static double
-radiation_get_part_LW_dissociation_rate_with_lines_internal(
+radiation_get_part_LW_dissociation_rate_with_dissociating_internal(
     const struct phys_const *phys_const, const struct unit_system *us,
     const struct cosmology *cosmo, const struct part *p) {
   return 0.;
 }
 __attribute__((always_inline)) INLINE static int
-radiation_get_part_H2_line_absorption(const struct part *p) {
+radiation_get_part_H2_transported_column(const struct part *p) {
   return 0;
 }
 __attribute__((always_inline)) INLINE static int
