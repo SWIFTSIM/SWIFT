@@ -693,10 +693,6 @@ __attribute__((always_inline)) INLINE static void hydro_prepare_force(
     const struct pressure_floor_props *pressure_floor, const float dt_alpha,
     const float dt_therm) {
 
-#if defined(PLANETARY_FIXED_ENTROPY) && defined(STRENGTH_POROSITY)
-#error "Strength porosity is not compatible with PLANETARY_FIXED_ENTROPY"
-#endif
-
 #ifdef PLANETARY_FIXED_ENTROPY
   /* Override the internal energy to satisfy the fixed entropy */
   p->u = gas_internal_energy_from_entropy(p->rho_evol, p->s_fixed, p->mat_id);

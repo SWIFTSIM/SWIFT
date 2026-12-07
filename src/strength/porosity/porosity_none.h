@@ -56,7 +56,7 @@ __attribute__((always_inline)) INLINE static void porosity_apply_to_pressure(
 __attribute__((always_inline)) INLINE static struct strength_porosity
 strength_get_porosity(const struct part *restrict p) {
 
-  struct strength_porosity por = {};
+  struct strength_porosity por = {.alpha = 1.f};
   return por;
 }
 
@@ -70,7 +70,7 @@ __attribute__((always_inline)) INLINE static struct strength_porosity
 strength_get_porosity_full(const struct part *restrict p,
                            const struct xpart *restrict xp) {
 
-  struct strength_porosity por = {};
+  struct strength_porosity por = {.alpha = 1.f};
   return por;
 }
 

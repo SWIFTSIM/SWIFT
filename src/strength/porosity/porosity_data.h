@@ -30,10 +30,10 @@
  */
 struct strength_porosity {
 
-#ifdef STRENGTH_POROSITY_EPSILON_ALPHA
-  /*! Distension, the ratio of matrix to bulk density */
+  /*! Distension, the ratio of matrix to bulk density (1 if non-porous) */
   float alpha;
 
+#ifdef STRENGTH_POROSITY_EPSILON_ALPHA
   /*! Volumetric strain due to mechanical compression */
   float vol_strain;
 
