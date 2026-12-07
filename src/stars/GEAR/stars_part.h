@@ -29,6 +29,7 @@
 #include "rt_struct.h"
 #include "star_formation_struct.h"
 #include "stars_stellar_type.h"
+#include "stars_timestep.h"
 #include "tracers_struct.h"
 
 /**
@@ -192,23 +193,10 @@ struct stars_props {
   /*! Maximal change of h over one time-step */
   float log_max_h_change;
 
-  /*! Maximal time-step length of young stars (internal units) */
-  double max_time_step_young;
+  /*! Maximal time-step lengths per active physics */
+  struct stars_timestep_caps timestep_caps;
 
-  /*! Maximal time-step length of old stars (internal units) */
-  double max_time_step_old;
-
-  /*! Age threshold for the young/old transition (internal units) */
-  double age_threshold;
-
-  /*! Age threshold for the transition to unlimited time-step size (internal
-   * units) */
-  double age_threshold_unlimited;
-
-  /*! Floor applied to the star's final time-step (after combining the
-   * age-based bound above with the feedback module's own criteria),
-   * guarding against a near-zero remainder violating dt_min (internal
-   * units). */
+  /*! Floor of the gas CFL term of the time-step (internal units) */
   double min_star_timestep;
 
   /*! CFL condition for stars_compute_dt_cfl(), mirroring

@@ -38,7 +38,6 @@
 #define default_HII_cone_frame_redraw_period 0
 #define default_HII_rebuild_floor_Myr 1e-4
 #define default_HII_carry_photons_at_coverage_stop 1
-#define default_dt_evolution_factor_max 300.0
 #define default_event_dt_floor_Myr 0.01
 /* One kernel support radius: the largest path with the star inside the
  * receiver's kernel. */
@@ -159,11 +158,8 @@ struct feedback_props {
 
   /* ------------- Star evolution timestep properties ------------- */
 
-  /*! Timestep refinement factor of SSP stars as lifetime_myr -> 0. */
-  float dt_evolution_factor_max;
-
-  /*! Floor on the event-anchored star timestep terms (dt_event,
-   * dt_HII_safe), in internal units after init. Never zero. */
+  /*! Floor on the time of a star to its first SNII or its death, in internal
+   * units after init. Never zero. */
   float event_dt_floor_Myr;
 
   /* ------------- Subgrid Radiation properties ------------- */
@@ -327,8 +323,6 @@ __attribute__((always_inline)) INLINE static void feedback_props_print(
   /* Stellar evolution */
   message("Yields table                                               = %s",
           feedback_props->stellar_model.yields_table);
-  message("dt_evolution factor_max                                    = %g",
-          feedback_props->dt_evolution_factor_max);
   message("event_dt_floor (internal units)                            = %g",
           feedback_props->event_dt_floor_Myr);
 
@@ -759,23 +753,13 @@ __attribute__((always_inline)) INLINE static void feedback_props_init(
   /* Parsed unconditionally: applies to every star. */
   const double Myr_internal_units = 1e6 * phys_const->const_year;
 
-  fp->dt_evolution_factor_max =
-      parser_get_opt_param_float(params, "GEARFeedback:dt_evolution_factor_max",
-                                 default_dt_evolution_factor_max);
-
-  if (fp->dt_evolution_factor_max < 1.f)
-    error("GEARFeedback:dt_evolution_factor_max must be >= 1 (got %g).",
-          fp->dt_evolution_factor_max);
-
   fp->event_dt_floor_Myr = parser_get_opt_param_float(
       params, "GEARFeedback:event_dt_floor_Myr", default_event_dt_floor_Myr);
 
   if (fp->event_dt_floor_Myr <= 0.f)
     error(
-        "GEARFeedback:event_dt_floor_Myr must be > 0 (got %g): it floors "
-        "single_star's event-anchored death timestep (dt_event) in every "
-        "run, not just radiation ones: <= 0 reopens the get_spart_timestep "
-        "crash this parameter exists to prevent.",
+        "GEARFeedback:event_dt_floor_Myr must be > 0 (got %g): it floors the "
+        "time of a star to its first SNII or its death.",
         fp->event_dt_floor_Myr);
 
   fp->event_dt_floor_Myr *= Myr_internal_units;

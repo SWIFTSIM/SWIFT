@@ -33,13 +33,11 @@
  * feedback modules.
  */
 
-void feedback_compute_spart_timestep(
-    const struct spart *const sp, const struct feedback_props *feedback_props,
-    const struct phys_const *phys_const, const struct unit_system *us,
-    const int with_cosmology, const struct cosmology *cosmo,
-    const integertime_t ti_current, const double time, const double time_base,
-    const timebin_t old_time_bin, float *dt_event_side,
-    float *dt_evolution_ssp);
+void feedback_get_spart_timestep_limits(
+    const struct spart *sp, const struct feedback_props *feedback_props,
+    const struct phys_const *phys_const, const struct cosmology *cosmo,
+    const double time_base, const double star_age, double *age_first_SN,
+    double *age_last_SN, int *with_winds, float *dt_event, float *dt_HII);
 
 void feedback_will_do_feedback(
     struct spart *sp, const struct feedback_props *feedback_props,

@@ -353,6 +353,10 @@ INLINE static void stars_props_init(struct stars_props *sp,
     sp->log_max_h_change = logf(powf(max_volume_change, hydro_dimension_inv));
 
   /* Maximal time-step lengths */
+  const double max_time_step_SN_Myr =
+      parser_get_opt_param_float(params, "Stars:max_timestep_SN_Myr", 0.1);
+  const double max_time_step_wind_Myr =
+      parser_get_opt_param_float(params, "Stars:max_timestep_wind_Myr", 0.25);
   const double max_time_step_young_Myr = parser_get_opt_param_float(
       params, "Stars:max_timestep_young_Myr", FLT_MAX);
   const double max_time_step_old_Myr =
@@ -362,13 +366,13 @@ INLINE static void stars_props_init(struct stars_props *sp,
   const double age_threshold_unlimited_Myr = parser_get_opt_param_float(
       params, "Stars:timestep_age_threshold_unlimited_Myr", 0.);
 
-  /* Floor applied to the star's final time-step, after combining the
-     age-based bound above with the feedback module's own criteria
-     (stellar-evolution stage, HII rebuild cadence, ...). Guards against a
-     near-zero remainder violating dt_min. Not a physics floor: see
-     GEARFeedback:HII_rebuild_floor_Myr for the floor on the photon-budget
-     rebuild interval itself, a different quantity kept separate from this
-     one. */
+  if (max_time_step_SN_Myr <= 0. || max_time_step_wind_Myr <= 0.)
+    error(
+        "Stars:max_timestep_SN_Myr (%g) and Stars:max_timestep_wind_Myr (%g) "
+        "must be > 0.",
+        max_time_step_SN_Myr, max_time_step_wind_Myr);
+
+  /* Guards the gas CFL term against a value below dt_min. */
   const double min_star_timestep_Myr =
       parser_get_opt_param_float(params, "Stars:min_star_timestep_Myr", 0.01);
 
@@ -384,10 +388,13 @@ INLINE static void stars_props_init(struct stars_props *sp,
 
   /* Convert to internal units */
   const double Myr_internal_units = 1e6 * phys_const->const_year;
-  sp->max_time_step_young = max_time_step_young_Myr * Myr_internal_units;
-  sp->max_time_step_old = max_time_step_old_Myr * Myr_internal_units;
-  sp->age_threshold = age_threshold_Myr * Myr_internal_units;
-  sp->age_threshold_unlimited =
+  struct stars_timestep_caps *caps = &sp->timestep_caps;
+  caps->SN = max_time_step_SN_Myr * Myr_internal_units;
+  caps->wind = max_time_step_wind_Myr * Myr_internal_units;
+  caps->young = max_time_step_young_Myr * Myr_internal_units;
+  caps->old = max_time_step_old_Myr * Myr_internal_units;
+  caps->age_threshold = age_threshold_Myr * Myr_internal_units;
+  caps->age_threshold_unlimited =
       age_threshold_unlimited_Myr * Myr_internal_units;
   sp->min_star_timestep = min_star_timestep_Myr * Myr_internal_units;
 
@@ -465,6 +472,8 @@ INLINE static void stars_props_print(const struct stars_props *sp) {
           sp->max_smoothing_iterations);
 
   message("Stars CFL condition: %g", sp->CFL_condition);
+  message("Stars maximal time-step: %g with SNII, %g with winds [U_t]",
+          sp->timestep_caps.SN, sp->timestep_caps.wind);
 
   if (sp->overwrite_birth_time)
     message("Stars' birth time read from the ICs will be overwritten to %f",

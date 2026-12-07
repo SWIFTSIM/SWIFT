@@ -35,216 +35,129 @@
 #include "tracers.h"
 #include "units.h"
 
-/*! Fixed midpoint (Myr) of dt_evolution_ssp's logistic transition: factor =
- * 1 + (factor_max-1)/2 there. Not a parameter: only factor_max is tunable. */
-#define GEAR_dt_evolution_lifetime_myr_0 30.0
-
-/*! Fixed steepness of that logistic transition in log10(lifetime_myr);
- * higher is a sharper (more step-like) transition. */
-#define GEAR_dt_evolution_steepness 8.0
+#ifdef GEAR_SUBGRID_RADIATION_HII
+/**
+ * @brief Does a star emit ionizing photons for its HII region?
+ *
+ * @param sp The #spart.
+ * @param feedback_props The #feedback_props.
+ * @param star_age The age of the star.
+ */
+static int feedback_star_has_HII_region(
+    const struct spart *sp, const struct feedback_props *feedback_props,
+    const double star_age) {
+  return feedback_props_do_photoionization(feedback_props) &&
+         !sp->feedback_data.is_dead &&
+         feedback_get_star_ionization_rate(sp, 0) > 0.0 &&
+         star_age <= feedback_props->HII_max_age;
+}
+#endif
 
 /**
- * @brief Computes the time-step length of a given star particle from feedback
- * physics
+ * @brief Maximal time-step of a star from its HII region: one step of the
+ * rebuild bin, so that the star is active at every rebuild time.
  *
- * Splits the result into two event-anchored/evolution terms rather than one
- * combined value: dt_event_side (single_star's exact death moment and
- * dt_HII_safe, both floored at feedback_props->event_dt_floor_Myr) must not
- * be floored by the same coarse min_star_timestep applied to the other
- * criteria (stars_compute_timestep(), src/stars/GEAR/stars.h), or an
- * event-anchored bound gets clipped back up past its scheduled target.
- *
- * @param sp Pointer to the s-particle data.
- * @param feedback_props Properties of the feedback model.
- * @param phys_const The #phys_const.
- * @param us The #unit_system.
- * @param with_cosmology Are we running with cosmological time integration.
- * @param cosmo The current cosmological model (used if running with
- * cosmology).
- * @param ti_current The current time (in integer).
- * @param time  The current time (in double, used if running without cosmology).
+ * @param sp The #spart.
+ * @param feedback_props The #feedback_props.
+ * @param cosmo The current cosmological model.
  * @param time_base The time base.
- * @param old_time_bin The star's time bin for the step that just finished;
- * at this call site (before runner_do_timestep() overwrites it) that is
- * simply sp->time_bin, passed live by the caller.
- * @param dt_event_side (out) single_star's exact death-anchored timestep
- * combined with dt_HII_safe and floored at event_dt_floor_Myr; FLT_MAX if
- * the star is dead.
- * @param dt_evolution_ssp (out) SSP's logistic evolution timestep; FLT_MAX
- * for single_star particles and for a dead star.
+ * @param star_age The age of the star.
+ * @return The cap, FLT_MAX without HII region or when it is rebuilt at every
+ * step.
  */
-void feedback_compute_spart_timestep(
-    const struct spart *const sp, const struct feedback_props *feedback_props,
-    const struct phys_const *phys_const, const struct unit_system *us,
-    const int with_cosmology, const struct cosmology *cosmo,
-    const integertime_t ti_current, const double time, const double time_base,
-    const timebin_t old_time_bin, float *dt_event_side,
-    float *dt_evolution_ssp) {
+static float feedback_compute_spart_HII_timestep(
+    const struct spart *sp, const struct feedback_props *feedback_props,
+    const struct cosmology *cosmo, const double time_base,
+    const double star_age) {
+#ifdef GEAR_SUBGRID_RADIATION_HII
+  if (!feedback_star_has_HII_region(sp, feedback_props, star_age) ||
+      feedback_props->HII_rebuild_time <= 0.f)
+    return FLT_MAX;
 
-  /* If the star is dead, do not limit its timestep with either term. */
+  return feedback_props->HII_rebuild_time;
+#else
+  return FLT_MAX;
+#endif
+}
+
+/**
+ * @brief Physics limits of the time-step of a star: its SNII window, its
+ * winds, its time to the first SNII and its HII rebuild cap.
+ *
+ * The first SNII comes from the most massive star of the particle: the top of
+ * the IMF, the lightest discrete star for a continuous IMF population, or the
+ * star itself. The last SNII comes from the lightest SNII progenitor, or the
+ * star itself.
+ *
+ * @param sp The #spart.
+ * @param feedback_props The #feedback_props.
+ * @param phys_const The #phys_const.
+ * @param cosmo The current cosmological model.
+ * @param time_base The time base.
+ * @param star_age Age of the star at the start of its next step.
+ * @param age_first_SN (return) Age of the first SNII.
+ * @param age_last_SN (return) Age of the last SNII.
+ * @param with_winds (return) Does the star have stellar winds?
+ * @param dt_event (return) Time to the first SNII, floored at
+ * event_dt_floor_Myr; FLT_MAX once reached.
+ * @param dt_HII (return) HII rebuild cap, FLT_MAX without HII region.
+ */
+void feedback_get_spart_timestep_limits(
+    const struct spart *sp, const struct feedback_props *feedback_props,
+    const struct phys_const *phys_const, const struct cosmology *cosmo,
+    const double time_base, const double star_age, double *age_first_SN,
+    double *age_last_SN, int *with_winds, float *dt_event, float *dt_HII) {
+
   if (sp->feedback_data.is_dead) {
-    *dt_event_side = FLT_MAX;
-    *dt_evolution_ssp = FLT_MAX;
+    *age_first_SN = 0.;
+    *age_last_SN = 0.;
+    *with_winds = 0;
+    *dt_event = FLT_MAX;
+    *dt_HII = FLT_MAX;
     return;
   }
 
-  /* Pick the correct table. (if only one table, threshold is < 0) */
-  const float metallicity =
+  /* The table choice follows feedback_will_do_feedback(), the lifetime
+     metallicity follows the SN trigger of the stellar evolution. */
+  const float iron_fraction =
       chemistry_get_star_total_iron_mass_fraction_for_feedback(sp);
-  const float threshold = feedback_props->metallicity_max_first_stars;
-
-  /* If metal < threshold, then  sp is a first star particle. */
-  const int is_first_star = metallicity < threshold;
   const struct stellar_model *sm =
-      is_first_star ? &feedback_props->stellar_model_first_stars
-                    : &feedback_props->stellar_model;
+      iron_fraction < feedback_props->metallicity_max_first_stars
+          ? &feedback_props->stellar_model_first_stars
+          : &feedback_props->stellar_model;
+  const float metallicity =
+      chemistry_get_star_total_metal_mass_fraction_for_feedback(sp);
 
-  /* Compute the times */
-  double star_age_beg_step = 0;
-
-  double dt_enrichment = 0;
-  integertime_t ti_begin = 0;
-  compute_time(sp, with_cosmology, cosmo, &star_age_beg_step, &dt_enrichment,
-               &ti_begin, ti_current, time_base, time, old_time_bin);
-
-  /*----------------------------------------*/
-  /* dt_event (single_star only): the star's own fixed death/SN moment,
-     exact, zero tuning parameters. dt_evolution_ssp (SSP only): the
-     logistic transition, tightening as the population ages. Mutually
-     exclusive by star_type. */
-  float dt_event = FLT_MAX;
-  *dt_evolution_ssp = FLT_MAX;
-
+  float mass_first_SN_Msun, mass_last_SN_Msun;
   if (sp->star_type == single_star) {
-    /* Convert mass to M_sun. The lifetime function assumes solar masses. */
-    const float log_mass =
-        log10(sp->sf_data.birth_mass / phys_const->const_solar_mass);
-    const float lifetime_myr =
-        pow(10, lifetime_get_log_lifetime_from_mass(&sm->lifetime, log_mass,
-                                                    metallicity));
-    const double lifetime = lifetime_myr * 1e6 * phys_const->const_year;
-    dt_event = (float)(lifetime - star_age_beg_step);
+    mass_first_SN_Msun = sp->sf_data.birth_mass / phys_const->const_solar_mass;
+    mass_last_SN_Msun = mass_first_SN_Msun;
+  } else if (sp->star_type == star_population_continuous_IMF &&
+             feedback_props->with_sinks) {
+    mass_first_SN_Msun = sm->imf.minimal_discrete_mass_Msun;
+    mass_last_SN_Msun = sm->snii.mass_min;
   } else {
-    /* SSP: no single mass, so use the population's current age directly
-       as lifetime_myr (equivalent, by the exact lifetime<->mass
-       inversion, to the turnoff mass driving feedback right now).
-       star_age_beg_step can be slightly negative here (compute_time()
-       subtracts the full timestep-bin length, not time-since-birth, from
-       a >=0-clamped end-of-step age, routinely negative right after a
-       star forms), so clamp it. */
-    const double star_age_beg_step_safe =
-        star_age_beg_step < 0 ? 0 : star_age_beg_step;
-    const double conversion_to_myr = phys_const->const_year * 1e6;
-    float lifetime_myr = (float)(star_age_beg_step_safe / conversion_to_myr);
-
-    /* Floor age-as-lifetime at the IMF tail's shortest-lived star;
-     * with_sinks-gated since minimal_discrete_mass_Msun is only populated when
-     * sinks are configured. */
-    if (sp->star_type == star_population_continuous_IMF &&
-        feedback_props->with_sinks) {
-      const float min_discrete_mass_Msun = sm->imf.minimal_discrete_mass_Msun;
-      const float lifetime_myr_floor = pow(
-          10, lifetime_get_log_lifetime_from_mass(
-                  &sm->lifetime, log10f(min_discrete_mass_Msun), metallicity));
-      lifetime_myr = max(lifetime_myr, lifetime_myr_floor);
-    }
-
-    const float lifetime = lifetime_myr * 1e6 * phys_const->const_year;
-
-    /* Adapt the factor depending on the population's current age to
-       provide adequate timesteps as it evolves: a logistic transition in
-       log10(lifetime_myr), from dt_evolution_factor_max (young population)
-       down to 1 (old population), centred on the fixed
-       GEAR_dt_evolution_lifetime_myr_0 with steepness
-       GEAR_dt_evolution_steepness. Purely a numerical resolution
-       heuristic, not a physical law. */
-    const float factor =
-        1.f + (feedback_props->dt_evolution_factor_max - 1.f) /
-                  (1.f + expf(GEAR_dt_evolution_steepness *
-                              (log10f(lifetime_myr) -
-                               log10f(GEAR_dt_evolution_lifetime_myr_0))));
-    *dt_evolution_ssp = lifetime / factor;
-  }
-  /*----------------------------------------*/
-
-  /* HII region constraint to rebuild the HII region every
-   * feedback_props->HII_rebuild_time. Applies to every star_type. */
-  const float HII_region_rebuild_dt = feedback_props->HII_rebuild_time;
-  const double HII_max_age = feedback_props->HII_max_age;
-
-  float dt_HII_safe = FLT_MAX;
-
-  if (HII_region_rebuild_dt < 0.0 && star_age_beg_step < HII_max_age) {
-    /* Negative rebuild time means "rebuild every step"
-       (feedback_will_do_feedback()'s need_HII_region_rebuild gate already
-       treats this as unconditional). Force a small step so the star is
-       reliably active every step; the event_dt_floor_Myr floor below
-       guards against this ever reaching 0.0. */
-    dt_HII_safe = (float)feedback_props->HII_rebuild_floor_Myr;
-  } else if (HII_region_rebuild_dt > 0.0 && star_age_beg_step < HII_max_age) {
-    /* HII_region_last_rebuild zero-inits with the rest of the spart
-       struct and is only ever written a non-negative age (see the stamp
-       in runner_dosub_stars_hii_ionization_feedback()), so treating it
-       as "0.0 = never rebuilt yet" below is correct for a brand-new
-       star too, so no separate first-time case is needed. */
-    const double HII_region_last_rebuild =
-        feedback_get_star_HII_last_rebuild(sp);
-
-    /* Calculate the absolute target age for the next rebuild */
-    const double target = HII_region_last_rebuild + HII_region_rebuild_dt;
-    double next_rebuild_age;
-    if (star_age_beg_step > target) {
-      /* Already past due, possibly because HII_region_last_rebuild is
-         stuck at a stale age (it only advances on a rebuild that finds
-         gas), which would make a grid anchored there a Zeno approach:
-         dt_HII_safe shrinking every step without ever reaching the next
-         grid point. Re-anchor to now instead; nothing downstream needs
-         this bound phase-aligned to HII_region_last_rebuild. */
-      next_rebuild_age = star_age_beg_step + HII_region_rebuild_dt;
-    } else {
-      next_rebuild_age = target;
-    }
-
-    /* Limit next rebuild age by the maximum possible HII life stage */
-    if (next_rebuild_age > HII_max_age) {
-      next_rebuild_age = HII_max_age;
-    }
-
-    /* The maximum allowable time-step size to avoid overshooting the
-       rebuild point. */
-    dt_HII_safe = (float)(next_rebuild_age - star_age_beg_step);
+    mass_first_SN_Msun = sm->imf.mass_max;
+    mass_last_SN_Msun = sm->snii.mass_min;
   }
 
-  /* Floor to make_integer_timestep()'s power-of-two grid so the bin can ramp
-     up; a no-op below dti=4 (get_time_bin()'s smallest nonzero bin), rescued
-     by event_dt_floor_Myr below regardless. */
-  if (dt_HII_safe > 0.f && dt_HII_safe < FLT_MAX) {
-    const integertime_t dti = (integertime_t)(dt_HII_safe / time_base);
-    if (dti > 0) {
-      const timebin_t bin = get_time_bin(dti);
-      if (bin > 0) dt_HII_safe = (float)get_timestep(bin, time_base);
-    }
-  }
+  const double Myr = 1e6 * phys_const->const_year;
+  *age_first_SN =
+      Myr * exp10(lifetime_get_log_lifetime_from_mass(
+                &sm->lifetime, log10f(mass_first_SN_Msun), metallicity));
+  *age_last_SN =
+      Myr * exp10(lifetime_get_log_lifetime_from_mass(
+                &sm->lifetime, log10f(mass_last_SN_Msun), metallicity));
 
-  /* Event-anchored side: dt_event is FLT_MAX for SSP particles, so this
-     degenerates to max(dt_HII_safe, floor) there. Floored at the
-     unconditionally-parsed event_dt_floor_Myr, not at min_star_timestep
-     (see stars_compute_timestep()): the latter is applied to the *other*
-     side (dt_cfl/dt_evolution_ssp/dt_age) by the caller. */
-  const float dt_event_side_unfloored = min(dt_event, dt_HII_safe);
-  *dt_event_side =
-      max(dt_event_side_unfloored, feedback_props->event_dt_floor_Myr);
+  *with_winds = feedback_props->with_stellar_wind_feedback;
 
-#ifdef SWIFT_DEBUG_CHECKS_VERBOSE
-  {
-    const double to_myr = 1.0 / (1e6 * phys_const->const_year);
-    message(
-        "Star %lld (star_type=%d): dt_event=%e dt_HII_safe=%e "
-        "dt_event_side=%e dt_evolution_ssp=%e [Myr]",
-        sp->id, (int)sp->star_type, dt_event * to_myr, dt_HII_safe * to_myr,
-        *dt_event_side * to_myr, *dt_evolution_ssp * to_myr);
-  }
-#endif
+  *dt_event = star_age < *age_first_SN
+                  ? max(*age_first_SN - star_age,
+                        (double)feedback_props->event_dt_floor_Myr)
+                  : FLT_MAX;
+
+  *dt_HII = feedback_compute_spart_HII_timestep(sp, feedback_props, cosmo,
+                                                time_base, star_age);
 }
 
 /**
