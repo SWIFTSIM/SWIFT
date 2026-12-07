@@ -853,6 +853,11 @@ __attribute__((always_inline)) INLINE static void hydro_predict_extra(
   const float floor_u = FLT_MIN;
   p->u = max(p->u, floor_u);
 
+#ifdef PLANETARY_FIXED_ENTROPY
+  /* Override the internal energy to satisfy the fixed entropy */
+  p->u = gas_internal_energy_from_entropy(p->rho_evol, p->s_fixed, p->mat_id);
+#endif
+
   /* Do strength updates before computing new values */
   hydro_predict_strength_end(p, dt_therm);
 
@@ -951,6 +956,12 @@ __attribute__((always_inline)) INLINE static void hydro_kick_extra(
     xp->rho_evol_full = floor_rho;
     p->drho_dt = 0.f;
   }
+
+#ifdef PLANETARY_FIXED_ENTROPY
+  /* Override the internal energy to satisfy the fixed entropy */
+  xp->u_full = gas_internal_energy_from_entropy(xp->rho_evol_full, p->s_fixed,
+                                                p->mat_id);
+#endif
 
   hydro_kick_strength_end(p, xp, dt_therm);
 }
