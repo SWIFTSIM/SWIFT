@@ -42,7 +42,7 @@ TESTS = testGreetings testMaths testReading.sh testKernel testKernelAccuracy \
         testSinkApertureEdgeRounding testSinkDriftFlags \
         testAtomic testGravitySpeed testMeshGravityRebuildCheck \
         testRadiationRebuildCheck testRadiationPairShift testRadiationHIIConeFrame \
-        testRadiationHIIConeClaim testRadiationPacketSlotGeometry \
+        testRadiationHIIConeClaim testRadiationPacketSlotGeometry testStarTimestepCaps \
         testIOOptionalFieldDefaultWidth \
         testNeutrinoCosmology.sh \
         testNeutrinoFermiDirac \
@@ -66,7 +66,7 @@ check_PROGRAMS = testGreetings testReading testTimeIntegration testKernelLongGra
 		 testSinkApertureEdgeRounding testSinkDriftFlags \
 		 testHashmap testAtomic testHydroMPIrules testGravitySpeed testMeshGravityRebuildCheck \
 		 testRadiationRebuildCheck testRadiationPairShift testRadiationHIIConeFrame \
-		 testRadiationHIIConeClaim testRadiationPacketSlotGeometry \
+		 testRadiationHIIConeClaim testRadiationPacketSlotGeometry testStarTimestepCaps \
 		 testIOOptionalFieldDefaultWidth \
 		 testNeutrinoCosmology \
 		 testNeutrinoFermiDirac testLog testTimeline testSubsetRecursion testBoxWrapCellIndex testCellDxOutsideCheck \
@@ -91,6 +91,8 @@ testRadiationHIIConeFrame_SOURCES = testRadiationHIIConeFrame.c
 testRadiationHIIConeClaim_SOURCES = testRadiationHIIConeClaim.c
 
 testRadiationPacketSlotGeometry_SOURCES = testRadiationPacketSlotGeometry.c
+
+testStarTimestepCaps_SOURCES = testStarTimestepCaps.c
 
 testIOOptionalFieldDefaultWidth_SOURCES = testIOOptionalFieldDefaultWidth.c
 
