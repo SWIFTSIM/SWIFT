@@ -492,6 +492,14 @@ __attribute__((always_inline)) INLINE static void runner_iact_force(
                                (rhotilde_j - rhotilde_i) * mod_G * mean_rho_inv;
   }
 
+  /* Normalising term + diffusion must not move m0 away from from 1 */
+  if ((pi->m0 - 1.f) * drho_dt_norm_and_difn_i < 0.f) {
+    drho_dt_norm_and_difn_i *= 1.f - pi->force.vac_switch;
+  }
+  if ((pj->m0 - 1.f) * drho_dt_norm_and_difn_j < 0.f) {
+    drho_dt_norm_and_difn_j *= 1.f - pj->force.vac_switch;
+  }
+
   /* Add normalising term and artificial diffusion to evolution of density */
   pi->drho_dt += drho_dt_norm_and_difn_i;
   pj->drho_dt += drho_dt_norm_and_difn_j;
@@ -701,6 +709,11 @@ __attribute__((always_inline)) INLINE static void runner_iact_nonsym_force(
     drho_dt_norm_and_difn_i += -(a_difn_rho + b_difn_rho * mean_balsara) * mj *
                                (rhoi * rhoj_inv) * v_sig_difn *
                                (rhotilde_i - rhotilde_j) * mod_G * mean_rho_inv;
+  }
+
+  /* Normalising term + diffusion must not move m0 away from from 1 */
+  if ((pi->m0 - 1.f) * drho_dt_norm_and_difn_i < 0.f) {
+    drho_dt_norm_and_difn_i *= 1.f - pi->force.vac_switch;
   }
 
   /* Add normalising term and artificial diffusion to evolution of density */
