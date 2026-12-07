@@ -253,14 +253,15 @@ radiation_hii_rebuild_time_bin(const double rebuild_time,
  * the one below.
  *
  * @param rebuild_time The HII rebuild time; <= 0 means "every step".
+ * @param every_step_dt The cap for a rebuild at every step.
  * @param time_step_factor The cosmology factor of the time-steps.
  * @param time_base The time base.
- * @return The cap, FLT_MAX for a rebuild at every step.
+ * @return The cap.
  */
 __attribute__((always_inline)) INLINE static float radiation_hii_rebuild_dt_max(
-    const double rebuild_time, const double time_step_factor,
-    const double time_base) {
-  if (rebuild_time <= 0.) return FLT_MAX;
+    const double rebuild_time, const float every_step_dt,
+    const double time_step_factor, const double time_base) {
+  if (rebuild_time <= 0.) return every_step_dt;
 
   const timebin_t bin =
       radiation_hii_rebuild_time_bin(rebuild_time, time_step_factor, time_base);
