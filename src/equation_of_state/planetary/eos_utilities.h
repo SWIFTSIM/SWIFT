@@ -129,6 +129,7 @@ __attribute__((always_inline)) INLINE static int material_index_from_mat_id(
   }
 
   error("Unknown material ID %d", mat_id);
+  return -1;
 }
 
 #endif /* SWIFT_PLANETARY_EOS_UTILITIES_H */
