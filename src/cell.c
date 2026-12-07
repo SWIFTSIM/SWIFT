@@ -2226,6 +2226,9 @@ static int cell_check_grav_mesh_pairs_zoom_pair_recursive(struct cell *ci,
       /* Skip entirely foreign pairs. */
       if (cpi->nodeID != engine_rank && cpj->nodeID != engine_rank) continue;
 
+      /* Zoom <-> zoom pairs are checked by the zoom cells themselves. */
+      if (cpi->type == cell_type_zoom && cpj->type == cell_type_zoom) continue;
+
       /* Can we use the mesh for this pair? */
       if (cell_can_use_mesh(e, cpi, cpj)) {
 
@@ -2310,8 +2313,8 @@ static int cell_check_grav_mesh_pairs_zoom_self_recursive(struct cell *ci,
     /* Skip empty progeny */
     if (cell_is_empty_mpole(cp)) continue;
 
-    /* Skip foreign zoom progeny (no such thing as a foreign self task). */
-    if (cp->type == cell_type_zoom && cp->nodeID != engine_rank) continue;
+    /* Zoom cells check their own self interactions. */
+    if (cp->type == cell_type_zoom) continue;
 
     if (cell_check_grav_mesh_pairs_zoom_self_recursive(cp, e)) {
       return 1;
@@ -2347,10 +2350,8 @@ static int cell_check_grav_mesh_pairs_zoom_self_recursive(struct cell *ci,
 
       struct cell *cpk = ci->progeny[k];
 
-      /* Skip entirely foreign pairs. */
-      if ((cpj->type == cell_type_zoom && cpk->type == cell_type_zoom) &&
-          cpj->nodeID != engine_rank && cpk->nodeID != engine_rank)
-        continue;
+      /* Zoom <-> zoom pairs are checked by the zoom cells themselves. */
+      if (cpj->type == cell_type_zoom && cpk->type == cell_type_zoom) continue;
 
       /* Can we use the mesh for this pair? */
       if (cell_can_use_mesh(e, cpj, cpk)) {
@@ -2408,12 +2409,6 @@ void cell_check_grav_mesh_pairs_zoom(struct cell *c, struct engine *e) {
   }
 #endif
 
-  /* Ignore zoom cells (these will be handled during recursion from the void
-   * top level background cells down into the zoom cells. */
-  if (c->type == cell_type_zoom) {
-    return;
-  }
-
   struct space *s = e->s;
   struct cell *bkg_cells = s->zoom_props->bkg_cells_top;
 
@@ -2430,6 +2425,29 @@ void cell_check_grav_mesh_pairs_zoom(struct cell *c, struct engine *e) {
 
   /* Early exit if forcerebuild already set */
   if (e->forcerebuild) {
+    return;
+  }
+
+  /* Zoom cells check their own self and zoom <-> zoom pairs on the zoom grid
+   * (the void cells stop at the zoom cells). */
+  if (c->type == cell_type_zoom) {
+    const struct zoom_region_properties *zoom_props = s->zoom_props;
+
+    /* Same search range as engine_gravity_get_P2P_search_delta() but in zoom
+     * cells, clamped so that each zoom cell is visited once. */
+    const float distance = min(
+        gravity_M2L_min_accept_distance(
+            e->gravity_properties, sqrtf(3) * zoom_props->width[0],
+            s->max_softening, s->min_a_grav, s->max_mpole_power, s->periodic),
+        (float)e->mesh->r_cut_max);
+    const int delta =
+        max((int)(sqrt(3) * distance / zoom_props->width[0]) + 1, 2);
+    const int zcdim = zoom_props->cdim[0];
+    const int delta_m = delta >= zcdim / 2 ? zcdim / 2 : delta;
+    const int delta_p = delta >= zcdim / 2 ? (zcdim - 1) / 2 : delta;
+
+    cell_check_grav_mesh_pairs_grid(c, e, zoom_props->zoom_cells_top,
+                                    zoom_props->cdim, delta_m, delta_p);
     return;
   }
 
