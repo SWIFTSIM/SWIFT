@@ -31,7 +31,7 @@
 #include <string.h>
 
 #define default_HII_min_density_Hpcm3 1.0
-#define default_HII_max_age_Myr 50.0
+#define default_HII_max_age_Myr 20.0
 #define default_HII_rebuild_time_Myr 0.1
 #define default_HII_deterministic_boundary_ionization 0
 #define default_HII_random_cone_frame_per_star 1
@@ -39,7 +39,7 @@
 #define default_HII_rebuild_floor_Myr 1e-4
 #define default_HII_carry_photons_at_coverage_stop 1
 #define default_dt_evolution_factor_max 300.0
-#define default_event_dt_floor_Myr 1e-4
+#define default_event_dt_floor_Myr 0.01
 /* One kernel support radius: the largest path with the star inside the
  * receiver's kernel. */
 #define default_ISRF_extinction_path_in_kernel_radii 1.0

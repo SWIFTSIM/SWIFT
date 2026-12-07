@@ -370,7 +370,7 @@ INLINE static void stars_props_init(struct stars_props *sp,
      rebuild interval itself, a different quantity kept separate from this
      one. */
   const double min_star_timestep_Myr =
-      parser_get_opt_param_float(params, "Stars:min_star_timestep_Myr", 1e-4);
+      parser_get_opt_param_float(params, "Stars:min_star_timestep_Myr", 0.01);
 
   /* Check for consistency */
   if (age_threshold_unlimited_Myr != 0. && age_threshold_Myr != FLT_MAX) {
