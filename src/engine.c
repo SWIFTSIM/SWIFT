@@ -4414,7 +4414,7 @@ void engine_struct_restore(struct engine *e, FILE *stream) {
 #endif
 
 #ifdef EOS_PLANETARY
-  eos_init(&eos, e->physical_constants, e->snapshot_units, e->parameter_file);
+  eos_init(&eos, e->physical_constants, e->internal_units, e->parameter_file);
 #endif
 
   /* Want to force a rebuild before using this engine. Wait to repartition.*/
