@@ -1,0 +1,14 @@
+# Material parameters -- Tillotson iron, Collins et al. (2011) Table 2 (Tillotson values), initial distension 1.35
+
+# General properties
+Material:
+    state_type:      0          # Base phase state: fluid=0, solid=1, variable=2
+
+# Porous compaction
+PorosityEpsilonAlpha:
+    eps_e:           -3.5e-3
+    kappa:           0.94
+    alpha_X:         1.05
+    chi:             0.98765    # Ratio of the porous to matrix bulk sound speeds at zero pressure, 4.0 / 4.05
+    c_s0:            4051       # Bulk sound speed of the matrix at zero pressure, sqrt(A / rho_0) (m s^-1)
+    Gamma_s0:        2.25       # Gruneisen parameter of the matrix at zero pressure, a + b (0 for the original model)
