@@ -234,14 +234,14 @@ __attribute__((always_inline)) INLINE static int runner_hii_get_pixel(
  * @param rebuild_time The HII rebuild time (internal units, > 0).
  * @param time_step_factor The cosmology factor of the time-steps.
  * @param time_base The time base.
- * @return The time bin, at least 1.
+ * @return The time bin, from 1 to num_time_bins.
  */
 __attribute__((always_inline)) INLINE static timebin_t
 radiation_hii_rebuild_time_bin(const double rebuild_time,
                                const double time_step_factor,
                                const double time_base) {
-  const integertime_t dti =
-      (integertime_t)(rebuild_time * time_step_factor / time_base);
+  const integertime_t dti = (integertime_t)min(
+      rebuild_time * time_step_factor / time_base, (double)max_nr_timesteps);
   return dti >= get_integer_timestep(1) ? get_time_bin(dti) : 1;
 }
 

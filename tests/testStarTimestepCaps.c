@@ -240,6 +240,8 @@ static void test_rebuild_bin(void) {
               radiation_hii_rebuild_dt_max(-1., 1e-4f, 1., 1e-17), 1e-4f);
   check_equal("every-step cap for a zero rebuild time",
               radiation_hii_rebuild_dt_max(0., 1e-4f, 1., 1e-17), 1e-4f);
+  check_equal("rebuild bin past the end of the time line",
+              radiation_hii_rebuild_time_bin(1e30, 1., 1e-17), num_time_bins);
   check_equal("rebuild at every step",
               radiation_hii_rebuild_is_due(12345, 0., -1., 1., 1e-17), 1);
 }
