@@ -195,6 +195,13 @@
 //#define SHADOWSWIFT_EXACT_GRAV_WORK
 #endif
 
+/*! @brief Gravity -> total energy coupling (only used without
+ * SHADOWSWIFT_EXACT_GRAV_WORK). If defined, use the gravitational work term of
+ * Springel (2010) Eq. 82 (hydro_gravity_kinetic_energy_update_direct_eq82).
+ * Otherwise use hydro_gravity_kinetic_energy_update_direct (difference of
+ * kinetic energies). */
+#define SHADOWSWIFT_GRAV_ENERGY_EQ82
+
 /*! @brief This option enables boundary conditions for non-periodic ShadowSWIFT
  * runs */
 #define VACUUM_BC 0

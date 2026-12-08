@@ -320,5 +320,54 @@ hydro_gravity_kinetic_energy_update_direct( const struct part *p,
 
 }
 
+/**
+ * @brief Energy change from the gravitational kicks, using the gravitational
+ * work term of Springel (2010) Eq. 82. A simpler version to adjust kinetic
+ * energy in self gravitating systems. Not strictly energy conserving, and
+ * may in some scenarios drive negative energy. However, this is the most
+ * robust prescription we have.
+ *
+ * @param p Particle.
+ * @param xp The extra part of p.
+ * @param Q Gravity-kicked conserved variables (without the hydro fluxes).
+ * @param a_grav Gravitational acceleration at the end of the timestep.
+ * @param dt1 Time step of the first gravity half kick.
+ * @param dt2 Time step of the second gravity half kick.
+ * @return Energy change term used to update the energy variable.
+ */
+__attribute__((always_inline)) INLINE static float
+hydro_gravity_kinetic_energy_update_direct_eq82(const struct part *p,
+                                                const struct xpart *xp,
+                                                const float *Q,
+                                                const float *a_grav,
+                                                const float dt1,
+                                                const float dt2) {
+
+  /* Momentum at the start of the timestep */
+  const double mom1[3] = {p->conserved.momentum[0], p->conserved.momentum[1],
+                          p->conserved.momentum[2]};
+
+  /* Momentum at the end of the timestep: the gravity-kicked momentum plus the
+   * hydro momentum flux (only applied in kick2 when flux.dt > 0) */
+  double mom2[3] = {Q[1], Q[2], Q[3]};
+  if (p->flux.dt > 0.0f) {
+    mom2[0] += p->flux.momentum[0];
+    mom2[1] += p->flux.momentum[1];
+    mom2[2] += p->flux.momentum[2];
+  }
+
+  /* Work done by the first half kick */
+  const double dE1 = dt1 * (mom1[0] * xp->a_grav[0] + mom1[1] * xp->a_grav[1] +
+                            mom1[2] * xp->a_grav[2]);
+
+  /* Work done by the second half kick */
+  const double dE2 = dt2 * (mom2[0] * a_grav[0] + mom2[1] * a_grav[1] +
+                            mom2[2] * a_grav[2]);
+
+  const double dE = dE1 + dE2;
+
+  return dE;
+}
+
 
 #endif  // SWIFTSIM_SHADOWSWIFT_HYDRO_GRAVITY_H

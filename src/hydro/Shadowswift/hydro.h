@@ -933,7 +933,15 @@ __attribute__((always_inline)) INLINE static void hydro_kick_extra(
       hydro_gravity_xp_mflux(p, xp);
 #else
 
+#ifdef SHADOWSWIFT_GRAV_ENERGY_EQ82
+      /* Gravitational work term of Springel (2010) Eq. 82 (gravity part only,
+       * hydro fluxes are added below), with the same half-step time steps as
+       * the momentum kick above. */
+      const float dE_kin = hydro_gravity_kinetic_energy_update_direct_eq82(
+          p, xp, Q, a_grav, p->gravity.dt, dt_grav);
+#else
       const float dE_kin = hydro_gravity_kinetic_energy_update_direct(p, Q);
+#endif
       Q[4] += dE_kin;
 
 #endif
