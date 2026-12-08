@@ -121,6 +121,33 @@ hydro_velocities_steering_gradient(
 }
 
 /**
+ * @brief Get the half-step kicked fluid velocity during kick1.
+ *
+ * At kick1, xp->v_full has received the gravity half kick (kick_part) and the
+ * hydro half kick (hydro_generator_velocity_half_kick) on top of
+ * p->v_part_full (set at the previous kick2, or reset by a rollback), while
+ * p->v is still the fluid velocity set from the momentum at the end of the
+ * previous kick2. The difference xp->v_full - p->v_part_full is therefore
+ * exactly the half kick, and this gives v^{n+1/2}.
+ *
+ * NOTE: Only valid in kick1. At kick2, p->v is set from the fully kicked
+ * momentum and must be used directly (xp->v_full - p->v_part_full is then the
+ * second gravity half kick, which is already contained in p->v).
+ *
+ * @param p The particle.
+ * @param xp The extended particle data.
+ * @param fluid_v (return) The half-step kicked fluid velocity.
+ */
+__attribute__((always_inline)) INLINE static void
+hydro_velocities_get_kick1_fluid_velocity(const struct part* restrict p,
+                                          const struct xpart* restrict xp,
+                                          float* restrict fluid_v) {
+  fluid_v[0] = p->v[0] + xp->v_full[0] - p->v_part_full[0];
+  fluid_v[1] = p->v[1] + xp->v_full[1] - p->v_part_full[1];
+  fluid_v[2] = p->v[2] + xp->v_full[2] - p->v_part_full[2];
+}
+
+/**
  * @brief Set the velocity of a ShadowSWIFT particle, based on the values of its
  * primitive variables and the geometry of its voronoi cell.
  *
@@ -128,10 +155,15 @@ hydro_velocities_steering_gradient(
  * @param xp The extended particle data to act upon.
  * @param hydro_properties The hydro_props struct
  * @param dt The hydrodynamical time-step of the particle.
+ * @param fluid_v_in The fluid velocity to base the generator velocity on.
+ * At kick2 this is p->v (set from the fully kicked momentum), at kick1 this is
+ * the half-step kicked fluid velocity from
+ * hydro_velocities_get_kick1_fluid_velocity().
  */
 __attribute__((always_inline)) INLINE static void hydro_velocities_set(
     struct part* restrict p, struct xpart* restrict xp,
-    const struct hydro_props* hydro_properties, float dt) {
+    const struct hydro_props* hydro_properties, float dt,
+    const float* fluid_v_in) {
   /* We first get the particle velocity. */
   float v[3] = {0.f, 0.f, 0.f};
   float fluid_v[3] = {0.f, 0.f, 0.f};
@@ -147,14 +179,11 @@ __attribute__((always_inline)) INLINE static void hydro_velocities_set(
 
   if (!fix_particle && p->conserved.mass > 0.0f && p->rho > 0.0f) {
 
-    /* Normal case: use (kicked) fluid velocity.
-     * NOTE (yuytenh, 2025): At this point, xp->v_full will have recieved all
-     * the necessary hydro and gravity half kicks, while p->v and p->v_part_full
-     * will still be at the value from the last full timestep. So we can
-     * calculate the kicked fluid velocity as follows: */
-    fluid_v[0] = p->v[0] + xp->v_full[0] - p->v_part_full[0];
-    fluid_v[1] = p->v[1] + xp->v_full[1] - p->v_part_full[1];
-    fluid_v[2] = p->v[2] + xp->v_full[2] - p->v_part_full[2];
+    /* Normal case: use (kicked) fluid velocity, as supplied by the caller
+     * (p->v at kick2, half-step kicked fluid velocity at kick1). */
+    fluid_v[0] = fluid_v_in[0];
+    fluid_v[1] = fluid_v_in[1];
+    fluid_v[2] = fluid_v_in[2];
     v[0] = fluid_v[0];
     v[1] = fluid_v[1];
     v[2] = fluid_v[2];

@@ -1026,8 +1026,10 @@ __attribute__((always_inline)) INLINE static void hydro_kick_extra(
 
     /* NOTE: We update the generator velocity and relative velocity here
      * already, because it is used in the timestep calculation, as well as the
-     * hydro velocity half kick. */
-    hydro_velocities_set(p, xp, hydro_props, dt_therm);
+     * hydro velocity half kick.
+     * p->v was just set from the fully kicked momentum, so it is the correct
+     * fluid velocity at the end of the timestep. */
+    hydro_velocities_set(p, xp, hydro_props, dt_therm, p->v);
 
     /* Reset the fluxes so that they do not get used again in the kick1. */
     hydro_part_reset_fluxes(p);
@@ -1080,7 +1082,9 @@ __attribute__((always_inline)) INLINE static void hydro_kick_extra(
 
     /* Now that we have received both half kicks, we can set the actual
      * velocity of the ShadowSWIFT particle (!= fluid velocity) */
-    hydro_velocities_set(p, xp, hydro_props, p->flux.dt);
+    float fluid_v[3];
+    hydro_velocities_get_kick1_fluid_velocity(p, xp, fluid_v);
+    hydro_velocities_set(p, xp, hydro_props, p->flux.dt, fluid_v);
 
     /* Signal we just did a kick1 */
     p->timestepvars.last_kick = KICK1;
@@ -1105,7 +1109,9 @@ __attribute__((always_inline)) INLINE static void hydro_kick_extra(
 
     /* Now that we have received both half kicks, we can set the actual
      * velocity of the ShadowSWIFT particle (!= fluid velocity) */
-    hydro_velocities_set(p, xp, hydro_props, p->flux.dt);
+    float fluid_v[3];
+    hydro_velocities_get_kick1_fluid_velocity(p, xp, fluid_v);
+    hydro_velocities_set(p, xp, hydro_props, p->flux.dt, fluid_v);
 
     /* Signal we just did a kick1 */
     p->timestepvars.last_kick = KICK1;
