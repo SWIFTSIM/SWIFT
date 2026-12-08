@@ -26,6 +26,7 @@
 #include "../GEAR/stellar_evolution_struct.h"
 #include "chemistry.h"
 #include "hydro_properties.h"
+#include "stars/GEAR/stars_timestep.h"
 
 #include <strings.h>
 
@@ -35,8 +36,7 @@
 /* Idealized Sedov solution in a homogenous background*/
 #define DEFAULT_F_KIN_0 0.28
 
-#define default_dt_evolution_factor_max 300.0
-#define default_event_dt_floor_Myr 1e-4
+#define default_event_dt_floor_Myr 0.01
 
 /**
  * @brief Properties of the GEAR feedback model.
@@ -89,9 +89,6 @@ struct feedback_props {
   char with_stellar_wind_feedback;
 
   /* ------------- Star evolution timestep properties ------------- */
-
-  /*! Timestep refinement factor of SSP stars as lifetime_myr -> 0. */
-  float dt_evolution_factor_max;
 
   /*! Floor on the event-anchored star timestep terms, in internal units after
    * init. Never zero. */
@@ -247,8 +244,6 @@ __attribute__((always_inline)) INLINE static void feedback_props_print(
           feedback_props->with_stellar_wind_feedback ? "ON" : "OFF");
   message("Stellar winds efficiency = %.2g", feedback_props->winds_efficiency);
   message("Yields table = %s", feedback_props->stellar_model.yields_table);
-  message("Star evolution dt_evolution_factor_max = %g",
-          feedback_props->dt_evolution_factor_max);
   message("Star evolution event_dt_floor (internal units) = %g",
           feedback_props->event_dt_floor_Myr);
 
@@ -371,14 +366,6 @@ __attribute__((always_inline)) INLINE static void feedback_props_init(
   /* ------------- Star evolution timestep properties ------------- */
   const double Myr_internal_units = 1e6 * phys_const->const_year;
 
-  fp->dt_evolution_factor_max =
-      parser_get_opt_param_float(params, "GEARFeedback:dt_evolution_factor_max",
-                                 default_dt_evolution_factor_max);
-
-  if (fp->dt_evolution_factor_max < 1.f)
-    error("GEARFeedback:dt_evolution_factor_max must be >= 1 (got %g).",
-          fp->dt_evolution_factor_max);
-
   fp->event_dt_floor_Myr = parser_get_opt_param_float(
       params, "GEARFeedback:event_dt_floor_Myr", default_event_dt_floor_Myr);
 
@@ -388,14 +375,12 @@ __attribute__((always_inline)) INLINE static void feedback_props_init(
 
   fp->event_dt_floor_Myr *= Myr_internal_units;
 
-  /* The floor must exceed dt_min to avoid get_spart_timestep()'s error. */
   const double dt_min =
       parser_get_param_double(params, "TimeIntegration:dt_min");
-  if (fp->event_dt_floor_Myr <= dt_min)
-    error(
-        "GEARFeedback:event_dt_floor_Myr (%g, internal units) must exceed "
-        "TimeIntegration:dt_min (%g, internal units).",
-        fp->event_dt_floor_Myr, dt_min);
+  const double dt_limit_factor =
+      stars_timestep_limit_factor(cosmo->H0, cosmo->time_step_factor);
+  stars_check_timestep_limit("GEARFeedback:event_dt_floor_Myr",
+                             fp->event_dt_floor_Myr, dt_limit_factor, dt_min);
 
   /* ------------- Subgrid Radiation properties ------------- */
   feedback_props_init_radiation(fp, phys_const, us, cosmo, params, hydro_props);
