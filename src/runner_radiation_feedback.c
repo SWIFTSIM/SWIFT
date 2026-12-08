@@ -1073,6 +1073,23 @@ void runner_hii_collect_next_pass(struct engine *e) {
   e->ti_hii_pass_min = ti_pass_min;
 }
 
+#ifdef SWIFT_DEBUG_CHECKS
+void runner_hii_check_pass_step(const struct engine *e) {
+
+  if (engine_is_hii_pass_step(e)) return;
+
+  const struct space *s = e->s;
+  for (size_t k = 0; k < s->nr_sparts; k++) {
+    const struct spart *sp = &s->sparts[k];
+    if (spart_is_active(sp, e) && feedback_is_HII_ionization_active(sp, e))
+      error(
+          "Star %lld runs an HII pass at %lld, but the HII tasks are skipped "
+          "(next HII pass at %lld).",
+          sp->id, e->ti_current, e->ti_hii_pass_min);
+  }
+}
+#endif
+
 /**
  * @brief Print the HII coverage stops of the run when a step added some.
  * Rank 0 only.
@@ -1570,10 +1587,6 @@ void runner_dosub_stars_hii_ionization_feedback(struct runner *r,
             si->h_hii * kernel_gamma);
 #endif
 #ifdef SWIFT_DEBUG_CHECKS
-    if (e->ti_hii_pass_min != e->ti_current)
-      error("Star %lld passes at %lld, but the next HII pass was set at %lld.",
-            si->id, e->ti_current, e->ti_hii_pass_min);
-
     /* Check that particles have been drifted to the current time */
     if (si->ti_drift != e->ti_current)
       error(

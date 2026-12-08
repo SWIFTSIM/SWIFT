@@ -557,6 +557,19 @@ __attribute__((always_inline)) INLINE static void runner_hii_collect_next_pass(
     struct engine *e) {}
 #endif
 
+/**
+ * @brief Stop if a local star runs an HII pass in this step while the HII
+ * tasks are skipped. Debug checks only.
+ *
+ * @param e The #engine, at the start of the step.
+ */
+#if defined(IONIZATION_FEEDBACK_LOOP) && defined(SWIFT_DEBUG_CHECKS)
+void runner_hii_check_pass_step(const struct engine *e);
+#else
+__attribute__((always_inline)) INLINE static void runner_hii_check_pass_step(
+    const struct engine *e) {}
+#endif
+
 void runner_dosub_stars_hii_ionization_feedback(struct runner *r,
                                                 struct cell *c,
                                                 const float interaction_limit);

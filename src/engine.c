@@ -3043,6 +3043,8 @@ int engine_step(struct engine *e) {
   engine_repartition_trigger(e);
 #endif
 
+  runner_hii_check_pass_step(e);
+
   /* Prepare the tasks to be launched, rebuild or repartition if needed. */
   const int drifted_all = engine_prepare(e);
 
