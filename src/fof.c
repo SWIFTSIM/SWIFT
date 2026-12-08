@@ -2802,7 +2802,7 @@ void fof_calc_group_mass(struct fof_props *props, const struct space *s,
   /* Now that the radii are known, move the centres of mass back to the frame
    * of the ICs to match the particle coordinates written to the snapshots */
   if (s->with_zoom_region) {
-    for (size_t i = 0; i < props->num_groups; i++) {
+    for (long long i = 0; i < props->num_groups; i++) {
       zoom_unshift_pos(s, &centre_of_mass[i * 3]);
       if (periodic) {
         for (int k = 0; k < 3; k++) {
