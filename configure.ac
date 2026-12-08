@@ -3158,7 +3158,7 @@ fi
 # work and no tasks.
 AC_ARG_WITH([subgrid-radiation],
    [AS_HELP_STRING([--with-subgrid-radiation=<parts>],
-      [Parts of the GEAR subgrid radiation to compile, GEAR feedback only: all, none, or a comma-separated list of rp (radiation pressure), hii (HII regions) and isrf (local LW/PE radiation field) @<:@default: all@:>@]
+      [Parts of the GEAR subgrid radiation to compile, GEAR feedback only: all, none, or a comma-separated list of rp (radiation pressure), hii (HII regions), isrf (local LW/PE radiation field) and sobolev (density gradient of the gas for the Sobolev length of the geajay H2 self-shielding, part of isrf) @<:@default: all@:>@]
    )],
    [with_subgrid_radiation="$withval"; subgrid_radiation_explicit=yes],
    [with_subgrid_radiation="all"; subgrid_radiation_explicit=no]
@@ -3167,6 +3167,7 @@ AC_ARG_WITH([subgrid-radiation],
 with_subgrid_radiation_rp=no
 with_subgrid_radiation_hii=no
 with_subgrid_radiation_isrf=no
+with_subgrid_radiation_sobolev=no
 if test "$with_feedback" = "GEAR"; then
    case "$with_subgrid_radiation" in
       all)
@@ -3177,7 +3178,7 @@ if test "$with_feedback" = "GEAR"; then
       none)
       ;;
       ""|yes|no)
-         AC_MSG_ERROR([--with-subgrid-radiation needs a value: all, none, or a comma-separated list of rp, hii and isrf])
+         AC_MSG_ERROR([--with-subgrid-radiation needs a value: all, none, or a comma-separated list of rp, hii, isrf and sobolev])
       ;;
       *)
          subgrid_radiation_nparts=0
@@ -3187,11 +3188,12 @@ if test "$with_feedback" = "GEAR"; then
                rp) with_subgrid_radiation_rp=yes ;;
                hii) with_subgrid_radiation_hii=yes ;;
                isrf) with_subgrid_radiation_isrf=yes ;;
-               *) AC_MSG_ERROR([Unknown --with-subgrid-radiation part '$part': use all, none, or a comma-separated list of rp, hii and isrf]) ;;
+               sobolev) with_subgrid_radiation_sobolev=yes ;;
+               *) AC_MSG_ERROR([Unknown --with-subgrid-radiation part '$part': use all, none, or a comma-separated list of rp, hii, isrf and sobolev]) ;;
             esac
          done
          if test "$subgrid_radiation_nparts" = "0"; then
-            AC_MSG_ERROR([--with-subgrid-radiation='$with_subgrid_radiation' names no part: use all, none, or a comma-separated list of rp, hii and isrf])
+            AC_MSG_ERROR([--with-subgrid-radiation='$with_subgrid_radiation' names no part: use all, none, or a comma-separated list of rp, hii, isrf and sobolev])
          fi
       ;;
    esac
@@ -3226,6 +3228,21 @@ if test "$with_feedback" = "GEAR"; then
          fi
       ;;
    esac
+
+   # The sobolev part sums the density gradient in the extra hydro loop, for
+   # the H2 self-shielding of the geajay cooling only.
+   if test "$with_subgrid_radiation_sobolev" = "yes"; then
+      if test "$with_cooling" != "geajay"; then
+         AC_MSG_ERROR([--with-subgrid-radiation=$with_subgrid_radiation: the part sobolev needs --with-cooling=geajay_*, the only reader of the Sobolev length.])
+      fi
+      case "$with_hydro" in
+         phantom|gizmo-mfv|gizmo-mfm|shadowswift|remix|sphenix|gasoline|anarchy-pu|fuse|fuse-MI1|fuse-MI2|fuse-MI3)
+         ;;
+         *)
+            AC_MSG_ERROR([--with-subgrid-radiation=$with_subgrid_radiation: the part sobolev needs a hydro scheme with a gradient loop (phantom, gizmo-mfv, gizmo-mfm, shadowswift, remix, sphenix, gasoline, anarchy-pu or fuse), not $with_hydro.])
+         ;;
+      esac
+   fi
 elif test "$subgrid_radiation_explicit" = "yes" -a "$with_subgrid_radiation" != "none"; then
    AC_MSG_ERROR([--with-subgrid-radiation=$with_subgrid_radiation needs --with-feedback=GEAR: no other feedback model has the GEAR subgrid radiation])
 fi
@@ -3245,7 +3262,14 @@ if test "$with_subgrid_radiation_isrf" = "yes"; then
 fi
 if test -n "$with_subgrid_radiation_name"; then
    AC_DEFINE([GEAR_SUBGRID_RADIATION], [1], [At least one part of the GEAR subgrid radiation])
-else
+fi
+if test "$with_subgrid_radiation_sobolev" = "yes"; then
+   with_subgrid_radiation_name="$with_subgrid_radiation_name sobolev"
+fi
+if test "$with_subgrid_radiation_isrf" = "yes" -o "$with_subgrid_radiation_sobolev" = "yes"; then
+   AC_DEFINE([GEAR_SUBGRID_RADIATION_SOBOLEV], [1], [Density gradient of the gas for the Sobolev length])
+fi
+if test -z "$with_subgrid_radiation_name"; then
    with_subgrid_radiation_name=" none"
 fi
 AM_CONDITIONAL([HAVEGEARRADIATIONPRESSURE], [test "$with_subgrid_radiation_rp" = "yes"])

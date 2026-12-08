@@ -357,12 +357,13 @@ float feedback_compute_residual_internal_energy_for_multiple_sn_events(
 
 /**
  * @brief Finishes the #part gradient calculation, see
- * #radiation_end_gradient_propagation.
+ * #radiation_end_density_gradient and #radiation_end_gradient_propagation.
  *
  * @param p The particle to act upon.
  * @param e The #engine.
  */
 void feedback_end_gradient(struct part *p, const struct engine *e) {
+  radiation_end_density_gradient(p, &e->feedback_props->ISRF_packet_constants);
   radiation_end_gradient_propagation(p, e);
 }
 
@@ -444,6 +445,7 @@ void feedback_reset_part(struct part *p, struct xpart *xp,
  */
 void feedback_first_init_part(struct part *restrict p) {
   radiation_first_init_part(p);
+  radiation_first_init_density_gradient(p);
   radiation_clear_part_claimed_since_drift(p);
 #if defined(WITH_MPI) && defined(GEAR_SUBGRID_RADIATION_HII)
   p->feedback_data.mu_eligibility = -1.f;

@@ -198,8 +198,10 @@ Self-shielding
        h / ``resolution_eta`` (1 / (``resolution_eta`` * kernel_gamma) of the kernel radius, 0.42 for
        the default 1.2348 with Wendland C2), the scale below which the SPH gradient is not resolved,
        and at most kernel_gamma * h. No Richings and Schaye (2016) factor 1/2 is applied. ``sobolev``
-       needs ``--with-feedback=GEAR`` with the isrf part of the subgrid radiation, whose gradient loop
-       estimates the density gradient; the run must have the feedback on.
+       needs ``--with-feedback=GEAR`` with the isrf or the sobolev part of the subgrid radiation, whose
+       gradient loop estimates the density gradient; the run must have the feedback on. The sobolev
+       part (``--with-subgrid-radiation=sobolev``, alone or in a list) compiles only the density
+       gradient and the length (four floats per gas particle), not the ISRF.
        With ``per_band`` dust attenuation the (background) length is also the path of the dust column of
        the backgrounds; ``Jeans`` and ``none`` are refused there.
        With the cheap solver and the shielding on, a correction of the lagged shielding acts: each

@@ -409,7 +409,21 @@ __attribute__((always_inline)) INLINE static double radiation_sobolev_length(
   return fmax(rho / grad_norm, floor);
 }
 
-#ifdef GEAR_SUBGRID_RADIATION_ISRF
+#ifdef GEAR_SUBGRID_RADIATION_SOBOLEV
+
+/**
+ * @brief First-init of the density gradient sum and the Sobolev length of a
+ * particle: no gradient summed yet.
+ *
+ * @param p The #part.
+ */
+__attribute__((always_inline)) INLINE static void
+radiation_first_init_density_gradient(struct part *p) {
+  p->feedback_data.density_gradient_sum[0] = 0.f;
+  p->feedback_data.density_gradient_sum[1] = 0.f;
+  p->feedback_data.density_gradient_sum[2] = 0.f;
+  p->feedback_data.sobolev_length = -1.f;
+}
 
 /**
  * @brief Close the density gradient sum of a particle after its gradient loop:
@@ -464,6 +478,28 @@ radiation_get_part_sobolev_length(const struct part *p) {
   if (!radiation_part_has_sobolev_length(p)) return kernel_gamma * p->h;
   return p->feedback_data.sobolev_length;
 }
+
+#else /* GEAR_SUBGRID_RADIATION_SOBOLEV */
+
+/* Without the density gradient: every length is the cap. */
+
+__attribute__((always_inline)) INLINE static void
+radiation_first_init_density_gradient(struct part *p) {}
+__attribute__((always_inline)) INLINE static void
+radiation_end_density_gradient(
+    struct part *p, const struct radiation_packet_constants *constants) {}
+__attribute__((always_inline)) INLINE static int
+radiation_part_has_sobolev_length(const struct part *p) {
+  return 0;
+}
+__attribute__((always_inline)) INLINE static double
+radiation_get_part_sobolev_length(const struct part *p) {
+  return kernel_gamma * p->h;
+}
+
+#endif /* GEAR_SUBGRID_RADIATION_SOBOLEV */
+
+#ifdef GEAR_SUBGRID_RADIATION_ISRF
 
 void radiation_reset_part_ISRF_illumination_tag(struct part *p,
                                                 const struct engine *e);
@@ -576,16 +612,7 @@ radiation_set_star_packet_photon_fraction(struct spart *sp,
 
 #else /* GEAR_SUBGRID_RADIATION_ISRF */
 
-/* Without the part: the gas carries no LW/PE field and no density gradient. */
-
-__attribute__((always_inline)) INLINE static int
-radiation_part_has_sobolev_length(const struct part *p) {
-  return 0;
-}
-__attribute__((always_inline)) INLINE static double
-radiation_get_part_sobolev_length(const struct part *p) {
-  return kernel_gamma * p->h;
-}
+/* Without the part: the gas carries no LW/PE field. */
 
 __attribute__((always_inline)) INLINE static void
 radiation_reset_part_ISRF_illumination_tag(struct part *p,
