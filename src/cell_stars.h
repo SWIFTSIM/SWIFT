@@ -187,6 +187,10 @@ struct cell_stars {
    */
   integertime_t ti_beg_max;
 
+  /*! Earliest (integer) time at which a star of this cell runs an HII pass.
+   */
+  integertime_t ti_hii_pass_min;
+
   /*! Spin lock for various uses (#spart case). */
   swift_lock_type lock;
 

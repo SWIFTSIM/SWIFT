@@ -140,6 +140,8 @@ tests/test27cellsStars
 tests/testRadiationRebuildCheck
 tests/testRadiationPairShift
 tests/testRadiationHIIConeFrame
+tests/testRadiationHIIPassGate
+tests/testStarTimestepCaps
 tests/testRadiationHIIConeClaim
 tests/testRadiationPacketSlotGeometry
 tests/testIOOptionalFieldDefaultWidth

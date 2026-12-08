@@ -31,6 +31,7 @@
 #include "debug.h"
 #include "engine.h"
 #include "multipole.h"
+#include "runner_radiation_feedback.h"
 #include "star_formation_logger.h"
 #include "threadpool.h"
 
@@ -303,6 +304,7 @@ static void space_split_collect_progeny(struct space *s, struct cell *c) {
   integertime_t ti_sinks_end_min = max_nr_timesteps, ti_sinks_beg_max = 0;
   integertime_t ti_black_holes_end_min = max_nr_timesteps,
                 ti_black_holes_beg_max = 0;
+  integertime_t ti_hii_pass_min = max_nr_timesteps;
 
   for (int k = 0; k < 8; k++) {
 
@@ -333,6 +335,7 @@ static void space_split_collect_progeny(struct space *s, struct cell *c) {
     ti_gravity_beg_max = max(ti_gravity_beg_max, cp->grav.ti_beg_max);
     ti_stars_end_min = min(ti_stars_end_min, cp->stars.ti_end_min);
     ti_stars_beg_max = max(ti_stars_beg_max, cp->stars.ti_beg_max);
+    ti_hii_pass_min = min(ti_hii_pass_min, cp->stars.ti_hii_pass_min);
     ti_sinks_end_min = min(ti_sinks_end_min, cp->sinks.ti_end_min);
     ti_sinks_beg_max = max(ti_sinks_beg_max, cp->sinks.ti_beg_max);
     ti_black_holes_end_min =
@@ -363,6 +366,7 @@ static void space_split_collect_progeny(struct space *s, struct cell *c) {
   c->grav.ti_beg_max = ti_gravity_beg_max;
   c->stars.ti_end_min = ti_stars_end_min;
   c->stars.ti_beg_max = ti_stars_beg_max;
+  c->stars.ti_hii_pass_min = ti_hii_pass_min;
   c->stars.h_max = stars_h_max;
   c->stars.h_max_active = stars_h_max_active;
   c->stars.h_hii_max = stars_h_hii_max;
@@ -430,6 +434,7 @@ void space_split_recursive(struct space *s, struct cell *c,
   integertime_t ti_sinks_end_min = max_nr_timesteps, ti_sinks_beg_max = 0;
   integertime_t ti_black_holes_end_min = max_nr_timesteps,
                 ti_black_holes_beg_max = 0;
+  integertime_t ti_hii_pass_min = max_nr_timesteps;
   struct part *parts = c->hydro.parts;
   struct gpart *gparts = c->grav.parts;
   struct spart *sparts = c->stars.parts;
@@ -590,6 +595,7 @@ void space_split_recursive(struct space *s, struct cell *c,
 
     ti_stars_end_min = max_nr_timesteps;
     ti_stars_beg_max = 0;
+    ti_hii_pass_min = max_nr_timesteps;
 
     ti_black_holes_end_min = max_nr_timesteps;
     ti_black_holes_beg_max = 0;
@@ -685,6 +691,8 @@ void space_split_recursive(struct space *s, struct cell *c,
 
       ti_stars_end_min = min(ti_stars_end_min, ti_end);
       ti_stars_beg_max = max(ti_stars_beg_max, ti_beg);
+      ti_hii_pass_min = min(ti_hii_pass_min,
+                            runner_hii_star_pass_time(&sparts[k], e, ti_end));
 
       stars_h_max = max(stars_h_max, sparts[k].h);
       stars_h_hii_max =
@@ -813,6 +821,7 @@ void space_split_recursive(struct space *s, struct cell *c,
     c->grav.ti_beg_max = ti_gravity_beg_max;
     c->stars.ti_end_min = ti_stars_end_min;
     c->stars.ti_beg_max = ti_stars_beg_max;
+    c->stars.ti_hii_pass_min = ti_hii_pass_min;
     c->stars.h_max = stars_h_max;
     c->stars.h_max_active = stars_h_max_active;
     c->stars.h_hii_max = stars_h_hii_max;

@@ -327,8 +327,9 @@ runner_iact_nonsym_feedback_apply(
     hydro_diffusive_feedback_reset(pj);
   }
 
-  /* Synchronize the particle on the timeline */
-  timestep_sync_part(pj);
+  /* Synchronize the particle on the timeline if it receives SN or winds. The
+     radiation channels synchronize the gas they reach themselves. */
+  if (feedback_should_inject_feedback(si)) timestep_sync_part(pj);
 }
 
 #endif /* SWIFT_GEAR_FEEDBACK_IACT_H */

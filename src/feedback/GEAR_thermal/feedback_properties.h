@@ -26,20 +26,20 @@
 #include "chemistry.h"
 #include "hydro_properties.h"
 #include "minmax.h"
+#include "stars/GEAR/stars_timestep.h"
 
 #include <math.h>
 #include <string.h>
 
 #define default_HII_min_density_Hpcm3 1.0
-#define default_HII_max_age_Myr 50.0
+#define default_HII_max_age_Myr 20.0
 #define default_HII_rebuild_time_Myr 0.1
 #define default_HII_deterministic_boundary_ionization 0
 #define default_HII_random_cone_frame_per_star 1
 #define default_HII_cone_frame_redraw_period 0
 #define default_HII_rebuild_floor_Myr 1e-4
 #define default_HII_carry_photons_at_coverage_stop 1
-#define default_dt_evolution_factor_max 300.0
-#define default_event_dt_floor_Myr 1e-4
+#define default_event_dt_floor_Myr 0.01
 /* One kernel support radius: the largest path with the star inside the
  * receiver's kernel. */
 #define default_ISRF_dust_extinction_path_in_kernel_radii 1.0
@@ -159,11 +159,8 @@ struct feedback_props {
 
   /* ------------- Star evolution timestep properties ------------- */
 
-  /*! Timestep refinement factor of SSP stars as lifetime_myr -> 0. */
-  float dt_evolution_factor_max;
-
-  /*! Floor on the event-anchored star timestep terms (dt_event,
-   * dt_HII_safe), in internal units after init. Never zero. */
+  /*! Floor on the time of a star to its first SNII or its death, in internal
+   * units after init. Never zero. */
   float event_dt_floor_Myr;
 
   /* ------------- Subgrid Radiation properties ------------- */
@@ -332,8 +329,6 @@ __attribute__((always_inline)) INLINE static void feedback_props_print(
   /* Stellar evolution */
   message("Yields table                                               = %s",
           feedback_props->stellar_model.yields_table);
-  message("dt_evolution factor_max                                    = %g",
-          feedback_props->dt_evolution_factor_max);
   message("event_dt_floor (internal units)                            = %g",
           feedback_props->event_dt_floor_Myr);
 
@@ -766,37 +761,23 @@ __attribute__((always_inline)) INLINE static void feedback_props_init(
   /* Parsed unconditionally: applies to every star. */
   const double Myr_internal_units = 1e6 * phys_const->const_year;
 
-  fp->dt_evolution_factor_max =
-      parser_get_opt_param_float(params, "GEARFeedback:dt_evolution_factor_max",
-                                 default_dt_evolution_factor_max);
-
-  if (fp->dt_evolution_factor_max < 1.f)
-    error("GEARFeedback:dt_evolution_factor_max must be >= 1 (got %g).",
-          fp->dt_evolution_factor_max);
-
   fp->event_dt_floor_Myr = parser_get_opt_param_float(
       params, "GEARFeedback:event_dt_floor_Myr", default_event_dt_floor_Myr);
 
   if (fp->event_dt_floor_Myr <= 0.f)
     error(
-        "GEARFeedback:event_dt_floor_Myr must be > 0 (got %g): it floors "
-        "single_star's event-anchored death timestep (dt_event) in every "
-        "run, not just radiation ones: <= 0 reopens the get_spart_timestep "
-        "crash this parameter exists to prevent.",
+        "GEARFeedback:event_dt_floor_Myr must be > 0 (got %g): it floors the "
+        "time of a star to its first SNII or its death.",
         fp->event_dt_floor_Myr);
 
   fp->event_dt_floor_Myr *= Myr_internal_units;
 
-  /* The floor must exceed dt_min to avoid get_spart_timestep()'s error. */
   const double dt_min =
       parser_get_param_double(params, "TimeIntegration:dt_min");
-  if (fp->event_dt_floor_Myr <= dt_min)
-    error(
-        "GEARFeedback:event_dt_floor_Myr (%g, internal units) must exceed "
-        "TimeIntegration:dt_min (%g, internal units): otherwise the floor "
-        "itself can still trip get_spart_timestep()'s dt_min error() at a "
-        "single_star's death.",
-        fp->event_dt_floor_Myr, dt_min);
+  const double dt_limit_factor =
+      stars_timestep_limit_factor(cosmo->H0, cosmo->time_step_factor);
+  stars_check_timestep_limit("GEARFeedback:event_dt_floor_Myr",
+                             fp->event_dt_floor_Myr, dt_limit_factor, dt_min);
 
   /* ------------- Subgrid Radiation properties ------------- */
   fp->radiation_policy = 0;
@@ -1181,6 +1162,22 @@ __attribute__((always_inline)) INLINE static void feedback_props_init(
     fp->HII_max_age *= Myr_internal_units;
     fp->HII_rebuild_time *= Myr_internal_units;
     fp->HII_rebuild_floor_Myr *= Myr_internal_units;
+
+    /* The floor is the time-step of a star with an HII region in this mode,
+       otherwise the cap is at least 0.75 x the rebuild time. */
+    if (fp->HII_rebuild_time <= 0.f)
+      stars_check_timestep_limit("GEARFeedback:HII_rebuild_floor_Myr",
+                                 fp->HII_rebuild_floor_Myr, dt_limit_factor,
+                                 dt_min);
+    else if (stars_timestep_limit_below_dt_min(0.75 * fp->HII_rebuild_time,
+                                               dt_limit_factor, dt_min))
+      error(
+          "GEARFeedback:HII_rebuild_time_Myr (%e internal units) caps the "
+          "time-step of a star with an HII region down to 0.75 times this "
+          "value (%e after the cosmology factor), below TimeIntegration:dt_min "
+          "(%e): such a star would stop the run.",
+          fp->HII_rebuild_time, 0.75 * fp->HII_rebuild_time * dt_limit_factor,
+          dt_min);
   }
 
   /* -------------------------------------------- */

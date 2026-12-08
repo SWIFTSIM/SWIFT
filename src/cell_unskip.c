@@ -2572,6 +2572,9 @@ int cell_unskip_radiation_tasks(struct cell *c, struct scheduler *s,
   const int nodeID = e->nodeID;
   int rebuild = 0;
 
+  /* The radiation tasks and all they activate only serve the HII passes. */
+  const int hii_pass_step = engine_is_hii_pass_step(e);
+
   /* Un-skip the radiation_in tasks involved with this cell. */
   for (struct link *l = c->stars.radiation_in; l != NULL; l = l->next) {
     struct task *t = l->t;
@@ -2585,12 +2588,13 @@ int cell_unskip_radiation_tasks(struct cell *c, struct scheduler *s,
     const int cj_nodeID = nodeID;
 #endif
 
-    const int ci_active = cell_need_activating_stars(ci, e, with_star_formation,
-                                                     with_star_formation_sink);
+    const int ci_active =
+        hii_pass_step && cell_need_activating_stars(ci, e, with_star_formation,
+                                                    with_star_formation_sink);
 
-    const int cj_active =
-        (cj != NULL) && cell_need_activating_stars(cj, e, with_star_formation,
-                                                   with_star_formation_sink);
+    const int cj_active = hii_pass_step && (cj != NULL) &&
+                          cell_need_activating_stars(cj, e, with_star_formation,
+                                                     with_star_formation_sink);
 
     /* Only activate tasks that involve a local active cell. */
     if ((ci_active || cj_active) &&
@@ -2735,12 +2739,13 @@ int cell_unskip_radiation_tasks(struct cell *c, struct scheduler *s,
     const int cj_nodeID = nodeID;
 #endif
 
-    const int ci_active = cell_need_activating_stars(ci, e, with_star_formation,
-                                                     with_star_formation_sink);
+    const int ci_active =
+        hii_pass_step && cell_need_activating_stars(ci, e, with_star_formation,
+                                                    with_star_formation_sink);
 
-    const int cj_active =
-        (cj != NULL) && cell_need_activating_stars(cj, e, with_star_formation,
-                                                   with_star_formation_sink);
+    const int cj_active = hii_pass_step && (cj != NULL) &&
+                          cell_need_activating_stars(cj, e, with_star_formation,
+                                                     with_star_formation_sink);
 
     if (t->type == task_type_self && ci_active) {
       scheduler_activate(s, t);

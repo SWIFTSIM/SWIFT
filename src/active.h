@@ -318,6 +318,20 @@ __attribute__((always_inline)) INLINE static int cell_need_activating_stars(
 }
 
 /**
+ * @brief Does any star on any rank run an HII pass in this step?
+ *
+ * Depends only on global data, so it is the same on both sides of every
+ * pair and on every rank. The test is <= rather than == as a fail-safe: a
+ * pass time in the past opens the gate.
+ *
+ * @param e The #engine containing information about the current time.
+ */
+__attribute__((always_inline)) INLINE static int engine_is_hii_pass_step(
+    const struct engine *e) {
+  return e->ti_hii_pass_min <= e->ti_current;
+}
+
+/**
  * @brief Does a cell contain any b-particle finishing their time-step now ?
  *
  * @param c The #cell.
