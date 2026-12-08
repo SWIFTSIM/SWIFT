@@ -82,8 +82,6 @@ __attribute__((always_inline)) INLINE static float stars_compute_dt_caps(
 
   if (with_winds && star_age <= age_last_SN) dt = min(dt, caps->wind);
 
-  /* A place for a radiation pressure cap. */
-
   if (star_age <= caps->age_threshold_unlimited) {
     const double age_old = min(caps->age_threshold, age_last_SN);
     dt = min(dt, star_age <= age_old ? caps->young : caps->old);
