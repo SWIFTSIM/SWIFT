@@ -49,6 +49,7 @@
 #include "memuse.h"
 #include "mpiuse.h"
 #include "queue.h"
+#include "sink.h"
 #include "sort_part.h"
 #include "space.h"
 #include "space_getsid.h"
@@ -814,7 +815,8 @@ void scheduler_reweight(struct scheduler *s, int verbose) {
       case task_type_pack:
       case task_type_unpack:
         if (t->subtype == task_subtype_limiter ||
-            t->subtype == task_subtype_chemistry_flux_prep)
+            t->subtype == task_subtype_chemistry_flux_prep ||
+            t->subtype == task_subtype_part_sink_formation)
           cost = wscale * count_i;
         else if (t->subtype == task_subtype_gpart)
           cost = wscale * gcount_i;
@@ -1125,11 +1127,12 @@ void scheduler_start(struct scheduler *s) {
 /**
  * @brief Size in bytes of the data of one gas particle in a packed message.
  *
- * @param t The send or recv #task of the limiter or of the chemistry flux
- * prep loop.
+ * @param t The send or recv #task of a packed message.
  */
 static size_t scheduler_packed_part_size(const struct task *t) {
   if (t->subtype == task_subtype_limiter) return sizeof(timebin_t);
+  if (t->subtype == task_subtype_part_sink_formation)
+    return sink_formation_gas_data_size();
   return chemistry_flux_theta_size();
 }
 #endif
@@ -1290,7 +1293,8 @@ void scheduler_enqueue(struct scheduler *s, struct task *t) {
           buff = t->ci->hydro.parts;
 
         } else if (t->subtype == task_subtype_limiter ||
-                   t->subtype == task_subtype_chemistry_flux_prep) {
+                   t->subtype == task_subtype_chemistry_flux_prep ||
+                   t->subtype == task_subtype_part_sink_formation) {
 
           size = count = t->ci->hydro.count * scheduler_packed_part_size(t);
           if (posix_memalign((void **)&buff, SWIFT_CACHE_ALIGNMENT, count) != 0)
@@ -1489,7 +1493,8 @@ void scheduler_enqueue(struct scheduler *s, struct task *t) {
           buff = t->ci->hydro.parts;
 
         } else if (t->subtype == task_subtype_limiter ||
-                   t->subtype == task_subtype_chemistry_flux_prep) {
+                   t->subtype == task_subtype_chemistry_flux_prep ||
+                   t->subtype == task_subtype_part_sink_formation) {
 
           size = count = t->ci->hydro.count * scheduler_packed_part_size(t);
           type = MPI_BYTE;

@@ -190,6 +190,7 @@ enum task_subtypes {
   task_subtype_chemistry_flux_prep,
   task_subtype_part_hii_tag,
   task_subtype_part_hii_state,
+  task_subtype_part_sink_formation, /* MPI */
   task_subtype_count
 } __attribute__((packed));
 

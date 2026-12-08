@@ -638,6 +638,8 @@ void *runner_main(void *data) {
             free(t->buff);
           } else if (t->subtype == task_subtype_chemistry_flux_prep) {
             free(t->buff);
+          } else if (t->subtype == task_subtype_part_sink_formation) {
+            free(t->buff);
           } else if (t->subtype == task_subtype_gpart) {
             free(t->buff);
           } else if (t->subtype == task_subtype_fof) {
@@ -707,7 +709,8 @@ void *runner_main(void *data) {
             cell_unpack_sink_swallow(ci, (struct sink_sink_data *)t->buff);
             free(t->buff);
           } else if (t->subtype == task_subtype_limiter ||
-                     t->subtype == task_subtype_chemistry_flux_prep) {
+                     t->subtype == task_subtype_chemistry_flux_prep ||
+                     t->subtype == task_subtype_part_sink_formation) {
             /* Nothing to do here. Unpacking done in a separate task */
           } else if (t->subtype == task_subtype_gpart) {
             runner_do_recv_gpart(r, ci, 1);
@@ -761,6 +764,9 @@ void *runner_main(void *data) {
           } else if (t->subtype == task_subtype_chemistry_flux_prep) {
             runner_do_pack_chemistry_flux_prep(r, ci, &t->buff, 1);
             task_get_unique_dependent(t)->buff = t->buff;
+          } else if (t->subtype == task_subtype_part_sink_formation) {
+            runner_do_pack_sink_formation_gas(r, ci, &t->buff, 1);
+            task_get_unique_dependent(t)->buff = t->buff;
           } else if (t->subtype == task_subtype_gpart) {
             runner_do_pack_gpart(r, ci, &t->buff, 1);
             task_get_unique_dependent(t)->buff = t->buff;
@@ -776,6 +782,8 @@ void *runner_main(void *data) {
             runner_do_unpack_limiter(r, ci, t->buff, 1);
           } else if (t->subtype == task_subtype_chemistry_flux_prep) {
             runner_do_unpack_chemistry_flux_prep(r, ci, t->buff, 1);
+          } else if (t->subtype == task_subtype_part_sink_formation) {
+            runner_do_unpack_sink_formation_gas(r, ci, t->buff, 1);
           } else {
             error("Unknown/invalid task subtype (%d).", t->subtype);
           }

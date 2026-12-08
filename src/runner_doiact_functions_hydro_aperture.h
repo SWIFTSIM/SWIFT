@@ -65,6 +65,31 @@
 #include "sink_properties.h"
 
 /**
+ * @brief Has the gas data after the kick of an active foreign cell been
+ * unpacked this step? Always true for a local or an inactive cell, and without
+ * the debugging checks.
+ *
+ * @param c The #cell.
+ * @param e The #engine.
+ */
+__attribute__((always_inline)) INLINE static int
+sink_formation_was_gas_data_received(const struct cell *c,
+                                     const struct engine *e) {
+#if defined(SWIFT_DEBUG_CHECKS) && defined(WITH_MPI)
+  if (c->nodeID == e->nodeID || !cell_is_active_hydro(c, e)) return 1;
+
+  /* The unpack task hangs at the level where the recv was created. */
+  for (const struct cell *p = c; p != NULL; p = p->parent)
+    for (const struct link *l = p->mpi.unpack; l != NULL; l = l->next)
+      if (l->t->subtype == task_subtype_part_sink_formation)
+        return l->t->ti_run == e->ti_current;
+  return 0;
+#else
+  return 1;
+#endif
+}
+
+/**
  * @brief Compute the interactions between a cell pair (non-symmetric,
  *        brute force).
  *
@@ -470,6 +495,11 @@ void DOPAIR1_BRANCH_HYDRO_APERTURE(struct runner *r, struct cell *ci,
   /* Ensure both cells have been drifted. */
   if (!CELL_ARE_PART_DRIFTED(ci, e) || !CELL_ARE_PART_DRIFTED(cj, e))
     error("Interacting undrifted cells.");
+  if (!sink_formation_was_gas_data_received(ci, e) ||
+      !sink_formation_was_gas_data_received(cj, e))
+    error(
+        "Sink formation loop on an active foreign cell whose gas data after "
+        "the kick were not received this step.");
 #endif
 
   /* Get the pair direction and apply the canonical cell ordering. */

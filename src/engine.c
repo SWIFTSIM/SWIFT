@@ -1345,8 +1345,9 @@ int engine_estimate_nr_tasks(const struct engine *e) {
     /* sink_formation_count: send and recv              | 2
        sink_rho: send and recv                          | 2
        sink_gas_swallow: send and recv                  | 2
-       sink_merger: send and recv                       | 2 */
-    n1 += 8;
+       sink_merger: send and recv                       | 2
+       part_sink_formation: send, recv, pack and unpack | 4 */
+    n1 += 12;
 #endif
   }
   if (e->policy & engine_policy_fof) {
@@ -2000,6 +2001,7 @@ void engine_skip_force_and_kick(struct engine *e) {
         t->subtype == task_subtype_sink_rho ||
         t->subtype == task_subtype_sink_gas_swallow ||
         t->subtype == task_subtype_sink_merger ||
+        t->subtype == task_subtype_part_sink_formation ||
         t->subtype == task_subtype_tend || t->subtype == task_subtype_rho ||
         t->subtype == task_subtype_spart_density ||
         t->subtype == task_subtype_part_prep1 ||
