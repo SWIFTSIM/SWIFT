@@ -91,9 +91,11 @@
 #define TIMER_DOSUB_PAIR_HYDRO_APERTURE \
   _TIMER_DOSUB_PAIR_HYDRO_APERTURE(FUNCTION)
 
-/* Active/drifted status macros for the fixed-aperture gas-gas loop. */
+/* Active/drifted status macros for the fixed-aperture gas-gas loop. It only
+   updates local particles, so a foreign cell counts as inactive. */
 #define PART_IS_ACTIVE part_is_active
-#define CELL_IS_ACTIVE cell_is_active_hydro
+#define CELL_IS_ACTIVE(c, e) \
+  (cell_is_active_hydro(c, e) && (c)->nodeID == (e)->nodeID)
 #define CELL_ARE_PART_DRIFTED cell_are_part_drifted
 #define DO_DRIFT_DEBUG_CHECKS 1
 

@@ -1553,6 +1553,17 @@ void engine_addtasks_recv_hydro(
         scheduler_addunlock(s, t_xv, l->t);
         scheduler_addunlock(s, t_rho, l->t);
       }
+
+      /* The fixed-aperture formation loops. The end-of-step recv must not
+         change the foreign cell while they run. */
+      for (struct link *l = c->sinks.formation_gas; l != NULL; l = l->next) {
+        scheduler_addunlock(s, t_xv, l->t);
+        scheduler_addunlock(s, l->t, tend);
+      }
+      for (struct link *l = c->sinks.formation_sink; l != NULL; l = l->next) {
+        scheduler_addunlock(s, t_xv, l->t);
+        scheduler_addunlock(s, l->t, tend);
+      }
     }
 
     if (with_rt) {
@@ -4316,6 +4327,13 @@ void engine_make_extra_hydroloop_tasks_mapper(void *map_data, int num_elements,
           t_sink_formation_sink = scheduler_addtask(
               sched, task_type_pair, task_subtype_sink_formation_sink, flags, 0,
               ci, cj);
+
+          /* Sort both cells, also a foreign one, as for the density. */
+          scheduler_addunlock(sched, ci->hydro.super->hydro.sorts,
+                              t_sink_formation_gas);
+          if (ci->hydro.super != cj->hydro.super)
+            scheduler_addunlock(sched, cj->hydro.super->hydro.sorts,
+                                t_sink_formation_gas);
         }
       }
 
@@ -4562,8 +4580,6 @@ void engine_make_extra_hydroloop_tasks_mapper(void *map_data, int num_elements,
           if (with_sink_formation_gas) {
             scheduler_addunlock(sched, ci->hydro.super->hydro.drift,
                                 t_sink_formation_gas);
-            scheduler_addunlock(sched, ci->hydro.super->hydro.sorts,
-                                t_sink_formation_gas);
             scheduler_addunlock(sched, ci->hydro.super->sinks.prep_ghost_in,
                                 t_sink_formation_gas);
             scheduler_addunlock(sched, t_sink_formation_gas,
@@ -4767,8 +4783,6 @@ void engine_make_extra_hydroloop_tasks_mapper(void *map_data, int num_elements,
             /* Sink formation gas preparation (gas-gas loop), cj side. */
             if (with_sink_formation_gas) {
               scheduler_addunlock(sched, cj->hydro.super->hydro.drift,
-                                  t_sink_formation_gas);
-              scheduler_addunlock(sched, cj->hydro.super->hydro.sorts,
                                   t_sink_formation_gas);
               scheduler_addunlock(sched, cj->hydro.super->sinks.prep_ghost_in,
                                   t_sink_formation_gas);

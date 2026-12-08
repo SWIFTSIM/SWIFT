@@ -89,7 +89,9 @@ void DOPAIR1_NAIVE_HYDRO_APERTURE(struct runner *r,
   const int periodic = e->s->periodic;
 
   /* Anything to do here? */
-  if (!CELL_IS_ACTIVE(ci, e) && !CELL_IS_ACTIVE(cj, e)) return;
+  const int ci_active = CELL_IS_ACTIVE(ci, e);
+  const int cj_active = CELL_IS_ACTIVE(cj, e);
+  if (!ci_active && !cj_active) return;
 
   TIMER_TIC;
 
@@ -119,7 +121,7 @@ void DOPAIR1_NAIVE_HYDRO_APERTURE(struct runner *r,
     /* Skip inhibited particles. */
     if (part_is_inhibited(pi, e)) continue;
 
-    const int pi_active = PART_IS_ACTIVE(pi, e);
+    const int pi_active = ci_active && PART_IS_ACTIVE(pi, e);
     const float hi = pi->h;
 
     /* Loop over the parts in cj. */
@@ -131,7 +133,7 @@ void DOPAIR1_NAIVE_HYDRO_APERTURE(struct runner *r,
       /* Skip inhibited particles. */
       if (part_is_inhibited(pj, e)) continue;
 
-      const int pj_active = PART_IS_ACTIVE(pj, e);
+      const int pj_active = cj_active && PART_IS_ACTIVE(pj, e);
       const float hj = pj->h;
 
       /* Compute the pairwise distance. */
@@ -718,6 +720,12 @@ void DOSUB_PAIR1_HYDRO_APERTURE(struct runner *r, struct cell *ci,
   if (!ci->split || ci->hydro.count < space_recurse_size_pair_hydro ||
       !cj->split || cj->hydro.count < space_recurse_size_pair_hydro ||
       !cell_can_recurse_in_pair_aperture_task(ci, cj, r_cut)) {
+
+#ifdef SWIFT_DEBUG_CHECKS
+    /* A foreign cell counts as drifted once its xv data are received. */
+    if (!CELL_ARE_PART_DRIFTED(ci, e) || !CELL_ARE_PART_DRIFTED(cj, e))
+      error("Sink formation loop on an undrifted or unreceived cell.");
+#endif
 
     /* Ensure cells are sorted before calling the branch function. */
     if (!(ci->hydro.sorted & (1 << sid)) ||

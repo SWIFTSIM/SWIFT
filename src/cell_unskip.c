@@ -4206,8 +4206,8 @@ int cell_unskip_sinks_tasks(struct cell *c, struct scheduler *s) {
       const int cj_active = (cj != NULL) && cell_is_active_hydro(cj, e);
 
       /* Only activate tasks that involve a local active cell. */
-      if ((ci_active || cj_active) &&
-          (ci_nodeID == nodeID || cj_nodeID == nodeID)) {
+      if ((ci_active && ci_nodeID == nodeID) ||
+          (cj_active && cj_nodeID == nodeID)) {
         scheduler_activate(s, t);
 
         if (t->type == task_type_self) {
@@ -4271,8 +4271,8 @@ int cell_unskip_sinks_tasks(struct cell *c, struct scheduler *s) {
       }
 
       /* Only activate tasks that involve a local active cell. */
-      if ((ci_active || cj_active) &&
-          (ci_nodeID == nodeID || cj_nodeID == nodeID)) {
+      if ((ci_active && ci_nodeID == nodeID) ||
+          (cj_active && cj_nodeID == nodeID)) {
         scheduler_activate(s, t);
 
         if (t->type == task_type_self) {
