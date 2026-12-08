@@ -21,6 +21,23 @@
 #define SWIFT_RIEMANN_VACUUM_H
 
 #include "riemann_common.h"
+
+/**
+ * @brief Check if a single state should be treated as vacuum.
+ *
+ * A state with zero (or negative) density OR zero (or negative) pressure is
+ * treated as vacuum. A state with rho > 0 but P <= 0 has a zero sound speed,
+ * which leads to 0/0 divisions in the (approximate) Riemann solvers, so we
+ * handle it with the vacuum solver instead.
+ *
+ * @param W The state vector
+ * @return 1 if the state is vacuum, 0 otherwise.
+ */
+__attribute__((always_inline)) INLINE static int riemann_state_is_vacuum(
+    const float* W) {
+  return (W[0] <= 0.f || W[4] <= 0.f);
+}
+
 /**
  * @brief Check if the given input states are vacuum or will generate vacuum
  */
@@ -28,7 +45,7 @@ __attribute__((always_inline)) INLINE static int riemann_is_vacuum(
     const float* WL, const float* WR, float vL, float vR, float aL, float aR) {
 
   /* vacuum */
-  if (!WL[0] || !WR[0]) return 1;
+  if (riemann_state_is_vacuum(WL) || riemann_state_is_vacuum(WR)) return 1;
 
   /* vacuum generation */
   else if (hydro_two_over_gamma_minus_one * aL +
@@ -62,14 +79,20 @@ __attribute__((always_inline)) INLINE static float riemann_solve_vacuum(
   float vhalf = 0.f;
   float P_star = 0.f;
 
-  if (!WR[0] && !WL[0]) {
+  /* Use the same vacuum criterion as riemann_is_vacuum(), so that a state with
+   * rho > 0 but P <= 0 (zero sound speed) is never used in a branch that
+   * divides by its sound speed. */
+  const int vacL = riemann_state_is_vacuum(WL);
+  const int vacR = riemann_state_is_vacuum(WR);
+
+  if (vacR && vacL) {
     /* if both states are vacuum, the solution is also vacuum */
     Whalf[0] = 0.0f;
     Whalf[1] = 0.0f;
     Whalf[2] = 0.0f;
     Whalf[3] = 0.0f;
     Whalf[4] = 0.0f;
-  } else if (!WR[0]) {
+  } else if (vacR) {
     /* vacuum right state */
     Whalf[1] = WL[1];
     Whalf[2] = WL[2];
@@ -99,7 +122,7 @@ __attribute__((always_inline)) INLINE static float riemann_solve_vacuum(
       Whalf[0] = WL[0];
       Whalf[4] = WL[4];
     }
-  } else if (!WL[0]) {
+  } else if (vacL) {
     /* vacuum left state */
     Whalf[1] = WR[1];
     Whalf[2] = WR[2];

@@ -142,19 +142,23 @@ __attribute__((always_inline)) INLINE static void hydro_gradients_extrapolate(
 
 __attribute__((always_inline)) INLINE static void
 hydro_gradients_apply_extrapolation(float* W, const float* restrict dW) {
-  if (-dW[0] > W[0]) {
+  /* Check the extrapolated values themselves rather than -dW > W: a limited
+   * face value of exactly zero (or a tiny positive value for which W + dW
+   * rounds to zero in single precision) would otherwise pass the check and
+   * produce face states with e.g. rho > 0 but P == 0. */
+  if (W[0] + dW[0] <= 0.f) {
 #ifdef SHADOWSWIFT_WARNINGS
     warning(
         "Gradient extrapolation would lead to unphysical Density! "
         "Falling back to first order for this particle!");
 #endif
-  } else if (-dW[4] > W[4]) {
+  } else if (W[4] + dW[4] <= 0.f) {
 #ifdef SHADOWSWIFT_WARNINGS
     warning(
         "Gradient extrapolation would lead to unphysical Pressure! "
         "Falling back to first order for this particle!");
 #endif
-  } else if (-dW[5] > W[5]) {
+  } else if (W[5] + dW[5] <= 0.f) {
 #ifdef SHADOWSWIFT_WARNINGS
     warning(
         "Gradient extrapolation would lead to unphysical Entropy! "
