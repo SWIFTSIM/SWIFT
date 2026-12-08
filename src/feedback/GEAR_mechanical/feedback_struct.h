@@ -205,7 +205,9 @@ struct feedback_part_data {
 
   /*! Sum of the kernel weights of that sum. Scratch of the force loop. */
   float ngb_ln_transmission_weight;
+#endif
 
+#ifdef GEAR_SUBGRID_RADIATION_SOBOLEV
   /*! Sum over the neighbours of the comoving density gradient, before the
       factor h^-(d+1). Scratch of the gradient loop, zeroed when the loop is
       closed. Only with #radiation_packet_constants.density_gradient. */

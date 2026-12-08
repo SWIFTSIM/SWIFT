@@ -40,26 +40,10 @@ feedback_get_radiation_packet_constants(const struct feedback_props *fp) {
   return fp == NULL ? NULL : &fp->ISRF_packet_constants;
 }
 
-#ifdef GEAR_SUBGRID_RADIATION_ISRF
+#ifdef GEAR_SUBGRID_RADIATION_SOBOLEV
 
-/* The reach of a sender is its own kernel support (inner part) and, for an
-   active receiver, the rest of the kernel support of the receiver (outer
-   part). With a one-sided gradient loop, the gradient loop adds the outer
-   part of a sender in the visit of the receiver. With a two-sided gradient
-   loop the visit of the sender reaches every receiver, so the activity of the
-   receiver plays no role. */
-#ifdef EXTRA_HYDRO_LOOP_TYPE2
-#ifdef WITH_MPI
-/* The packet hop is compiled without its reverse booking here, so the outer
-   part of a foreign sender would be lost. */
-#error \
-    "The ISRF packet transport with a two-sided gradient loop needs a single rank."
-#endif
-#define RADIATION_PACKET_RECEIVER_ACTIVE(active) 1
-#define RADIATION_PACKET_GRADIENT_WANT RADIATION_PACKET_REACH_ALL
-#else
-#define RADIATION_PACKET_RECEIVER_ACTIVE(active) (active)
-#define RADIATION_PACKET_GRADIENT_WANT RADIATION_PACKET_REACH_INNER
+#ifndef EXTRA_HYDRO_LOOP
+#error "The GEAR density gradient needs a hydro scheme with EXTRA_HYDRO_LOOP."
 #endif
 
 /**
@@ -91,6 +75,30 @@ radiation_density_gradient_accumulate(const float r2, const float dx[3],
   for (int k = 0; k < 3; k++)
     pi->feedback_data.density_gradient_sum[k] += term * dx[k];
 }
+
+#endif /* GEAR_SUBGRID_RADIATION_SOBOLEV */
+
+#ifdef GEAR_SUBGRID_RADIATION_ISRF
+
+/* The reach of a sender is its own kernel support (inner part) and, for an
+   active receiver, the rest of the kernel support of the receiver (outer
+   part). With a one-sided gradient loop, the gradient loop adds the outer
+   part of a sender in the visit of the receiver. With a two-sided gradient
+   loop the visit of the sender reaches every receiver, so the activity of the
+   receiver plays no role. */
+#ifdef EXTRA_HYDRO_LOOP_TYPE2
+#ifdef WITH_MPI
+/* The packet hop is compiled without its reverse booking here, so the outer
+   part of a foreign sender would be lost. */
+#error \
+    "The ISRF packet transport with a two-sided gradient loop needs a single rank."
+#endif
+#define RADIATION_PACKET_RECEIVER_ACTIVE(active) 1
+#define RADIATION_PACKET_GRADIENT_WANT RADIATION_PACKET_REACH_ALL
+#else
+#define RADIATION_PACKET_RECEIVER_ACTIVE(active) (active)
+#define RADIATION_PACKET_GRADIENT_WANT RADIATION_PACKET_REACH_INNER
+#endif
 
 /**
  * @brief Gradient-loop interaction between two particles (symmetric): the
@@ -257,19 +265,33 @@ runner_iact_nonsym_isrf_packet_hop(
 
 #else /* GEAR_SUBGRID_RADIATION_ISRF */
 
-/* Without the part: the hydro loops keep their calls, which do nothing. */
+/* Without the part: the hydro loops keep their calls, which sum at most the
+   density gradient. */
 
 __attribute__((always_inline)) INLINE static void runner_iact_isrf_gradient(
     const float r2, const float dx[3], const float hi, const float hj,
     struct part *restrict pi, struct part *restrict pj, const float a,
-    const float H, const struct radiation_packet_constants *constants) {}
+    const float H, const struct radiation_packet_constants *constants) {
+#ifdef GEAR_SUBGRID_RADIATION_SOBOLEV
+  if (constants == NULL || !constants->density_gradient) return;
+
+  const float dx_ij[3] = {-dx[0], -dx[1], -dx[2]};
+  radiation_density_gradient_accumulate(r2, dx, hi, pi, pj);
+  radiation_density_gradient_accumulate(r2, dx_ij, hj, pj, pi);
+#endif
+}
 
 __attribute__((always_inline)) INLINE static void
 runner_iact_nonsym_isrf_gradient(
     const float r2, const float dx[3], const float hi, const float hj,
     struct part *restrict pi, struct part *restrict pj, const float a,
     const float H, const struct radiation_packet_constants *constants,
-    const int pj_active) {}
+    const int pj_active) {
+#ifdef GEAR_SUBGRID_RADIATION_SOBOLEV
+  if (constants != NULL && constants->density_gradient)
+    radiation_density_gradient_accumulate(r2, dx, hi, pi, pj);
+#endif
+}
 
 __attribute__((always_inline)) INLINE static void runner_iact_isrf_packet_hop(
     const float r2, const float dx[3], const float hi, const float hj,
