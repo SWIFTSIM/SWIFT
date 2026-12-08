@@ -33,6 +33,7 @@
 #include "feedback.h"
 #include "kick.h"
 #include "multipole.h"
+#include "runner_radiation_feedback.h"
 #include "timers.h"
 #include "timestep.h"
 #include "timestep_limiter.h"
@@ -690,6 +691,7 @@ void runner_do_timestep(struct runner *r, struct cell *c, const int timer) {
   integertime_t ti_sinks_end_min = max_nr_timesteps, ti_sinks_beg_max = 0;
   integertime_t ti_black_holes_end_min = max_nr_timesteps,
                 ti_black_holes_beg_max = 0;
+  integertime_t ti_hii_pass_min = max_nr_timesteps;
 
   /* No children? */
   if (!c->split) {
@@ -956,6 +958,9 @@ void runner_do_timestep(struct runner *r, struct cell *c, const int timer) {
 
         ti_stars_end_min = min(ti_current + ti_new_step, ti_stars_end_min);
         ti_gravity_end_min = min(ti_current + ti_new_step, ti_gravity_end_min);
+        ti_hii_pass_min =
+            min(runner_hii_star_pass_time(sp, e, ti_current + ti_new_step),
+                ti_hii_pass_min);
 
         /* What is the next starting point for this cell ? */
         ti_stars_beg_max = max(ti_current, ti_stars_beg_max);
@@ -974,6 +979,8 @@ void runner_do_timestep(struct runner *r, struct cell *c, const int timer) {
 
           ti_stars_end_min = min(ti_end, ti_stars_end_min);
           ti_gravity_end_min = min(ti_end, ti_gravity_end_min);
+          ti_hii_pass_min =
+              min(runner_hii_star_pass_time(sp, e, ti_end), ti_hii_pass_min);
 
           /* What is the next starting point for this cell ? */
           ti_stars_beg_max = max(ti_beg, ti_stars_beg_max);
@@ -1157,6 +1164,7 @@ void runner_do_timestep(struct runner *r, struct cell *c, const int timer) {
 
         ti_stars_end_min = min(cp->stars.ti_end_min, ti_stars_end_min);
         ti_stars_beg_max = max(cp->stars.ti_beg_max, ti_stars_beg_max);
+        ti_hii_pass_min = min(cp->stars.ti_hii_pass_min, ti_hii_pass_min);
 
         ti_sinks_end_min = min(cp->sinks.ti_end_min, ti_sinks_end_min);
         ti_sinks_beg_max = max(cp->sinks.ti_beg_max, ti_sinks_beg_max);
@@ -1195,6 +1203,7 @@ void runner_do_timestep(struct runner *r, struct cell *c, const int timer) {
   c->grav.ti_beg_max = ti_gravity_beg_max;
   c->stars.ti_end_min = ti_stars_end_min;
   c->stars.ti_beg_max = ti_stars_beg_max;
+  c->stars.ti_hii_pass_min = ti_hii_pass_min;
   c->sinks.ti_end_min = ti_sinks_end_min;
   c->sinks.ti_beg_max = ti_sinks_beg_max;
   c->black_holes.ti_end_min = ti_black_holes_end_min;
@@ -1257,6 +1266,7 @@ void runner_do_timestep_collect(struct runner *r, struct cell *c,
   integertime_t ti_black_holes_end_min = max_nr_timesteps,
                 ti_black_holes_beg_max = 0;
   integertime_t ti_sinks_end_min = max_nr_timesteps, ti_sinks_beg_max = 0;
+  integertime_t ti_hii_pass_min = max_nr_timesteps;
 
   /* Collect the values from the progeny. */
   for (int k = 0; k < 8; k++) {
@@ -1275,6 +1285,7 @@ void runner_do_timestep_collect(struct runner *r, struct cell *c,
       ti_grav_beg_max = max(ti_grav_beg_max, cp->grav.ti_beg_max);
       ti_stars_end_min = min(ti_stars_end_min, cp->stars.ti_end_min);
       ti_stars_beg_max = max(ti_stars_beg_max, cp->stars.ti_beg_max);
+      ti_hii_pass_min = min(ti_hii_pass_min, cp->stars.ti_hii_pass_min);
       ti_black_holes_end_min =
           min(ti_black_holes_end_min, cp->black_holes.ti_end_min);
       ti_black_holes_beg_max =
@@ -1311,6 +1322,7 @@ void runner_do_timestep_collect(struct runner *r, struct cell *c,
   c->grav.ti_beg_max = ti_grav_beg_max;
   c->stars.ti_end_min = ti_stars_end_min;
   c->stars.ti_beg_max = ti_stars_beg_max;
+  c->stars.ti_hii_pass_min = ti_hii_pass_min;
   c->black_holes.ti_end_min = ti_black_holes_end_min;
   c->black_holes.ti_beg_max = ti_black_holes_beg_max;
   c->sinks.ti_end_min = ti_sinks_end_min;

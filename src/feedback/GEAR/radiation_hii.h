@@ -22,12 +22,13 @@
 /**
  * @file src/feedback/GEAR/radiation_hii.h
  * @brief Physics of the HII regions that does not depend on the runner: the
- * claim of a candidate by a cone, the renewal of a held particle's tag, and
- * the cone frame and angular pixel of a candidate.
+ * claim of a candidate by a cone, the renewal of a held particle's tag, the
+ * cone frame and angular pixel of a candidate, and the rebuild schedule.
  */
 
 /* Config parameters. */
 #include <config.h>
+#include <float.h>
 #include <math.h>
 
 #if defined(HAVE_CHEALPIX)
@@ -38,6 +39,7 @@
 #include "error.h"
 #include "inline.h"
 #include "random.h"
+#include "timeline.h"
 
 /**
  * @brief Result of offering one untagged candidate to a cone.
@@ -221,6 +223,109 @@ __attribute__((always_inline)) INLINE static int runner_hii_get_pixel(
       "unreachable (radiation_init() validates this at startup).");
   return 0;
 #endif
+}
+
+/**
+ * @brief Largest time bin whose step does not exceed the HII rebuild time.
+ *
+ * Converts the rebuild time to the integer time line as get_spart_timestep()
+ * converts a time-step.
+ *
+ * @param rebuild_time The HII rebuild time (internal units, > 0).
+ * @param time_step_factor The cosmology factor of the time-steps.
+ * @param time_base The time base.
+ * @return The time bin, from 1 to num_time_bins.
+ */
+__attribute__((always_inline)) INLINE static timebin_t
+radiation_hii_rebuild_time_bin(const double rebuild_time,
+                               const double time_step_factor,
+                               const double time_base) {
+  const integertime_t dti = (integertime_t)min(
+      rebuild_time * time_step_factor / time_base, (double)max_nr_timesteps);
+  return dti >= get_integer_timestep(1) ? get_time_bin(dti) : 1;
+}
+
+/**
+ * @brief Interval between two scheduled HII rebuilds: the step of the
+ * rebuild bin.
+ *
+ * @param rebuild_time The HII rebuild time; <= 0 means "every step".
+ * @param time_step_factor The cosmology factor of the time-steps.
+ * @param time_base The time base.
+ * @return The interval, 0 for a rebuild at every step.
+ */
+__attribute__((always_inline)) INLINE static double
+radiation_hii_rebuild_interval(const double rebuild_time,
+                               const double time_step_factor,
+                               const double time_base) {
+  if (rebuild_time <= 0.) return 0.;
+
+  const timebin_t bin =
+      radiation_hii_rebuild_time_bin(rebuild_time, time_step_factor, time_base);
+  return get_timestep(bin, time_base) / time_step_factor;
+}
+
+/**
+ * @brief Maximal time-step of a star with an HII region.
+ *
+ * Half a step above the step of the rebuild bin, so that the conversion to
+ * the integer time line of get_spart_timestep() falls in that bin and not in
+ * the one below.
+ *
+ * @param rebuild_time The HII rebuild time; <= 0 means "every step".
+ * @param every_step_dt The cap for a rebuild at every step.
+ * @param time_step_factor The cosmology factor of the time-steps.
+ * @param time_base The time base.
+ * @return The cap.
+ */
+__attribute__((always_inline)) INLINE static float radiation_hii_rebuild_dt_max(
+    const double rebuild_time, const float every_step_dt,
+    const double time_step_factor, const double time_base) {
+  if (rebuild_time <= 0.) return every_step_dt;
+
+  return (float)(1.5 * radiation_hii_rebuild_interval(
+                           rebuild_time, time_step_factor, time_base));
+}
+
+/**
+ * @brief Interval the gas tags of an HII pass must cover: the gap since the
+ * star's last pass, at least one rebuild interval, at most the ceiling.
+ *
+ * The first scheduled pass after the birth pass comes after a shorter gap,
+ * but the next pass still comes one rebuild interval later.
+ *
+ * @param dt_gap Time since the star's last pass, or the first-pass floor.
+ * @param rebuild_interval See #radiation_hii_rebuild_interval.
+ * @param dt_ceiling Ceiling of the budget interval.
+ */
+__attribute__((always_inline)) INLINE static double radiation_hii_tag_interval(
+    const double dt_gap, const double rebuild_interval,
+    const double dt_ceiling) {
+  return fmin(fmax(dt_gap, rebuild_interval), dt_ceiling);
+}
+
+/**
+ * @brief Is the HII region of a star due for a rebuild?
+ *
+ * All stars rebuild at the ends of the steps of the rebuild bin. The second
+ * test catches a star that missed them.
+ *
+ * @param ti_pass Integer time at which the pass would run.
+ * @param dt_since_attempt Time since the last pass of the star.
+ * @param rebuild_time The HII rebuild time; <= 0 means "every step".
+ * @param time_step_factor The cosmology factor of the time-steps.
+ * @param time_base The time base.
+ */
+__attribute__((always_inline)) INLINE static int radiation_hii_rebuild_is_due(
+    const integertime_t ti_pass, const double dt_since_attempt,
+    const double rebuild_time, const double time_step_factor,
+    const double time_base) {
+  if (rebuild_time <= 0.) return 1;
+
+  const timebin_t bin =
+      radiation_hii_rebuild_time_bin(rebuild_time, time_step_factor, time_base);
+  return ti_pass % get_integer_timestep(bin) == 0 ||
+         dt_since_attempt >= 2. * rebuild_time;
 }
 
 #endif /* SWIFT_RADIATION_HII_GEAR_H */

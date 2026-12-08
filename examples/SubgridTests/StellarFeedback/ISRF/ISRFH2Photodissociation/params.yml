@@ -118,7 +118,6 @@ GEARFeedback:
   discrete_yields: 1                                        # Use discrete stellar yields
   elements: [Fe, Mg, O, C, Al, Ca, Ba, Zn, Eu]              # Chemical elements read from yields table
   discrete_star_minimal_gravity_mass_Msun: 0.1
-  dt_evolution_factor_max: 300                              # Young-SSP timestep refinement factor (default)
   event_dt_floor_Myr: 1e-4
 
   # Supernovae

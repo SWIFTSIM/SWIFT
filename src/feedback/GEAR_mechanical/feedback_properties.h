@@ -398,7 +398,7 @@ __attribute__((always_inline)) INLINE static void feedback_props_init(
         fp->event_dt_floor_Myr, dt_min);
 
   /* ------------- Subgrid Radiation properties ------------- */
-  feedback_props_init_radiation(fp, phys_const, us, params, hydro_props);
+  feedback_props_init_radiation(fp, phys_const, us, cosmo, params, hydro_props);
 
   /*****************************************/
   /* Mechanical feedback properties */

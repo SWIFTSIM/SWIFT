@@ -877,15 +877,16 @@ static int runner_hii_open_star_pass(const struct engine *e,
         si->id, dt_issued, dt_back);
 #endif
 
-  /* A tag must outlive the gap to the star's next pass, which the gap since
-     its last attempt measures. The floor bounds that gap from below: a first
-     pass has gap 0 and a newborn star's gap can be rounding noise, so the
-     tag would end at once. The issued interval can be much shorter: the
-     first pass past the floor interval in "rebuild every step" mode. */
+  /* A tag must outlive the gap to the star's next pass: the gap since its
+     last attempt, and at least one rebuild interval. The floor bounds that
+     gap from below: a first pass has gap 0 and a newborn star's gap can be
+     rounding noise. The issued interval can be much shorter: the first pass
+     past the floor interval in "rebuild every step" mode. */
   const double dt_gap = max(dt_since_attempt, dt_floor);
 
   pass->dt_back = dt_back;
-  pass->dt_tag = min(dt_gap, dt_ceiling);
+  pass->dt_tag = feedback_get_star_HII_tag_interval(
+      feedback_props, cosmo, time_base, dt_gap, dt_ceiling);
   pass->star_age_safe = star_age_safe;
   pass->pass_index = pass_index;
   pass->last_tree_reach = last_tree_reach;
@@ -1064,6 +1065,41 @@ void feedback_radiation_hii_coverage_reduce(void) {
   radiation_hii_coverage = radiation_hii_coverage_local;
 #endif
 }
+
+void runner_hii_collect_next_pass(struct engine *e) {
+
+  const struct space *s = e->s;
+  long long ti_pass_min = max_nr_timesteps;
+  for (int k = 0; k < s->nr_local_cells; k++) {
+    const struct cell *c = &s->cells_top[s->local_cells_top[k]];
+    if (c->stars.count > 0)
+      ti_pass_min = min(ti_pass_min, (long long)c->stars.ti_hii_pass_min);
+  }
+
+#ifdef WITH_MPI
+  if (MPI_Allreduce(MPI_IN_PLACE, &ti_pass_min, 1, MPI_LONG_LONG_INT, MPI_MIN,
+                    MPI_COMM_WORLD) != MPI_SUCCESS)
+    error("Failed to aggregate the time of the next HII pass.");
+#endif
+  e->ti_hii_pass_min = ti_pass_min;
+}
+
+#ifdef SWIFT_DEBUG_CHECKS
+void runner_hii_check_pass_step(const struct engine *e) {
+
+  if (engine_is_hii_pass_step(e)) return;
+
+  const struct space *s = e->s;
+  for (size_t k = 0; k < s->nr_sparts; k++) {
+    const struct spart *sp = &s->sparts[k];
+    if (spart_is_active(sp, e) && feedback_is_HII_ionization_active(sp, e))
+      error(
+          "Star %lld runs an HII pass at %lld, but the HII tasks are skipped "
+          "(next HII pass at %lld).",
+          sp->id, e->ti_current, e->ti_hii_pass_min);
+  }
+}
+#endif
 
 /**
  * @brief Print the HII coverage stops of the run when a step added some.
