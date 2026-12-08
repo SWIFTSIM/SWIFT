@@ -39,6 +39,9 @@
 /**
  * @brief Does a star emit ionizing photons for its HII region?
  *
+ * A newborn star has one, as in feedback_will_do_feedback(): its rate is set
+ * only after its first time-step.
+ *
  * @param sp The #spart.
  * @param feedback_props The #feedback_props.
  * @param star_age The age of the star.
@@ -48,7 +51,7 @@ static int feedback_star_has_HII_region(
     const double star_age) {
   return feedback_props_do_photoionization(feedback_props) &&
          !sp->feedback_data.is_dead &&
-         feedback_get_star_ionization_rate(sp, 0) > 0.0 &&
+         (star_age == 0. || feedback_get_star_ionization_rate(sp, 0) > 0.0) &&
          star_age <= feedback_props->HII_max_age;
 }
 #endif
@@ -1470,10 +1473,11 @@ static INLINE void feedback_seed_star_HII_state(struct spart *sp,
   }
   sp->feedback_data.radiation.HII_carry_tree_reach = 0.f;
 
-  /* No previous pass to average against yet; -1 is the sentinel
+  /* No rate and no previous pass to average against yet; -1 is the sentinel
      radiation_open_ionizing_photon_budget() checks for. */
   for (int p = 0; p < HII_MAX_ANGULAR_PIXELS; p++) {
     sp->feedback_data.radiation.dot_N_ion_pix_prev[p] = -1.0;
+    sp->feedback_data.radiation.dot_N_ion_pix[p] = 0.0;
   }
 #endif
 }

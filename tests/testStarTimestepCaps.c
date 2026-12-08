@@ -40,6 +40,10 @@
 #include "feedback/GEAR/radiation_hii.h"
 #include "stars/GEAR/stars_timestep.h"
 
+#if defined(FEEDBACK_GEAR) && defined(GEAR_SUBGRID_RADIATION_HII)
+#include "swift.h"
+#endif
+
 /* Time unit of the checks: 1 Myr. */
 #define MYR 1.
 
@@ -321,6 +325,49 @@ static void test_tag_cover(void) {
               radiation_hii_tag_interval(30., interval, 10.), 10.);
 }
 
+#if defined(FEEDBACK_GEAR) && defined(GEAR_SUBGRID_RADIATION_HII)
+/**
+ * @brief HII cap of a star with photoionization on and the stellar model
+ * left empty: only the HII cap of the limits is checked.
+ */
+static float HII_cap(const double star_age, const double ionization_rate) {
+  struct feedback_props fp;
+  bzero(&fp, sizeof(fp));
+  fp.radiation_policy = radiation_policy_photoionization;
+  fp.HII_max_age = 20.;
+  fp.HII_rebuild_time = 0.1;
+  fp.HII_rebuild_floor_Myr = 0.01;
+
+  struct spart sp;
+  bzero(&sp, sizeof(sp));
+  sp.star_type = star_population;
+  sp.feedback_data.radiation.dot_N_ion_pix[0] = ionization_rate;
+
+  struct phys_const phys_const;
+  bzero(&phys_const, sizeof(phys_const));
+  phys_const.const_year = 1e-6;
+
+  struct cosmology cosmo;
+  bzero(&cosmo, sizeof(cosmo));
+  cosmo.time_step_factor = 1.;
+
+  double first_SN, last_SN;
+  int with_winds;
+  float dt_event, dt_HII;
+  feedback_get_spart_timestep_limits(&sp, &fp, &phys_const, &cosmo, 1e-12,
+                                     star_age, &first_SN, &last_SN,
+                                     &with_winds, &dt_event, &dt_HII);
+  return dt_HII;
+}
+
+static void test_newborn_HII_cap(void) {
+  const float cap = radiation_hii_rebuild_dt_max(0.1, 0.01f, 1., 1e-12);
+  check_equal("newborn star before its rate is set", HII_cap(0., 0.), cap);
+  check_equal("star with a rate", HII_cap(1., 1e48), cap);
+  check_equal("older star without a rate", HII_cap(1., 0.), FLT_MAX);
+}
+#endif
+
 int main(int argc, char *argv[]) {
 
   test_windows();
@@ -329,6 +376,9 @@ int main(int argc, char *argv[]) {
   test_rebuild_bin();
   test_schedule();
   test_tag_cover();
+#if defined(FEEDBACK_GEAR) && defined(GEAR_SUBGRID_RADIATION_HII)
+  test_newborn_HII_cap();
+#endif
 
   if (fail_count) printf("%d check(s) failed\n", fail_count);
   return fail_count ? 1 : 0;
