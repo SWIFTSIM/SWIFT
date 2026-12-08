@@ -1146,11 +1146,21 @@ __attribute__((always_inline)) INLINE static void feedback_props_init(
     fp->HII_rebuild_time *= Myr_internal_units;
     fp->HII_rebuild_floor_Myr *= Myr_internal_units;
 
-    /* The floor is the time-step of a star with an HII region in this mode. */
+    /* The floor is the time-step of a star with an HII region in this mode,
+       otherwise the cap is at least 0.75 x the rebuild time. */
     if (fp->HII_rebuild_time <= 0.f)
       stars_check_timestep_limit("GEARFeedback:HII_rebuild_floor_Myr",
                                  fp->HII_rebuild_floor_Myr, dt_limit_factor,
                                  dt_min);
+    else if (stars_timestep_limit_below_dt_min(0.75 * fp->HII_rebuild_time,
+                                               dt_limit_factor, dt_min))
+      error(
+          "GEARFeedback:HII_rebuild_time_Myr (%e internal units) caps the "
+          "time-step of a star with an HII region down to 0.75 times this "
+          "value (%e after the cosmology factor), below TimeIntegration:dt_min "
+          "(%e): such a star would stop the run.",
+          fp->HII_rebuild_time, 0.75 * fp->HII_rebuild_time * dt_limit_factor,
+          dt_min);
   }
 
   /* -------------------------------------------- */

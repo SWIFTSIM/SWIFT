@@ -197,7 +197,7 @@ static void test_rebuild_bin(void) {
   const double factors[3] = {1., 0.37, 13.1};
 
   srand(7);
-  int n_wrong_bin = 0, n_wrong_cap = 0;
+  int n_wrong_bin = 0, n_wrong_cap = 0, n_short_cap = 0;
   for (int f = 0; f < 3; f++) {
     for (int i = 0; i < 100000; i++) {
       /* The float rounding of a cap depends on the mantissa of the time
@@ -223,10 +223,14 @@ static void test_rebuild_bin(void) {
       const float cap =
           radiation_hii_rebuild_dt_max(T, 1e-4f, factors[f], time_base);
       if (bin_of_cap(cap, factors[f], time_base) != bin) n_wrong_cap++;
+
+      /* The start-up check of the rebuild time against dt_min uses 0.75 T. */
+      if (cap < 0.75 * T * (1. - 1e-6)) n_short_cap++;
     }
   }
   check_equal("rebuild bins outside [T/2, T]", n_wrong_bin, 0);
   check_equal("caps outside the rebuild bin", n_wrong_cap, 0);
+  check_equal("caps below 0.75 x the rebuild time", n_short_cap, 0);
 
   check_equal("every-step cap for a negative rebuild time",
               radiation_hii_rebuild_dt_max(-1., 1e-4f, 1., 1e-17), 1e-4f);
