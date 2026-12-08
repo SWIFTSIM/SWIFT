@@ -33,13 +33,11 @@
  * feedback modules.
  */
 
-void feedback_compute_spart_timestep(
-    const struct spart *const sp, const struct feedback_props *feedback_props,
-    const struct phys_const *phys_const, const struct unit_system *us,
-    const int with_cosmology, const struct cosmology *cosmo,
-    const integertime_t ti_current, const double time, const double time_base,
-    const timebin_t old_time_bin, float *dt_event_side,
-    float *dt_evolution_ssp);
+void feedback_get_spart_timestep_limits(
+    const struct spart *sp, const struct feedback_props *feedback_props,
+    const struct phys_const *phys_const, const struct cosmology *cosmo,
+    const double time_base, const double star_age, double *age_first_SN,
+    double *age_last_SN, int *with_winds, float *dt_event, float *dt_HII);
 
 void feedback_will_do_feedback(
     struct spart *sp, const struct feedback_props *feedback_props,
@@ -85,7 +83,9 @@ __attribute__((always_inline)) INLINE static int feedback_HII_tags_expire(
 
 void feedback_will_do_HII_ionization(
     struct spart *sp, const struct feedback_props *feedback_props,
-    const double star_age_beg_step, const double star_age_end_step);
+    const struct cosmology *cosmo, const double star_age_beg_step,
+    const double star_age_end_step, const integertime_t ti_current,
+    const double time_base);
 int feedback_is_HII_ionization_active(const struct spart *sp,
                                       const struct engine *e);
 double feedback_get_star_ionization_rate(const struct spart *sp, int pixel);
@@ -127,6 +127,9 @@ double feedback_get_star_HII_nominal_interval(
     const struct feedback_props *feedback_props, const double dt_enrichment);
 double feedback_get_star_HII_budget_interval_ceiling(
     const struct feedback_props *feedback_props, const double dt_enrichment);
+double feedback_get_star_HII_tag_interval(
+    const struct feedback_props *feedback_props, const struct cosmology *cosmo,
+    const double time_base, const double dt_gap, const double dt_ceiling);
 void feedback_open_star_ionizing_photon_budget(struct spart *sp,
                                                double dt_back);
 void feedback_resync_star_ionizing_photon_rate_cache(struct spart *sp);
@@ -150,8 +153,11 @@ double feedback_get_star_HII_issue_until_age(double issued_age, double star_age,
 __attribute__((always_inline)) INLINE static void
 feedback_will_do_HII_ionization(struct spart *sp,
                                 const struct feedback_props *feedback_props,
+                                const struct cosmology *cosmo,
                                 const double star_age_beg_step,
-                                const double star_age_end_step) {}
+                                const double star_age_end_step,
+                                const integertime_t ti_current,
+                                const double time_base) {}
 __attribute__((always_inline)) INLINE static double
 feedback_get_star_HII_last_rebuild(const struct spart *sp) {
   return 0.;

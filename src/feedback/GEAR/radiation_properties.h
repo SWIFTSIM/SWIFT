@@ -35,13 +35,14 @@
 #include "radiation_isrf.h"
 #include "radiation_selection.h"
 #include "radiation_struct.h"
+#include "stars/GEAR/stars_timestep.h"
 #include "units.h"
 
 #include <math.h>
 #include <string.h>
 
 #define default_HII_min_density_Hpcm3 1.0
-#define default_HII_max_age_Myr 50.0
+#define default_HII_max_age_Myr 20.0
 #define default_HII_rebuild_time_Myr 0.1
 #define default_HII_deterministic_boundary_ionization 0
 #define default_HII_random_cone_frame_per_star 1
@@ -493,13 +494,14 @@ feedback_props_init_radiation_switches(struct feedback_props *fp,
  * @param fp The #feedback_props.
  * @param phys_const The physical constants in the internal unit system.
  * @param us The internal unit system.
+ * @param cosmo The cosmological model, for the star time-step checks.
  * @param params The parsed parameters.
  * @param hydro_props The #hydro_props, for the floor of the Sobolev length.
  */
 __attribute__((always_inline)) INLINE static void feedback_props_init_radiation(
     struct feedback_props *fp, const struct phys_const *phys_const,
-    const struct unit_system *us, struct swift_params *params,
-    const struct hydro_props *hydro_props) {
+    const struct unit_system *us, const struct cosmology *cosmo,
+    struct swift_params *params, const struct hydro_props *hydro_props) {
 
   const double Myr_internal_units = 1e6 * phys_const->const_year;
 
@@ -871,6 +873,27 @@ __attribute__((always_inline)) INLINE static void feedback_props_init_radiation(
     fp->HII_max_age *= Myr_internal_units;
     fp->HII_rebuild_time *= Myr_internal_units;
     fp->HII_rebuild_floor_Myr *= Myr_internal_units;
+
+    const double dt_min =
+        parser_get_param_double(params, "TimeIntegration:dt_min");
+    const double dt_limit_factor =
+        stars_timestep_limit_factor(cosmo->H0, cosmo->time_step_factor);
+
+    /* The floor is the time-step of a star with an HII region in this mode,
+       otherwise the cap is at least 0.75 x the rebuild time. */
+    if (fp->HII_rebuild_time <= 0.f)
+      stars_check_timestep_limit("GEARFeedback:HII_rebuild_floor_Myr",
+                                 fp->HII_rebuild_floor_Myr, dt_limit_factor,
+                                 dt_min);
+    else if (stars_timestep_limit_below_dt_min(0.75 * fp->HII_rebuild_time,
+                                               dt_limit_factor, dt_min))
+      error(
+          "GEARFeedback:HII_rebuild_time_Myr (%e internal units) caps the "
+          "time-step of a star with an HII region down to 0.75 times this "
+          "value (%e after the cosmology factor), below TimeIntegration:dt_min "
+          "(%e): such a star would stop the run.",
+          fp->HII_rebuild_time, 0.75 * fp->HII_rebuild_time * dt_limit_factor,
+          dt_min);
   }
 }
 

@@ -258,6 +258,7 @@ __attribute__((always_inline)) INLINE static void radiation_pressure_apply(
 
     /* Required for feedback_update_part_radiation() to apply the momentum. */
     xpj->feedback_data.hit_by_radiation = 1;
+    timestep_sync_part(pj);
   }
 }
 #else

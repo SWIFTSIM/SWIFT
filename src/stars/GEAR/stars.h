@@ -21,6 +21,7 @@
 
 #include "feedback.h"
 #include "minmax.h"
+#include "stars_timestep.h"
 
 #include <float.h>
 
@@ -112,48 +113,32 @@ __attribute__((always_inline)) INLINE static float stars_compute_timestep(
     star_age = time - sp->birth_time;
   }
 
-  float dt_event_side, dt_evolution_ssp;
-  feedback_compute_spart_timestep(
-      sp, feedback_props, phys_const, us, with_cosmology, cosmo, ti_current,
-      time, time_base, sp->time_bin, &dt_event_side, &dt_evolution_ssp);
+  double age_first_SN, age_last_SN;
+  int with_winds;
+  float dt_event, dt_HII;
+  feedback_get_spart_timestep_limits(
+      sp, feedback_props, phys_const, cosmo, time_base, star_age, &age_first_SN,
+      &age_last_SN, &with_winds, &dt_event, &dt_HII);
 
-  float dt_age = 0.0;
-  /* What age category are we in? */
-  if (star_age > stars_properties->age_threshold_unlimited) {
-    dt_age = FLT_MAX;
-  } else if (star_age > stars_properties->age_threshold) {
-    dt_age = stars_properties->max_time_step_old;
-  } else {
-    dt_age = stars_properties->max_time_step_young;
-  }
+  const float dt_caps =
+      stars_compute_dt_caps(&stars_properties->timestep_caps, star_age,
+                            age_first_SN, age_last_SN, with_winds, dt_HII);
 
-  /* Dead star: skip the gas CFL bound too, like feedback's own dead-star
-     early return above. */
   const float dt_cfl = feedback_is_star_dead(sp)
                            ? FLT_MAX
                            : stars_compute_dt_cfl(sp, stars_properties, cosmo);
 
-  /* Event-anchored terms (dt_event_side, already floored at
-     event_dt_floor_Myr by feedback_compute_spart_timestep()) and the rest
-     (dt_evolution_ssp/dt_cfl/dt_age, floored at the coarser
-     min_star_timestep) are combined on separate sides: min_star_timestep
-     must not clip an event-anchored bound back up past its scheduled
-     target (the bug this split fixes). */
-  const float dt_other_side_unfloored = min3(dt_evolution_ssp, dt_cfl, dt_age);
-  const float dt_other_side =
-      (float)max(dt_other_side_unfloored, stars_properties->min_star_timestep);
-
-  const float dt_final = min(dt_event_side, dt_other_side);
+  const float dt_final = stars_combine_timesteps(
+      dt_caps, dt_event, dt_cfl, stars_properties->min_star_timestep);
 
 #ifdef SWIFT_DEBUG_CHECKS_VERBOSE
   {
     const double to_myr = 1.0 / (1e6 * phys_const->const_year);
     message(
-        "Star %lld (star_type=%d): dt_event_side=%e dt_other_side=%e "
-        "[dt_evolution_ssp=%e dt_cfl=%e dt_age=%e] dt_final=%e [Myr]",
-        sp->id, (int)sp->star_type, dt_event_side * to_myr,
-        dt_other_side * to_myr, dt_evolution_ssp * to_myr, dt_cfl * to_myr,
-        dt_age * to_myr, dt_final * to_myr);
+        "Star %lld (star_type=%d): age=%e dt_caps=%e dt_HII=%e dt_event=%e "
+        "dt_cfl=%e dt_final=%e [Myr]",
+        sp->id, (int)sp->star_type, star_age * to_myr, dt_caps * to_myr,
+        dt_HII * to_myr, dt_event * to_myr, dt_cfl * to_myr, dt_final * to_myr);
   }
 #endif
 

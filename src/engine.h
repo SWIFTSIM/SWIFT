@@ -250,6 +250,9 @@ struct engine {
   /* Maximal stars ti_beg for the next time-step */
   integertime_t ti_stars_beg_max;
 
+  /* Earliest time of an HII pass of any star, on all ranks */
+  integertime_t ti_hii_pass_min;
+
   /* Minimal black holes ti_end for the next time-step */
   integertime_t ti_black_holes_end_min;
 

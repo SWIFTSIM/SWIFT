@@ -43,6 +43,7 @@ TESTS = testGreetings testMaths testReading.sh testKernel testKernelAccuracy \
         testAtomic testGravitySpeed testMeshGravityRebuildCheck \
         testRadiationRebuildCheck testRadiationPairShift testRadiationHIIConeFrame \
         testRadiationHIIConeClaim testRadiationPacketSlotGeometry testGEARMechanicalWeights \
+        testRadiationHIIPassGate testStarTimestepCaps \
         testIOOptionalFieldDefaultWidth \
         testNeutrinoCosmology.sh \
         testNeutrinoFermiDirac \
@@ -72,6 +73,7 @@ check_PROGRAMS = testGreetings testReading testTimeIntegration testKernelLongGra
 		 testHashmap testAtomic testHydroMPIrules testGravitySpeed testMeshGravityRebuildCheck \
 		 testRadiationRebuildCheck testRadiationPairShift testRadiationHIIConeFrame \
 		 testRadiationHIIConeClaim testRadiationPacketSlotGeometry testGEARMechanicalWeights \
+		 testRadiationHIIPassGate testStarTimestepCaps \
 		 testIOOptionalFieldDefaultWidth \
 		 testNeutrinoCosmology \
 		 testNeutrinoFermiDirac testLog testTimeline testSymmetricMatrix \
@@ -106,6 +108,10 @@ testRadiationHIIConeClaim_SOURCES = testRadiationHIIConeClaim.c
 testRadiationPacketSlotGeometry_SOURCES = testRadiationPacketSlotGeometry.c
 
 testGEARMechanicalWeights_SOURCES = testGEARMechanicalWeights.c
+
+testRadiationHIIPassGate_SOURCES = testRadiationHIIPassGate.c
+
+testStarTimestepCaps_SOURCES = testStarTimestepCaps.c
 
 testIOOptionalFieldDefaultWidth_SOURCES = testIOOptionalFieldDefaultWidth.c
 
