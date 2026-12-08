@@ -204,9 +204,17 @@ void runner_dopair1_hydro_sink_aperture_prep_sink_formation_sink(
   if (!cell_is_active_hydro(ci, e) && !cell_is_active_hydro(cj, e)) return;
 
 #ifdef SWIFT_DEBUG_CHECKS
-  if (!cell_are_part_drifted(ci, e) || !cell_are_part_drifted(cj, e))
+  /* Check what each direction reads. The sink recv does not mark a foreign
+     sub-cell without sinks as drifted. */
+  const int do_ci = ci->nodeID == e->nodeID && cell_is_active_hydro(ci, e) &&
+                    ci->hydro.count > 0 && cj->sinks.count > 0;
+  const int do_cj = cj->nodeID == e->nodeID && cell_is_active_hydro(cj, e) &&
+                    cj->hydro.count > 0 && ci->sinks.count > 0;
+  if ((do_ci && !cell_are_part_drifted(ci, e)) ||
+      (do_cj && !cell_are_part_drifted(cj, e)))
     error("Interacting undrifted cells (parts).");
-  if (!cell_are_sink_drifted(ci, e) || !cell_are_sink_drifted(cj, e))
+  if ((do_ci && !cell_are_sink_drifted(cj, e)) ||
+      (do_cj && !cell_are_sink_drifted(ci, e)))
     error("Interacting undrifted cells (sinks).");
 #endif
 

@@ -1352,7 +1352,8 @@ void scheduler_enqueue(struct scheduler *s, struct task *t) {
           type = bpart_mpi_type;
           buff = t->ci->black_holes.parts;
 
-        } else if (t->subtype == task_subtype_sink_rho) {
+        } else if (t->subtype == task_subtype_sink_rho ||
+                   t->subtype == task_subtype_sink_xv) {
 
           count = t->ci->sinks.count;
           size = count * sizeof(struct sink);
@@ -1550,7 +1551,8 @@ void scheduler_enqueue(struct scheduler *s, struct task *t) {
           type = bpart_mpi_type;
           buff = t->ci->black_holes.parts;
 
-        } else if (t->subtype == task_subtype_sink_rho) {
+        } else if (t->subtype == task_subtype_sink_rho ||
+                   t->subtype == task_subtype_sink_xv) {
 
           count = t->ci->sinks.count;
           size = count * sizeof(struct sink);

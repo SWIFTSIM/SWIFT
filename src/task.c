@@ -192,6 +192,7 @@ const char *subtaskID_names[task_subtype_count] = {
     "part_hii_tag",
     "part_hii_state",
     "part_sink_formation",
+    "sink_xv",
 };
 
 const char *task_category_names[task_category_count] = {

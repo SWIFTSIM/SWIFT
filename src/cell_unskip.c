@@ -4296,6 +4296,30 @@ int cell_unskip_sinks_tasks(struct cell *c, struct scheduler *s) {
       const int ci_active = cell_is_active_hydro(ci, e);
       const int cj_active = (cj != NULL) && cell_is_active_hydro(cj, e);
 
+#ifdef WITH_MPI
+      /* Active local gas reads the drifted foreign sinks. The rule does not
+         use the sink counts, so that both ranks always agree on it. */
+      if (t->type == task_type_pair) {
+        if (ci_nodeID != nodeID) {
+          if (cj_active)
+            scheduler_activate_recv(s, ci->mpi.recv, task_subtype_sink_xv);
+          if (ci_active) {
+            scheduler_activate_send(s, cj->mpi.send, task_subtype_sink_xv,
+                                    ci_nodeID);
+            if (cj->sinks.count > 0) cell_activate_drift_sink(cj, s);
+          }
+        } else if (cj_nodeID != nodeID) {
+          if (ci_active)
+            scheduler_activate_recv(s, cj->mpi.recv, task_subtype_sink_xv);
+          if (cj_active) {
+            scheduler_activate_send(s, ci->mpi.send, task_subtype_sink_xv,
+                                    cj_nodeID);
+            if (ci->sinks.count > 0) cell_activate_drift_sink(ci, s);
+          }
+        }
+      }
+#endif
+
       /* No gas-sink pair to test here: do not run the task. Same test as in
          the runner. */
       if (t->type == task_type_self) {

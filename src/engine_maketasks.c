@@ -1106,12 +1106,15 @@ void engine_addtasks_send_black_holes(struct engine *e, struct cell *ci,
  * been created.
  * @param t_sink_formation_counts The send_sink_formation_counts, if it has
  * been created.
+ * @param t_sink_xv The send #task of the sinks before the fixed-aperture
+ * sink formation loop, if it has been created.
  */
 void engine_addtasks_send_sinks(struct engine *e, struct cell *ci,
                                 struct cell *cj, struct task *t_rho,
                                 struct task *t_sink_merger,
                                 struct task *t_sink_gas_swallow,
-                                struct task *t_sink_formation_counts) {
+                                struct task *t_sink_formation_counts,
+                                struct task *t_sink_xv) {
 
 #ifdef WITH_MPI
   struct link *l = NULL;
@@ -1161,6 +1164,15 @@ void engine_addtasks_send_sinks(struct engine *e, struct cell *ci,
       t_sink_merger = scheduler_addtask(
           s, task_type_send, task_subtype_sink_merger, ci->mpi.tag, 0, ci, cj);
 
+      /* The fixed-aperture sink formation loop of the other rank reads the
+         drifted sinks. The formation of new sinks moves them in memory. */
+      if (sink_formation_gas_loop_is_active(e->sink_properties)) {
+        t_sink_xv = scheduler_addtask(s, task_type_send, task_subtype_sink_xv,
+                                      ci->mpi.tag, 0, ci, cj);
+        scheduler_addunlock(s, ci->hydro.super->sinks.drift, t_sink_xv);
+        scheduler_addunlock(s, t_sink_xv, ci->top->sinks.sink_formation);
+      }
+
       /* Drift before you send density */
       scheduler_addunlock(s, ci->hydro.super->sinks.drift, t_rho);
 
@@ -1197,6 +1209,7 @@ void engine_addtasks_send_sinks(struct engine *e, struct cell *ci,
     engine_addlink(e, &ci->mpi.send, t_rho);
     engine_addlink(e, &ci->mpi.send, t_sink_merger);
     engine_addlink(e, &ci->mpi.send, t_sink_gas_swallow);
+    if (t_sink_xv != NULL) engine_addlink(e, &ci->mpi.send, t_sink_xv);
 
     if (ci->hydro.count > 0) {
       engine_addlink(e, &ci->mpi.send, t_sink_formation_counts);
@@ -1208,7 +1221,8 @@ void engine_addtasks_send_sinks(struct engine *e, struct cell *ci,
     for (int k = 0; k < 8; k++)
       if (ci->progeny[k] != NULL)
         engine_addtasks_send_sinks(e, ci->progeny[k], cj, t_rho, t_sink_merger,
-                                   t_sink_gas_swallow, t_sink_formation_counts);
+                                   t_sink_gas_swallow, t_sink_formation_counts,
+                                   t_sink_xv);
 
 #else
   error("SWIFT was not compiled with MPI support.");
@@ -2055,12 +2069,15 @@ void engine_addtasks_recv_black_holes(struct engine *e, struct cell *c,
  * @param t_sink_formation_counts The send_sink_formation_counts, if it has
  * been created.
  * @param tend The top-level time-step communication #task.
+ * @param t_sink_xv The recv #task of the sinks before the fixed-aperture sink
+ * formation loop, if it has been created.
  */
 void engine_addtasks_recv_sinks(struct engine *e, struct cell *c,
                                 struct task *t_rho, struct task *t_sink_merger,
                                 struct task *t_sink_gas_swallow,
                                 struct task *t_sink_formation_counts,
-                                struct task *const tend) {
+                                struct task *const tend,
+                                struct task *t_sink_xv) {
 
 #ifdef WITH_MPI
   struct scheduler *s = &e->sched;
@@ -2101,6 +2118,16 @@ void engine_addtasks_recv_sinks(struct engine *e, struct cell *c,
         scheduler_addtask(s, task_type_recv, task_subtype_sink_gas_swallow,
                           c->mpi.tag, 0, c, NULL);
 
+    /* The fixed-aperture sink formation loop reads these sinks. Their count
+       and the later whole-sink message must not change them before. */
+    if (sink_formation_gas_loop_is_active(e->sink_properties)) {
+      t_sink_xv = scheduler_addtask(s, task_type_recv, task_subtype_sink_xv,
+                                    c->mpi.tag, 0, c, NULL);
+      scheduler_addunlock(s, t_sink_xv, t_rho);
+      if (t_sink_formation_counts != NULL)
+        scheduler_addunlock(s, t_sink_xv, t_sink_formation_counts);
+    }
+
     /* Only unlock the merger after the having swallowed gas. This ensures we
        are not working concurrently on sinks that swallow and are swallowed */
     scheduler_addunlock(s, t_sink_gas_swallow, t_sink_merger);
@@ -2119,6 +2146,7 @@ void engine_addtasks_recv_sinks(struct engine *e, struct cell *c,
     engine_addlink(e, &c->mpi.recv, t_rho);
     engine_addlink(e, &c->mpi.recv, t_sink_merger);
     engine_addlink(e, &c->mpi.recv, t_sink_gas_swallow);
+    if (t_sink_xv != NULL) engine_addlink(e, &c->mpi.recv, t_sink_xv);
 
     if (c->hydro.count > 0) {
       engine_addlink(e, &c->mpi.recv, t_sink_formation_counts);
@@ -2153,6 +2181,13 @@ void engine_addtasks_recv_sinks(struct engine *e, struct cell *c,
       scheduler_addunlock(s, t_sink_merger, l->t);
       scheduler_addunlock(s, l->t, tend);
     }
+
+    for (struct link *l = c->sinks.formation_sink; l != NULL; l = l->next) {
+      scheduler_addunlock(s, t_sink_xv, l->t);
+      scheduler_addunlock(s, l->t, t_rho);
+      if (t_sink_formation_counts != NULL)
+        scheduler_addunlock(s, l->t, t_sink_formation_counts);
+    }
   }
 
   /* Recurse? */
@@ -2161,7 +2196,7 @@ void engine_addtasks_recv_sinks(struct engine *e, struct cell *c,
       if (c->progeny[k] != NULL)
         engine_addtasks_recv_sinks(e, c->progeny[k], t_rho, t_sink_merger,
                                    t_sink_gas_swallow, t_sink_formation_counts,
-                                   tend);
+                                   tend, t_sink_xv);
 
 #else
   error("SWIFT was not compiled with MPI support.");
@@ -6127,7 +6162,8 @@ void engine_addtasks_send_mapper(void *map_data, int num_elements,
       engine_addtasks_send_sinks(e, ci, cj, /*t_rho=*/NULL,
                                  /*t_sink_merger=*/NULL,
                                  /*t_sink_gas_swallow=*/NULL,
-                                 /*t_sink_formation_count=*/NULL);
+                                 /*t_sink_formation_count=*/NULL,
+                                 /*t_sink_xv=*/NULL);
 
     /* Add the send tasks for the cells in the proxy that have a gravity
      * connection. */
@@ -6241,7 +6277,8 @@ void engine_addtasks_recv_mapper(void *map_data, int num_elements,
       engine_addtasks_recv_sinks(e, ci, /*t_rho=*/NULL,
                                  /*t_sink_merger*/ NULL,
                                  /*t_sink_gas_swallow=*/NULL,
-                                 /*t_sink_formation_counts=*/NULL, tend);
+                                 /*t_sink_formation_counts=*/NULL, tend,
+                                 /*t_sink_xv=*/NULL);
 
     /* Add the recv tasks for the cells in the proxy that have a gravity
      * connection. */
