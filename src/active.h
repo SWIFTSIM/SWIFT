@@ -321,8 +321,8 @@ __attribute__((always_inline)) INLINE static int cell_need_activating_stars(
  * @brief Does any star on any rank run an HII pass in this step?
  *
  * Depends only on global data, so it is the same on both sides of every
- * pair and on every rank. A pass time left in the past by a removed star
- * opens the gate rather than hiding the passes of other stars.
+ * pair and on every rank. The test is <= rather than == as a fail-safe: a
+ * pass time in the past opens the gate.
  *
  * @param e The #engine containing information about the current time.
  */

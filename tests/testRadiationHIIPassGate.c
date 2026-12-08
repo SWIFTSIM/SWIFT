@@ -71,17 +71,20 @@ int main(int argc, char *argv[]) {
   (void)argc;
   (void)argv;
 
-  const integertime_t ti_stale = 1000;
+  const integertime_t ti_past = 1000;
   const integertime_t ti_pass = 3000;
 
   check(!gate_after_reduction(ti_pass, max_nr_timesteps, 2000),
         "gate closed before the next pass");
   check(gate_after_reduction(ti_pass, max_nr_timesteps, ti_pass),
         "gate open at the next pass");
-  check(gate_after_reduction(ti_stale, max_nr_timesteps, 2000),
-        "gate open while a pass time is stale");
-  check(gate_after_reduction(ti_stale, ti_pass, ti_pass),
-        "gate open at a pass of another cell while a pass time is stale");
+
+  /* Fail-safe checks: a pass time in the past does not occur in a run. */
+  check(gate_after_reduction(ti_past, max_nr_timesteps, 2000),
+        "fail-safe: gate open while a pass time is in the past");
+  check(gate_after_reduction(ti_past, ti_pass, ti_pass),
+        "fail-safe: gate open at a pass of another cell while a pass time "
+        "is in the past");
 
   if (fail_count) printf("%d check(s) failed\n", fail_count);
   return fail_count ? 1 : 0;
