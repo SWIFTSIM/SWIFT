@@ -55,6 +55,10 @@
 #include "physical_constants.h"
 #include "units.h"
 
+#ifdef GEAR_SUBGRID_RADIATION_SOBOLEV
+#include "../../feedback/GEAR/radiation.h"
+#endif
+
 /* TODO: Move these to cooling.h */
 geajay_float cooling_new_energy(
     const struct phys_const *phys_const, const struct unit_system *us,
@@ -1318,7 +1322,7 @@ static void cooling_fill_inputs(const struct phys_const *phys_const,
   /* Sobolev length rho / |grad rho| of the gas, between the particle spacing
      and the kernel radius. The comoving ratio times a is the physical ratio.
      It also sets the dust column of the backgrounds below. */
-#ifdef GEAR_SUBGRID_RADIATION_ISRF
+#ifdef GEAR_SUBGRID_RADIATION_SOBOLEV
   if (cooling->h2_shielding_sobolev)
     inputs->H2_self_shielding_length =
         radiation_get_part_sobolev_length(p) * cosmo->a;
@@ -1922,7 +1926,7 @@ void cooling_cool_part(const struct phys_const *phys_const,
 
   /* A gradient loop has run before any step with dt > 0, unless the feedback
      is off (no --feedback) and never summed the gradient. */
-#ifdef GEAR_SUBGRID_RADIATION_ISRF
+#ifdef GEAR_SUBGRID_RADIATION_SOBOLEV
   if (cooling->h2_shielding_sobolev && !radiation_part_has_sobolev_length(p))
     error(
         "Particle %lld has no density gradient for the sobolev length "

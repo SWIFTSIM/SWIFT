@@ -27,6 +27,7 @@
 
 #include "feedback.h"
 #include "io_properties.h"
+#include "radiation.h"
 
 #ifdef GEAR_SUBGRID_RADIATION_HII
 /**
@@ -412,6 +413,9 @@ INLINE static void convert_part_LW_line_H2_column(const struct engine *e,
   ret[0] = (double)p->feedback_data.LW_line_H2_column * length_cgs * length_cgs;
 }
 
+#endif /* GEAR_SUBGRID_RADIATION_ISRF */
+
+#ifdef GEAR_SUBGRID_RADIATION_SOBOLEV
 /**
  * @brief Snapshot converter of the Sobolev length, see
  * #feedback_write_particles.
@@ -422,8 +426,7 @@ INLINE static void convert_part_sobolev_length(const struct engine *e,
                                                float *ret) {
   ret[0] = (float)radiation_get_part_sobolev_length(p);
 }
-
-#endif /* GEAR_SUBGRID_RADIATION_ISRF */
+#endif
 
 /**
  * @brief Specifies which particle fields to read from the ICs.
@@ -555,7 +558,9 @@ __attribute__((always_inline)) INLINE static int feedback_write_particles(
         "the dissociating energy of each slot, 0 where there is none. "
         "Physical. DOUBLE.");
   }
+#endif /* GEAR_SUBGRID_RADIATION_ISRF */
 
+#ifdef GEAR_SUBGRID_RADIATION_SOBOLEV
   if (feedback_props == NULL ||
       feedback_props->ISRF_packet_constants.density_gradient)
     list[num++] = io_make_output_field_convert_part(
@@ -566,8 +571,9 @@ __attribute__((always_inline)) INLINE static int feedback_write_particles(
         "gradient loop of the particle. "
         "Times the scale factor, the H2 self-shielding length of "
         "GeajayCooling:h2_self_shielding with the sobolev length.");
+#endif
 
-#ifdef SWIFT_DEBUG_CHECKS_ISRF
+#if defined(GEAR_SUBGRID_RADIATION_ISRF) && defined(SWIFT_DEBUG_CHECKS_ISRF)
   list[num++] = io_make_output_field_convert_part(
       "PacketInboxEnergies", FLOAT, ISRF_OPERATOR_COUNT, UNIT_CONV_ENERGY, 0.f,
       parts, xparts, convert_part_packet_inbox_energy,
@@ -727,8 +733,7 @@ __attribute__((always_inline)) INLINE static int feedback_write_particles(
       "Unit direction from the LW-weighted mean origin of the inbox of "
       "each reception slot to the particle: slot 0 first, then x, y, z. Zero "
       "for an empty inbox.");
-#endif /* SWIFT_DEBUG_CHECKS_ISRF */
-#endif
+#endif /* GEAR_SUBGRID_RADIATION_ISRF && SWIFT_DEBUG_CHECKS_ISRF */
 
   return num;
 }

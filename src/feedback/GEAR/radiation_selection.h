@@ -57,10 +57,18 @@
 #define RADIATION_COMPILED_ISRF 0
 #endif
 
+/* Compiled by the isrf part too. */
+#ifdef GEAR_SUBGRID_RADIATION_SOBOLEV
+#define RADIATION_COMPILED_SOBOLEV 1
+#else
+#define RADIATION_COMPILED_SOBOLEV 0
+#endif
+
 /*! Bit of a part in #radiation_selection_absent_mask(). */
 #define RADIATION_SELECTION_BIT_PRESSURE 1
 #define RADIATION_SELECTION_BIT_HII 2
 #define RADIATION_SELECTION_BIT_ISRF 4
+#define RADIATION_SELECTION_BIT_SOBOLEV 8
 
 /**
  * @brief The parts of the subgrid radiation NOT compiled into this build.
@@ -72,7 +80,8 @@ __attribute__((always_inline)) INLINE static int
 radiation_selection_absent_mask(void) {
   return (RADIATION_COMPILED_PRESSURE ? 0 : RADIATION_SELECTION_BIT_PRESSURE) |
          (RADIATION_COMPILED_HII ? 0 : RADIATION_SELECTION_BIT_HII) |
-         (RADIATION_COMPILED_ISRF ? 0 : RADIATION_SELECTION_BIT_ISRF);
+         (RADIATION_COMPILED_ISRF ? 0 : RADIATION_SELECTION_BIT_ISRF) |
+         (RADIATION_COMPILED_SOBOLEV ? 0 : RADIATION_SELECTION_BIT_SOBOLEV);
 }
 
 /**

@@ -1681,6 +1681,12 @@ void feedback_struct_restore(struct feedback_props *feedback, FILE *stream,
 
   restart_read_blocks((void *)feedback, sizeof(struct feedback_props), 1,
                       stream, NULL, "feedback function");
+  if (feedback->radiation_absent_parts != radiation_selection_absent_mask())
+    error(
+        "The restart file comes from a build with absent radiation parts %d, "
+        "this build has %d (1 rp, 2 hii, 4 isrf, 8 sobolev). Resume with the "
+        "same --with-subgrid-radiation.",
+        feedback->radiation_absent_parts, radiation_selection_absent_mask());
   if (feedback->HII_random_cone_frame_per_star != 0 &&
       feedback->HII_random_cone_frame_per_star != 1)
     error("The restart file holds an invalid HII random cone frame flag %d.",
@@ -1797,12 +1803,13 @@ float feedback_radiation_compute_part_timestep(const struct part *restrict p,
 
 /**
  * @brief Finishes the #part gradient calculation, see
- * #radiation_end_gradient_propagation.
+ * #radiation_end_density_gradient and #radiation_end_gradient_propagation.
  *
  * @param p The particle to act upon.
  * @param e The #engine.
  */
 void feedback_end_gradient(struct part *p, const struct engine *e) {
+  radiation_end_density_gradient(p, &e->feedback_props->ISRF_packet_constants);
   radiation_end_gradient_propagation(p, e);
 }
 
@@ -1860,6 +1867,7 @@ void feedback_reset_part(struct part *p, struct xpart *xp,
  */
 void feedback_first_init_part(struct part *restrict p) {
   radiation_first_init_part(p);
+  radiation_first_init_density_gradient(p);
   radiation_clear_part_claimed_since_drift(p);
 #if defined(WITH_MPI) && defined(GEAR_SUBGRID_RADIATION_HII)
   p->feedback_data.mu_eligibility = -1.f;

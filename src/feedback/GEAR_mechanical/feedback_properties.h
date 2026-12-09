@@ -103,6 +103,9 @@ struct feedback_props {
   /* The radiation processes enabled */
   int radiation_policy;
 
+  /*! radiation_selection_absent_mask() of the build that started the run */
+  int radiation_absent_parts;
+
   /*! Radiation pressure momentum effectively injected */
   float radiation_pressure_efficiency;
 

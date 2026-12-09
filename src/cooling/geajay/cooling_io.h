@@ -1739,15 +1739,15 @@ __attribute__((always_inline)) INLINE static void cooling_read_parameters(
   }
 
   /* The GEAR feedback sums the density gradient in the gradient loop of its
-     ISRF part; without it every length would silently be the cap. */
-#ifndef GEAR_SUBGRID_RADIATION_ISRF
+     isrf or sobolev part; without it every length would be the cap. */
+#ifndef GEAR_SUBGRID_RADIATION_SOBOLEV
   if (cooling->h2_shielding_sobolev)
-    error(
-        RADIATION_SELECTION_H2_SHIELDING_KEY
-        ": the sobolev length needs the density gradient of the GEAR "
-        "feedback: build with "
-        "--with-feedback=GEAR, the ISRF part of --with-subgrid-radiation and a "
-        "hydro scheme with a gradient loop.");
+    error(RADIATION_SELECTION_H2_SHIELDING_KEY
+          ": the sobolev length needs the density gradient of the GEAR "
+          "feedback: build with "
+          "--with-feedback=GEAR or GEAR-mechanical_*, the isrf or the sobolev "
+          "part of --with-subgrid-radiation and a hydro scheme with a gradient "
+          "loop.");
 #endif
 
   /* Sub-cycle iteration limit */
