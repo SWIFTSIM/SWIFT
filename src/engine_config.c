@@ -232,6 +232,30 @@ void engine_config(int restart, int fof, struct engine *e,
         "from a check-point at the same time!");
   }
 
+  /* Combining a zoom and a lightcone is somewhat nonsensical, so we don't
+   * support it. */
+  if (e->s->with_zoom_region && e->lightcone_array_properties != NULL &&
+      e->lightcone_array_properties->nr_lightcones > 0) {
+    error(
+        "Lightcone outputs are not supported in zoom simulations. Please "
+        "disable the zoom region or the lightcone outputs.");
+  }
+
+  /* The line of sight and CSDS outputs all work in the internal (shifted) frame
+   * of a zoom simulation and would silently produce positions inconsistent with
+   * the snapshots.
+   *
+   * TODO: This is fixable. The user-supplied positions (sightline ranges,
+   * lightcone observer positions) need shifting into the internal frame and
+   * the positions these modules write need the shift undone as is done for
+   * the snapshots. */
+  if (e->s->with_zoom_region) {
+    if (e->policy & engine_policy_line_of_sight)
+      error("Line of sight outputs are not supported in zoom simulations.");
+    if (e->policy & engine_policy_csds)
+      error("The CSDS is not supported in zoom simulations.");
+  }
+
   /* Welcome message */
   if (e->nodeID == 0) message("Running simulation '%s'.", e->run_name);
 

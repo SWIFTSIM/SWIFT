@@ -889,6 +889,13 @@ void velociraptor_invoke(struct engine *e, const int linked_with_snap) {
                      SWIFT_STRUCT_ALIGNMENT, nr_cells * sizeof(int)) != 0)
     error("Failed to allocate list of cells node IDs for VELOCIraptor.");
 
+  /* Note: in a zoom simulation the cell information passed to VELOCIraptor
+   * is not consistent with the particles. The particle positions have the
+   * zoom shift undone (see the convert_*_pos functions) but the cell
+   * locations below are in the internal shifted frame, and the top-level
+   * cells do not form the single regular grid described by numcellsperdim
+   * and cellwidth above. Fixing this requires passing the zoom cell geometry
+   * to VELOCIraptor and not just unshifting the locations. */
   for (int i = 0; i < s->nr_cells; i++) {
     cell_node_ids[i] = cells_top[i].nodeID;
 
