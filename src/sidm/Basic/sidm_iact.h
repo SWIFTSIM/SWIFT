@@ -299,6 +299,16 @@ __attribute__((always_inline)) INLINE static void runner_iact_sidm_force(
   sipj->inertia_tensor[4] -= mi * dx[0] * dx[2];
   sipj->inertia_tensor[5] -= mi * dx[1] * dx[2];
 
+#ifdef SWIFT_SIDM_DENSITY_CHECKS
+  float wi_check, wj_check;
+  kernel_eval(r / hi, &wi_check);
+  kernel_eval(r / hj, &wj_check);
+  sipi->n_force += wi_check + wj_check;
+  sipj->n_force += wi_check + wj_check;
+  sipi->N_force++;
+  sipj->N_force++;
+#endif
+
   /* Interaction probability. Use the shorter time-step: the earlier part of
    * the longer step was already covered by the non-symmetric interactions
    * made while only the particle on the shorter step was active. */
@@ -391,9 +401,17 @@ __attribute__((always_inline)) INLINE static void runner_iact_nonsym_sidm_force(
   sipi->inertia_tensor[4] -= mj * dx[0] * dx[2];
   sipi->inertia_tensor[5] -= mj * dx[1] * dx[2];
 
+#ifdef SWIFT_SIDM_DENSITY_CHECKS
+  float wi_check, wj_check;
+  kernel_eval(r / hi, &wi_check);
+  kernel_eval(r / hj, &wj_check);
+  sipi->n_force += wi_check + wj_check;
+  sipi->N_force++;
+#endif
+
   /* Interaction probability, as in the symmetric case. sipj is usually
    * inactive (so dt_sipi is the shorter step), but it can also be active and
-   * excluded here because it is foreign or outside this task's h range. */
+   * not updated here because it is foreign. */
   const float p = pair_rate * min(dt_sipi, dt_sipj);
 
   /* Pair interaction? */

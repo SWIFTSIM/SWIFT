@@ -113,6 +113,18 @@ struct sipart {
   /*! Exact value of the density field obtained via brute-force loop */
   float rho_exact;
 
+  /* Integer number of neighbours in the force loop */
+  int N_force;
+
+  /* Exact integer number of neighbours in the force loop */
+  int N_force_exact;
+
+  /*! Weighted number of neighbours in the force loop (W_i + W_j summed) */
+  float n_force;
+
+  /*! Exact value of the weighted number of neighbours in the force loop */
+  float n_force_exact;
+
   /*! Has this particle interacted with any unhibited neighbour? */
   char inhibited_exact;
 

@@ -54,6 +54,10 @@ __attribute__((always_inline)) INLINE static void sidm_init_sipart(
   sip->rho_exact = 0.f;
   sip->n = 0.f;
   sip->n_exact = 0.f;
+  sip->N_force = 0;
+  sip->N_force_exact = 0;
+  sip->n_force = 0.f;
+  sip->n_force_exact = 0.f;
   sip->inhibited_exact = 0;
 #endif
 }

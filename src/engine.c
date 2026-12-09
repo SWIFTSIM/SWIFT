@@ -2557,11 +2557,12 @@ void engine_init_particles(struct engine *e, int flag_entropy_ICs,
 
 #ifdef SWIFT_SIDM_DENSITY_CHECKS
   /* Run the brute-force SIDM calculation for some parts */
-  if (e->policy & engine_policy_sidm) sidm_exact_density_compute(e->s, e);
+  if (e->policy & engine_policy_sidm)
+    sidm_exact_density_compute(e->s, e, /*check_force=*/1);
 
   /* Check the accuracy of the SIDM calculation */
   if (e->policy & engine_policy_sidm)
-    sidm_exact_density_check(e->s, e, /*rel_tol=*/1e-3);
+    sidm_exact_density_check(e->s, e, /*rel_tol=*/1e-3, /*check_force=*/1);
 #endif
 
 #ifdef SWIFT_GRAVITY_FORCE_CHECKS
@@ -3177,12 +3178,13 @@ int engine_step(struct engine *e) {
 #endif
 
 #ifdef SWIFT_SIDM_DENSITY_CHECKS
-  /* Run the brute-force stars calculation for some parts */
-  if (e->policy & engine_policy_sidm) sidm_exact_density_compute(e->s, e);
-
-  /* Check the accuracy of the sidm calculation */
+  /* Run the brute-force SIDM calculation for some parts */
   if (e->policy & engine_policy_sidm)
-    sidm_exact_density_check(e->s, e, /*rel_tol=*/1e-2);
+    sidm_exact_density_compute(e->s, e, /*check_force=*/1);
+
+  /* Check the accuracy of the SIDM calculation */
+  if (e->policy & engine_policy_sidm)
+    sidm_exact_density_check(e->s, e, /*rel_tol=*/1e-3, /*check_force=*/1);
 #endif
 
 #ifdef SWIFT_DEBUG_CHECKS
