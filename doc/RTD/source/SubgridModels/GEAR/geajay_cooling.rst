@@ -202,8 +202,7 @@ Self-shielding
        gradient loop estimates the density gradient; the run must have the feedback on. The sobolev
        part (``--with-subgrid-radiation=sobolev``, alone or in a list) compiles only the density
        gradient and the length, not the ISRF: 16 bytes per gas particle before padding. With
-       ``GEAR_10`` chemistry, ``struct part`` grows by 0 bytes with GEAR-mechanical and SPHENIX and by 32
-       bytes with GEAR thermal and SPHENIX and with GEAR-mechanical and Fuse.
+       ``GEAR_10`` chemistry and SPHENIX, ``struct part`` grows by 32 bytes.
        With ``per_band`` dust attenuation the (background) length is also the path of the dust column of
        the backgrounds; ``Jeans`` and ``none`` are refused there.
        With the cheap solver and the shielding on, a correction of the lagged shielding acts: each
