@@ -192,6 +192,16 @@ cd tests
 do_run ./testNeighbourRecursion.sh
 cd ../
 
+echo "-------------------------------------------------------------"
+echo "SIDM neighbour loops against brute force, deep cell recursion"
+echo "-------------------------------------------------------------"
+do_make clean
+do_configure --disable-mpi --with-sidm=Basic --enable-sidm-density-checks=1 --enable-debugging-checks --enable-debug
+do_make
+cd tests
+do_run ./testSIDMNeighbourRecursion.sh
+cd ../
+
 echo "---------------------------------------"
 echo "TREECOOL cooling, cosmological box test"
 echo "---------------------------------------"

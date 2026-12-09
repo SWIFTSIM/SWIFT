@@ -1,0 +1,47 @@
+# Parameters for testSIDMNeighbourRecursion.sh: a few SIDM steps on a
+# random particle distribution with the cell tree forced to its deepest
+# levels, so that the multi-level neighbour loops are exercised.
+MetaData:
+  run_name: sidmNeighbourRecursion
+
+InternalUnitSystem:
+  UnitMass_in_cgs:     1
+  UnitLength_in_cgs:   1
+  UnitVelocity_in_cgs: 1
+  UnitCurrent_in_cgs:  1
+  UnitTemp_in_cgs:     1
+
+TimeIntegration:
+  time_begin: 0.
+  time_end:   2e-2
+  dt_min:     1e-10
+  dt_max:     1e-2
+
+Snapshots:
+  basename:   sidmNeighbourRecursion
+  time_first: 0.
+  delta_time: 1.
+
+Statistics:
+  delta_time: 1.
+
+# rho = 1 and speeds in [1e-3, 1e-1] give rates in [1, 100] and hence
+# time-steps kappa / rate in [1e-4, 1e-2]: several time-step bins.
+BasicSIDM:
+  resolution_eta:         1.2348
+  constant_cross_section: 1
+  sigma_over_m_cgs:       1000
+  kappa_timestep:         0.01
+
+Scheduler:
+  max_top_level_cells:         4
+  cell_split_size:             16
+  cell_recurse_size_pair_sidm: 1
+  cell_recurse_size_self_sidm: 1
+
+Restarts:
+  enable: 0
+
+InitialConditions:
+  file_name: ./sidmNeighbourRecursion.hdf5
+  periodic:  1

@@ -195,6 +195,7 @@ tests/testReadingSIDM.sh
 tests/testSIDMSetUp.sh
 tests/test125cellsInactive.sh
 tests/testNeighbourRecursion.sh
+tests/testSIDMNeighbourRecursion.sh
 tests/testSelectOutput.sh
 tests/unused_parser_output.yml
 tests/used_parser_output.yml

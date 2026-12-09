@@ -1,0 +1,38 @@
+#!/bin/bash
+
+# Runs SWIFT for a few steps on a random SIDM particle distribution with the
+# cell tree forced to its deepest levels and compares every particle's
+# density and force (scattering) neighbours against a brute-force
+# calculation. This exercises the multi-level (depth-window) recursion of
+# the SIDM neighbour loops, which the cell-based unit tests
+# (test27cellsSIDM, test125cellsSIDM) do not reach.
+#
+# Requires a build configured with --with-sidm=Basic and
+# --enable-sidm-density-checks (ideally =1). Not part of make check (no
+# standard build has the checks on); run from the tests directory by
+# ci/COSMA/swift-runtime-check.sh.
+
+# crash if anything in this script fails
+set -euo pipefail
+
+if ! grep -q "define SWIFT_SIDM_DENSITY_CHECKS" ../config.h; then
+    echo "Not configured with --enable-sidm-density-checks; skipping."
+    exit 77
+fi
+if [ ! -x ../swift ]; then
+    echo "No non-MPI swift binary in the build directory; skipping."
+    exit 77
+fi
+
+echo "Creating initial conditions"
+python3 @srcdir@/makeSIDMNeighbourRecursionIC.py
+
+echo "Running SWIFT with brute-force SIDM neighbour checks"
+../swift --sidm --threads=4 @srcdir@/sidmNeighbourRecursion.yml 2>&1 | tee sidm_neighbour_recursion.log
+
+rm -f sidmNeighbourRecursion.hdf5 sidmNeighbourRecursion_0*.hdf5 sidmNeighbourRecursion.xmf \
+      sidm_checks_swift_step*.dat sidm_checks_exact_step*.dat \
+      statistics.txt timesteps.txt task_level_0.txt dependency_graph_0.csv \
+      used_parameters.yml unused_parameters.yml sidm_neighbour_recursion.log
+
+echo "Test passed"
