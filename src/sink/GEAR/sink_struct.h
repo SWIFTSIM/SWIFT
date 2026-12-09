@@ -90,6 +90,22 @@ struct sink_sink_data {
 };
 
 /**
+ * @brief Data of a gas particle that the fixed-aperture formation loop of
+ * another rank reads. They change in the kick, after the xv message.
+ */
+struct sink_formation_gas_data {
+
+  /*! Velocity of the particle */
+  float v[3];
+
+  /*! Physical internal energy of the particle */
+  float u;
+
+  /*! Potential of the particle */
+  float potential;
+};
+
+/**
  * @brief Return the ID of the sink that should swallow this #part.
  *
  * @param s_data The #part's #sink_part_data structure.

@@ -3863,6 +3863,30 @@ void cell_activate_subcell_hydro_sink_aperture_sink_formation_tasks(
   }
 }
 
+#ifdef WITH_MPI
+/**
+ * @brief Activate the message of the gas data that the fixed-aperture sink
+ * formation loop reads after the kick, from a local to a foreign cell.
+ *
+ * @param local The local #cell, which sends.
+ * @param foreign The foreign #cell, which is received.
+ * @param s The #scheduler.
+ */
+static void cell_activate_sink_formation_gas_comm(struct cell *local,
+                                                  struct cell *foreign,
+                                                  struct scheduler *s) {
+  const int foreign_nodeID = foreign->nodeID;
+  scheduler_activate_send(s, local->mpi.send, task_subtype_part_sink_formation,
+                          foreign_nodeID);
+  scheduler_activate_pack(s, local->mpi.pack, task_subtype_part_sink_formation,
+                          foreign_nodeID);
+  scheduler_activate_recv(s, foreign->mpi.recv,
+                          task_subtype_part_sink_formation);
+  scheduler_activate_unpack(s, foreign->mpi.unpack,
+                            task_subtype_part_sink_formation);
+}
+#endif
+
 /**
  * @brief Un-skips all the sinks tasks associated with a given cell and
  * checks if the space needs to be rebuilt.
@@ -4206,8 +4230,8 @@ int cell_unskip_sinks_tasks(struct cell *c, struct scheduler *s) {
       const int cj_active = (cj != NULL) && cell_is_active_hydro(cj, e);
 
       /* Only activate tasks that involve a local active cell. */
-      if ((ci_active || cj_active) &&
-          (ci_nodeID == nodeID || cj_nodeID == nodeID)) {
+      if ((ci_active && ci_nodeID == nodeID) ||
+          (cj_active && cj_nodeID == nodeID)) {
         scheduler_activate(s, t);
 
         if (t->type == task_type_self) {
@@ -4239,6 +4263,17 @@ int cell_unskip_sinks_tasks(struct cell *c, struct scheduler *s) {
             rebuild = 1;
         }
       }
+
+#ifdef WITH_MPI
+      /* Each rank updates its active gas from the active foreign gas after
+         its kick: the rule of the rho message. */
+      if (t->type == task_type_pair && ci_active && cj_active) {
+        if (ci_nodeID != nodeID)
+          cell_activate_sink_formation_gas_comm(cj, ci, s);
+        else if (cj_nodeID != nodeID)
+          cell_activate_sink_formation_gas_comm(ci, cj, s);
+      }
+#endif
     }
   }
 
@@ -4261,6 +4296,30 @@ int cell_unskip_sinks_tasks(struct cell *c, struct scheduler *s) {
       const int ci_active = cell_is_active_hydro(ci, e);
       const int cj_active = (cj != NULL) && cell_is_active_hydro(cj, e);
 
+#ifdef WITH_MPI
+      /* Active local gas reads the drifted foreign sinks. The rule does not
+         use the sink counts, so that both ranks always agree on it. */
+      if (t->type == task_type_pair) {
+        if (ci_nodeID != nodeID) {
+          if (cj_active)
+            scheduler_activate_recv(s, ci->mpi.recv, task_subtype_sink_xv);
+          if (ci_active) {
+            scheduler_activate_send(s, cj->mpi.send, task_subtype_sink_xv,
+                                    ci_nodeID);
+            if (cj->sinks.count > 0) cell_activate_drift_sink(cj, s);
+          }
+        } else if (cj_nodeID != nodeID) {
+          if (ci_active)
+            scheduler_activate_recv(s, cj->mpi.recv, task_subtype_sink_xv);
+          if (cj_active) {
+            scheduler_activate_send(s, ci->mpi.send, task_subtype_sink_xv,
+                                    cj_nodeID);
+            if (ci->sinks.count > 0) cell_activate_drift_sink(ci, s);
+          }
+        }
+      }
+#endif
+
       /* No gas-sink pair to test here: do not run the task. Same test as in
          the runner. */
       if (t->type == task_type_self) {
@@ -4271,8 +4330,8 @@ int cell_unskip_sinks_tasks(struct cell *c, struct scheduler *s) {
       }
 
       /* Only activate tasks that involve a local active cell. */
-      if ((ci_active || cj_active) &&
-          (ci_nodeID == nodeID || cj_nodeID == nodeID)) {
+      if ((ci_active && ci_nodeID == nodeID) ||
+          (cj_active && cj_nodeID == nodeID)) {
         scheduler_activate(s, t);
 
         if (t->type == task_type_self) {

@@ -33,6 +33,7 @@
 #include "cell.h"
 #include "chemistry.h"
 #include "engine.h"
+#include "sink.h"
 #include "timeline.h"
 #include "timers.h"
 
@@ -207,6 +208,53 @@ void runner_do_unpack_chemistry_flux_prep(struct runner *r, struct cell *c,
   struct part *parts = c->hydro.parts;
   for (int k = 0; k < c->hydro.count; k++)
     chemistry_unpack_flux_theta(&parts[k], buff + k * size);
+
+  free(buffer);
+}
+
+/**
+ * @brief Pack the data needed by the fixed-aperture sink formation loop of
+ * the other ranks after the kick.
+ *
+ * @param r The runner thread.
+ * @param c The cell.
+ * @param buffer The array to allocate and fill.
+ * @param timer Are we timing this ?
+ */
+void runner_do_pack_sink_formation_gas(struct runner *r, struct cell *c,
+                                       void **buffer, const int timer) {
+
+  const size_t size = sink_formation_gas_data_size();
+  if (posix_memalign(buffer, SWIFT_CACHE_ALIGNMENT, c->hydro.count * size) != 0)
+    error("Error allocating sink formation send buffer");
+
+  char *buff = (char *)*buffer;
+  const struct part *parts = c->hydro.parts;
+  for (int k = 0; k < c->hydro.count; k++)
+    sink_pack_formation_gas_data(&parts[k], r->e->cosmology, buff + k * size);
+}
+
+/**
+ * @brief UnPack the data needed by the fixed-aperture sink formation loop
+ * after receiving it
+ *
+ * @param r The runner thread.
+ * @param c The cell.
+ * @param buffer The array to read from and free.
+ * @param timer Are we timing this ?
+ */
+void runner_do_unpack_sink_formation_gas(struct runner *r, struct cell *c,
+                                         void *buffer, const int timer) {
+
+  const struct engine *e = r->e;
+  const size_t size = sink_formation_gas_data_size();
+  const char *buff = (const char *)buffer;
+  struct part *parts = c->hydro.parts;
+  for (int k = 0; k < c->hydro.count; k++) {
+    if (part_is_inhibited(&parts[k], e)) continue;
+    sink_unpack_formation_gas_data(&parts[k], e->cosmology,
+                                   e->pressure_floor_props, buff + k * size);
+  }
 
   free(buffer);
 }

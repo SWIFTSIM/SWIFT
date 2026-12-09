@@ -25,5 +25,8 @@ Then, you do not need to do anything special. Sink particles will be created dur
 
 A full list of all relevant parameters of the model is in :ref:`sink_GEAR_parameters`. We also briefly describe the most important parameters which need to be set to run the model, as well as how to run it in different configurations.
 
-.. warning::
-   Currently, MPI is not implemented for the sink particles. If you try to run with MPI, you will encounter an error. We thus recommend configuring Swift with ``--disable-mpi`` to avoid any surprises.
+.. note::
+   Both modes of the sink cut-off radius run with MPI. They have these limits:
+
+   * Fixed cut-off radius (``use_fixed_cut_off_radius: 1``): a run on several ranks can differ from a serial run in the choice of the later sinks and of the gas particles they swallow. Round-off differences in the gas state can cause this.
+   * Variable cut-off radius (``use_fixed_cut_off_radius: 0``): the test for an overlap with an existing sink uses only the sinks of the local rank. A gas particle next to a sink on another rank can thus form a new sink.
