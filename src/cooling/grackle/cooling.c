@@ -262,6 +262,30 @@ void cooling_compute_equilibrium(const struct phys_const *phys_const,
   return;
 }
 
+#if COOLING_GRACKLE_MODE >= 2
+/**
+ * @brief Removes the hydrogen locked in H2 from the atomic hydrogen fraction.
+ *
+ * Stops the run if the H2 start ratio leaves a negative HI beyond round-off.
+ * A round-off negative is clamped to 0.
+ *
+ * @param HI_frac The HI mass fraction before the removal.
+ * @param H2I_frac The H2 mass fraction to remove.
+ * @param nH The hydrogen mass fraction, the scale of the round-off.
+ * @return The HI mass fraction, never negative.
+ */
+static double cooling_remove_H2_from_HI(const double HI_frac,
+                                        const double H2I_frac,
+                                        const double nH) {
+
+  const double HI_left = HI_frac - H2I_frac;
+  if (HI_left < -1e-5 * nH)
+    error("The H2 start ratio leaves a negative HI fraction (%.6g).", HI_left);
+
+  return HI_left < 0.0 ? 0.0 : HI_left;
+}
+#endif  // MODE >= 2
+
 /**
  * @brief Sets the cooling properties of the (x-)particles to a valid start
  * state.
@@ -384,6 +408,12 @@ void cooling_first_init_part(const struct phys_const *phys_const,
   if (cooling->initial_nH2I_to_nH_ratio >= 0.f) {
     double nH2I = nH * cooling->initial_nH2I_to_nH_ratio;
     xp->cooling_data.H2I_frac = nH2I * 2.f;
+
+    /* The hydrogen locked in H2 is not atomic: take it out of HI. */
+    const double HI_frac_before = xp->cooling_data.HI_frac;
+    xp->cooling_data.HI_frac = cooling_remove_H2_from_HI(
+        HI_frac_before, xp->cooling_data.H2I_frac, nH);
+    Xtot += xp->cooling_data.HI_frac - HI_frac_before;
   } else
     xp->cooling_data.H2I_frac = zero;
 
