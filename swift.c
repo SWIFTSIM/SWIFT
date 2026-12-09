@@ -1688,14 +1688,16 @@ int main(int argc, char *argv[]) {
 
   /* Time to say good-bye if this was not a serious run. */
   if (dry_run) {
-#ifdef WITH_MPI
-    if ((res = MPI_Finalize()) != MPI_SUCCESS)
-      error("call to MPI_Finalize failed with error %i.", res);
-#endif
     if (myrank == 0)
       message("Time integration ready to start. End of dry-run.");
     engine_clean(&e, /*fof=*/0, /*restart=*/0);
     free(params);
+#ifdef WITH_MPI
+    /* MPI_Finalize must come last: engine_clean frees MPI types and comms. */
+    partition_clean(&initial_partition, &reparttype);
+    if ((res = MPI_Finalize()) != MPI_SUCCESS)
+      error("call to MPI_Finalize failed with error %i.", res);
+#endif
     return 0;
   }
 

@@ -161,7 +161,7 @@ A particle is active when:
 
 .. code-block:: c
 
-   p->time_bin <= e->max_active_bin # see part_is_active()
+   p->time_bin <= e->max_active_bin /* see part_is_active() */
 
 The highest active bin is computed from the integer time by
 ``get_max_active_bin()``. It is the position of the lowest set bit of the

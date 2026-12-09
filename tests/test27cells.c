@@ -388,7 +388,12 @@ int main(int argc, char *argv[]) {
 
 /* Choke on FP-exceptions */
 #ifdef HAVE_FE_ENABLE_EXCEPT
+  /* Not with the clang-based compilers (clang, icx): under their fast
+   * floating-point model they pack scalar divisions into SIMD lanes with
+   * undefined contents, which raises exceptions the code does not. */
+#if !defined(__clang__)
   feenableexcept(FE_DIVBYZERO | FE_INVALID | FE_OVERFLOW);
+#endif
 #endif
 
   /* Get some randomness going */
