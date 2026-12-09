@@ -1166,9 +1166,9 @@ void engine_addtasks_send_sinks(struct engine *e, struct cell *ci,
 
       /* The fixed-aperture sink formation loop of the other rank reads the
          drifted sinks. The formation of new sinks moves them in memory.
-         The kick may change the velocity during the send: the loop reads only
-         the position, h, birth time and time-bin, and sink_rho overwrites the
-         copy. */
+         The kick may write the velocity and ti_kick during the send: the loop
+         reads only the position, h, birth time or scale factor and time-bin,
+         and sink_rho overwrites the copy. */
       if (sink_formation_gas_loop_is_active(e->sink_properties)) {
         t_sink_xv = scheduler_addtask(s, task_type_send, task_subtype_sink_xv,
                                       ci->mpi.tag, 0, ci, cj);
@@ -1482,7 +1482,8 @@ void engine_addtasks_recv_hydro(
      cell after its kick. The whole-part messages must not overwrite it. */
   if (with_sink_formation_gas && c->hydro.density != NULL &&
       t_sink_formation == NULL) {
-    if (c->mpi.tag < 0) error("Trying to receive from untagged cell.");
+    if (c->mpi.tag < 0)
+      error("Trying to receive part_sink_formation from untagged cell.");
 
     t_sink_formation =
         scheduler_addtask(s, task_type_recv, task_subtype_part_sink_formation,
