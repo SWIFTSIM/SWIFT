@@ -107,19 +107,19 @@ INLINE static void set_ANEOS_forsterite(struct SESAME_params *SESAME,
                                         enum eos_planetary_material_id mat_id) {
   // Stewart et al. (2019)
   SESAME->mat_id = mat_id;
-  SESAME->version_date = 20220714;
+  SESAME->version_date = 20261209;
 }
 INLINE static void set_ANEOS_iron(struct SESAME_params *SESAME,
                                   enum eos_planetary_material_id mat_id) {
   // Stewart (2020)
   SESAME->mat_id = mat_id;
-  SESAME->version_date = 20220714;
+  SESAME->version_date = 20261209;
 }
 INLINE static void set_ANEOS_Fe85Si15(struct SESAME_params *SESAME,
                                       enum eos_planetary_material_id mat_id) {
   // Stewart (2020)
   SESAME->mat_id = mat_id;
-  SESAME->version_date = 20220714;
+  SESAME->version_date = 20261209;
 }
 
 // Generic user-provided custom materials
@@ -587,7 +587,7 @@ INLINE static float SESAME_pressure_from_internal_energy(
 
   // If below the minimum u at this rho then just use the lowest table values
   if ((idx_rho > 0.f) &&
-      ((intp_u_1 < 0.f) || (intp_u_2 < 0.f) || (P_1 > P_2) || (P_3 > P_4))) {
+      ((intp_u_1 < 0.f) || (intp_u_2 < 0.f))) {
     intp_u_1 = 0;
     intp_u_2 = 0;
   }
@@ -661,7 +661,7 @@ INLINE static float SESAME_soundspeed_from_interpolated_pressure(
 
   // If below the minimum u at this rho then just use the lowest table values
   if ((idx_rho > 0) &&
-      ((intp_u_1 < 0.f) || (intp_u_2 < 0.f) || (P_1 > P_2) || (P_3 > P_4))) {
+      ((intp_u_1 < 0.f) || (intp_u_2 < 0.f))) {
     intp_u_1 = 0.f;
     intp_u_2 = 0.f;
     d_log_u_1 = 0.f;
@@ -832,7 +832,7 @@ INLINE static float SESAME_soundspeed_from_internal_energy(
 
   // If below the minimum u at this rho then just use the lowest table values
   if ((idx_rho > 0.f) &&
-      ((intp_u_1 < 0.f) || (intp_u_2 < 0.f) || (c_1 > c_2) || (c_3 > c_4))) {
+      ((intp_u_1 < 0.f) || (intp_u_2 < 0.f))) {
     intp_u_1 = 0;
     intp_u_2 = 0;
   }
@@ -1172,7 +1172,7 @@ INLINE static float SESAME_density_from_pressure_and_internal_energy(
 
     // If below the minimum u at this rho then just use the lowest table values
     if ((idx_rho > 0.f) &&
-        ((intp_u_1 < 0.f) || (intp_u_2 < 0.f) || (P_1 > P_2) || (P_3 > P_4))) {
+        ((intp_u_1 < 0.f) || (intp_u_2 < 0.f))) {
       intp_u_1 = 0;
       intp_u_2 = 0;
     }
@@ -1313,7 +1313,7 @@ INLINE static float SESAME_density_from_pressure_and_internal_energy(
 
     // If below the minimum u at this rho then just use the lowest table values
     if ((idx_rho > 0.f) &&
-        ((intp_u_1 < 0.f) || (intp_u_2 < 0.f) || (P_1 > P_2) || (P_3 > P_4))) {
+        ((intp_u_1 < 0.f) || (intp_u_2 < 0.f))) {
       intp_u_1 = 0;
       intp_u_2 = 0;
     }
