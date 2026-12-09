@@ -1681,6 +1681,12 @@ void feedback_struct_restore(struct feedback_props *feedback, FILE *stream,
 
   restart_read_blocks((void *)feedback, sizeof(struct feedback_props), 1,
                       stream, NULL, "feedback function");
+  if (feedback->radiation_absent_parts != radiation_selection_absent_mask())
+    error(
+        "The restart file comes from a build with absent radiation parts %d, "
+        "this build has %d (1 rp, 2 hii, 4 isrf, 8 sobolev). Resume with the "
+        "same --with-subgrid-radiation.",
+        feedback->radiation_absent_parts, radiation_selection_absent_mask());
   if (feedback->HII_random_cone_frame_per_star != 0 &&
       feedback->HII_random_cone_frame_per_star != 1)
     error("The restart file holds an invalid HII random cone frame flag %d.",

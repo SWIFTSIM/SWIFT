@@ -180,10 +180,9 @@ feedback_props_print_radiation(const struct feedback_props *feedback_props) {
       RADIATION_COMPILED_HII ? " hii" : "",
       RADIATION_COMPILED_ISRF ? " isrf" : "",
       RADIATION_COMPILED_SOBOLEV ? " sobolev" : "",
-      radiation_selection_absent_mask() == (RADIATION_SELECTION_BIT_PRESSURE |
-                                            RADIATION_SELECTION_BIT_HII |
-                                            RADIATION_SELECTION_BIT_ISRF) &&
-              !RADIATION_COMPILED_SOBOLEV
+      radiation_selection_absent_mask() ==
+              (RADIATION_SELECTION_BIT_PRESSURE | RADIATION_SELECTION_BIT_HII |
+               RADIATION_SELECTION_BIT_ISRF | RADIATION_SELECTION_BIT_SOBOLEV)
           ? " none"
           : "");
 
@@ -439,6 +438,7 @@ feedback_props_init_radiation_switches(struct feedback_props *fp,
 
   /* The keys of a part this build lacks are ignored, with one warning. */
   radiation_selection_warn_absent_parts(params);
+  fp->radiation_absent_parts = radiation_selection_absent_mask();
 
   /* Are we running with photoionization? */
   const char with_photoionization = (char)radiation_selection_get_switch(
