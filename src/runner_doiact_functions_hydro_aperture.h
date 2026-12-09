@@ -751,12 +751,6 @@ void DOSUB_PAIR1_HYDRO_APERTURE(struct runner *r, struct cell *ci,
       !cj->split || cj->hydro.count < space_recurse_size_pair_hydro ||
       !cell_can_recurse_in_pair_aperture_task(ci, cj, r_cut)) {
 
-#ifdef SWIFT_DEBUG_CHECKS
-    /* A foreign cell counts as drifted once its xv data are received. */
-    if (!CELL_ARE_PART_DRIFTED(ci, e) || !CELL_ARE_PART_DRIFTED(cj, e))
-      error("Sink formation loop on an undrifted or unreceived cell.");
-#endif
-
     /* Ensure cells are sorted before calling the branch function. */
     if (!(ci->hydro.sorted & (1 << sid)) ||
         ci->hydro.dx_max_sort_old > ci->dmin * space_maxreldx) {

@@ -745,9 +745,7 @@ void engine_addtasks_send_hydro(
         engine_wire_send_hii_state_cooling_dep(s, ci, t_hii_state_send);
     }
 
-    /* The fixed-aperture sink formation loop of the other rank reads the gas
-       after the kick. The sync and the limiter, after the time-step task, can
-       change it. */
+    /* The formation loop of the other rank reads the gas after the kick. */
     if (with_sink_formation_gas && l != NULL && t_sink_formation == NULL) {
       cell_ensure_tagged(ci);
 
@@ -1164,11 +1162,7 @@ void engine_addtasks_send_sinks(struct engine *e, struct cell *ci,
       t_sink_merger = scheduler_addtask(
           s, task_type_send, task_subtype_sink_merger, ci->mpi.tag, 0, ci, cj);
 
-      /* The fixed-aperture sink formation loop of the other rank reads the
-         drifted sinks. The formation of new sinks moves them in memory.
-         The kick may write the velocity and ti_kick during the send: the loop
-         reads only the position, h, birth time or scale factor and time-bin,
-         and sink_rho overwrites the copy. */
+      /* The formation loop of the other rank reads the drifted sinks. */
       if (sink_formation_gas_loop_is_active(e->sink_properties)) {
         t_sink_xv = scheduler_addtask(s, task_type_send, task_subtype_sink_xv,
                                       ci->mpi.tag, 0, ci, cj);
@@ -1478,8 +1472,7 @@ void engine_addtasks_recv_hydro(
                                          t_hii_state_recv);
   }
 
-  /* The fixed-aperture sink formation loop reads the gas of an active foreign
-     cell after its kick. The whole-part messages must not overwrite it. */
+  /* The formation loop reads active foreign gas after its kick. */
   if (with_sink_formation_gas && c->hydro.density != NULL &&
       t_sink_formation == NULL) {
     if (c->mpi.tag < 0)
