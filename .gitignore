@@ -95,6 +95,8 @@ tests/testActivePair
 tests/testActivePair.sh
 tests/testCustomMPI
 tests/testCustomMPI.sh
+tests/testZoomMeshDistributed
+tests/testZoomMeshDistributed.sh
 tests/brute_force_periodic_BC_standard.dat
 tests/swift_periodic_BC_standard.dat
 tests/brute_force_periodic_BC_pertrubed.dat

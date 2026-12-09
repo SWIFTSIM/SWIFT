@@ -213,6 +213,12 @@ testPartitionWeights_SOURCES = testPartitionWeights.c
 testPartitionWeights_CFLAGS = $(AM_CFLAGS) -DWITH_MPI
 testPartitionWeights_LDFLAGS = ../src/.libs/libswiftsim_mpi.a $(COMMON_LIBS) $(PARMETIS_LIBS) $(METIS_LIBS) $(FFTW_MPI_LIBS) $(VELOCIRAPTOR_MPI_LIBS) $(MPI_THREAD_LIBS)
 EXTRA_testPartitionWeights_DEPENDENCIES = ../src/.libs/libswiftsim_mpi.a
+TESTS += testZoomMeshDistributed.sh
+check_PROGRAMS += testZoomMeshDistributed
+testZoomMeshDistributed_SOURCES = testZoomMeshDistributed.c
+testZoomMeshDistributed_CFLAGS = $(AM_CFLAGS) -DWITH_MPI
+testZoomMeshDistributed_LDFLAGS = ../src/.libs/libswiftsim_mpi.a $(COMMON_LIBS) $(PARMETIS_LIBS) $(METIS_LIBS) $(FFTW_MPI_LIBS) $(VELOCIRAPTOR_MPI_LIBS) $(MPI_THREAD_LIBS)
+EXTRA_testZoomMeshDistributed_DEPENDENCIES = ../src/.libs/libswiftsim_mpi.a
 endif
 
 testZoomInit_SOURCES = testZoomInit.c
@@ -243,4 +249,5 @@ EXTRA_DIST = testReading.sh makeInput.py testActivePair.sh \
              testZoomInit.sh zoom_params_small.yml zoom_params_large.yml zoom_params_cells.yml zoom_params_cells_exact.yml zoom_params_auto.yml testGetZoomIJKFunc.sh \
              testZoomRegrid.sh testZoomVoidTree.sh \
              testNeutrinoCosmology.dat testNeutrinoCosmology.sh testCustomMPI.sh \
-             testNeighbourRecursion.sh makeNeighbourRecursionIC.py neighbourRecursion.yml
+             testNeighbourRecursion.sh makeNeighbourRecursionIC.py neighbourRecursion.yml \
+             testZoomMeshDistributed.sh

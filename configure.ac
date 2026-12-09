@@ -3548,6 +3548,7 @@ AC_CONFIG_FILES([tests/testZoomRegrid.sh], [chmod +x tests/testZoomRegrid.sh])
 AC_CONFIG_FILES([tests/testZoomVoidTree.sh], [chmod +x tests/testZoomVoidTree.sh])
 AC_CONFIG_FILES([tests/testNeighbourRecursion.sh], [chmod +x tests/testNeighbourRecursion.sh])
 AC_CONFIG_FILES([tests/testCustomMPI.sh], [chmod +x tests/testCustomMPI.sh])
+AC_CONFIG_FILES([tests/testZoomMeshDistributed.sh], [chmod +x tests/testZoomMeshDistributed.sh])
 AC_CONFIG_FILES([tests/output_list_params.yml])
 AC_CONFIG_FILES([tests/selectOutputParameters.yml])
 
