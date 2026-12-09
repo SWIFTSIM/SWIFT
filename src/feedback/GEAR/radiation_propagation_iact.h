@@ -76,6 +76,50 @@ radiation_density_gradient_accumulate(const float r2, const float dx[3],
     pi->feedback_data.density_gradient_sum[k] += term * dx[k];
 }
 
+/**
+ * @brief Gradient-loop density gradient sums of both particles, if the run
+ * asks for them.
+ *
+ * @param r2 Comoving square distance between the two particles.
+ * @param dx Comoving vector separating both particles (pi - pj).
+ * @param hi Comoving smoothing-length of particle i.
+ * @param hj Comoving smoothing-length of particle j.
+ * @param pi First particle.
+ * @param pj Second particle.
+ * @param constants The #radiation_packet_constants, or NULL.
+ */
+__attribute__((always_inline)) INLINE static void
+radiation_density_gradient_iact(
+    const float r2, const float dx[3], const float hi, const float hj,
+    struct part *restrict pi, struct part *restrict pj,
+    const struct radiation_packet_constants *constants) {
+  if (constants == NULL || !constants->density_gradient) return;
+
+  const float dx_ij[3] = {-dx[0], -dx[1], -dx[2]};
+  radiation_density_gradient_accumulate(r2, dx, hi, pi, pj);
+  radiation_density_gradient_accumulate(r2, dx_ij, hj, pj, pi);
+}
+
+/**
+ * @brief Gradient-loop density gradient sum of i only, if the run asks for
+ * it. The visit of j adds its own term.
+ *
+ * @param r2 Comoving square distance between the two particles.
+ * @param dx Comoving vector separating both particles (pi - pj).
+ * @param hi Comoving smoothing-length of particle i.
+ * @param pi Particle whose sum is updated.
+ * @param pj Neighbour.
+ * @param constants The #radiation_packet_constants, or NULL.
+ */
+__attribute__((always_inline)) INLINE static void
+radiation_density_gradient_iact_nonsym(
+    const float r2, const float dx[3], const float hi, struct part *restrict pi,
+    const struct part *restrict pj,
+    const struct radiation_packet_constants *constants) {
+  if (constants != NULL && constants->density_gradient)
+    radiation_density_gradient_accumulate(r2, dx, hi, pi, pj);
+}
+
 #endif /* GEAR_SUBGRID_RADIATION_SOBOLEV */
 
 #ifdef GEAR_SUBGRID_RADIATION_ISRF
@@ -120,17 +164,13 @@ __attribute__((always_inline)) INLINE static void runner_iact_isrf_gradient(
     struct part *restrict pi, struct part *restrict pj, const float a,
     const float H, const struct radiation_packet_constants *constants) {
 
-  const float dx_ij[3] = {-dx[0], -dx[1], -dx[2]};
-
-  if (constants != NULL && constants->density_gradient) {
-    radiation_density_gradient_accumulate(r2, dx, hi, pi, pj);
-    radiation_density_gradient_accumulate(r2, dx_ij, hj, pj, pi);
-  }
+  radiation_density_gradient_iact(r2, dx, hi, hj, pi, pj, constants);
 
   /* The flag copies the run-wide switch (radiation_set_part_transport), so it
    * is the same for pj. */
   if (!pi->feedback_data.ISRF_packet_transport) return;
 
+  const float dx_ij[3] = {-dx[0], -dx[1], -dx[2]};
   radiation_packet_gradient_accumulate(
       dx_ij, hi, hj, 1, RADIATION_PACKET_REACH_ALL, pi, pj, constants);
   radiation_packet_gradient_accumulate(
@@ -162,9 +202,7 @@ runner_iact_nonsym_isrf_gradient(
     const float H, const struct radiation_packet_constants *constants,
     const int pj_active) {
 
-  /* Only i: the visit of j adds its own term. */
-  if (constants != NULL && constants->density_gradient)
-    radiation_density_gradient_accumulate(r2, dx, hi, pi, pj);
+  radiation_density_gradient_iact_nonsym(r2, dx, hi, pi, pj, constants);
 
   if (pi->feedback_data.ISRF_packet_transport) {
     const float dx_ij[3] = {-dx[0], -dx[1], -dx[2]};
@@ -273,11 +311,7 @@ __attribute__((always_inline)) INLINE static void runner_iact_isrf_gradient(
     struct part *restrict pi, struct part *restrict pj, const float a,
     const float H, const struct radiation_packet_constants *constants) {
 #ifdef GEAR_SUBGRID_RADIATION_SOBOLEV
-  if (constants == NULL || !constants->density_gradient) return;
-
-  const float dx_ij[3] = {-dx[0], -dx[1], -dx[2]};
-  radiation_density_gradient_accumulate(r2, dx, hi, pi, pj);
-  radiation_density_gradient_accumulate(r2, dx_ij, hj, pj, pi);
+  radiation_density_gradient_iact(r2, dx, hi, hj, pi, pj, constants);
 #endif
 }
 
@@ -288,8 +322,7 @@ runner_iact_nonsym_isrf_gradient(
     const float H, const struct radiation_packet_constants *constants,
     const int pj_active) {
 #ifdef GEAR_SUBGRID_RADIATION_SOBOLEV
-  if (constants != NULL && constants->density_gradient)
-    radiation_density_gradient_accumulate(r2, dx, hi, pi, pj);
+  radiation_density_gradient_iact_nonsym(r2, dx, hi, pi, pj, constants);
 #endif
 }
 
