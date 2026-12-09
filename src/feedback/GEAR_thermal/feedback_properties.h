@@ -168,9 +168,6 @@ struct feedback_props {
   /* The radiation processes enabled */
   int radiation_policy;
 
-  /*! radiation_selection_absent_mask() of the build that started the run */
-  int radiation_absent_parts;
-
   /*! Radiation pressure momentum effectively injected */
   float radiation_pressure_efficiency;
 
@@ -273,6 +270,10 @@ struct feedback_props {
   /*! Correct the momentum and the thermal energy of a gas particle that
      several events reach in one timestep, so that the energy is conserved */
   char enable_multiple_SN_momentum_correction_factor;
+
+  /*! radiation_selection_absent_mask() of the build that started the run.
+      Last, in the tail padding, so that the struct keeps its size. */
+  int radiation_absent_parts;
 };
 
 /**
