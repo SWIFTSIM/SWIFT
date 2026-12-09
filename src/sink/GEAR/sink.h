@@ -1448,6 +1448,58 @@ INLINE static void sink_prepare_part_sink_formation_gas_criteria(
 }
 
 /**
+ * @brief Size of the data of a gas particle that the fixed-aperture formation
+ * loop of another rank reads.
+ */
+__attribute__((always_inline)) INLINE static size_t
+sink_formation_gas_data_size(void) {
+  return sizeof(struct sink_formation_gas_data);
+}
+
+/**
+ * @brief Pack the velocity, internal energy and potential of a particle for
+ * the fixed-aperture formation loop of another rank.
+ *
+ * @param p The #part.
+ * @param cosmo The #cosmology.
+ * @param buffer Where to write sink_formation_gas_data_size() bytes.
+ */
+__attribute__((always_inline)) INLINE static void sink_pack_formation_gas_data(
+    const struct part *restrict p, const struct cosmology *cosmo,
+    char *restrict buffer) {
+
+  const struct sink_formation_gas_data data = {
+      .v = {p->v[0], p->v[1], p->v[2]},
+      .u = hydro_get_drifted_physical_internal_energy(p, cosmo),
+      .potential = p->sink_data.potential};
+  memcpy(buffer, &data, sizeof(data));
+}
+
+/**
+ * @brief Unpack the data of sink_pack_formation_gas_data() into a foreign
+ * particle.
+ *
+ * @param p The #part.
+ * @param cosmo The #cosmology.
+ * @param pressure_floor The #pressure_floor_props.
+ * @param buffer Where to read sink_formation_gas_data_size() bytes.
+ */
+__attribute__((always_inline)) INLINE static void
+sink_unpack_formation_gas_data(
+    struct part *restrict p, const struct cosmology *cosmo,
+    const struct pressure_floor_props *pressure_floor,
+    const char *restrict buffer) {
+
+  struct sink_formation_gas_data data;
+  memcpy(&data, buffer, sizeof(data));
+  p->v[0] = data.v[0];
+  p->v[1] = data.v[1];
+  p->v[2] = data.v[2];
+  hydro_set_drifted_physical_internal_energy(p, cosmo, pressure_floor, data.u);
+  p->sink_data.potential = data.potential;
+}
+
+/**
  * @brief Can the gas particle form a sink?
  *
  * Used to skip the overlap test of the gas-sink formation loop for gas that

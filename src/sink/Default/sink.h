@@ -446,6 +446,20 @@ INLINE static void sink_prepare_part_sink_formation_gas_criteria(
     const struct part *restrict pj, const float r2, const float dx[3],
     const struct cosmology *cosmo, const struct sink_props *sink_props) {}
 
+/** @brief Size of the gas data for the fixed-aperture formation loop. */
+INLINE static size_t sink_formation_gas_data_size(void) { return 0; }
+
+/** Nothing to do here. */
+INLINE static void sink_pack_formation_gas_data(const struct part *restrict p,
+                                                const struct cosmology *cosmo,
+                                                char *restrict buffer) {}
+
+/** Nothing to do here. */
+INLINE static void sink_unpack_formation_gas_data(
+    struct part *restrict p, const struct cosmology *cosmo,
+    const struct pressure_floor_props *pressure_floor,
+    const char *restrict buffer) {}
+
 /**
  * @brief Can the gas particle form a sink?
  *

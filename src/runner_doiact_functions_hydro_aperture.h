@@ -65,6 +65,31 @@
 #include "sink_properties.h"
 
 /**
+ * @brief Has the gas data after the kick of an active foreign cell been
+ * unpacked this step? Always true for a local or an inactive cell, and without
+ * the debugging checks.
+ *
+ * @param c The #cell.
+ * @param e The #engine.
+ */
+__attribute__((always_inline)) INLINE static int
+sink_formation_was_gas_data_received(const struct cell *c,
+                                     const struct engine *e) {
+#if defined(SWIFT_DEBUG_CHECKS) && defined(WITH_MPI)
+  if (c->nodeID == e->nodeID || !cell_is_active_hydro(c, e)) return 1;
+
+  /* The unpack task hangs at the level where the recv was created. */
+  for (const struct cell *p = c; p != NULL; p = p->parent)
+    for (const struct link *l = p->mpi.unpack; l != NULL; l = l->next)
+      if (l->t->subtype == task_subtype_part_sink_formation)
+        return l->t->ti_run == e->ti_current;
+  return 0;
+#else
+  return 1;
+#endif
+}
+
+/**
  * @brief Compute the interactions between a cell pair (non-symmetric,
  *        brute force).
  *
@@ -89,7 +114,9 @@ void DOPAIR1_NAIVE_HYDRO_APERTURE(struct runner *r,
   const int periodic = e->s->periodic;
 
   /* Anything to do here? */
-  if (!CELL_IS_ACTIVE(ci, e) && !CELL_IS_ACTIVE(cj, e)) return;
+  const int ci_active = CELL_IS_ACTIVE(ci, e);
+  const int cj_active = CELL_IS_ACTIVE(cj, e);
+  if (!ci_active && !cj_active) return;
 
   TIMER_TIC;
 
@@ -119,7 +146,7 @@ void DOPAIR1_NAIVE_HYDRO_APERTURE(struct runner *r,
     /* Skip inhibited particles. */
     if (part_is_inhibited(pi, e)) continue;
 
-    const int pi_active = PART_IS_ACTIVE(pi, e);
+    const int pi_active = ci_active && PART_IS_ACTIVE(pi, e);
     const float hi = pi->h;
 
     /* Loop over the parts in cj. */
@@ -131,7 +158,7 @@ void DOPAIR1_NAIVE_HYDRO_APERTURE(struct runner *r,
       /* Skip inhibited particles. */
       if (part_is_inhibited(pj, e)) continue;
 
-      const int pj_active = PART_IS_ACTIVE(pj, e);
+      const int pj_active = cj_active && PART_IS_ACTIVE(pj, e);
       const float hj = pj->h;
 
       /* Compute the pairwise distance. */
@@ -468,6 +495,11 @@ void DOPAIR1_BRANCH_HYDRO_APERTURE(struct runner *r, struct cell *ci,
   /* Ensure both cells have been drifted. */
   if (!CELL_ARE_PART_DRIFTED(ci, e) || !CELL_ARE_PART_DRIFTED(cj, e))
     error("Interacting undrifted cells.");
+  if (!sink_formation_was_gas_data_received(ci, e) ||
+      !sink_formation_was_gas_data_received(cj, e))
+    error(
+        "Sink formation loop on an active foreign cell whose gas data after "
+        "the kick were not received this step.");
 #endif
 
   /* Get the pair direction and apply the canonical cell ordering. */

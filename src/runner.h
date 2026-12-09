@@ -200,6 +200,10 @@ void runner_do_pack_chemistry_flux_prep(struct runner *r, struct cell *c,
                                         void **buffer, const int timer);
 void runner_do_unpack_chemistry_flux_prep(struct runner *r, struct cell *c,
                                           void *buffer, const int timer);
+void runner_do_pack_sink_formation_gas(struct runner *r, struct cell *c,
+                                       void **buffer, const int timer);
+void runner_do_unpack_sink_formation_gas(struct runner *r, struct cell *c,
+                                         void *buffer, const int timer);
 void runner_do_pack_gpart(struct runner *r, struct cell *c, void **buffer,
                           const int timer);
 void runner_do_pack_fof(struct runner *r, struct cell *c, void **buffer,
