@@ -749,6 +749,8 @@ void engine_addtasks_send_hydro(
        after the kick. The sync and the limiter, after the time-step task, can
        change it. */
     if (with_sink_formation_gas && l != NULL && t_sink_formation == NULL) {
+      cell_ensure_tagged(ci);
+
       t_sink_formation =
           scheduler_addtask(s, task_type_send, task_subtype_part_sink_formation,
                             ci->mpi.tag, 0, ci, cj);
@@ -1479,6 +1481,8 @@ void engine_addtasks_recv_hydro(
      cell after its kick. The whole-part messages must not overwrite it. */
   if (with_sink_formation_gas && c->hydro.density != NULL &&
       t_sink_formation == NULL) {
+    if (c->mpi.tag < 0) error("Trying to receive from untagged cell.");
+
     t_sink_formation =
         scheduler_addtask(s, task_type_recv, task_subtype_part_sink_formation,
                           c->mpi.tag, 0, c, NULL);
