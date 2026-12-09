@@ -101,6 +101,12 @@ void test(const char *param_filename) {
   pj.v[1] = random_uniform(-10.0f, 10.0f);
   pj.v[2] = random_uniform(-10.0f, 10.0f);
 
+  /* No SIDM kicks received yet in this step. */
+  for (int k = 0; k < 3; k++) {
+    pi.dv_sidm[k] = 0.f;
+    pj.dv_sidm[k] = 0.f;
+  }
+
   /* Make some copies */
   struct sipart pi2, pj2;
   memcpy(&pi2, &pi, sizeof(struct sipart));
