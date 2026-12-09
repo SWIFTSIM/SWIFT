@@ -758,10 +758,8 @@ void engine_addtasks_send_hydro(
           s, task_type_pack, task_subtype_part_sink_formation, 0, 0, ci, cj);
 
       scheduler_addunlock(s, t_pack_sink_formation, t_sink_formation);
-      scheduler_addunlock(s, ci->hydro.super->super->kick2,
-                          t_pack_sink_formation);
-      scheduler_addunlock(s, t_sink_formation,
-                          ci->hydro.super->super->timestep);
+      scheduler_addunlock(s, ci->super->kick2, t_pack_sink_formation);
+      scheduler_addunlock(s, t_sink_formation, ci->super->timestep);
     }
 
     /* Add them to the local cell. */
@@ -1167,7 +1165,10 @@ void engine_addtasks_send_sinks(struct engine *e, struct cell *ci,
           s, task_type_send, task_subtype_sink_merger, ci->mpi.tag, 0, ci, cj);
 
       /* The fixed-aperture sink formation loop of the other rank reads the
-         drifted sinks. The formation of new sinks moves them in memory. */
+         drifted sinks. The formation of new sinks moves them in memory.
+         The kick may change the velocity during the send: the loop reads only
+         the position, h, birth time and time-bin, and sink_rho overwrites the
+         copy. */
       if (sink_formation_gas_loop_is_active(e->sink_properties)) {
         t_sink_xv = scheduler_addtask(s, task_type_send, task_subtype_sink_xv,
                                       ci->mpi.tag, 0, ci, cj);
