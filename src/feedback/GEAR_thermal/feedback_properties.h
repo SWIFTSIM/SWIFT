@@ -360,14 +360,21 @@ __attribute__((always_inline)) INLINE static void feedback_props_print(
               ? "ON"
               : "OFF");
 
+#if defined(GEAR_SUBGRID_RADIATION_SOBOLEV) && \
+    !defined(GEAR_SUBGRID_RADIATION_ISRF)
+  const char *sobolev = " sobolev";
+#else
+  const char *sobolev = "";
+#endif
   message(
-      "Subgrid radiation parts compiled (--with-subgrid-radiation) =%s%s%s%s",
+      "Subgrid radiation parts compiled (--with-subgrid-radiation) =%s%s%s%s%s",
       RADIATION_COMPILED_PRESSURE ? " rp" : "",
       RADIATION_COMPILED_HII ? " hii" : "",
-      RADIATION_COMPILED_ISRF ? " isrf" : "",
-      radiation_selection_absent_mask() ==
-              (RADIATION_SELECTION_BIT_PRESSURE | RADIATION_SELECTION_BIT_HII |
-               RADIATION_SELECTION_BIT_ISRF)
+      RADIATION_COMPILED_ISRF ? " isrf" : "", sobolev,
+      radiation_selection_absent_mask() == (RADIATION_SELECTION_BIT_PRESSURE |
+                                            RADIATION_SELECTION_BIT_HII |
+                                            RADIATION_SELECTION_BIT_ISRF) &&
+              sobolev[0] == '\0'
           ? " none"
           : "");
 
