@@ -72,14 +72,11 @@ static int space_split_cell_needs_split(const struct space *s,
  *        c->sidm.count.
  * @param tpid The ID of the threadpool thread whose cell buffer is used.
  */
-static void space_split_make_progeny(struct space *s, struct cell *c,
-                                     struct cell_buff *restrict buff,
-                                     struct cell_buff *restrict sbuff,
-                                     struct cell_buff *restrict bbuff,
-                                     struct cell_buff *restrict gbuff,
-                                     struct cell_buff *restrict sink_buff,
-                                     struct cell_buff *restrict sibuff,
-                                     const short int tpid) {
+static void space_split_make_progeny(
+    struct space *s, struct cell *c, struct cell_buff *restrict buff,
+    struct cell_buff *restrict sbuff, struct cell_buff *restrict bbuff,
+    struct cell_buff *restrict gbuff, struct cell_buff *restrict sink_buff,
+    struct cell_buff *restrict sibuff, const short int tpid) {
 
   /* No longer just a leaf. */
   c->split = 1;
