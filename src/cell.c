@@ -806,7 +806,7 @@ void cell_sanitize(struct cell *c, int treated, int sidm_treated) {
   }
 
   /* Treat cells will <1000 SIDM particles */
-  if (sicount < 1000 && !treated) {
+  if (sicount < 1000 && !sidm_treated) {
     const float upper_h_max = c->dmin / (1.2f * sidm_kernel_gamma);
 
     for (int i = 0; i < sicount; ++i) {
