@@ -30,7 +30,7 @@ AM_LDFLAGS = ../src/.libs/libswiftsim.a $(COMMON_LIBS)
 TESTS = testGreetings testMaths testReading.sh testKernel testKernelAccuracy \
         testKernelLongGrav \
         testActivePair.sh test27cells.sh test27cellsPerturbed.sh testExp \
-        testParser.sh test125cells.sh test125cellsPerturbed.sh testFFT \
+        testParser.sh test125cells.sh test125cellsPerturbed.sh test125cellsInactive.sh testFFT \
         testAdiabaticIndex testRandom testRandomSpacing testRandomPoisson testErfc \
         testThreadpool testDump testCSDS testInteractions.sh \
         testGravityDerivatives testPeriodicBC.sh testPeriodicBCPerturbed.sh \
@@ -39,9 +39,10 @@ TESTS = testGreetings testMaths testReading.sh testKernel testKernelAccuracy \
         test27cellsStars.sh test27cellsStarsPerturbed.sh testHydroMPIrules \
         testAtomic testGravitySpeed testMeshGravityRebuildCheck testNeutrinoCosmology.sh \
         testNeutrinoFermiDirac \
-        testLog testDistance testTimeline \
+        testLog testDistance testTimeline testSymmetricMatrix testHydroLinearGradients \
+        testSymmetry testFuseConservation testFusePrepareForce testSortShiftBound testCompression \
         testSIDMSetUp.sh testSIDMSymmetry.sh testReadingSIDM.sh test27cellsSIDM.sh \
-        test125cellsSIDM.sh  # testMatrixInversion
+        test125cellsSIDM.sh
 
 # List of test programs to compile
 check_PROGRAMS = testGreetings testReading testTimeIntegration testKernelLongGrav \
@@ -50,16 +51,21 @@ check_PROGRAMS = testGreetings testReading testTimeIntegration testKernelLongGra
          testRandom testExp \
          testSymmetry testDistance testThreadpool testRandomSpacing testErfc \
          testAdiabaticIndex testRiemannExact testRiemannTRRS testRandomPoisson testRandomCone \
-         testRiemannHLLC testMatrixInversion testDump testCSDS \
+         testRiemannHLLC testDump testCSDS \
 		 testPeriodicBC testGravityDerivatives testPotentialSelf testPotentialPair testEOS \
 		 testUtilities testSelectOutput testCbrt testCosmologyAccuracy testOutputList \
 		 test27cellsStars test27cellsStars_subset testCooling testComovingCooling testFeedback \
-		 testHashmap testAtomic testHydroMPIrules testGravitySpeed testNeutrinoCosmology \
-		 testNeutrinoFermiDirac testLog testTimeline testMeshGravityRebuildCheck \
-	         testSIDMSetUp testSIDMSymmetry testReadingSIDM test27cellsSIDM test125cellsSIDM
+		 testHashmap testAtomic testHydroMPIrules testGravitySpeed testMeshGravityRebuildCheck \
+		 testNeutrinoCosmology \
+		 testNeutrinoFermiDirac testLog testTimeline testSymmetricMatrix \
+		 testHydroLinearGradients testFuseConservation testFusePrepareForce testSortShiftBound testCompression \
+		 testSIDMSetUp testSIDMSymmetry testReadingSIDM test27cellsSIDM test125cellsSIDM
 
 # Rebuild tests when SWIFT is updated.
 $(check_PROGRAMS): ../src/.libs/libswiftsim.a
+
+# Files written by the tests that are not removed when a test fails
+CLEANFILES = testCompression.hdf5
 
 # Sources for the individual programs
 testGreetings_SOURCES = testGreetings.c
@@ -82,6 +88,8 @@ testReading_SOURCES = testReading.c
 
 testSelectOutput_SOURCES = testSelectOutput.c
 
+testCompression_SOURCES = testCompression.c
+
 testCosmologyAccuracy_SOURCES = testCosmologyAccuracy.c
 
 testOutputList_SOURCES = testOutputList.c
@@ -100,6 +108,8 @@ testNeutrinoFermiDirac_SOURCES = testNeutrinoFermiDirac.c
 testTimeIntegration_SOURCES = testTimeIntegration.c
 
 testActivePair_SOURCES = testActivePair.c
+
+testSortShiftBound_SOURCES = testSortShiftBound.c
 
 test27cells_SOURCES = test27cells.c
 
@@ -137,7 +147,13 @@ testRiemannTRRS_SOURCES = testRiemannTRRS.c
 
 testRiemannHLLC_SOURCES = testRiemannHLLC.c
 
-testMatrixInversion_SOURCES = testMatrixInversion.c
+testSymmetricMatrix_SOURCES = testSymmetricMatrix.c
+
+testHydroLinearGradients_SOURCES = testHydroLinearGradients.c
+
+testFuseConservation_SOURCES = testFuseConservation.c
+
+testFusePrepareForce_SOURCES = testFusePrepareForce.c
 
 testThreadpool_SOURCES = testThreadpool.c
 
@@ -200,7 +216,7 @@ test125cellsSIDM_SOURCES = test125cellsSIDM.c
 # Files necessary for distribution
 EXTRA_DIST = testReading.sh makeInput.py testActivePair.sh \
              test27cells.sh test27cellsPerturbed.sh testParser.sh testPeriodicBC.sh \
-             testPeriodicBCPerturbed.sh test125cells.sh test125cellsPerturbed.sh testParserInput.yaml \
+             testPeriodicBCPerturbed.sh test125cells.sh test125cellsPerturbed.sh test125cellsInactive.sh testParserInput.yaml \
              difffloat.py tolerance_125_normal.dat tolerance_125_perturbed.dat \
              tolerance_27_normal.dat tolerance_27_perturbed.dat tolerance_27_perturbed_h.dat tolerance_27_perturbed_h2.dat \
              tolerance_testInteractions.dat tolerance_pair_active.dat tolerance_pair_force_active.dat \
@@ -211,6 +227,8 @@ EXTRA_DIST = testReading.sh makeInput.py testActivePair.sh \
              test27cellsStars.sh test27cellsStarsPerturbed.sh star_tolerance_27_normal.dat \
              star_tolerance_27_perturbed.dat star_tolerance_27_perturbed_h.dat star_tolerance_27_perturbed_h2.dat \
              testNeutrinoCosmology.dat testNeutrinoCosmology.sh testCustomMPI.sh \
+             testNeighbourRecursion.sh makeNeighbourRecursionIC.py neighbourRecursion.yml \
+             testSIDMNeighbourRecursion.sh makeSIDMNeighbourRecursionIC.py sidmNeighbourRecursion.yml \
 	     testSIDMSetUp.sh testSIDMSymmetry.sh testReadingSIDM.sh makeInputSIDM.py testSIDM.yml test27cellsSIDM.sh \
 	     tolerance_27_normal_SIDM.dat tolerance_27_perturbed_SIDM.dat tolerance_27_perturbed_h2_SIDM.dat tolerance_27_perturbed_h_SIDM.dat \
              test125cellsSIDM.sh tolerance_125_normal_SIDM.dat

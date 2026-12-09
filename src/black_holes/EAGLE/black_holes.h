@@ -23,7 +23,6 @@
 #include "black_holes_properties.h"
 #include "black_holes_struct.h"
 #include "cooling.h"
-#include "cooling/PS2020/cooling_tables.h"
 #include "cosmology.h"
 #include "dimension.h"
 #include "exp10.h"
@@ -33,6 +32,17 @@
 #include "physical_constants.h"
 #include "random.h"
 #include "rays.h"
+
+/* Length of the abundance-ratio array passed to the cooling module's
+ * compute_subgrid_property(). Only the PS2020 and QLA modules read it; the
+ * other modules ignore it. */
+#if defined(COOLING_PS2020)
+#define eagle_bh_cooling_N_elementtypes colibre_cooling_N_elementtypes
+#elif defined(COOLING_QLA)
+#define eagle_bh_cooling_N_elementtypes qla_cooling_N_elementtypes
+#else
+#define eagle_bh_cooling_N_elementtypes 1
+#endif
 
 /* Standard includes */
 #include <float.h>
@@ -512,9 +522,12 @@ __attribute__((always_inline)) INLINE static void black_holes_swallow_bpart(
                            bpi_dyn_mass * bpi->v[1] + bpj_dyn_mass * bpj->v[1],
                            bpi_dyn_mass * bpi->v[2] + bpj_dyn_mass * bpj->v[2]};
 
-  bpi->v[0] = BH_mom[0] / bpi->mass;
-  bpi->v[1] = BH_mom[1] / bpi->mass;
-  bpi->v[2] = BH_mom[2] / bpi->mass;
+  /* Divide by the pre-merger total dynamical mass so that the remnant
+   * moves with the centre-of-mass velocity */
+  const float total_dyn_mass = bpi_dyn_mass + bpj_dyn_mass;
+  bpi->v[0] = BH_mom[0] / total_dyn_mass;
+  bpi->v[1] = BH_mom[1] / total_dyn_mass;
+  bpi->v[2] = BH_mom[2] / total_dyn_mass;
   bpi->gpart->v_full[0] = bpi->v[0];
   bpi->gpart->v_full[1] = bpi->v[1];
   bpi->gpart->v_full[2] = bpi->v[2];
@@ -731,8 +744,8 @@ __attribute__((always_inline)) INLINE static void black_holes_prepare_feedback(
        * (Yes, that is inconsitent but makes no difference) */
       const double logZZsol = 0.;
       const double XH = 0.75;
-      float abundance_ratio[colibre_cooling_N_elementtypes];
-      for (int i = 0; i < colibre_cooling_N_elementtypes; ++i)
+      float abundance_ratio[eagle_bh_cooling_N_elementtypes];
+      for (int i = 0; i < eagle_bh_cooling_N_elementtypes; ++i)
         abundance_ratio[i] = 1.f;
 
       /* Get the gas temperature */

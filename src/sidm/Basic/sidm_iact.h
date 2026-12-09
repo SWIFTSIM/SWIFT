@@ -329,6 +329,16 @@ __attribute__((always_inline)) INLINE static void runner_iact_sidm_force(
   sipj->inertia_tensor[4] -= mi * dx[0] * dx[2];
   sipj->inertia_tensor[5] -= mi * dx[1] * dx[2];
 
+#ifdef SWIFT_SIDM_DENSITY_CHECKS
+  float wi_check, wj_check;
+  sidm_kernel_eval(r / hi, &wi_check);
+  sidm_kernel_eval(r / hj, &wj_check);
+  sipi->n_force += wi_check + wj_check;
+  sipj->n_force += wi_check + wj_check;
+  sipi->N_force++;
+  sipj->N_force++;
+#endif
+
   /* Current velocities, including the kicks already received in this step,
    * so that successive scatterings of a particle conserve energy. Both
    * particles are in cells locked by this task, so their dv_sidm cannot
@@ -432,8 +442,17 @@ __attribute__((always_inline)) INLINE static void runner_iact_nonsym_sidm_force(
   sipi->inertia_tensor[4] -= mj * dx[0] * dx[2];
   sipi->inertia_tensor[5] -= mj * dx[1] * dx[2];
 
-  /* An active sipj is updated by its own task (sipj is foreign or outside
-   * this task's h range), which applies its half of this kick. Both tasks
+#ifdef SWIFT_SIDM_DENSITY_CHECKS
+  float wi_check, wj_check;
+  sidm_kernel_eval(r / hi, &wi_check);
+  sidm_kernel_eval(r / hj, &wj_check);
+  sipi->n_force += wi_check + wj_check;
+  sipi->N_force++;
+#endif
+
+  /* An active sipj is updated by its own task (sipj is foreign: the loops
+   * update both particles of a local pair in the same call), which applies
+   * its half of this kick. Both tasks
    * must then compute the same kick, so this (rare) case uses the velocities
    * at the start of the step, which both tasks see. Otherwise, as in the
    * symmetric case, use the current velocities (sipj's cell is locked by

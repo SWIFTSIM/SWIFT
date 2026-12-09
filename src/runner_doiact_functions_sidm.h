@@ -263,18 +263,27 @@ void DOPAIR2_SIDM_NAIVE(struct runner *r, const struct cell *restrict ci,
         error("Particle pj not drifted to current time");
 #endif
 
-      const int doi = pi_active && (depth_i >= min_depth) &&
-                      (depth_i <= max_depth) && ((r2 < hig2) || (r2 < hjg2));
-      const int doj = pj_active && (depth_j >= min_depth) &&
-                      (depth_j <= max_depth) && ((r2 < hjg2) || (r2 < hig2));
+      /* A pair is handled once, at the level of the particle with the larger
+       * h (the shallower one). This also covers the deeper particle sitting
+       * in a sub-cell that does not touch the shallower one's at the next
+       * level, which the recursion never visits. */
+      const char depth_pair = min(depth_i, depth_j);
+      const int pair_in_window =
+          (depth_pair >= min_depth) && (depth_pair <= max_depth);
+
+      const int doi =
+          pi_active && pair_in_window && ((r2 < hig2) || (r2 < hjg2));
+      const int doj =
+          pj_active && pair_in_window && ((r2 < hjg2) || (r2 < hig2));
+
+#ifdef SWIFT_DEBUG_CHECKS
+      const float h_pair = max(hi, hj);
+      if ((doi || doj) && (h_pair < h_min || h_pair >= h_max))
+        error("Inappropriate h for this level!");
+#endif
 
       /* Hit or miss? */
       if (doi && doj) {
-
-#ifdef SWIFT_DEBUG_CHECKS
-        if (hi < h_min || hi >= h_max) error("Inappropriate h for this level!");
-        if (hj < h_min || hj >= h_max) error("Inappropriate h for this level!");
-#endif
 
         /* Both active: a single symmetric call so the pair is only
          * considered for scattering once */
@@ -282,18 +291,10 @@ void DOPAIR2_SIDM_NAIVE(struct runner *r, const struct cell *restrict ci,
                   e->sidm_properties, e->ti_current, e->time_base);
       } else if (doi) {
 
-#ifdef SWIFT_DEBUG_CHECKS
-        if (hi < h_min || hi >= h_max) error("Inappropriate h for this level!");
-#endif
-
         IACT_NONSYM_SIDM(r2, dx, hi, hj, sipi, sipj, a, H, with_cosmology,
                          cosmo, e->sidm_properties, e->ti_current,
                          e->time_base);
       } else if (doj) {
-
-#ifdef SWIFT_DEBUG_CHECKS
-        if (hj < h_min || hj >= h_max) error("Inappropriate h for this level!");
-#endif
 
         dx[0] = -dx[0];
         dx[1] = -dx[1];
@@ -515,10 +516,15 @@ void DOSELF2_SIDM_NAIVE(struct runner *r, const struct cell *c,
                      sipix[2] - sipjx[2]};
       const float r2 = dx[0] * dx[0] + dx[1] * dx[1] + dx[2] * dx[2];
 
-      const int doi = pi_active && (depth_i >= min_depth) &&
-                      (depth_i <= max_depth) && ((r2 < hig2) || (r2 < hjg2));
-      const int doj = pj_active && (depth_j >= min_depth) &&
-                      (depth_j <= max_depth) && ((r2 < hig2) || (r2 < hjg2));
+      /* A pair is handled once, at the level of the larger h. */
+      const char depth_pair = min(depth_i, depth_j);
+      const int pair_in_window =
+          (depth_pair >= min_depth) && (depth_pair <= max_depth);
+
+      const int doi =
+          pi_active && pair_in_window && ((r2 < hig2) || (r2 < hjg2));
+      const int doj =
+          pj_active && pair_in_window && ((r2 < hig2) || (r2 < hjg2));
 
 #if defined(SWIFT_DEBUG_CHECKS) && defined(DO_DRIFT_DEBUG_CHECKS)
       /* Check that particles have been drifted to the current time */
@@ -528,30 +534,23 @@ void DOSELF2_SIDM_NAIVE(struct runner *r, const struct cell *c,
         error("Particle pj not drifted to current time");
 #endif
 
+#ifdef SWIFT_DEBUG_CHECKS
+      const float h_pair = max(hi, hj);
+      if ((doi || doj) && (h_pair < h_min || h_pair >= h_max))
+        error("Inappropriate h for this level!");
+#endif
+
       /* Hit or miss? */
       if (doi && doj) {
-
-#ifdef SWIFT_DEBUG_CHECKS
-        if (hi < h_min || hi >= h_max) error("Inappropriate h for this level!");
-        if (hj < h_min || hj >= h_max) error("Inappropriate h for this level!");
-#endif
 
         IACT_SIDM(r2, dx, hi, hj, sipi, sipj, a, H, with_cosmology, cosmo,
                   e->sidm_properties, e->ti_current, e->time_base);
       } else if (doi) {
 
-#ifdef SWIFT_DEBUG_CHECKS
-        if (hi < h_min || hi >= h_max) error("Inappropriate h for this level!");
-#endif
-
         IACT_NONSYM_SIDM(r2, dx, hi, hj, sipi, sipj, a, H, with_cosmology,
                          cosmo, e->sidm_properties, e->ti_current,
                          e->time_base);
       } else if (doj) {
-
-#ifdef SWIFT_DEBUG_CHECKS
-        if (hj < h_min || hj >= h_max) error("Inappropriate h for this level!");
-#endif
 
         dx[0] = -dx[0];
         dx[1] = -dx[1];
@@ -1277,6 +1276,13 @@ void DOPAIR1_BRANCH_SIDM(struct runner *r, struct cell *ci, struct cell *cj,
       cj->sidm.dx_max_sort_old > space_maxreldx * cj->dmin)
     error("Interacting unsorted cells (cj).");
 
+#ifdef SWIFT_DEBUG_CHECKS
+  /* Check that the dx_max_sort values in the cells are indeed an upper
+     bound on particle movement. */
+  runner_check_sort_shift_sidm(ci, cj, sid, e);
+  runner_check_sort_shift_sidm(cj, ci, sid, e);
+#endif /* SWIFT_DEBUG_CHECKS */
+
 #if defined(SWIFT_USE_NAIVE_INTERACTIONS)
   DOPAIR1_SIDM_NAIVE(r, ci, cj, limit_min_h, limit_max_h);
 #else
@@ -1381,8 +1387,9 @@ void DOPAIR2_SIDM(struct runner *r, const struct cell *restrict ci,
       const struct sipart *sip = &siparts_i[sort_i[k].i];
       const char depth = sip->depth_h;
 
-      if (sipart_is_active(sip, e) && (depth >= min_depth) &&
-          (depth <= max_depth)) {
+      /* Note: deeper particles are kept as they may be updated here with a
+       * partner from this level. So we don't check (depth <= max_depth). */
+      if (sipart_is_active(sip, e) && (depth >= min_depth)) {
         sort_active_i[count_active_i] = sort_i[k];
         count_active_i++;
       }
@@ -1404,8 +1411,9 @@ void DOPAIR2_SIDM(struct runner *r, const struct cell *restrict ci,
       const struct sipart *sip = &siparts_j[sort_j[k].i];
       const char depth = sip->depth_h;
 
-      if (sipart_is_active(sip, e) && (depth >= min_depth) &&
-          (depth <= max_depth)) {
+      /* Note: deeper particles are kept as they may be updated here with a
+       * partner from this level. So we don't check (depth <= max_depth). */
+      if (sipart_is_active(sip, e) && (depth >= min_depth)) {
         sort_active_j[count_active_j] = sort_j[k];
         count_active_j++;
       }
@@ -1438,8 +1446,11 @@ void DOPAIR2_SIDM(struct runner *r, const struct cell *restrict ci,
     const float sipiy = sipi->x[1] - shift_i[1];
     const float sipiz = sipi->x[2] - shift_i[2];
 
-    const int update_i = sipart_is_active(sipi, e) && local_i &&
-                         (depth_i >= min_depth) && (depth_i <= max_depth);
+    /* Can pi be updated here? It may itself be deeper than this level
+     * (depth_i > max_depth) when its partner sits at this level, so only
+     * depth_i >= min_depth is checked; the pair's window is checked below. */
+    const int update_i =
+        sipart_is_active(sipi, e) && local_i && (depth_i >= min_depth);
 
     /* Do we need to only check active parts in cj
        (i.e. pi does not need updating) ? */
@@ -1507,12 +1518,15 @@ void DOPAIR2_SIDM(struct runner *r, const struct cell *restrict ci,
 #endif
 #endif
 
+        const char depth_j = sipj->depth_h;
+        const char depth_pair = min(depth_i, depth_j);
+
         /* Hit or miss?
            (note that we will do the other condition in the reverse loop) */
-        if (r2 < hig2) {
+        if (r2 < hig2 && (depth_i >= min_depth) && (depth_pair <= max_depth)) {
 
 #ifdef SWIFT_DEBUG_CHECKS
-          if (hj < h_min || hj >= h_max)
+          if (max(hi, hj) < h_min || max(hi, hj) >= h_max)
             error("Inappropriate h for this level!");
 #endif
 
@@ -1588,27 +1602,27 @@ void DOPAIR2_SIDM(struct runner *r, const struct cell *restrict ci,
            (note that we will do the other condition in the reverse loop) */
         if (r2 < hig2) {
 
-          const int doj = sipart_is_active(sipj, e) && local_j &&
-                          (depth_j >= min_depth) && (depth_j <= max_depth);
+          /* A pair is handled once, at the level of the larger h. */
+          const char depth_pair = min(depth_i, depth_j);
+          const int pair_in_window =
+              (depth_pair >= min_depth) && (depth_pair <= max_depth);
+
+          if (!pair_in_window) continue;
+
+#ifdef SWIFT_DEBUG_CHECKS
+          if (max(hi, hj) < h_min || max(hi, hj) >= h_max)
+            error("Inappropriate h for this level!");
+#endif
+
+          const int doj = sipart_is_active(sipj, e) && local_j;
 
           /* Does pj need to be updated too? */
           if (doj) {
-
-#ifdef SWIFT_DEBUG_CHECKS
-            if (hi < h_min || hi >= h_max)
-              error("Inappropriate h for this level!");
-            if (hj < h_min || hj >= h_max)
-              error("Inappropriate h for this level!");
-#endif
 
             IACT_SIDM(r2, dx, hi, hj, sipi, sipj, a, H, with_cosmology, cosmo,
                       e->sidm_properties, e->ti_current, e->time_base);
           } else {
 
-#ifdef SWIFT_DEBUG_CHECKS
-            if (hi < h_min || hi >= h_max)
-              error("Inappropriate h for this level!");
-#endif
             IACT_NONSYM_SIDM(r2, dx, hi, hj, sipi, sipj, a, H, with_cosmology,
                              cosmo, e->sidm_properties, e->ti_current,
                              e->time_base);
@@ -1644,8 +1658,11 @@ void DOPAIR2_SIDM(struct runner *r, const struct cell *restrict ci,
     const float sipjy = sipj->x[1] - shift_j[1];
     const float sipjz = sipj->x[2] - shift_j[2];
 
-    const int update_j = sipart_is_active(sipj, e) && local_j &&
-                         (depth_j >= min_depth) && (depth_j <= max_depth);
+    /* Can pj be updated here? It may itself be deeper than this level
+     * (depth_j > max_depth) when its partner sits at this level, so only
+     * depth_j >= min_depth is checked; the pair's window is checked below. */
+    const int update_j =
+        sipart_is_active(sipj, e) && local_j && (depth_j >= min_depth);
 
     /* Do we need to only check active parts in ci
        (i.e. pj does not need updating) ? */
@@ -1712,12 +1729,16 @@ void DOPAIR2_SIDM(struct runner *r, const struct cell *restrict ci,
           error("Particle pj not drifted to current time");
 #endif
 #endif
+        const char depth_i = sipi->depth_h;
+        const char depth_pair = min(depth_i, depth_j);
+
         /* Hit or miss?
            (note that we must avoid the r2 < hig2 cases we already processed) */
-        if (r2 < hjg2 && r2 >= hig2) {
+        if (r2 < hjg2 && r2 >= hig2 && (depth_j >= min_depth) &&
+            (depth_pair <= max_depth)) {
 
 #ifdef SWIFT_DEBUG_CHECKS
-          if (hi < h_min || hi >= h_max)
+          if (max(hi, hj) < h_min || max(hi, hj) >= h_max)
             error("Inappropriate h for this level!");
 #endif
 
@@ -1793,27 +1814,26 @@ void DOPAIR2_SIDM(struct runner *r, const struct cell *restrict ci,
            (note that we must avoid the r2 < hig2 cases we already processed) */
         if (r2 < hjg2 && r2 >= hig2) {
 
-          const int doi = sipart_is_active(sipi, e) && local_i &&
-                          (depth_i >= min_depth) && (depth_i <= max_depth);
+          /* A pair is handled once, at the level of the larger h. */
+          const char depth_pair = min(depth_i, depth_j);
+          const int pair_in_window =
+              (depth_pair >= min_depth) && (depth_pair <= max_depth);
+
+          if (!pair_in_window) continue;
+
+#ifdef SWIFT_DEBUG_CHECKS
+          if (max(hi, hj) < h_min || max(hi, hj) >= h_max)
+            error("Inappropriate h for this level!");
+#endif
+
+          const int doi = sipart_is_active(sipi, e) && local_i;
 
           /* Does pi need to be updated too? */
           if (doi) {
 
-#ifdef SWIFT_DEBUG_CHECKS
-            if (hi < h_min || hi >= h_max)
-              error("Inappropriate h for this level!");
-            if (hj < h_min || hj >= h_max)
-              error("Inappropriate h for this level!");
-#endif
-
             IACT_SIDM(r2, dx, hj, hi, sipj, sipi, a, H, with_cosmology, cosmo,
                       e->sidm_properties, e->ti_current, e->time_base);
           } else {
-
-#ifdef SWIFT_DEBUG_CHECKS
-            if (hj < h_min || hj >= h_max)
-              error("Inappropriate h for this level!");
-#endif
 
             IACT_NONSYM_SIDM(r2, dx, hj, hi, sipj, sipi, a, H, with_cosmology,
                              cosmo, e->sidm_properties, e->ti_current,
@@ -1868,6 +1888,13 @@ void DOPAIR2_BRANCH_SIDM(struct runner *r, struct cell *ci, struct cell *cj,
   if (!(cj->sidm.sorted & (1 << sid)) ||
       cj->sidm.dx_max_sort_old > space_maxreldx * cj->dmin)
     error("Interacting unsorted cells (cj).");
+
+#ifdef SWIFT_DEBUG_CHECKS
+  /* Check that the dx_max_sort values in the cells are indeed an upper
+     bound on particle movement. */
+  runner_check_sort_shift_sidm(ci, cj, sid, e);
+  runner_check_sort_shift_sidm(cj, ci, sid, e);
+#endif /* SWIFT_DEBUG_CHECKS */
 
 #ifdef SWIFT_USE_NAIVE_INTERACTIONS
   DOPAIR2_SIDM_NAIVE(r, ci, cj, limit_min_h, limit_max_h);
@@ -2173,8 +2200,9 @@ void DOSELF2_SIDM(struct runner *r, const struct cell *c, const int limit_min_h,
   for (int k = 0; k < count; k++) {
     const struct sipart *sip = &siparts[k];
     const char depth = sip->depth_h;
-    if (sipart_is_active(sip, e) && (depth >= min_depth) &&
-        (depth <= max_depth)) {
+    /* Note: deeper particles are kept as they may be updated here with a
+     * partner from this level. So we don't check (depth <= max_depth). */
+    if (sipart_is_active(sip, e) && (depth >= min_depth)) {
       indt[countdt] = k;
       countdt += 1;
     }
@@ -2202,9 +2230,8 @@ void DOSELF2_SIDM(struct runner *r, const struct cell *c, const int limit_min_h,
     const float hi = sipi->h;
     const float hig2 = hi * hi * sidm_kernel_gamma2;
 
-    /* Is the ith particle active and in the range of h we care about? */
-    const int update_i = sipart_is_active(sipi, e) && (depth_i >= min_depth) &&
-                         (depth_i <= max_depth);
+    /* Is the ith particle active and not shallower than this level? */
+    const int update_i = sipart_is_active(sipi, e) && (depth_i >= min_depth);
 
     /* If false then it can only act as a neighbour of others */
     if (!update_i) {
@@ -2234,11 +2261,15 @@ void DOSELF2_SIDM(struct runner *r, const struct cell *c, const int limit_min_h,
                              (float)(sipjx[2] - sipix[2])};
         const float r2 = dx[0] * dx[0] + dx[1] * dx[1] + dx[2] * dx[2];
 
-        /* Hit or miss? */
-        if (r2 < hig2 || r2 < hjg2) {
+        /* Hit or miss?
+         * The pair is handled once, at the level of the larger h. */
+        const char depth_j = sipj->depth_h;
+        const char depth_pair = min(depth_i, depth_j);
+        if ((r2 < hig2 || r2 < hjg2) && (depth_i >= min_depth) &&
+            (depth_pair <= max_depth)) {
 
 #ifdef SWIFT_DEBUG_CHECKS
-          if (hj < h_min || hj >= h_max)
+          if (max(hi, hj) < h_min || max(hi, hj) >= h_max)
             error("Inappropriate h for this level!");
 #endif
 
@@ -2290,37 +2321,35 @@ void DOSELF2_SIDM(struct runner *r, const struct cell *c, const int limit_min_h,
 
         /* Decide which of the two particles to update */
 
-        /* We know pi is active and in the right range of h
-         * -> Only check the distance to pj */
-        const int doi = (r2 < hig2) || (r2 < hjg2);
+        /* A pair is handled once, at the level of the larger h. Both
+         * particles are updated there if active. */
+        const char depth_pair = min(depth_i, depth_j);
+        const int pair_in_window =
+            (depth_pair >= min_depth) && (depth_pair <= max_depth);
+
+        /* We know pi is active
+         * -> Check the depth window and the distance to pj */
+        const int doi = pair_in_window && ((r2 < hig2) || (r2 < hjg2));
 
         /* We know nothing about pj
          * -> Check whether it is active
-         * -> Check whether it is in the right range of h
-         * -> Check the distance to pi */
-        const int doj = (sipart_is_active(sipj, e)) && (depth_j >= min_depth) &&
-                        (depth_j <= max_depth) && ((r2 < hjg2) || (r2 < hig2));
+         * -> Check the depth window and the distance to pi */
+        const int doj = (sipart_is_active(sipj, e)) && pair_in_window &&
+                        ((r2 < hjg2) || (r2 < hig2));
+
+#ifdef SWIFT_DEBUG_CHECKS
+        if (doi && (max(hi, hj) < h_min || max(hi, hj) >= h_max))
+          error("Inappropriate h for this level!");
+#endif
 
         /* Hit or miss? */
         if (doi && doj) {
-
-#ifdef SWIFT_DEBUG_CHECKS
-          if (hi < h_min || hi >= h_max)
-            error("Inappropriate h for this level!");
-          if (hj < h_min || hj >= h_max)
-            error("Inappropriate h for this level!");
-#endif
 
           /* Update both pi and pj */
 
           IACT_SIDM(r2, dx, hi, hj, sipi, sipj, a, H, with_cosmology, cosmo,
                     e->sidm_properties, e->ti_current, e->time_base);
         } else if (doi) {
-
-#ifdef SWIFT_DEBUG_CHECKS
-          if (hi < h_min || hi >= h_max)
-            error("Inappropriate h for this level!");
-#endif
 
           /* Update only pi */
 

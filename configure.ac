@@ -140,6 +140,8 @@ if test "$enable_ipo" = "yes"; then
       AC_CHECK_PROGS([AR], [xiar])
       AC_CHECK_PROGS([RANLIB], [llvm-ranlib])
       AC_MSG_RESULT([added oneapi interprocedural optimization support])
+   elif test "$ax_cv_c_compiler_vendor" = "nvhpc"; then
+      AC_MSG_RESULT([explicit nvhpc interprocedural optimization is deprecated])
    elif test "$ax_cv_c_compiler_vendor" = "gnu"; then
       CFLAGS="$CFLAGS -flto"
       LDFLAGS="$LDFLAGS -flto"
@@ -262,6 +264,8 @@ if test "x$ax_enable_debug" = "xyes"; then
       CFLAGS="$CFLAGS -debug inline-debug-info"
    elif test "$ax_cv_c_compiler_vendor" = "oneapi"; then
       CFLAGS="$CFLAGS -debug inline-debug-info"
+   elif test "$ax_cv_c_compiler_vendor" = "nvhpc"; then
+      CFLAGS="$CFLAGS -g -Memit-dwarf-inlined"
    fi
 fi
 
@@ -590,11 +594,11 @@ AC_ARG_ENABLE([vec],
 #  Disable hand written vectorisation. Slightly odd implementation as want
 # to describe as --disable-hand-vec, but macro is enable (there is no enable action).
 AC_ARG_ENABLE([hand-vec],
-   [AS_HELP_STRING([--disable-hand-vec],
-     [Disable intrinsic vectorization]
+   [AS_HELP_STRING([--enable-hand-vec],
+     [Enable hand-written intrinsic vectorization]
    )],
    [enable_hand_vec="$enableval"],
-   [enable_hand_vec="yes"]
+   [enable_hand_vec="no"]
 )
 
 HAVEVECTORIZATION=0
@@ -1994,7 +1998,7 @@ if test "$enable_warn" != "no"; then
     # AX_CFLAGS_WARN_ALL does not give good warning flags for the Intel compiler
     # We will do this by hand instead and only default to the macro for unknown compilers
     case "$ax_cv_c_compiler_vendor" in
-          gnu | clang | oneapi)
+          gnu | clang | oneapi | nvhpc)
              CFLAGS="$CFLAGS -Wall -Wextra -Wno-unused-parameter -Wshadow"
           ;;
 	  intel)
@@ -2009,7 +2013,7 @@ if test "$enable_warn" != "no"; then
     # Add a "choke on warning" flag if it exists
     if test "$enable_warn" = "error"; then
        case "$ax_cv_c_compiler_vendor" in
-          intel | clang | oneapi)
+          intel | clang | oneapi | nvhpc)
              CFLAGS="$CFLAGS -Werror"
 	  ;;
 	  gnu)
@@ -2340,7 +2344,7 @@ fi
 # Hydro scheme.
 AC_ARG_WITH([hydro],
    [AS_HELP_STRING([--with-hydro=<scheme>],
-      [Hydro dynamics to use @<:@gadget2, minimal, pressure-entropy, pressure-energy, pressure-energy-monaghan, phantom, gizmo-mfv, gizmo-mfm, shadowswift, planetary, remix, sphenix, gasoline, anarchy-pu default: sphenix@:>@]
+      [Hydro dynamics to use @<:@gadget2, minimal, pressure-entropy, pressure-energy, pressure-energy-monaghan, phantom, gizmo-mfv, gizmo-mfm, shadowswift, planetary, remix, sphenix, gasoline, anarchy-pu, fuse (same as fuse-MI3), fuse-MI1, fuse-MI2, fuse-MI3 default: sphenix@:>@]
    )],
    [with_hydro="$withval"],
    [with_hydro="sphenix"]
@@ -2392,6 +2396,21 @@ case "$with_hydro" in
    ;;
    sphenix)
       AC_DEFINE([SPHENIX_SPH], [1], [SPHENIX SPH])
+   ;;
+   fuse)
+      AC_DEFINE([FUSE_SPH], [1], [Fuse-SPH])
+      AC_DEFINE([FUSE_MI3_FORMULATION], [1], [MI2 volume weighting with each pressure on its own gradient function])
+   ;;
+   fuse-MI1)
+      AC_DEFINE([FUSE_SPH], [1], [Fuse-SPH])
+      AC_DEFINE([TRADITIONAL_SPH_ACCELERATION_TERM], [1], [Use MI1 discretization of Fuse-SPH])
+   ;;
+   fuse-MI2)
+      AC_DEFINE([FUSE_SPH], [1], [Fuse-SPH])
+   ;;
+   fuse-MI3)
+      AC_DEFINE([FUSE_SPH], [1], [Fuse-SPH])
+      AC_DEFINE([FUSE_MI3_FORMULATION], [1], [MI2 volume weighting with each pressure on its own gradient function])
    ;;
    gasoline)
       AC_DEFINE([GASOLINE_SPH], [1], [Gasoline SPH])
@@ -3057,6 +3076,12 @@ case "$with_sink" in
     AC_DEFINE([SINK_BASIC], [1], [Simple, self-contained sink model with only Bondi-Hoyle accretion and no SF.])
     ;;
    GEAR)
+    if test "$with_feedback" != "GEAR"; then
+       AC_MSG_ERROR([--with-sink=GEAR requires --with-feedback=GEAR])
+    fi
+    if test "$with_cooling" != "grackle"; then
+       AC_MSG_ERROR([--with-sink=GEAR requires --with-cooling=grackle_N])
+    fi
     AC_DEFINE([SINK_GEAR], [1], [GEAR sink particle model])
     ;;
     *)
@@ -3316,6 +3341,12 @@ case "$with_star_formation" in
       AC_DEFINE([STAR_FORMATION_EAGLE], [1], [EAGLE star formation model (Schaye and Dalla Vecchia (2008))])
    ;;
    GEAR)
+      if test "$with_stars" != "GEAR"; then
+         AC_MSG_ERROR([--with-star-formation=GEAR requires --with-stars=GEAR])
+      fi
+      if test "$with_chemistry" != "GEAR" && test "$with_chemistry" != "AGORA"; then
+         AC_MSG_ERROR([--with-star-formation=GEAR requires --with-chemistry=GEAR_N or AGORA])
+      fi
       AC_DEFINE([STAR_FORMATION_GEAR], [1], [GEAR star formation model (Revaz and Jablonka (2018))])
    ;;
    *)
@@ -3593,6 +3624,7 @@ AC_CONFIG_FILES([tests/test125cells.sh], [chmod +x tests/test125cells.sh])
 AC_CONFIG_FILES([tests/test125cellsPerturbed.sh], [chmod +x tests/test125cellsPerturbed.sh])
 AC_CONFIG_FILES([tests/test27cellsSIDM.sh], [chmod +x tests/test27cellsSIDM.sh])
 AC_CONFIG_FILES([tests/test125cellsSIDM.sh], [chmod +x tests/test125cellsSIDM.sh])
+AC_CONFIG_FILES([tests/test125cellsInactive.sh], [chmod +x tests/test125cellsInactive.sh])
 AC_CONFIG_FILES([tests/testPeriodicBC.sh], [chmod +x tests/testPeriodicBC.sh])
 AC_CONFIG_FILES([tests/testPeriodicBCPerturbed.sh], [chmod +x tests/testPeriodicBCPerturbed.sh])
 AC_CONFIG_FILES([tests/testInteractions.sh], [chmod +x tests/testInteractions.sh])
@@ -3603,6 +3635,8 @@ AC_CONFIG_FILES([tests/testNeutrinoCosmology.sh], [chmod +x tests/testNeutrinoCo
 AC_CONFIG_FILES([tests/testSIDMSetUp.sh], [chmod +x tests/testSIDMSetUp.sh])
 AC_CONFIG_FILES([tests/testSIDMSymmetry.sh], [chmod +x tests/testSIDMSymmetry.sh])
 AC_CONFIG_FILES([tests/testReadingSIDM.sh], [chmod +x tests/testReadingSIDM.sh])
+AC_CONFIG_FILES([tests/testNeighbourRecursion.sh], [chmod +x tests/testNeighbourRecursion.sh])
+AC_CONFIG_FILES([tests/testSIDMNeighbourRecursion.sh], [chmod +x tests/testSIDMNeighbourRecursion.sh])
 AC_CONFIG_FILES([tests/testCustomMPI.sh], [chmod +x tests/testCustomMPI.sh])
 AC_CONFIG_FILES([tests/output_list_params.yml])
 AC_CONFIG_FILES([tests/selectOutputParameters.yml])

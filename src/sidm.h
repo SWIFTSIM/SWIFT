@@ -36,8 +36,9 @@
 struct engine;
 struct space;
 
-void sidm_exact_density_compute(struct space *s, const struct engine *e);
+void sidm_exact_density_compute(struct space *s, const struct engine *e,
+                                const int check_force);
 void sidm_exact_density_check(struct space *s, const struct engine *e,
-                              const double rel_tol);
+                              const double rel_tol, const int check_force);
 
 #endif /* SWIFT_SIDM_H */

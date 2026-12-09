@@ -36,6 +36,7 @@ struct exact_density_data {
   const struct engine *e;
   const struct space *s;
   int counter_global;
+  int check_force;
 };
 
 /**
@@ -57,6 +58,7 @@ void sidm_exact_density_compute_mapper(void *map_data, int nr_siparts,
   const struct engine *e = data->e;
   const int periodic = s->periodic;
   const double dim[3] = {s->dim[0], s->dim[1], s->dim[2]};
+  const int check_force = data->check_force;
   int counter = 0;
 
   for (int i = 0; i < nr_siparts; ++i) {
@@ -75,13 +77,18 @@ void sidm_exact_density_compute_mapper(void *map_data, int nr_siparts,
 
       /* Be ready for the calculation */
       int N_density_exact = 0;
+      int N_force_exact = 0;
       double rho_exact = 0.;
       double n_exact = 0.;
+      double n_force_exact = 0.;
 
       /* Interact it with all other sidm particles in the space.*/
       for (int j = 0; j < (int)s->nr_siparts; ++j) {
 
         const struct sipart *sipj = &s->siparts[j];
+        const double hj = sipj->h;
+        const float hj_inv = 1.f / hj;
+        const float hjg2 = hj * hj * sidm_kernel_gamma2;
 
         /* Compute the pairwise distance. */
         double dx = sipj->x[0] - pix[0];
@@ -124,12 +131,36 @@ void sidm_exact_density_compute_mapper(void *map_data, int nr_siparts,
             N_density_exact++;
           }
         }
+
+        /* Interact loop of type 2 (force / scattering loop)? */
+        if (check_force && (sipi != sipj) && (r2 < hig2 || r2 < hjg2)) {
+
+          float wi, wj;
+
+          /* Kernel function */
+          const float r = sqrtf(r2);
+          sidm_kernel_eval(r * hi_inv, &wi);
+          sidm_kernel_eval(r * hj_inv, &wj);
+
+          /* Flag that we found an inhibited neighbour */
+          if (sipart_is_inhibited(sipj, e)) {
+            sipi->inhibited_exact = 1;
+          } else {
+            /* Force count */
+            n_force_exact += wi + wj;
+          }
+
+          /* Number of neighbours */
+          N_force_exact++;
+        }
       }
 
       /* Store the exact answer */
       sipi->N_density_exact = N_density_exact;
+      sipi->N_force_exact = N_force_exact;
       sipi->rho_exact = rho_exact * pow_dimension(hi_inv);
       sipi->n_exact = n_exact * pow_dimension(hi_inv);
+      sipi->n_force_exact = n_force_exact;
 
       counter++;
     }
@@ -149,8 +180,10 @@ void sidm_exact_density_compute_mapper(void *map_data, int nr_siparts,
  *
  * @param s The #space.
  * @param e The #engine.
+ * @param check_force Whether or not to run checks also for the force loop.
  */
-void sidm_exact_density_compute(struct space *s, const struct engine *e) {
+void sidm_exact_density_compute(struct space *s, const struct engine *e,
+                                const int check_force) {
 
 #ifdef SWIFT_SIDM_DENSITY_CHECKS
 
@@ -160,6 +193,7 @@ void sidm_exact_density_compute(struct space *s, const struct engine *e) {
   data.e = e;
   data.s = s;
   data.counter_global = 0;
+  data.check_force = check_force;
 
   threadpool_map(&s->e->threadpool, sidm_exact_density_compute_mapper,
                  s->siparts, s->nr_siparts, sizeof(struct sipart), 0, &data);
@@ -180,9 +214,10 @@ void sidm_exact_density_compute(struct space *s, const struct engine *e) {
  * @param s The #space.
  * @param e The #engine.
  * @param rel_tol Relative tolerance for the checks
+ * @param check_force Whether or not to run checks also for the force loop.
  */
 void sidm_exact_density_check(struct space *s, const struct engine *e,
-                              const double rel_tol) {
+                              const double rel_tol, const int check_force) {
 
 #ifdef SWIFT_SIDM_DENSITY_CHECKS
 
@@ -213,9 +248,10 @@ void sidm_exact_density_check(struct space *s, const struct engine *e,
           e->sidm_properties->delta_neighbours);
   fprintf(file_swift, "# Git Branch: %s\n", git_branch());
   fprintf(file_swift, "# Git Revision: %s\n", git_revision());
-  fprintf(file_swift, "# %16s %16s %16s %16s %16s %7s %7s %16s %16s %16s\n",
-          "id", "pos[0]", "pos[1]", "pos[2]", "h", "Nd", "Nf", "rho", "n_rho",
-          "N_ngb");
+  fprintf(file_swift,
+          "# %16s %16s %16s %16s %16s %7s %7s %16s %16s %16s %16s\n", "id",
+          "pos[0]", "pos[1]", "pos[2]", "h", "Nd", "Nf", "rho", "n_rho",
+          "n_force", "N_ngb");
 
   /* Output particle SWIFT densities */
   for (size_t i = 0; i < nr_siparts; ++i) {
@@ -229,11 +265,11 @@ void sidm_exact_density_check(struct space *s, const struct engine *e,
 
     if (id % SWIFT_SIDM_DENSITY_CHECKS == 0 && sipart_is_starting(sipi, e)) {
 
-      fprintf(
-          file_swift,
-          "%18lld %16.8e %16.8e %16.8e %16.8e %7d %7d %16.8e %16.8e %16.8e\n",
-          id, sipi->x[0], sipi->x[1], sipi->x[2], sipi->h, sipi->N_density, 0,
-          sipi->rho, sipi->n, N_ngb);
+      fprintf(file_swift,
+              "%18lld %16.8e %16.8e %16.8e %16.8e %7d %7d %16.8e %16.8e "
+              "%16.8e %16.8e\n",
+              id, sipi->x[0], sipi->x[1], sipi->x[2], sipi->h, sipi->N_density,
+              sipi->N_force, sipi->rho, sipi->n, sipi->n_force, N_ngb);
     }
   }
 
@@ -257,12 +293,14 @@ void sidm_exact_density_check(struct space *s, const struct engine *e,
           e->sidm_properties->delta_neighbours);
   fprintf(file_exact, "# Git Branch: %s\n", git_branch());
   fprintf(file_exact, "# Git Revision: %s\n", git_revision());
-  fprintf(file_exact, "# %16s %16s %16s %16s %16s %7s %7s %16s %16s %16s\n",
-          "id", "pos[0]", "pos[1]", "pos[2]", "h", "Nd", "Nf", "rho_exact",
-          "n_rho_exact", "N_ngb");
+  fprintf(file_exact,
+          "# %16s %16s %16s %16s %16s %7s %7s %16s %16s %16s %16s\n", "id",
+          "pos[0]", "pos[1]", "pos[2]", "h", "Nd", "Nf", "rho_exact",
+          "n_rho_exact", "n_force_exact", "N_ngb");
 
   int wrong_rho = 0;
   int wrong_n_ngb = 0;
+  int wrong_n_force = 0;
   int counter = 0;
 
   /* Output particle SWIFT densities */
@@ -280,11 +318,12 @@ void sidm_exact_density_check(struct space *s, const struct engine *e,
 
       counter++;
 
-      fprintf(
-          file_exact,
-          "%18lld %16.8e %16.8e %16.8e %16.8e %7d %7d %16.8e %16.8e %16.8e\n",
-          id, sipi->x[0], sipi->x[1], sipi->x[2], sipi->h,
-          sipi->N_density_exact, 0, sipi->rho_exact, sipi->n_exact, N_ngb);
+      fprintf(file_exact,
+              "%18lld %16.8e %16.8e %16.8e %16.8e %7d %7d %16.8e %16.8e "
+              "%16.8e %16.8e\n",
+              id, sipi->x[0], sipi->x[1], sipi->x[2], sipi->h,
+              sipi->N_density_exact, sipi->N_force_exact, sipi->rho_exact,
+              sipi->n_exact, sipi->n_force_exact, N_ngb);
 
       /* Check that we did not go above the threshold.
        * Note that we ignore particles that saw an inhibited particle as a
@@ -297,6 +336,18 @@ void sidm_exact_density_check(struct space *s, const struct engine *e,
                 sipi->rho, sipi->rho_exact, sipi->N_density_exact,
                 sipi->N_density);
         wrong_rho++;
+      }
+
+      /* The force loop must find exactly the brute-force pairs: the weighted
+       * count only differs by round-off when the pair counts agree. */
+      if (check_force && !found_inhibited &&
+          sipi->N_force != sipi->N_force_exact &&
+          (fabsf(sipi->n_force / sipi->n_force_exact - 1.f) > 2e-6f ||
+           fabsf(sipi->n_force_exact / sipi->n_force - 1.f) > 2e-6f)) {
+        message("N_FORCE: id=%lld swift=%e exact=%e N_swift=%d N_true=%d", id,
+                sipi->n_force, sipi->n_force_exact, sipi->N_force,
+                sipi->N_force_exact);
+        wrong_n_force++;
       }
 
       if (!found_inhibited && (N_ngb > N_ngb_max || N_ngb < N_ngb_min)) {
@@ -330,6 +381,12 @@ void sidm_exact_density_check(struct space *s, const struct engine *e,
         wrong_n_ngb, counter);
   else
     message("Verified %d sidm particles", counter);
+
+  if (wrong_n_force)
+    error(
+        "N_force difference larger than the allowed tolerance for %d "
+        "sidm particles! (out of %d particles)",
+        wrong_n_force, counter);
 
   if (e->verbose)
     message("Writing brute-force density files took %.3f %s. ",

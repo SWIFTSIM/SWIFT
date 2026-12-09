@@ -65,7 +65,7 @@ written to it.
 
 The rest of this page describes all the SWIFT parameters, split by
 section. A list of all the possible parameters is kept in the file
-``examples/parameter_examples.yml``.
+``examples/parameter_example.yml``.
 
 .. _Parameters_meta_data:
 
@@ -369,7 +369,8 @@ SPH
 
 The ``SPH`` section is used to set parameters that describe the SPH
 calculations. There are some scheme-specific values that are detailed in the
-:ref:`hydro` section. The common parameters are detailed below.
+:ref:`hydro` section (e.g. :ref:`sphenix_sph`, :ref:`remix_sph`,
+:ref:`fuse_sph`). The common parameters are detailed below.
 
 In all cases, users have to specify two values:
 
