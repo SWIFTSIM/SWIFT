@@ -2799,6 +2799,20 @@ void fof_calc_group_mass(struct fof_props *props, const struct space *s,
   *number_of_global_seeds = *number_of_local_seeds;
 #endif
 
+  /* Now that the radii are known, move the centres of mass back to the frame
+   * of the ICs to match the particle coordinates written to the snapshots */
+  if (s->with_zoom_region) {
+    for (long long i = 0; i < props->num_groups; i++) {
+      zoom_unshift_pos(s, &centre_of_mass[i * 3]);
+      if (periodic) {
+        for (int k = 0; k < 3; k++) {
+          centre_of_mass[i * 3 + k] =
+              box_wrap(centre_of_mass[i * 3 + k], 0., dim[k]);
+        }
+      }
+    }
+  }
+
   /* Free temporary arrays */
   swift_free("fof_group_max_positions", max_positions);
   swift_free("fof_group_min_positions", min_positions);
