@@ -3850,15 +3850,12 @@ static void radiation_packet_merge_slot_unlimited(
  * @param salt Salt of the roundings (#radiation_packet_salt).
  * @param released_weight (in, out) Weight of the light released to the held
  * packet, summed (#radiation_packet_origin_weight).
- * @param absorbed_weight (in, out) Weight of the remainder absorbed with the
- * release, summed.
  */
 static void radiation_packet_release_far_cell(
     struct feedback_isrf_packet_slot_data *sl,
     struct feedback_isrf_packet_band_data ledger[ISRF_OPERATOR_COUNT],
     const int c, const integertime_t far_end, const integertime_t old_width,
-    const double now, const uint32_t salt, double *released_weight,
-    double *absorbed_weight) {
+    const double now, const uint32_t salt, double *released_weight) {
 
   float cell_total = 0.f;
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++)
@@ -3898,8 +3895,6 @@ static void radiation_packet_release_far_cell(
         radiation_packet_ledger_absorbed(
             &ledger[b], (double)band->far_energy[c] * (1. - fb),
             cell_photons * (1. - fb));
-        *absorbed_weight += radiation_packet_origin_weight(
-            b, (double)band->far_energy[c] * (1. - fb));
         fb = 1.;
         band->far_energy[c] =
             radiation_packet_round_down((double)band->far_energy[c] * f);
@@ -3950,6 +3945,27 @@ static void radiation_packet_release_far_cell(
 }
 
 /**
+ * @brief Origin weight of all the light that waits in a slot, in the near bins
+ * and the far cells of every band.
+ *
+ * @param sl The slot.
+ */
+static double radiation_packet_waiting_weight(
+    const struct feedback_isrf_packet_slot_data *sl) {
+
+  double weight = 0.;
+  for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
+    for (int j = 0; j < RADIATION_PACKET_BINS; j++)
+      weight +=
+          radiation_packet_origin_weight(b, (double)sl->band[b].bin_energy[j]);
+    for (int c = 0; c < RADIATION_PACKET_FAR_CELLS; c++)
+      weight +=
+          radiation_packet_origin_weight(b, (double)sl->band[b].far_energy[c]);
+  }
+  return weight;
+}
+
+/**
  * @brief Start of an active step with a speed limit, for one slot: the near
  * bins that have ended and the part of the far cells that has arrived become
  * the held packet.
@@ -3981,31 +3997,17 @@ static void radiation_packet_merge_slot_limited(
   const double now = (double)ti_current;
 
   /* The inbox origin sum holds the weight of all the light that waits, so the
-     weight is counted before any of it is absorbed, and what is absorbed
-     leaves the sum with its weight. A band whose whole bin or cell is below
-     the cutoff is absorbed before anything else. */
-  double pending_weight = 0.;
-  double absorbed_weight = 0.;
+     weight is counted before any of it is absorbed. A band whose whole bin or
+     cell is below the cutoff is absorbed before anything else. */
+  const double pending_weight = radiation_packet_waiting_weight(sl);
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
     struct feedback_isrf_packet_slot_band_data *band = &sl->band[b];
-    for (int j = 0; j < n; j++) {
-      const double weight =
-          radiation_packet_origin_weight(b, (double)band->bin_energy[j]);
+    for (int j = 0; j < n; j++)
       radiation_packet_absorb_below_cutoff(&band->bin_energy[j],
                                            &band->bin_photons[j], &ledger[b]);
-      pending_weight += weight;
-      absorbed_weight += weight - radiation_packet_origin_weight(
-                                      b, (double)band->bin_energy[j]);
-    }
-    for (int c = 0; c < RADIATION_PACKET_FAR_CELLS; c++) {
-      const double weight =
-          radiation_packet_origin_weight(b, (double)band->far_energy[c]);
+    for (int c = 0; c < RADIATION_PACKET_FAR_CELLS; c++)
       radiation_packet_absorb_below_cutoff(&band->far_energy[c],
                                            &band->far_photons[c], &ledger[b]);
-      pending_weight += weight;
-      absorbed_weight += weight - radiation_packet_origin_weight(
-                                      b, (double)band->far_energy[c]);
-    }
   }
 
   double released_weight = 0.0;
@@ -4035,32 +4037,24 @@ static void radiation_packet_merge_slot_limited(
   /* The far cells. */
   for (int c = 0; c < RADIATION_PACKET_FAR_CELLS; c++)
     radiation_packet_release_far_cell(sl, ledger, c, old->far_end[c],
-                                      old->width, now, salt, &released_weight,
-                                      &absorbed_weight);
+                                      old->width, now, salt, &released_weight);
 
-  /* Origin: the mean origin of everything that waited. The released and the
-     absorbed shares of the sum leave it; the rest waits for the next merge. */
+  const double left_weight = radiation_packet_waiting_weight(sl);
+
+  /* Origin: the mean origin of everything that waited. The rest of the sum is
+     scaled, not formed by subtraction: when nearly all the light leaves, the
+     difference would keep only the rounding of the sum, in any direction. */
   double offset[3] = {0., 0., 0.};
   if (pending_weight > 0.) {
     const double released_fraction = fmin(1., released_weight / pending_weight);
-    const double absorbed_fraction =
-        fmin(1. - released_fraction, absorbed_weight / pending_weight);
+    const double kept_fraction = left_weight / pending_weight;
     for (int k = 0; k < 3; k++) {
-      const double waiting = sl->inbox_origin_offset[k];
-      offset[k] = waiting * released_fraction;
-      sl->inbox_origin_offset[k] =
-          waiting - offset[k] - waiting * absorbed_fraction;
+      offset[k] = sl->inbox_origin_offset[k] * released_fraction;
+      sl->inbox_origin_offset[k] *= kept_fraction;
     }
   }
 
-  double left = 0.;
-  for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
-    for (int j = 0; j < n; j++) left += sl->band[b].bin_energy[j];
-    for (int c = 0; c < RADIATION_PACKET_FAR_CELLS; c++)
-      left += sl->band[b].far_energy[c];
-  }
-
-  if (!(left > 0.))
+  if (!(left_weight > 0.))
     for (int k = 0; k < 3; k++) sl->inbox_origin_offset[k] = 0.0;
 
   if (!(released_weight > 0.0)) return;
