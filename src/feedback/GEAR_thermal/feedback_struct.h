@@ -204,6 +204,13 @@ struct feedback_part_data {
 
   /*! Sum of the kernel weights of that sum. Scratch of the force loop. */
   float ngb_ln_transmission_weight;
+
+  /* With 10 chemistry elements, #LW_line_H2_column,
+     #ISRF_log_mean_transmission_input and the fields after them keep
+     sizeof(struct part) at 4256 B. Other builds can still reach 4096 B, where
+     a stride was measured to cost 7 per cent more CPU time without the
+     transported H2 column; the start-up refuses that with the column on
+     (#feedback_props_init). */
 #endif
 
 #ifdef GEAR_SUBGRID_RADIATION_SOBOLEV
@@ -217,13 +224,6 @@ struct feedback_part_data {
       init: no gradient summed yet. Only with
       #radiation_packet_constants.density_gradient. */
   float sobolev_length;
-
-  /* With 10 chemistry elements, #LW_line_H2_column,
-     #ISRF_log_mean_transmission_input and the fields after them keep
-     sizeof(struct part) at 4256 B. Other builds can still reach 4096 B, where
-     a stride was measured to cost 7 per cent more CPU time without the
-     transported H2 column; the start-up refuses that with the column on
-     (#feedback_props_init). */
 #endif
 };
 
