@@ -40,26 +40,10 @@ feedback_get_radiation_packet_constants(const struct feedback_props *fp) {
   return fp == NULL ? NULL : &fp->ISRF_packet_constants;
 }
 
-#ifdef GEAR_SUBGRID_RADIATION_ISRF
+#ifdef GEAR_SUBGRID_RADIATION_SOBOLEV
 
-/* The reach of a sender is its own kernel support (inner part) and, for an
-   active receiver, the rest of the kernel support of the receiver (outer
-   part). With a one-sided gradient loop, the gradient loop adds the outer
-   part of a sender in the visit of the receiver. With a two-sided gradient
-   loop the visit of the sender reaches every receiver, so the activity of the
-   receiver plays no role. */
-#ifdef EXTRA_HYDRO_LOOP_TYPE2
-#ifdef WITH_MPI
-/* The packet hop is compiled without its reverse booking here, so the outer
-   part of a foreign sender would be lost. */
-#error \
-    "The ISRF packet transport with a two-sided gradient loop needs a single rank."
-#endif
-#define RADIATION_PACKET_RECEIVER_ACTIVE(active) 1
-#define RADIATION_PACKET_GRADIENT_WANT RADIATION_PACKET_REACH_ALL
-#else
-#define RADIATION_PACKET_RECEIVER_ACTIVE(active) (active)
-#define RADIATION_PACKET_GRADIENT_WANT RADIATION_PACKET_REACH_INNER
+#ifndef EXTRA_HYDRO_LOOP
+#error "The GEAR density gradient needs a hydro scheme with EXTRA_HYDRO_LOOP."
 #endif
 
 /**
@@ -93,6 +77,74 @@ radiation_density_gradient_accumulate(const float r2, const float dx[3],
 }
 
 /**
+ * @brief Gradient-loop density gradient sums of both particles, if the run
+ * asks for them.
+ *
+ * @param r2 Comoving square distance between the two particles.
+ * @param dx Comoving vector separating both particles (pi - pj).
+ * @param hi Comoving smoothing-length of particle i.
+ * @param hj Comoving smoothing-length of particle j.
+ * @param pi First particle.
+ * @param pj Second particle.
+ * @param constants The #radiation_packet_constants, or NULL.
+ */
+__attribute__((always_inline)) INLINE static void
+radiation_density_gradient_iact(
+    const float r2, const float dx[3], const float hi, const float hj,
+    struct part *restrict pi, struct part *restrict pj,
+    const struct radiation_packet_constants *constants) {
+  if (constants == NULL || !constants->density_gradient) return;
+
+  const float dx_ij[3] = {-dx[0], -dx[1], -dx[2]};
+  radiation_density_gradient_accumulate(r2, dx, hi, pi, pj);
+  radiation_density_gradient_accumulate(r2, dx_ij, hj, pj, pi);
+}
+
+/**
+ * @brief Gradient-loop density gradient sum of i only, if the run asks for
+ * it. The visit of j adds its own term.
+ *
+ * @param r2 Comoving square distance between the two particles.
+ * @param dx Comoving vector separating both particles (pi - pj).
+ * @param hi Comoving smoothing-length of particle i.
+ * @param pi Particle whose sum is updated.
+ * @param pj Neighbour.
+ * @param constants The #radiation_packet_constants, or NULL.
+ */
+__attribute__((always_inline)) INLINE static void
+radiation_density_gradient_iact_nonsym(
+    const float r2, const float dx[3], const float hi, struct part *restrict pi,
+    const struct part *restrict pj,
+    const struct radiation_packet_constants *constants) {
+  if (constants != NULL && constants->density_gradient)
+    radiation_density_gradient_accumulate(r2, dx, hi, pi, pj);
+}
+
+#endif /* GEAR_SUBGRID_RADIATION_SOBOLEV */
+
+#ifdef GEAR_SUBGRID_RADIATION_ISRF
+
+/* The reach of a sender is its own kernel support (inner part) and, for an
+   active receiver, the rest of the kernel support of the receiver (outer
+   part). With a one-sided gradient loop, the gradient loop adds the outer
+   part of a sender in the visit of the receiver. With a two-sided gradient
+   loop the visit of the sender reaches every receiver, so the activity of the
+   receiver plays no role. */
+#ifdef EXTRA_HYDRO_LOOP_TYPE2
+#ifdef WITH_MPI
+/* The packet hop is compiled without its reverse booking here, so the outer
+   part of a foreign sender would be lost. */
+#error \
+    "The ISRF packet transport with a two-sided gradient loop needs a single rank."
+#endif
+#define RADIATION_PACKET_RECEIVER_ACTIVE(active) 1
+#define RADIATION_PACKET_GRADIENT_WANT RADIATION_PACKET_REACH_ALL
+#else
+#define RADIATION_PACKET_RECEIVER_ACTIVE(active) (active)
+#define RADIATION_PACKET_GRADIENT_WANT RADIATION_PACKET_REACH_INNER
+#endif
+
+/**
  * @brief Gradient-loop interaction between two particles (symmetric): the
  * gradient accumulators of the packet transport of both are updated, and their
  * density gradient sums if the run asks for them.
@@ -112,17 +164,13 @@ __attribute__((always_inline)) INLINE static void runner_iact_isrf_gradient(
     struct part *restrict pi, struct part *restrict pj, const float a,
     const float H, const struct radiation_packet_constants *constants) {
 
-  const float dx_ij[3] = {-dx[0], -dx[1], -dx[2]};
-
-  if (constants != NULL && constants->density_gradient) {
-    radiation_density_gradient_accumulate(r2, dx, hi, pi, pj);
-    radiation_density_gradient_accumulate(r2, dx_ij, hj, pj, pi);
-  }
+  radiation_density_gradient_iact(r2, dx, hi, hj, pi, pj, constants);
 
   /* The flag copies the run-wide switch (radiation_set_part_transport), so it
    * is the same for pj. */
   if (!pi->feedback_data.ISRF_packet_transport) return;
 
+  const float dx_ij[3] = {-dx[0], -dx[1], -dx[2]};
   radiation_packet_gradient_accumulate(
       dx_ij, hi, hj, 1, RADIATION_PACKET_REACH_ALL, pi, pj, constants);
   radiation_packet_gradient_accumulate(
@@ -154,9 +202,7 @@ runner_iact_nonsym_isrf_gradient(
     const float H, const struct radiation_packet_constants *constants,
     const int pj_active) {
 
-  /* Only i: the visit of j adds its own term. */
-  if (constants != NULL && constants->density_gradient)
-    radiation_density_gradient_accumulate(r2, dx, hi, pi, pj);
+  radiation_density_gradient_iact_nonsym(r2, dx, hi, pi, pj, constants);
 
   if (pi->feedback_data.ISRF_packet_transport) {
     const float dx_ij[3] = {-dx[0], -dx[1], -dx[2]};
@@ -257,19 +303,28 @@ runner_iact_nonsym_isrf_packet_hop(
 
 #else /* GEAR_SUBGRID_RADIATION_ISRF */
 
-/* Without the part: the hydro loops keep their calls, which do nothing. */
+/* Without the part: the hydro loops keep their calls, which sum at most the
+   density gradient. */
 
 __attribute__((always_inline)) INLINE static void runner_iact_isrf_gradient(
     const float r2, const float dx[3], const float hi, const float hj,
     struct part *restrict pi, struct part *restrict pj, const float a,
-    const float H, const struct radiation_packet_constants *constants) {}
+    const float H, const struct radiation_packet_constants *constants) {
+#ifdef GEAR_SUBGRID_RADIATION_SOBOLEV
+  radiation_density_gradient_iact(r2, dx, hi, hj, pi, pj, constants);
+#endif
+}
 
 __attribute__((always_inline)) INLINE static void
 runner_iact_nonsym_isrf_gradient(
     const float r2, const float dx[3], const float hi, const float hj,
     struct part *restrict pi, struct part *restrict pj, const float a,
     const float H, const struct radiation_packet_constants *constants,
-    const int pj_active) {}
+    const int pj_active) {
+#ifdef GEAR_SUBGRID_RADIATION_SOBOLEV
+  radiation_density_gradient_iact_nonsym(r2, dx, hi, pi, pj, constants);
+#endif
+}
 
 __attribute__((always_inline)) INLINE static void runner_iact_isrf_packet_hop(
     const float r2, const float dx[3], const float hi, const float hj,
