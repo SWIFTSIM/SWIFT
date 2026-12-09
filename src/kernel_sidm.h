@@ -37,7 +37,7 @@
  * All density-kernel constants and coefficients are taken from table 1 of
  * Dehnen & Aly, MNRAS, 425, pp. 1068-1082 (2012).
  *
- * The overlap kernel gives the pair scattering rate per unit (sigma/m) m v,ß
+ * The overlap kernel gives the pair scattering rate per unit (sigma/m) m v,
  *
  *   Lambda_ij = int W(|x - x_i|, h_i) W(|x - x_j|, h_j) d^3x,
  *
@@ -363,7 +363,13 @@ __attribute__((always_inline)) INLINE static void sidm_kernel_eval(
 /* ========================================================================= */
 
 /* ------------------------------------------------------------------------- */
-#if defined(SIDM_OVERLAP_TOPHAT)
+#if defined(SIDM_NONE) && !defined(HYDRO_DIMENSION_3D)
+
+/* No SIDM model: the overlap kernels (only defined in 3D) are not used. This
+ * header is still included by cell.h, so skip them for non-3D builds. */
+
+/* ------------------------------------------------------------------------- */
+#elif defined(SIDM_OVERLAP_TOPHAT)
 
 #if !defined(HYDRO_DIMENSION_3D)
 #error "The top-hat SIDM overlap kernel is only defined in 3D."
@@ -417,7 +423,7 @@ INLINE static float sidm_kernel_overlap_tophat_norm(const float s) {
  * divided by N(s) (see sidm_kernel_overlap_tophat_norm()).
  *
  *
- * @param r Comoving distance between the two particles.ß
+ * @param r Comoving distance between the two particles.
  * @param hi Comoving smoothing-length of particle i.
  * @param hj Comoving smoothing-length of particle j.
  */

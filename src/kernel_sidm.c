@@ -22,7 +22,8 @@
 #include <config.h>
 #include <math.h>
 
-#if defined(SIDM_OVERLAP_CUBIC_SPLINE)
+#if defined(SIDM_OVERLAP_CUBIC_SPLINE) && \
+    !(defined(SIDM_NONE) && !defined(HYDRO_DIMENSION_3D))
 
 /* The overlap table (see kernel_sidm.h) */
 float sidm_overlap_table[sidm_overlap_table_n_s * sidm_overlap_table_n_x];

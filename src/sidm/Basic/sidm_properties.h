@@ -204,7 +204,7 @@ INLINE static void sidm_struct_restore(const struct sidm_props *props,
   restart_read_blocks((void *)props, sizeof(struct sidm_props), 1, stream, NULL,
                       "SIDM props");
 
-  /* Rebuild overlap tableß */
+  /* Rebuild overlap table */
   sidm_kernel_overlap_init();
 }
 
