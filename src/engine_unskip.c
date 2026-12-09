@@ -28,6 +28,7 @@
 #include "active.h"
 #include "cell.h"
 #include "memswap.h"
+#include "zoom_region/zoom.h"
 
 /* Load the profiler header, if needed. */
 #ifdef WITH_PROFILER
@@ -246,7 +247,7 @@ static void engine_do_unskip_gravity(struct cell *c, struct engine *e) {
     if (!e->s->with_zoom_region) {
       cell_check_grav_mesh_pairs(c, e);
     } else {
-      cell_check_grav_mesh_pairs_zoom(c, e);
+      zoom_cell_check_grav_mesh_pairs(c, e);
     }
   }
 
