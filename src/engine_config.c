@@ -45,7 +45,6 @@
 #include "proxy.h"
 #include "rt.h"
 #include "runner_radiation_feedback.h"
-#include "sink_properties.h"
 #include "star_formation.h"
 #include "star_formation_logger.h"
 #include "stars_io.h"
@@ -408,11 +407,6 @@ void engine_config(int restart, int fof, struct engine *e,
 #ifndef WITH_MPI
     error("SWIFT was not compiled with MPI support.");
 #else
-
-    if (sink_formation_gas_loop_is_active(e->sink_properties))
-      error(
-          "The fixed sink cut-off radius (GEARSink:use_fixed_cut_off_radius: "
-          "1) cannot run over MPI yet. Run on one rank or set it to 0.");
 
     /* Make sure the corresponding policy is set and make space for the proxies
      */
