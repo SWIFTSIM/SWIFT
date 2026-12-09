@@ -57,6 +57,13 @@
 #define RADIATION_COMPILED_ISRF 0
 #endif
 
+/* Compiled by the isrf part too. */
+#ifdef GEAR_SUBGRID_RADIATION_SOBOLEV
+#define RADIATION_COMPILED_SOBOLEV 1
+#else
+#define RADIATION_COMPILED_SOBOLEV 0
+#endif
+
 /*! Bit of a part in #radiation_selection_absent_mask(). */
 #define RADIATION_SELECTION_BIT_PRESSURE 1
 #define RADIATION_SELECTION_BIT_HII 2
