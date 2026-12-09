@@ -386,7 +386,7 @@ radiation_set_star_will_do_HII_ionization(struct spart *sp, const char flag) {}
 #endif /* GEAR_SUBGRID_RADIATION_HII */
 
 /*----------------------------------------------------------------------------*/
-/* Local LW/PE radiation field (--with-subgrid-radiation part isrf)           */
+/* Sobolev length (--with-subgrid-radiation part isrf or sobolev)             */
 /*----------------------------------------------------------------------------*/
 
 /**
@@ -498,6 +498,10 @@ radiation_get_part_sobolev_length(const struct part *p) {
 }
 
 #endif /* GEAR_SUBGRID_RADIATION_SOBOLEV */
+
+/*----------------------------------------------------------------------------*/
+/* Local LW/PE radiation field (--with-subgrid-radiation part isrf)           */
+/*----------------------------------------------------------------------------*/
 
 #ifdef GEAR_SUBGRID_RADIATION_ISRF
 
