@@ -45,9 +45,9 @@ column along the ray and evolves H2 in time. It shares with the code the shieldi
 Wolcott-Green and Haiman (2019), the H2 formation rate of Omukai (2000), the H2 dissociation rate per
 unit Lyman-Werner energy, the dust cross-sections and the dust temperature routine of geajay.
 
-The bar: the run must be closer to the reference than the Jeans length column is, by more than
-0.010 dex in the radius (radii closer than this are counted as a tie). The shift against a
-reference that uses the Lyman-Werner light stored by the run is printed too, and is not scored.
+The bar: the shift of the run radius from the reference, in dex, must be less than half the shift of
+the Jeans length column solution. The shift against a reference that uses the Lyman-Werner light
+stored by the run is printed too, and is not scored.
 
 The exit status is 0 for a pass, 1 for a failed bar, 2 for a missing input, 3 for a value that is not
 finite and 4 for a run that cannot be judged.

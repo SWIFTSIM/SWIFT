@@ -7,8 +7,9 @@ the H2 column summed along that ray, from the start value of the run. It takes
 from the run only the gas density, the atomic gas temperature and the star
 luminosities.
 
-Pass bar: the run must lie closer to the reference than the same solution with
-the local Jeans length column, by more than MARGIN_DEX.
+Pass bar: the shift of the run from the reference, in dex of radius, must be
+less than half the shift of the same solution with the local Jeans length
+column.
 
 Exit status: 0 pass, 1 failed bar, 2 missing input, 3 non-finite value, 4 void run.
 """
@@ -36,7 +37,6 @@ from checkH2Attenuation import K_B, M_H, shielding  # noqa: E402
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
-MARGIN_DEX = 0.010  # radii closer than this are counted as a tie
 WINDOW_MYR = (2.45, 2.75)
 
 PC = 3.0856775814913673e18  # cm
@@ -327,11 +327,11 @@ def check_run(run_dir, library):
         f"Run against a reference fed its own LW light (not scored): "
         f"{stored_shift:+.4f} dex"
     )
-    bar = abs(jeans_shift) - MARGIN_DEX
+    bar = 0.5 * abs(jeans_shift)
     passed = abs(run) < bar
     print(
         f"{'PASS' if passed else 'FAIL'}: |run shift| = {abs(run):.4f} dex, "
-        f"bar |Jeans shift| - {MARGIN_DEX} = {bar:.4f} dex"
+        f"bar |Jeans shift| / 2 = {bar:.4f} dex"
     )
     return passed
 
