@@ -225,7 +225,7 @@ def main():
                     interp_data = parse_interpolation_data(line, args.verbose)
                     interp = True
                 elif (
-                    "stellar_evolution_compute_preSN_properties: Star_type" in line
+                    "stellar_evolution_compute_wind_properties: Star_type" in line
                     and not stellar
                 ):
                     stellar_data = parse_stellar_properties(line, args.verbose)

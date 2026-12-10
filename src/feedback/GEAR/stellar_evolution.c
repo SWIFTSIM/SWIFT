@@ -385,13 +385,13 @@ void stellar_evolution_sn_apply_ejected_mass(struct spart *restrict sp,
  * This function deals with each star_type.
  *
  * Note: This function is called by
- * stellar_evolution_compute_preSN_properties().
+ * stellar_evolution_compute_wind_properties().
  *
  * @param sp The particle to act upon
  * @param sm The #stellar_model structure.
  */
-void stellar_evolution_preSN_apply_ejected_mass(
-    struct spart *restrict sp, const struct stellar_model *sm) {
+void stellar_evolution_wind_apply_ejected_mass(struct spart *restrict sp,
+                                               const struct stellar_model *sm) {
   /* If a star is a discrete star */
   if (sp->star_type == single_star) {
     const char null_mass = (sp->mass == sp->feedback_data.winds.mass_ejected);
@@ -492,7 +492,7 @@ void stellar_evolution_compute_continuous_feedback_properties(
    is checked only if the stellar wind actually ejects mass. (In the case of
    stellar winds without mass-loss) */
   if (sp->feedback_data.winds.mass_ejected != 0.0) {
-    /* The `stellar_evolution_preSN_apply_ejected_mass(...)` function has
+    /* The `stellar_evolution_wind_apply_ejected_mass(...)` function has
        already been called at this stage, verrifying that
        `sp->feedback_data.winds.mass_ejected` is not bigger than `sp->mass`*/
     const double mass_minus_winds =
@@ -582,7 +582,7 @@ void stellar_evolution_compute_discrete_feedback_properties(
    is checked only if the stellar wind actually ejects mass. (In the case of
    stellar winds without mass-loss) */
   if (sp->feedback_data.winds.mass_ejected != 0.0) {
-    /* The `stellar_evolution_preSN_apply_ejected_mass(...)` function has
+    /* The `stellar_evolution_wind_apply_ejected_mass(...)` function has
        already been called at this stage, verrifying that
        `sp->feedback_data.winds.mass_ejected` is not bigger than `sp->mass`*/
     const double mass_minus_winds =
@@ -676,7 +676,7 @@ float stellar_evolution_get_continuous_feedback_mass_sup(
 }
 
 /**
- * @brief Compute the pre-supernova feedback's properties.
+ * @brief Compute the properties of the stellar wind.
  * At the end of this function, the mass and energy ejected by stellar wind are
  * correctly stored in the feedback_data struct in internal units.
  *
@@ -692,7 +692,7 @@ float stellar_evolution_get_continuous_feedback_mass_sup(
  * @param m_init Birth mass in solMass.
  *
  */
-void stellar_evolution_compute_preSN_properties(
+void stellar_evolution_compute_wind_properties(
     struct spart *restrict sp, const struct stellar_model *sm,
     const struct unit_system *us, const struct phys_const *phys_const,
     const float dt_myr, const float m_beg_step, const float m_end_step,
@@ -875,12 +875,9 @@ void stellar_evolution_evolve_individual_star(
     return;
   }
 
-  /* Pre-SN feedback (radiation unconditionally, stellar winds gated on
-     with_stellar_wind_feedback). TODO: this function's name still says
-     "preSN feedback" even though it now computes radiation too; consider
-     renaming to stellar_evolution_compute_continuous_feedback_individual_
-     star (operator ruling needed). */
-  stellar_evolution_compute_preSN_feedback_individual_star(
+  /* Radiation unconditionally, stellar winds gated on
+     with_stellar_wind_feedback. */
+  stellar_evolution_compute_radiation_and_winds_individual_star(
       sp, sm, cosmo, us, phys_const, with_stellar_wind_feedback, ti_begin,
       star_age_beg_step, dt);
 
@@ -935,9 +932,9 @@ void stellar_evolution_evolve_spart(
     return;
   }
 
-  /* Pre-SN feedback (radiation unconditionally, stellar winds gated on
-     with_stellar_wind_feedback) */
-  stellar_evolution_compute_preSN_feedback_spart(
+  /* Radiation unconditionally, stellar winds gated on
+     with_stellar_wind_feedback. */
+  stellar_evolution_compute_radiation_and_winds_spart(
       sp, sm, cosmo, us, phys_const, with_stellar_wind_feedback, ti_begin,
       star_age_beg_step, dt);
 
@@ -1421,7 +1418,7 @@ static void stellar_evolution_compute_radiation_individual_star(
 }
 
 /**
- * @brief Compute the pre-supernova feedback for an individual #spart.
+ * @brief Compute the radiation and the stellar winds of an individual #spart.
  *
  * Note: This function treats the case of single/individual stars.
  *
@@ -1436,7 +1433,7 @@ static void stellar_evolution_compute_radiation_individual_star(
  * internal units.
  * @param dt The time-step size of this star in internal units.
  */
-void stellar_evolution_compute_preSN_feedback_individual_star(
+void stellar_evolution_compute_radiation_and_winds_individual_star(
     struct spart *restrict sp, const struct stellar_model *sm,
     const struct cosmology *cosmo, const struct unit_system *us,
     const struct phys_const *phys_const, const char with_stellar_winds,
@@ -1479,12 +1476,12 @@ void stellar_evolution_compute_preSN_feedback_individual_star(
     star_age_end_step_myr = lifetime_myr;
   }
 
-  /* this is needed for stellar_evolution_compute_preSN_properties */
+  /* this is needed for stellar_evolution_compute_wind_properties */
   const float m_beg_step = sp->mass / phys_const->const_solar_mass;
   const float m_end_step = sp->mass / phys_const->const_solar_mass;
 
-  /* This is needed by stellar_evolution_compute_preSN_feedback_properties(),
-     but this is used only for the StellarWindInjection example. */
+  /* This is needed by stellar_evolution_compute_wind_properties(), but this is
+     used only for the StellarWindInjection example. */
   const float m_init =
       stellar_evolution_compute_initial_mass(sp, sm, phys_const);
 
@@ -1492,17 +1489,17 @@ void stellar_evolution_compute_preSN_feedback_individual_star(
   sp->feedback_data.winds.energy_ejected = 0.0;
   sp->feedback_data.winds.mass_ejected = 0.0;
 
-  /* The duration of the preSN feedback in Myr*/
+  /* The duration of the stellar wind emission in Myr*/
   const float feedback_duration_myr =
       (star_age_end_step_myr - star_age_beg_step_myr);
 
-  /*  Compute the preSN properties */
-  stellar_evolution_compute_preSN_properties(sp, sm, us, phys_const,
-                                             feedback_duration_myr, m_beg_step,
-                                             m_end_step, m_init);
+  /*  Compute the wind properties */
+  stellar_evolution_compute_wind_properties(sp, sm, us, phys_const,
+                                            feedback_duration_myr, m_beg_step,
+                                            m_end_step, m_init);
 
   /* Apply the mass-loss */
-  stellar_evolution_preSN_apply_ejected_mass(sp, sm);
+  stellar_evolution_wind_apply_ejected_mass(sp, sm);
 }
 
 /**
@@ -1693,7 +1690,8 @@ static void stellar_evolution_compute_radiation_spart(
 }
 
 /**
- * @brief Compute the pre-supernova feedback for a SSP/continuous-IMF #spart.
+ * @brief Compute the radiation and the stellar winds of a SSP/continuous-IMF
+ * #spart.
  *
  * Note: This function treats the case of particles representing the whole IMF
  * (star_type = star_population) and the particles representing only the
@@ -1710,7 +1708,7 @@ static void stellar_evolution_compute_radiation_spart(
  * internal units.
  * @param dt The time-step size of this star in internal units.
  */
-void stellar_evolution_compute_preSN_feedback_spart(
+void stellar_evolution_compute_radiation_and_winds_spart(
     struct spart *restrict sp, const struct stellar_model *sm,
     const struct cosmology *cosmo, const struct unit_system *us,
     const struct phys_const *phys_const, const char with_stellar_winds,
@@ -1802,12 +1800,12 @@ void stellar_evolution_compute_preSN_feedback_spart(
   sp->feedback_data.winds.energy_ejected = 0.0;
   sp->feedback_data.winds.mass_ejected = 0.0;
 
-  /* compute pre-SN properties */
-  stellar_evolution_compute_preSN_properties(sp, sm, us, phys_const, dt_myr,
-                                             m_beg_step, m_end_step, m_init);
+  /* compute the wind properties */
+  stellar_evolution_compute_wind_properties(sp, sm, us, phys_const, dt_myr,
+                                            m_beg_step, m_end_step, m_init);
 
   /* Apply the mass-loss */
-  stellar_evolution_preSN_apply_ejected_mass(sp, sm);
+  stellar_evolution_wind_apply_ejected_mass(sp, sm);
 }
 
 /**

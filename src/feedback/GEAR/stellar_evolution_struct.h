@@ -346,7 +346,7 @@ struct radiation {
     /*! (Z, age) -> mass inverse of #main_sequence_lifetime_2d: the mass
         whose PARSEC main-sequence lifetime equals a population's age at a
         given metallicity. Population-feedback cap only (see
-        stellar_evolution_compute_preSN_feedback_spart()). Age axis
+        stellar_evolution_compute_radiation_and_winds_spart()). Age axis
         identity-resampled at the table's native resolution; Z axis keeps
         the table's own native metallicity nodes, like every other 2D
         field. Stored log10(Msun); 2D-only. */

@@ -303,7 +303,7 @@ efficiency, as at every later step
 (Section~\ref{sec:rp-momentum}). The same call marks the star for the HII
 channel when photoionisation is on. Code:
 \code{stellar\_evolution\_compute\_radiation\_at\_birth}
-(\code{src/feedback/GEAR/stellar\_evolution.c:1825-1848}), called from the
+(\code{src/feedback/GEAR/stellar\_evolution.c:1823-1846}), called from the
 zero-length branch of \code{feedback\_will\_do\_feedback}
 (\code{src/feedback/GEAR/feedback\_common.c:252-265}).
 
@@ -3659,17 +3659,17 @@ number is output only
 \paragraph{The light of a star (Sec.~\ref{sec:isrf-problem}).} A single star
 sets $L_{\rm PE}$, $L_{\rm LW}$ and its photon fractions in
 \code{stellar\_evolution\_compute\_radiation\_individual\_star}
-(\code{src/feedback/GEAR/stellar\_evolution.c:1320-1421}, the bands at
-:1357-1385), from the table
+(\code{src/feedback/GEAR/stellar\_evolution.c:1317-1418}, the bands at
+:1354-1382), from the table
 datasets \code{L\_PE}, \code{L\_LW}, \code{MeanPhotonEnergyPE} and
 \code{MeanPhotonEnergyLW}. A population does it in
-\code{stellar\_evolution\_compute\_radiation\_spart} (:1555-1693), from
+\code{stellar\_evolution\_compute\_radiation\_spart} (:1552-1690), from
 \code{Integrated\_L\_PE}, \code{Integrated\_L\_LW} and the
 \code{Integrated\_MeanPhotonEnergy*} datasets, up to the mass
-\code{m\_sup\_capped} (:1626 for a table with a metallicity axis). Both
+\code{m\_sup\_capped} (:1623 for a table with a metallicity axis). Both
 functions are called at each feedback step
-(\code{stellar\_evolution\_compute\_preSN\_feedback\_individual\_star}, :1460, and
-\code{stellar\_evolution\_compute\_preSN\_feedback\_spart}, :1789) and at birth (:1833, :1846). The tables
+(\code{stellar\_evolution\_compute\_radiation\_and\_winds\_individual\_star}, :1457, and
+\code{stellar\_evolution\_compute\_radiation\_and\_winds\_spart}, :1787) and at birth (:1831, :1844). The tables
 are read by \code{radiation\_read\_data}
 (\code{src/feedback/GEAR/radiation\_table\_io.c:1468-1705}), which walks the
 descriptor table \code{radiation\_table\_datasets} (:1054-1101), one entry per

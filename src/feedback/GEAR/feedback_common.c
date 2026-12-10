@@ -221,9 +221,9 @@ void feedback_will_do_feedback(
   sp->feedback_data.will_do_feedback = 0;
   radiation_set_star_will_do_HII_ionization(sp, 0);
 
-  /* The early returns below skip stellar_evolution_compute_preSN_feedback_*,
-     so a dead star would otherwise keep kicking its gas neighbours with its
-     last L_bol (radiation pressure). */
+  /* The early returns below skip
+     stellar_evolution_compute_radiation_and_winds_*, so a dead star would
+     keep kicking gas neighbours with its last L_bol (radiation pressure). */
   radiation_set_star_bolometric_luminosity(sp, 0);
 
   /* Quit if the birth_scale_factor or birth_time is negative.
