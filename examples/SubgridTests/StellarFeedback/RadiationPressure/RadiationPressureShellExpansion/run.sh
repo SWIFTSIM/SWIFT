@@ -53,14 +53,12 @@ echo "$ic_output"
 
 # The star's own SPH smoothing length grows as radiation pressure empties
 # the region around it; left unbounded (SPH:h_max defaults to FLT_MAX), it
-# can grow past dmin_top/kernel_gamma (dmin_top = boxsize/3, this example's
-# fixed Scheduler:max_top_level_cells) and crash cell_set_spart_h_depth()
-# ("Could not find an appropriate depth!") -- known mechanism, documented
-# mitigation from .claude/NOTES_feedback_physics_followups.md, applied here
-# for the first time. Recomputed from the run's own box size since it
-# scales with gas_density/level.
+# can grow past dmin_top/(kernel_gamma*space_stretch), where dmin_top =
+# boxsize/3 (this example's fixed Scheduler:max_top_level_cells) and
+# space_stretch = 1.10 (src/space.h), and stop the run. Recomputed from the
+# run's own box size since it scales with gas_density/level.
 boxsize_kpc=$(echo "$ic_output" | grep "Boxsize" | awk -F': ' '{print $2}' | awk '{print $1}')
-h_max=$(python3 -c "print(${boxsize_kpc} / 3 / 1.936492 * 0.95)")
+h_max=$(python3 -c "print(0.99 * ${boxsize_kpc} / 3 / (1.936492 * 1.10))")
 
 # Create output directory
 DIR=snap
