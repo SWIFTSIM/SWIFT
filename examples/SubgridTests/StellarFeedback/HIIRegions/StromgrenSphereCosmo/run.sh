@@ -86,8 +86,10 @@ printf "Running simulation (tier=%s)...\n" "$tier"
 # tier=identity's check (cosmo_identity_check.py) needs a second,
 # separately-run control (../StromgrenSphere) and stays a documented
 # manual cross-run step, see README's Checking section.
+# A non-zero status of the check is returned after the output has been moved.
+check_status=0
 if [ "$tier" = "highz" ]; then
-    python3 cosmo_stromgren_analytic_check.py -s 'snap/snapshot_*.hdf5'
+    python3 cosmo_stromgren_analytic_check.py -s 'snap/snapshot_*.hdf5' || check_status=$?
 fi
 
 if [ -z "$run_name" ]; then
@@ -110,3 +112,5 @@ else
         fi
     fi
 fi
+
+exit $check_status

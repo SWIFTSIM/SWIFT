@@ -384,9 +384,7 @@ def read_simulated_r_hii(snapshot_glob, X_H_override=None):
                 star_pos_kpc = (star_pos_comoving * a**a_L) * (u_L * u.cm).to(
                     u.kpc
                 ).value
-                gas_pos_kpc = (gas_pos_comoving * a**a_L) * (u_L * u.cm).to(
-                    u.kpc
-                ).value
+                gas_pos_kpc = (gas_pos_comoving * a**a_L) * (u_L * u.cm).to(u.kpc).value
                 # Minimum-image convention in PHYSICAL coordinates, using the
                 # PHYSICAL box size at this snapshot's scale factor.
                 dx = gas_pos_kpc - star_pos_kpc
@@ -778,6 +776,9 @@ def main():
     fig.tight_layout()
     fig.savefig(args.output, dpi=200)
     print(f"Plot saved to {args.output}")
+
+    if not passed or T_i_marker:
+        sys.exit(1)
 
 
 if __name__ == "__main__":
