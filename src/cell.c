@@ -1970,19 +1970,11 @@ static int cell_check_grav_mesh_pairs_recursive(struct cell *ci,
           /* Can we use the mesh for this pair? */
           if (cell_can_use_mesh(e, cpj, cpk)) {
 
-            /* Atomically drift the multipole in cj if needs be. */
-            lock_lock(&cpj->grav.mlock);
-            if (cpj->grav.ti_old_multipole < e->ti_current)
-              cell_drift_multipole(cpj, e);
-            if (lock_unlock(&cpj->grav.mlock) != 0)
-              error("Impossible to unlock m-pole");
+            /* Atomically drift the multipole in cpj if needs be. */
+            cell_drift_multipole_if_needed(cpj, e);
 
-            /* Atomically drift the multipole in cj if needs be. */
-            lock_lock(&cpk->grav.mlock);
-            if (cpk->grav.ti_old_multipole < e->ti_current)
-              cell_drift_multipole(cpk, e);
-            if (lock_unlock(&cpk->grav.mlock) != 0)
-              error("Impossible to unlock m-pole");
+            /* Atomically drift the multipole in cpk if needs be. */
+            cell_drift_multipole_if_needed(cpk, e);
 
             /* Check if we can no longer use the mesh */
             if (cell_cant_use_mesh_anymore(e, cpj, cpk)) {
@@ -2027,19 +2019,11 @@ static int cell_check_grav_mesh_pairs_recursive(struct cell *ci,
           /* Can we use the mesh for this pair? */
           if (cell_can_use_mesh(e, cpi, cpj)) {
 
-            /* Atomically drift the multipole in ci if needs be. */
-            lock_lock(&cpi->grav.mlock);
-            if (cpi->grav.ti_old_multipole < e->ti_current)
-              cell_drift_multipole(cpi, e);
-            if (lock_unlock(&cpi->grav.mlock) != 0)
-              error("Impossible to unlock m-pole");
+            /* Atomically drift the multipole in cpi if needs be. */
+            cell_drift_multipole_if_needed(cpi, e);
 
-            /* Atomically drift the multipole in cj if needs be. */
-            lock_lock(&cpj->grav.mlock);
-            if (cpj->grav.ti_old_multipole < e->ti_current)
-              cell_drift_multipole(cpj, e);
-            if (lock_unlock(&cpj->grav.mlock) != 0)
-              error("Impossible to unlock m-pole");
+            /* Atomically drift the multipole in cpj if needs be. */
+            cell_drift_multipole_if_needed(cpj, e);
 
             /* Check if we can no longer use the mesh */
             if (cell_cant_use_mesh_anymore(e, cpi, cpj)) {

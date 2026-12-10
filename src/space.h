@@ -365,6 +365,9 @@ struct space {
   /*! Structure that stores the zoom regions properties. */
   struct zoom_region_properties *zoom_props;
 
+  /*! The cells with a gravity unskip flag to clear at the end of the unskip */
+  struct cell_grav_unskip_list *grav_unskip_flagged;
+
   /*! Have the top-level cells' time-steps been updated? */
   char *cells_top_updated;
 
