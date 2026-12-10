@@ -33,25 +33,27 @@ spending its photon budget on the closest not-yet-ionized,
 not-already-hot candidate first, until the budget runs out
 (Section~\ref{sec:photon-budget} gives the per-particle cost;
 Section~\ref{sec:angular-splitting} the boundary treatment that keeps
-the average ionized mass unbiased). This branch follows Hu et al.\ and
-Smith et al.\ in building directly on that scheme, with three
-deliberate departures from the printed FIRE-2 formula: the hydrogen
-atom count omits FIRE-2's $\mu$ factor (the mean molecular weight FIRE-2
-divides through by when converting a particle's mass to a hydrogen
-atom count), following Hu et al.\ and Smith et al., who instead use the
-bare $N_{H,b}=X_H m_b/m_p$ of Eq.~\ref{eq:recomb-cost} below (there is
-no room for $\mu$ in the underlying $\alpha_B n_e n_H
-V$ balance); $\beta$ is evaluated at the particle's own temperature
-rather than fixed at the papers' common $10^4\,$K reference
-(Section~\ref{sec:beta-temperature}); and the region stops growing at
-the search radius and the candidate gates of
+the average ionized mass unbiased).
+
+The model follows Hu et al.\ and Smith et al.\ in building directly on that
+scheme, with three deliberate departures from the printed FIRE-2 formula.
+First, the hydrogen atom count omits FIRE-2's $\mu$ factor (the mean molecular
+weight FIRE-2 divides through by when converting a particle's mass to a
+hydrogen atom count). This follows Hu et al.\ and Smith et al., who instead use
+the bare $N_{H,b}=X_H m_b/m_p$ of Eq.~\ref{eq:recomb-cost} below (there is no
+room for $\mu$ in the underlying $\alpha_B n_e n_H V$ balance). Second,
+$\beta$ is evaluated at the particle's own temperature rather than fixed at the
+papers' common $10^4\,$K reference (Section~\ref{sec:beta-temperature}). Third,
+the region stops growing at the search radius and the candidate gates of
 Section~\ref{sec:photon-budget}, not FIRE-2's domain edge or
-metagalactic-background cutoff. This branch also carries over Smith et
-al.'s angular (HEALPix) extension to the base FIRE-2 scheme, absent
-from Hu et al.'s purely spherical treatment: the budget can be split
-into directional cones (Section~\ref{sec:angular-splitting}) so a
-dense clump near the star cannot absorb photons earmarked for other
-directions, avoiding the mass-biasing a single shared budget produces.
+metagalactic-background cutoff.
+
+The model also carries over Smith et al.'s angular (HEALPix) extension to the
+base FIRE-2 scheme, absent from Hu et al.'s purely spherical treatment. The
+budget can be split into directional cones
+(Section~\ref{sec:angular-splitting}), so a dense clump near the star cannot
+absorb photons earmarked for other directions. This avoids the mass-biasing a
+single shared budget produces.
 
 \subsection{Photon budget and recombination cost}
 \label{sec:photon-budget}
@@ -124,13 +126,13 @@ test the photon budget as an instantaneous \emph{rate} comparison: at
 each pass, is the star's ionizing photon rate $\dot N_{\rm ion}$ still
 enough to cover the summed recombination rate,
 $\sum_b \Delta \dot N_b$ (Eq.~\ref{eq:recomb-cost}), of the gas it
-currently holds ionized? \swift instead advances against an
-\emph{integrated} budget: each pass, the star has
-$\dot N_{\rm ion}\,\Delta t_{\rm back}$ photons to spend over the
-interval $\Delta t_{\rm back}$ since its previous pass
-(Section~\ref{sec:angular-splitting}), and every candidate it
-considers is charged a number of atoms or electrons for that interval,
-not a rate. For a fresh candidate, that one-off claim cost is
+currently holds ionized?
+
+\swift instead advances against an \emph{integrated} budget. Each pass, the
+star has $\dot N_{\rm ion}\,\Delta t_{\rm back}$ photons to spend over the
+interval $\Delta t_{\rm back}$ (a time) since its previous pass
+(Section~\ref{sec:angular-splitting}). Every candidate it considers is charged
+a number of atoms or electrons for that interval, not a rate. For a fresh candidate, that one-off claim cost is
 Eq.~\ref{eq:recomb-cost}'s rate integrated over $\Delta t_{\rm back}$,
 plus a one-off cost to strip its still-neutral electrons:
 \begin{equation}
@@ -162,17 +164,19 @@ region, and Eq.~\ref{eq:implicit-growth} below follows
 directly from the star's photon budget above. Write $S$ for the
 number of atoms/electrons the star is currently paying to keep
 ionized. Over one pass, the star's $\dot N_{\rm ion}\,\Delta t_{\rm
-back}$ photons pay for exactly three things: stripping the $\Delta S$
-atoms newly claimed this pass (the $N_{HI,b}$ term of
-Eq.~\ref{eq:claim-cost}, summed over the newly-claimed particles,
-totals $\Delta S$); the recombinations those same $\Delta S$ atoms
-will need over the rest of the interval (the reserve term of
-Eq.~\ref{eq:claim-cost}, since each atom's own recombination rate is
-$1/t_{\rm rec}$, totals $\Delta t_{\rm back}\,\Delta S/t_{\rm rec}$);
-and the recombinations of the $S$ atoms already held ionized from
-previous passes (the maintenance charge above, $\Delta t_{\rm
-back}\,S/t_{\rm rec}$). Spending the whole budget on exactly these
-three terms,
+back}$ photons pay for exactly three things.
+\begin{itemize}
+  \item Stripping the $\Delta S$ atoms newly claimed this pass: the $N_{HI,b}$
+    term of Eq.~\ref{eq:claim-cost}, summed over the newly-claimed particles,
+    totals $\Delta S$.
+  \item The recombinations those same $\Delta S$ atoms will need over the rest
+    of the interval. Each atom's own recombination rate is $1/t_{\rm rec}$, so
+    the reserve term of Eq.~\ref{eq:claim-cost} totals
+    $\Delta t_{\rm back}\,\Delta S/t_{\rm rec}$.
+  \item The recombinations of the $S$ atoms already held ionized from previous
+    passes: the maintenance charge above, $\Delta t_{\rm back}\,S/t_{\rm rec}$.
+\end{itemize}
+Spending the whole budget on exactly these three terms,
 \[
   \dot N_{\rm ion}\,\Delta t_{\rm back} =
   \Delta S + \frac{\Delta t_{\rm back}}{t_{\rm rec}}\,\Delta S
@@ -358,13 +362,13 @@ range this model's own temperature floor
 ($\approx$8,600\,K at $Z=Z_\odot$ up to $\approx$47,500\,K at $Z=0$):
 \begin{center}
 \begin{tabular}{lr}
-  \hline
+  \toprule
   $T$ [K] & $\alpha_B(T)$ [cm$^3$ s$^{-1}$] \\
-  \hline
+  \midrule
   8,600 ($Z=Z_\odot$)  & $2.94\times10^{-13}$ \\
   20,000               & $1.43\times10^{-13}$ \\
   47,500 ($Z=0$)        & $6.42\times10^{-14}$ \\
-  \hline
+  \bottomrule
 \end{tabular}
 \end{center}
 $\alpha_B(T)$ falls by more than a factor of 4 across this range, so
@@ -521,17 +525,16 @@ To avoid a dense clump near a source absorbing a disproportionate
 share of the photon budget regardless of the small solid angle it
 subtends (``mass-biasing''), \code{HII\_angular\_nside} splits the
 budget into $N_{\rm pix} = 12\,{\rm nside}^2$ equal shares
-($\dot N_{\rm ion}/N_{\rm pix}$ each) and assigns each candidate
-particle to exactly one pixel (cone) by its direction from the star,
-hard assignment (no fractional overlap, matching both papers' own
-choice). \code{nside=0} degenerates to $N_{\rm pix}=1$, i.e.\ today's
-plain spherical behaviour. \code{nside} can be any non-negative
-integer: the HEALPix RING scheme, unlike NEST, has no power-of-2
-restriction; but the practical ceiling is memory, not geometry: each
-star carries a fixed-size per-pixel array sized at configure time by
-\code{--with-number-of-hii-angular-pixels} (default 12, i.e.\
-$\text{nside}\le1$); requesting more pixels than the build supports
-errors clearly at start-up rather than overflowing the array.
+($\dot N_{\rm ion}/N_{\rm pix}$ each). Each candidate particle is assigned to
+exactly one pixel (cone) by its direction from the star, a hard assignment (no
+fractional overlap, matching both papers' own choice). \code{nside=0}
+degenerates to $N_{\rm pix}=1$, i.e.\ the plain spherical behaviour.
+\code{nside} can be any non-negative integer: the HEALPix RING scheme, unlike
+NEST, has no power-of-2 restriction. The practical ceiling is memory, not
+geometry. Each star carries a fixed-size per-pixel array sized at configure
+time by \code{--with-number-of-hii-angular-pixels} (default 12, i.e.\
+$\text{nside}\le1$). Requesting more pixels than the build supports errors
+clearly at start-up rather than overflowing the array.
 
 \subsubsection{Uniform vs.\ Per-Cone Spending}
 
@@ -569,6 +572,7 @@ this pass issues. The star stores the age $a_{\rm iss}$ up to which its
 photons have been issued (\code{HII\_photons\_issued\_age}). A pass at
 age $a > a_{\rm iss}$ issues the photons of $[a_{\rm iss}, a]$, so
 $\Delta t_{\rm back} = a - a_{\rm iss}$, and sets $a_{\rm iss} = a$.
+
 Every instant of the star's life is then issued once, and the photons
 issued over its life are at most $\int \dot N_{\rm ion}\,{\rm d}t$ (the
 ceiling clamp and the passes in gas-free cells drop photons). A star whose
@@ -587,7 +591,9 @@ interval ($a \le a_{\rm iss}$, possible in
 step'', mode) has nothing to issue: it does not rebuild, and the region
 of the first pass stands. A pass of a star whose rate is still zero (the
 start-up step of a star in the initial conditions) issues nothing and
-does not rebuild either. The recombination costs of a pass (Eq.~\ref{eq:recomb-cost})
+does not rebuild either.
+
+The recombination costs of a pass (Eq.~\ref{eq:recomb-cost})
 are charged over the same $\Delta t_{\rm back}$, so the photons of an
 interval pay the recombinations of that interval. The lifetime of a tag
 is set instead by the gap since the star's previous pass, which the tag
@@ -633,7 +639,9 @@ unspent photons are kept per pixel and added to the next budget,
 \end{equation}
 where $N_{{\rm ion},p}^{\rm left}$ is the count pixel $p$ had at the end of
 the stopped pass. A carry is used once, and its tree reach is kept for the
-next coverage stop. At every coverage stop, the photons
+next coverage stop.
+
+At every coverage stop, the photons
 are kept only if the tree reach $w_{\rm level} + w_{\rm min}$ is larger than
 at the star's last coverage stop, whether that stop carried or released;
 $w_{\rm level}$ is the width of the \code{radiation\_level} cell. Otherwise
@@ -869,7 +877,9 @@ radius, unless the tries or the ceiling bind first. A stop on the tries or the
 ceiling asks for no wider tree and keeps no photons. A stop at the covered
 radius asks for a wider tree, and its photons follow the carry rule of
 Section~\ref{sec:budget-carry}. A one-probe stop is therefore always inside
-$r_{\rm cov}$. Its photons escape. A star nested in other regions whose front
+$r_{\rm cov}$. Its photons escape.
+
+A star nested in other regions whose front
 lies beyond $1.2\,f^{N_{\rm tries}} r_{\rm held}$ ($1.93\,r_{\rm held}$ with
 the defaults) stops on the tries, and its photons escape. The step log counts
 the coverage stops (carried and released passes, released photons, start radii
@@ -927,14 +937,13 @@ another cone is charged to that cone.
 
 The star's extent measure, $h_{\rm hii}$, is updated from this same
 pass: it is set to the largest $r$ among particles the star still
-actually holds after maintenance (tracked for every held particle
-regardless of whether its renewal was affordable this pass, so a
-shrinking region promptly shrinks $h_{\rm hii}$, and with it the
-search radius and locking footprint, for a star doing correspondingly
-less work), not the historical high-water mark of everything the star
-has ever claimed: see Section~\ref{sec:front-radius} for the
-distinct, historical-extent measure used to read out this model's
-region from the outside.
+actually holds after maintenance. The value is tracked for every held particle,
+whether or not its renewal was affordable this pass. A shrinking region
+therefore promptly shrinks $h_{\rm hii}$, and with it the search radius and
+locking footprint, for a star doing correspondingly less work. It is not the
+historical high-water mark of everything the star has ever claimed:
+Section~\ref{sec:front-radius} gives the distinct, historical-extent measure
+used to read out this model's region from the outside.
 
 Budget opening is Eq.~\ref{eq:budget-open}, plus the carry of
 Eq.~\eqref{eq:budget-carry} after a coverage stop
@@ -998,14 +1007,13 @@ single particle whose tag lapsed early and then advected outward for
 several dynamical times can dominate a plain maximum over ever-owned
 distances and inflate the reported extent, without any genuine coverage problem. The robust extent rule, a post-processing
 estimate made from snapshots that SWIFT does not compute, therefore does not
-take this maximum directly. It sorts ever-owned distances descending, estimates a local point
-spacing from the median gap among the outermost few percent of
-points, then walks inward from the largest distance and discards a
-point only while the gap to its next-lower neighbour exceeds several
-times that local spacing: an isolated advected straggler produces a
-gap an order of magnitude or more above the front's own natural
-surface roughness, so this stops at the first point that is not such
-an outlier. The true (unrejected) maximum is reported alongside
+take this maximum directly. It sorts ever-owned distances descending and
+estimates a local point spacing from the median gap among the outermost few
+percent of points. It then walks inward from the largest distance and discards
+a point only while the gap to its next-lower neighbour exceeds several times
+that local spacing. An isolated advected straggler produces a gap an order of
+magnitude or more above the front's own natural surface roughness, so the walk
+stops at the first point that is not such an outlier. The true (unrejected) maximum is reported alongside
 it as a secondary diagnostic.
 
 This robustness is also what makes the search-radius expansion

@@ -12,8 +12,7 @@ gas neighbouring the star. The two channels draw on \emph{different}
 integrals of the star's spectrum ($Q_H$ vs.\ $L_{\rm bol}$, see
 Section~\ref{sec:rp-vs-hii} below) and use the same SPH gather around
 the star, but are otherwise independent: a star can have one policy
-enabled without the other. Not yet covered anywhere else in this
-document; written up here for the first time.
+enabled without the other.
 
 \paragraph{Implementation.} The channel is the policy bit
 \code{radiation\_policy\_radiation\_pressure}
@@ -77,9 +76,8 @@ Two consequences worth keeping precise:
     \emph{thermal-pressure} contrast drives the D-type expansion.
     Radiation pressure drives expansion through \emph{direct momentum}
     deposition instead, no heating required.
-    \citet{KrumholzMatzner2009}, already cited above for the Tier-2
-    validation proposal, is literally a paper about comparing these
-    two channels: thermal-pressure-driven expansion dominates for the
+    \citet{KrumholzMatzner2009} compare these
+    two channels. Thermal-pressure-driven expansion dominates for the
     modest OB associations STARBENCH-style tests represent, while
     radiation pressure only becomes the dominant \emph{dynamical}
     driver for far more luminous, compact sources (starburst clusters,
@@ -108,20 +106,17 @@ IR by dust can scatter multiple times in an optically thick shell
 before escaping, boosting the momentum transfer by a further factor of
 $(1+\tau_{\rm IR})$ over a single scattering.
 
-\textbf{Citation confirmed, direct primary-source check.}
-This codebase's implementation is confirmed to be transcribed from
+\textbf{The source of the opacities.}
+This codebase's implementation is transcribed from
 \citet{Hopkins2020} (the FIRE-2 radiative-feedback methods paper,
 arXiv:1811.12462, distinct from the FIRE-2 numerics paper
-\citet{Hopkins2018} already cited elsewhere in this document). Fetched
-and grepped the full text directly: \citet{Hopkins2020}'s Appendix~A
-gives \textbf{exactly}
+\citet{Hopkins2018} already cited elsewhere in this document).
+Appendix~A of \citet{Hopkins2020} gives \textbf{exactly}
 $(\kappa_{\rm FUV},\kappa_{\rm NUV},\kappa_{\rm opt},\kappa_{\rm IR}) =
 (2000, 1800, 180, 10)\,(Z/Z_\odot)\,{\rm cm^2\,g^{-1}}$: this
 codebase's $\kappa_{\rm IR}=10\,{\rm cm^2\,g^{-1}}\,(Z/Z_\odot)$
 (Eq.~\ref{eq:rp-tauIR}) matches precisely, not just order-of-magnitude.
-\citet{Agertz2013}/\citet{Marinacci2019} remain plausible independent
-lineages sharing the same functional form but are no longer the
-open question: \citet{Hopkins2020} is confirmed as the actual source.
+\citet{Agertz2013}/\citet{Marinacci2019} share the same functional form.
 
 \textbf{The momentum-coupling factor.} \citet{Hopkins2020} \S4.4, footnote 16 (also
 \citealt{Hopkins2014}, Appendix~A) gives the full LEBRON momentum-coupling
@@ -130,7 +125,7 @@ $\tilde\tau = (1-e^{-\tau_{\rm single}})\,(1+\tau_{\rm eff,IR})$,
 \emph{not} simply $(1+\tau_{\rm IR})$ as it would be without the first factor.
 The $(1-e^{-\tau_{\rm single}})$ factor is the fraction of the
 \emph{input} (non-ionizing UV/optical) luminosity actually absorbed before
-reaching the dust that reprocesses it into the trapped IR term: the bare
+reaching the dust that reprocesses it into the trapped IR term. The bare
 $(1+\tau_{\rm IR})$ form implicitly assumes $\tau_{\rm single}\to\infty$ (full absorption),
 which only holds deep in a dense cloud, over-estimating direct/single-
 scattering radiation pressure at the production resolution this codebase
@@ -173,11 +168,11 @@ a metallicity-linear
 dust opacity of $10\,{\rm cm^2\,g^{-1}}$ at solar metallicity, a
 standard order-of-magnitude value for dust-processed IR opacity in this
 class of model. $Z$ here is \code{sp->feedback\_data.Z\_star}, the
-SPH-kernel-weighted gas metallicity at the star's own location
-(accumulated in the star density loop
+SPH-kernel-weighted gas metallicity at the star's own location. It is
+accumulated in the star density loop
 alongside $\nabla\rho_\star$ below, with the same kernel weight as the
-local density $\rho_\star$ and divided by it, so $Z_\star$ is the
-dimensionless kernel-weighted mean metallicity; only $\nabla\rho_\star$
+local density $\rho_\star$ and divided by it. $Z_\star$ is therefore the
+dimensionless kernel-weighted mean metallicity (only $\nabla\rho_\star$
 takes the $1/h^{d+1}$ factor; both are zero, not divided-by-zero,
 for a star with no gas neighbours this step, since
 \code{enrichment\_weight} being zero is checked before the divide).
@@ -230,7 +225,7 @@ makes $\ell_{\rm Sobolev}$ formally undefined (0/0); the code checks
 $|\nabla\rho_\star|>0$ explicitly and returns $h_\star\gamma_k$ directly
 in that case, rather than propagating a NaN.
 
-\textbf{Confirmed against the primary source.}
+\textbf{The primary source.}
 \citet{Hopkins2020} \S4.4 gives their own local column-density
 estimate as $\langle\Sigma\rangle \approx \rho\,[h + \rho/|\nabla\rho|]$,
 with $h=(m_i/\rho)^{1/3}$ the local resolution-element size,
@@ -301,10 +296,9 @@ flag \code{hit\_by\_radiation} is set at \code{radiation\_iact.h:233}.
 
 Eq.~\ref{eq:rp-momentum-rate}'s correctness in isolation (weight
 normalization, no missing/double-counted factor) is a formula-level
-question, covered by \code{testRadiationPressureFormula} (swift-gear's GEAR test suite) with no
-hydro involved. A separate, harder question is dynamical: does the
-momentum this formula injects actually drive the gas the way momentum-
-driven feedback theory predicts. \citet{KrumholzMatzner2009} give the
+question, independent of the hydrodynamics. A separate, harder question is dynamical. Does the
+momentum this formula injects drive the gas the way momentum-driven
+feedback theory predicts? \citet{KrumholzMatzner2009} give the
 self-similar solution for a momentum-conserving shell swept up by a
 constant momentum injection rate $\dot p = f_{\rm trap}L_{\rm bol}/c$ in a
 uniform ambient medium ($k_\rho=0$): their Eq.~11,

@@ -21,14 +21,14 @@ calculation is spread across potentially hundreds of small,
 independently-schedulable tasks that each touch only two specific
 cells.
 
-The radiation search does not work this way, for two reasons: (1) the
-relevant length scale, $h_{\rm hii}$, is not a fixed smoothing length
+The radiation search does not work this way, for two reasons. First, the
+relevant length scale, $h_{\rm hii}$ (a length), is not a fixed smoothing length
 but a search radius that grows dynamically over many of a star's own
 HII rebuild passes, so no single tree level is guaranteed to contain
-it; and (2) the
-consumption logic is inherently sequential and global to one star (a
+it. Second, the
+consumption logic is inherently sequential and global to one star: a
 star's photon budget must be spent in strict distance order across
-\emph{all} its candidates, not independently per cell-pair). So the
+\emph{all} its candidates, not independently per cell-pair. So the
 implementation splits the work into two different kinds of task:
 
 \begin{itemize}
@@ -94,10 +94,10 @@ a \code{radiation\_in} link.
 \textbf{Why an orphaned link cannot occur.} The run-time search
 (\code{runner\_dosub\_stars\_hii\_ionization\_feedback}) only ever
 reads \code{radiation\_level}'s \emph{own} link list, never descends
-into its children's links: if a cell held its own \code{radiation\_in}
+into its children's links. Suppose a cell held its own \code{radiation\_in}
 link while an ancestor was stamped as \code{radiation\_level} instead
 (e.g.\ from two neighbouring regions with \code{hydro.super} at
-different depths, as non-uniform density can produce), that link would
+different depths, as non-uniform density can produce). That link would
 become permanently invisible to the flat walk, a silent
 search-incompleteness bug rather than a crash. This is prevented by
 construction: \code{scheduler\_splittask\_radiation\_subgrid}
@@ -118,13 +118,13 @@ make\_extra\_radiationloop\_tasks\_mapper}
 (\code{engine\_maketasks.c:4281-4427}) creates the matching
 \code{radiation\_out} task and wires, via
 \code{engine\_radiation\_wire\_super\_deps}
-(\code{engine\_maketasks.c:4218-4239}, which recurses down to every
+(\code{engine\_maketasks.c:4218-4239}), the dependency chain shown in
+Figure~\ref{fig:dep-chain}. That function recurses down to every
 \code{hydro.super} beneath a coarse \code{radiation\_level} cell,
-visiting each disjoint subtree exactly once), the dependency chain
-shown in Figure~\ref{fig:dep-chain}: for every \code{hydro.super}
+visiting each disjoint subtree exactly once. For every \code{hydro.super}
 beneath $ci$/$cj$, its own drift/sort/cooling/feedback-ghost tasks all
-unlock \code{radiation\_in}, which feeds the single coarse-cell
-computation, which unlocks \code{radiation\_out}, which unlocks
+unlock \code{radiation\_in}. This feeds the single coarse-cell
+computation, which unlocks \code{radiation\_out}. That unlocks
 \code{stars\_out} on every \code{hydro.super} beneath $ci$/$cj$ (and,
 once, \code{timestep\_sync} at the main \code{super}, if that policy
 is active).
@@ -219,10 +219,10 @@ lock-order contention between neighbours is possible under load.
 Once \code{hii\_ionization\_feedback} actually runs
 (\code{runner\_do\_stars\_hii\_ionization\_feedback},
 \code{runner\_radiation\_feedback.c:473-514}), it manually recurses down
-\code{c->progeny} (mirroring what \code{scheduler\_splittasks}
+\code{c->progeny}. This mirrors what \code{scheduler\_splittasks}
 would have done for an ordinary task, but at run time inside a single
-task) until it reaches the ``Working Level'': a cell no smaller than
-needed to contain the current interaction limit: then hands off to
+task. The recursion stops at the ``Working Level'', a cell no smaller than
+needed to contain the current interaction limit. It then hands off to
 \code{runner\_dosub\_stars\_hii\_ionization\_feedback}
 (\code{runner\_radiation\_feedback.c:1529}).
 
@@ -331,8 +331,8 @@ permanently monopolizing it: that pixel's own budget exhausts quickly,
 but its now-dead candidates keep re-winning the nearest-distance
 ranking on every retry, burning out
 \code{HII\_max\_retry\_full\_buffer} re-finding the same dead pixel
-before the search ever reaches radius expansion: leaving a sparse
-pixel's budget completely unspent. All four
+before the search ever reaches radius expansion. A sparse
+pixel's budget would then stay completely unspent. All four
 \code{runner\_hii\_buffer\_insert} call sites (self, dopair-naive, and
 both branches of the sorted dopair) gate the insert on
 \code{feedback\_get\_star\_ionization\_rate(si, pixel) > 0.0}, so a
@@ -377,7 +377,10 @@ or misses it entirely and the cell is skipped
 (Fig.~\ref{fig:sorted-nonadjacent}). Face-sharing between the star's
 cell and the receiver never enters; the star's own cell contributes
 nothing but its position and drift slack: its sort arrays are never
-read.
+read. In the example of Fig.~\ref{fig:sorted-nonadjacent}(a), the star sits at
+$x=1.2$, \texttt{C} spans $[3,4]$, $R=2.1$ and $\Delta=0.05$, all in the
+length units of the figure axis. The window is $[-0.95, 3.35]$: exactly \texttt{C}'s ticks below
+$3.35$ are scanned, without \texttt{A} and \texttt{C} sharing a face.
 
 \begin{figure}
   \centering
@@ -385,12 +388,8 @@ read.
   \caption{Sorted scan against a non-adjacent receiver \texttt{C}. Sort
     entries and the star's projection $d_{i,\star}$ are coordinates on
     the same global axis, so only window/$d$-range overlap decides what
-    is scanned. Worked example (panel a): star at $x=1.2$, \texttt{C}
-    spanning $[3,4]$, $R = 2.1$, $\Delta = 0.05$ gives the window
-    $[-0.95, 3.35]$: exactly \texttt{C}'s ticks below $3.35$ are
-    scanned, without \texttt{A} and \texttt{C} sharing a face. Panel (b):
-    under periodic wrap the star is shifted by $-\vec{s}$ onto the
-    receiver's side before projecting.}
+    is scanned. Panel (a): worked example. Panel (b): periodic wrap shifts
+    the star by $-\vec{s}$ onto the receiver's side before projecting.}
   \label{fig:sorted-nonadjacent}
 \end{figure}
 
@@ -488,21 +487,26 @@ leaf's up-to-26 immediate neighbours: a cell two regions away is not
 filtered out, it is simply absent from \code{radiation\_in}, no edge
 in the graph reaches it, even where the search radius geometrically
 extends into it (Fig.~\ref{fig:stencil-gap}). Three guards bound how
-far this gap can matter: (1) the split-gate equation of
-Section~\ref{sec:not-regular} stops a region from splitting once its
-own $h_{\rm hii}$ grows large enough, which coarsens
-\code{radiation\_level} and folds the two-regions-away cell into the
-now-larger wired stencil; (2) the radiation-specific rebuild check of
-Section~\ref{sec:unskip} fires a whole-tree rebuild once the search
-reach plus accumulated drift exceeds \code{dmin}, re-levelling the
-stencil before the geometric gap can be exploited; (3) the in-pass
-clamp above, the covered radius of Eq.~\eqref{eq:hii-covered-radius},
-stops a single pass from probing past what the \emph{current} stencil
-can reach, so a pass never silently drops a candidate it can see
-geometrically but cannot walk to: the outer shell it cannot yet reach is
-left to a later pass, once a rebuild has widened the tree. The photons for
-it are carried to the next pass only if the tree reach grew since the
-star's last coverage stop, and are otherwise released as escaped.
+far this gap can matter.
+\begin{enumerate}
+  \item The split-gate equation of Section~\ref{sec:not-regular} stops a region
+    from splitting once its own $h_{\rm hii}$ grows large enough. This coarsens
+    \code{radiation\_level} and folds the two-regions-away cell into the
+    now-larger wired stencil.
+  \item The radiation-specific rebuild check of Section~\ref{sec:unskip} fires
+    a whole-tree rebuild once the search reach plus accumulated drift exceeds
+    \code{dmin}, re-levelling the stencil before the geometric gap can be
+    exploited.
+  \item The in-pass clamp above, the covered radius of
+    Eq.~\eqref{eq:hii-covered-radius}, stops a single pass from probing past
+    what the \emph{current} stencil can reach. A pass therefore never silently
+    drops a candidate it can see geometrically but cannot walk to. The outer
+    shell it cannot yet reach is left to a later pass, once a rebuild has
+    widened the tree.
+\end{enumerate}
+The photons for that outer shell are carried to the next pass only if the tree
+reach grew since the star's last coverage stop, and are otherwise released as
+escaped.
 
 \begin{figure}
   \centering
@@ -555,16 +559,17 @@ pre-existing ``must have at least 3 cells'' error. This is a
 catch: there is nothing left to miss once periodic wrap already covers
 the whole box.
 
-\subsubsection{Fix: Cap \texttt{h\_hii}'s Own Contribution to \texttt{h\_max}}
+\subsubsection{Capping \texttt{h\_hii}'s Own Contribution to \texttt{h\_max}}
 
 The cap is set
-at the value that would size cells down to exactly \code{cdim == 3}
-(\code{0.99 * dim\_min / (3 * kernel\_gamma * space\_stretch)}, the
-\code{0.99} matching \code{space.c}'s own \code{tol} margin against
-float-rounding at the boundary). \code{h\_hii} can still widen cells
-(coarsen \code{cdim}) toward full coverage at finer starting
+at the value that would size cells down to exactly \code{cdim == 3}. It is
+\code{0.99 * dim\_min / (3 * kernel\_gamma * space\_stretch)}. The
+\code{0.99} matches \code{space.c}'s own \code{tol} margin against
+float-rounding at the boundary. At finer starting
 configurations (\code{cdim >= 4}, where \code{max\_top\_level\_cells}
-is set higher); it just can never push \code{cdim} below the periodic
+is set higher), \code{h\_hii} can still widen cells
+(coarsen \code{cdim}) toward full coverage. It just can never push \code{cdim}
+below the periodic
 floor, since nothing is gained once coverage is already total there.
 Ordinary hydro/star \code{h\_max} growth is \emph{not} capped: that
 remains a genuine problem worth the existing error firing.
@@ -595,9 +600,9 @@ model must set explicitly.
 \begin{center}
 \small
 \begin{tabular}{@{}p{5.6cm}p{1.5cm}p{7.6cm}@{}}
-  \hline
+  \toprule
   Parameter key & Default & Role \\
-  \hline
+  \midrule
   \code{GEARFeedback:with\_photoionization} & 0 & master enable switch \\
   \code{GEARFeedback:HII\_min\_density\_Hpcm3} & 1.0 & candidate density gate (algorithm doc, \S\ref{sec:photon-budget}) \\
   \code{GEARFeedback:HII\_max\_age\_Myr} & 50.0 & star age past which it stops competing for budget \\
@@ -612,7 +617,7 @@ model must set explicitly.
   \code{Stars:HII\_radius\_expansion\_factor} & 1.1 & radius growth per expansion (\S\ref{sec:runtime}) \\
   \code{GEARFeedback:HII\_carry\_photons\_at\_coverage\_stop} & 1 & keep the unspent photons of a pass stopped at $r_{\rm cov}$ (algorithm doc, \S\ref{sec:budget-carry}) \\
   \code{Stars:min\_star\_timestep\_Myr} & $10^{-4}$ & generic star $dt$ floor, distinct from \code{HII\_rebuild\_floor\_Myr} \\
-  \hline
+  \bottomrule
 \end{tabular}
 \end{center}
 

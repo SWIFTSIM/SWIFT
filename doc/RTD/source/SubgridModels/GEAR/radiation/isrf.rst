@@ -14,19 +14,28 @@ Each star carries a band luminosity interpolated from the radiation datasets of 
 
 Injection alone illuminates only the stars' immediate neighbourhoods. Optionally (``GEARFeedback:ISRF_propagation: 1``), the light of each star is instead handed from particle to particle by a packet-hop transport: the light travels as packets of energy from one gas particle to the next, reaches gas beyond the source kernels at a finite speed and is shadowed by the gas in between. This is the only transport scheme of the module. The terms of the transport are explained in :ref:`gear_isrf_glossary`.
 
-The resulting per-particle field is handed to Grackle every step. The Lyman-Werner band alone sets the :math:`\mathrm{H}_2` photodissociation rate (Grackle mode 2 or 3, or geajay with an :math:`\mathrm{H}_2` network; see :ref:`gear_radiation`'s Grackle cooling mode paragraph). Photoelectric heating uses a different field, the Habing field :math:`G_0`. The Habing band spans 6 to 13.6 eV, so :math:`G_0` sums the PE and Lyman-Werner band energies. Lyman-Werner energy therefore still feeds photoelectric heating at every Grackle mode, including below mode 2.
+The resulting per-particle field is handed to the cooling library, Grackle or geajay, every step. The Lyman-Werner band alone sets the :math:`\mathrm{H}_2` photodissociation rate (see :ref:`gear_isrf_h2`). Photoelectric heating uses a different field, the Habing field :math:`G_0`. The Habing band spans 6 to 13.6 eV, so :math:`G_0` sums the PE and Lyman-Werner band energies. Lyman-Werner energy therefore feeds photoelectric heating even without an :math:`\mathrm{H}_2` network, for instance with ``grackle_1``. A ``grackle_0`` build stops at start-up with the module on.
 
 Working configurations are shipped in ``examples/SubgridTests/StellarFeedback/ISRF/``; each example directory carries its own README with its configure line, run command and check script.
 
 Configuring and compiling
 -------------------------
 
-The module is part of the GEAR feedback model and is coupled to Grackle, so a run needs at least:
+The module is part of the GEAR feedback model and is coupled to a cooling library, so a run needs at least:
 
 .. code:: bash
 
    ./configure --with-feedback=GEAR --with-chemistry=GEAR_10 --with-stars=GEAR \
                --with-cooling=grackle_2 --with-grackle=$GRACKLE_ROOT
+
+or, with the geajay library in place of Grackle:
+
+.. code:: bash
+
+   ./configure --with-feedback=GEAR --with-chemistry=GEAR_10 --with-stars=GEAR \
+               --with-cooling=geajay_2 --with-geajay=$GEAJAY_ROOT
+
+Give only one of ``--with-grackle`` and ``--with-geajay``: configure refuses both together.
 
 For the packet-hop transport (see below), add the HEALPix library (``--with-chealpix=<path>``, which can need CFITSIO; see :doc:`the compilation instructions </GettingStarted/compiling_code>`) and, optionally, the number of reception slots:
 
@@ -42,9 +51,9 @@ See :ref:`gear_radiation` for the per-band Grackle mode gating shared by every r
 
 .. _gear_isrf_geajay:
 
-**Running the ISRF with the geajay cooling.** The ISRF also runs with ``--with-cooling=geajay_N`` (``N`` from 0 to 3) and ``--with-geajay=<path>`` in place of Grackle. The field is the same: the sum of the PE and Lyman-Werner band energies in Habing units feeds the photoelectric heating and the dust chemistry, and the Lyman-Werner band alone feeds the :math:`\mathrm{H}_2` photodissociation rate. Points that differ from the Grackle cooling:
+**Running the ISRF with the geajay cooling.** The ISRF also runs with ``--with-cooling=geajay_N`` (``N`` from 0 to 4) and ``--with-geajay=<path>`` in place of Grackle. The field is the same: the sum of the PE and Lyman-Werner band energies in Habing units feeds the photoelectric heating and the dust chemistry, and the Lyman-Werner band alone feeds the :math:`\mathrm{H}_2` photodissociation rate. Points that differ from the Grackle cooling:
 
-- The run-time key ``GeajayCooling:primordial_chemistry_network`` (``tabulated``, ``H_He``, ``H_He_H2`` or ``H_He_H2_D``, or 0 to 3) selects the species that the solver follows. It cannot exceed the mode chosen at configure time. :math:`\mathrm{H}_2` photodissociation acts only with ``H_He_H2`` or above.
+- The run-time key ``GeajayCooling:primordial_chemistry_network`` selects the species that the solver follows: ``tabulated``, ``H_He``, ``H_He_H2``, ``H_He_H2_D`` or ``H_He_H2_D_ions`` (or the numbers 0 to 4, in this order). It cannot exceed the mode chosen at configure time, which is also its default. :math:`\mathrm{H}_2` photodissociation acts only with ``H_He_H2`` or above.
 - ``GEARFeedback:with_interstellar_radiation_field`` sets ``GeajayCooling:dust_model`` to ``basic``, whatever the parameter file says.
 - ``GeajayCooling:isrf_from_field`` is not needed with the ISRF on: the cooling always reads the field of the particle. With ``background_mode`` other than ``per_band``, a nonzero value stops the run at start-up.
 - **H2 self-shielding.** ``GeajayCooling:h2_self_shielding`` is required when the network tracks :math:`\mathrm{H}_2`, with or without the ISRF. It has no default. See :ref:`gear_isrf_h2_shielding`.
@@ -52,13 +61,23 @@ See :ref:`gear_radiation` for the per-band Grackle mode gating shared by every r
 
 .. _gear_isrf_h2_shielding:
 
-**H2 self-shielding with geajay.** ``GeajayCooling:h2_self_shielding`` takes one of these values:
+H2 self-shielding with geajay
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-- A length: ``kernel_radius`` (:math:`\gamma_K h`), ``kernel_diameter``, ``sobolev`` (:math:`\rho / |\nabla \rho|`, between :math:`h` / ``resolution_eta`` and :math:`\gamma_K h`), ``Jeans`` (local Jeans length) or ``hybrid_chimes``. One shielding factor acts on the background rate and on the light of the stars together.
+``GeajayCooling:h2_self_shielding`` takes one of these values:
+
+- A length: ``kernel_radius`` (:math:`\gamma_K h`), ``kernel_diameter``, ``sobolev`` (:math:`\rho / |\nabla \rho|`, between :math:`h` / ``resolution_eta`` and :math:`\gamma_K h`), ``Jeans`` (local Jeans length) or ``hybrid_chimes``. One shielding factor acts on the background rate and on the light of the stars together. ``sobolev`` needs the ``isrf`` or the ``sobolev`` part of ``--with-subgrid-radiation`` and a hydro scheme with a gradient loop.
 - ``none``: no :math:`\mathrm{H}_2` self-shielding. An illuminated cloud cannot keep its :math:`\mathrm{H}_2`. With the ISRF on, SWIFT prints a warning at start-up.
 - ``transported_column_background_<length or none>``: the :math:`\mathrm{H}_2` column that the light packets carry shields the light of the stars, and the :math:`\mathrm{H}_2` lines absorb light on that path. The named length shields the background, because the packets carry no column for light from outside the box. It needs ``ISRF_propagation: 1`` and an :math:`\mathrm{H}_2` network. It does not work with Grackle.
 
-``GEARFeedback:ISRF_cooling_field`` selects the field that the cooling reads:
+The ``hybrid_chimes`` length is the larger of the thermal and the turbulent Jeans column of the gas, divided by its hydrogen density and capped at a proper length. As in geajay, the column is also limited to :math:`10^{24}\,\mathrm{cm}^{-2}`, and it fades towards :math:`3.1 \times 10^{15}\,\mathrm{cm}^{-2}` in hot gas, between :math:`10^4` and :math:`10^5` K. Its keys are in ``GeajayCooling``. If ``h2_self_shielding`` names another choice, a key below set to a value other than its default stops the run. The keys are:
+
+- ``h2_hybrid_chimes_factor`` (default ``0.5``): factor applied to the Jeans column.
+- ``h2_hybrid_chimes_turbulent_velocity_km_per_s`` (default ``6``): turbulent velocity dispersion.
+- ``h2_hybrid_chimes_max_length_low_z_kpc`` (default ``50``) and ``h2_hybrid_chimes_max_length_high_z_kpc`` (default ``10``): cap of the length below and above the transition redshift.
+- ``h2_hybrid_chimes_transition_redshift`` (default ``7``).
+
+``GEARFeedback:ISRF_cooling_field`` selects the field that the cooling reads. It acts with either cooling library; the forms ``own_transmission`` and ``log_mean_transmission`` need the transported column, hence geajay.
 
 - ``kernel_mean``: the heating and the :math:`\mathrm{H}_2` rate use the mean field of the neighbours.
 - ``own_field``: the particle's own light replaces the mean. This changes the :math:`\mathrm{H}_2` rate, the photoelectric heating and the Lyman-Werner photon output. It needs ``ISRF_propagation: 1``.
@@ -66,6 +85,26 @@ See :ref:`gear_radiation` for the per-band Grackle mode gating shared by every r
 - ``log_mean_transmission``: as ``own_transmission``, with the log mean of the transmission of the lit neighbours. It needs the transported column and ``ISRF_packet_read_mean_time_Myr: 0``.
 
 The default is ``own_transmission`` with the transported column, else ``kernel_mean``. With the transported column we recommend ``own_transmission``.
+
+.. _gear_isrf_h2:
+
+The H2 channel
+--------------
+
+Lyman-Werner photons dissociate :math:`\mathrm{H}_2`. The rate per molecule that the module hands to the cooling library is
+
+.. math::
+
+   k_\mathrm{diss} = \frac{\sigma_{\mathrm{H}_2}}{\bar E_\mathrm{LW}} \, c \, \rho \, u_\mathrm{LW},
+
+with :math:`u_\mathrm{LW}` the Lyman-Werner energy per unit mass that the cooling reads (see ``ISRF_cooling_field`` above), :math:`\rho` the physical gas density, :math:`c` the speed of light and :math:`\sigma_{\mathrm{H}_2} / \bar E_\mathrm{LW} = 1.4425 \times 10^{-7}\,\mathrm{cm}^2\,\mathrm{erg}^{-1}`, the value for the `Draine (1978) <https://ui.adsabs.harvard.edu/abs/1978ApJS...36..595D>`_ field. The rate is zero unless the chemistry network tracks :math:`\mathrm{H}_2`: ``grackle_2``, ``grackle_3``, or a geajay network ``H_He_H2`` or above.
+
+- **Spectrum of the stars.** A star with a spectrum harder or softer than the Draine field dissociates more or less per unit Lyman-Werner energy. If the yields table has the ``L_LW_dissociating`` datasets, each star carries its own factor on the dissociation rate. ``GEARFeedback:ISRF_LW_population_dissociation`` (default ``1``) switches this on. With ``0``, or with a table without these datasets, every star uses the Draine value (SWIFT warns at start-up for such a table). The factor changes only the dissociation rate, not :math:`G_0` or the dust absorption. A table with these datasets must carry the attribute ``h2_dissociation_reference``, and SWIFT stops if it differs from its own constant.
+- **Self-shielding.** The lines of :math:`\mathrm{H}_2` absorb the light that would dissociate the molecules behind them. Both libraries multiply the rate by a shielding factor computed from a local :math:`\mathrm{H}_2` column, a number density times a length that you choose (``GrackleCooling:H2_self_shielding``, see :ref:`gear_isrf_grackle_coupling`, or ``GeajayCooling:h2_self_shielding``, see :ref:`gear_isrf_h2_shielding`). With geajay the column can instead travel with the light of the stars.
+
+.. note::
+
+   Grackle and geajay can shield differently for the same length. Both use the factor of `Wolcott-Green and Haiman (2019) <https://doi.org/10.1093/mnras/sty3280>`_. Grackle before version 3.4 gives it an :math:`\mathrm{H}_2` line width :math:`\sqrt{2}` times the thermal one, so it shields less, in cold gas mostly at columns near :math:`10^{15}` to :math:`10^{17}\,\mathrm{cm}^{-2}`. Version 3.4 and later use the thermal width. With ``Jeans``, every Grackle release up to 3.4.1 also uses twice the :math:`\mathrm{H}_2` column, so it shields more. geajay uses the thermal width and the actual column.
 
 Switching the module on
 -----------------------
@@ -77,7 +116,7 @@ A single parameter enables the module:
    GEARFeedback:
      with_interstellar_radiation_field: 1   # Master switch of the ISRF module
 
-This switch turns on both channels and forces the Grackle flags they need (the ISRF field, the dust chemistry, the photoelectric heating and, from ``grackle_2`` upwards, the radiative-transfer rate channel) on internally, so you do not set those yourself.
+This switch turns on both channels and forces on internally the cooling options they need, so you do not set those yourself. With Grackle these are the ISRF field, the dust chemistry, the photoelectric heating and, from ``grackle_2`` upwards, the radiative-transfer rate channel. With geajay these are the ISRF field, the basic dust model and, from ``geajay_2`` upwards, the radiative-transfer rate channel. The basic dust model turns on the photoelectric heating unless ``GeajayCooling:photoelectric_heating_model`` says otherwise; with ``none`` SWIFT warns.
 
 With ``with_interstellar_radiation_field: 1`` and everything else left at its default, stars illuminate their own kernels, the receiving gas is shielded by its own dust column, and no transport takes place. This is enough for the photoelectric heating channel in a well-resolved interstellar medium, and it is the cheapest configuration.
 
@@ -208,6 +247,8 @@ Limits
 
 The light moves at most at the chosen speed in the frame of the gas, and no faster than :math:`c`. The transport is a hop between neighbouring gas particles, not a ray trace. Light that crosses a region of few particles spreads laterally by the transmission cone, and each reception slot merges all the light that arrives from one cell of directions into one packet with one direction.
 
+.. _gear_isrf_grackle_coupling:
+
 Grackle coupling
 ----------------
 
@@ -254,6 +295,7 @@ The ISRF section of the ``GEARFeedback`` block, with every parameter at its defa
    GEARFeedback:
      with_interstellar_radiation_field: 0                    # Master switch of the ISRF module
      ISRF_propagation: 0                                     # Transport the light with the packet hop
+     ISRF_LW_population_dissociation: 1                      # Each star dissociates H2 with the factor of its own spectrum
      ISRF_cooling_field: kernel_mean                         # Field the cooling reads; the default is own_transmission with the transported column
      ISRF_dust_extinction_path: pair_separation              # Receiver-side dust column path mechanism
      ISRF_dust_extinction_path_in_kernel_radii: 1.0          # Path R in kernel support radii, constant_kernel_path only
@@ -276,6 +318,8 @@ and the recommended ``GrackleCooling`` entries for an ISRF run tracking :math:`\
      photoelectric_heating_efficiency: constant   # constant or wolfire1995
      local_dust_to_gas_ratio: -1                  # -1 uses Grackle's own default
      RT_H2_dissociation_rate_cgs: 0               # Keep at 0 in an ISRF run
+
+With geajay, set ``GeajayCooling:h2_self_shielding`` (required, no default) and leave ``GeajayCooling:rt_h2_dissociation_rate_per_s`` at 0: like the Grackle key, it is ignored while this module is on and :math:`\mathrm{H}_2` is tracked.
 
 Initial conditions
 ------------------
