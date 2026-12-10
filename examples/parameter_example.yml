@@ -1054,7 +1054,7 @@ GEARFeedback:
   imf_transition_metallicity: -5                           # Maximal metallicity ([Fe/H]) for a first star (0 to deactivate).
   discrete_yields: 0                                       # Should we use discrete yields or the IMF integrated one?
   elements: [Fe, Mg, O, S, Zn, Sr, Y, Ba, Eu]              # Elements to read in the yields table. The number of element should be one less than the number of elements (N) requested during the configuration (--with-chemistry=GEAR_N).
-  discrete_star_minimal_gravity_mass_Msun: 0.1             # Minimal gravity mass after a discrete star completely explodes. In M_sun. (Default: 0.1)
+  discrete_star_minimal_gravity_mass_Msun: 0.1             # Minimal gravity mass after a star completely explodes. A star left with less counts as completely exploded. In M_sun. (Default: 0.1)
   event_dt_floor_Myr: 0.01                                # Floor (Myr) on the time of a star to its first SNII or its death. Must exceed TimeIntegration:dt_min. (Default: 0.01)
 
   # Supernovae
