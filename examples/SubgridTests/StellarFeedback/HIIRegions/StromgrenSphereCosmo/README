@@ -10,7 +10,7 @@ Cosmological counterpart of `../StromgrenSphere/`: same homogeneous periodic box
 make -j
 ```
 
-The cooling mode is not critical for this test; any `--with-cooling=grackle_N` works. The `CFLAGS` forcing flag pins the ionized-gas temperature to a flat `T_i = 1e4 K`; the tier-1 identity comparison additionally requires the control `../StromgrenSphere` run to be built with the *same* flag and binary, since it compares the two runs directly.
+The cooling mode is not critical for this test; any `--with-cooling=grackle_N` works. The `CFLAGS` forcing flag pins the ionized-gas temperature to a flat `T_i = 1e4 K`. Both checks need it: the `tier=highz` band is computed at that temperature, and the tier-1 identity comparison additionally requires the control `../StromgrenSphere` run to be built with the *same* flag and binary, since it compares the two runs directly.
 
 # Run
 ```
@@ -19,7 +19,7 @@ tier=highz ./run.sh
 ```
 `tier=identity run_name=identity ./run.sh` / `tier=highz run_name=highz ./run.sh` move each tier's output into its own directory so both can be kept side by side.
 
-See `run.sh` for the other overridable variables (`n_threads`, `gas_density`, `gas_mass`, `star_mass`, `boxsize`; all PHYSICAL values at `a_begin`). The non-cosmological control for `tier=identity` is `../StromgrenSphere`, run
+See `run.sh` for the other overridable variables (`n_threads`, `gas_density`, `gas_mass`, `star_mass`, `boxsize`; all PHYSICAL values at `a_begin`; `seed` draws other gas particle positions). The non-cosmological control for `tier=identity` is `../StromgrenSphere`, run
 with the SAME binary and matching cadence/duration:
 ```
 cd ../StromgrenSphere && rebuild_time_myr=0.05 time_end=3.1e-3 dt_max=1.4747e-4 ./run.sh
@@ -34,4 +34,14 @@ python3 cosmo_stromgren_analytic_check.py -s 'highz/snap/snapshot_*.hdf5'
 ```
 `cosmo_identity_check.py` compares `tier=identity`'s simulated `r_hii(t)` against the control run's own: both converted from comoving to physical using each snapshot field's own `a-scale exponent` attribute.
 
-`cosmo_stromgren_analytic_check.py` compares `tier=highz` against the equilibrium Stromgren radius and Spitzer (1978) D-type expansion, the same physics as `../StromgrenSphere/stromgren_analytic_check.py`. `T_ionized` is measured from the run's own tagged gas; pass `--T-ionized-K` only to override it.
+`cosmo_stromgren_analytic_check.py` judges the HII region radius of `tier=highz` against an analytic pass band, in physical units. The lower edge is the Spitzer (1978) D-type radius and the upper edge the Hosokawa & Inutsuka (2006) radius, at the box's mean hydrogen density and at 1e4 K (`--T-ionized-K` if the build pins another temperature). Each edge is widened by:
+
+- 2 per cent, the agreement of the STARBENCH formula with high-resolution codes (Bisbas et al. 2015),
+- one `HII_rebuild_time_Myr` in time,
+- one mean gas particle spacing in radius,
+- a noise term for the random gas particle positions, from the number of particles inside the Stromgren radius.
+
+Snapshots are judged from 1 Myr, while the Spitzer radius is smaller than half the box and the star is active.
+
+## Reading the output
+The last lines give the smallest distance to the lower and upper edges, the mean offset from the Spitzer radius, and the verdict: `PASS` when at least 10 snapshots are judged and all lie inside the band, `FAIL` otherwise. `(T_i MISMATCH ...)` after the verdict means the run did not hold its ionized gas at the temperature of the band, so the verdict does not count. The figure `cosmo_stromgren_analytic_check.png` shows the radius, the Spitzer curve, the band and the judged window.
