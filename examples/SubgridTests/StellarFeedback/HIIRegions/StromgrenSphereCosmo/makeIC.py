@@ -43,10 +43,10 @@ GEAR's spart stores birth time and birth scale factor in the same union
 (src/stars/GEAR/stars_part.h) -- the "BirthTime" IC field (the only one
 ever read, regardless of cosmology; see stars_io.h) is that same memory.
 Under cosmology it must therefore hold the birth SCALE FACTOR, not a
-cosmic time: this script writes a_begin, so the star has age 0 at the
-run's start (src/stars/GEAR/stars.h: birth_scale_factor >= cosmo->a =>
-age = 0). At a_begin=1 (non-cosmological default) this is exactly 0,
-reproducing ../StromgrenSphere/makeIC.py.
+cosmic time: for a_begin < 1 this script writes a_begin, so the star has age 0
+at the run's start (src/stars/GEAR/stars.h: birth_scale_factor >= cosmo->a =>
+age = 0). At a_begin=1 (the non-cosmological default) the field is a birth
+time and the script writes 0, as ../StromgrenSphere/makeIC.py does.
 """
 
 import h5py
@@ -293,9 +293,10 @@ star_particle_type = np.ones(N_star) * star_type
 star_id = [N + N_star]
 
 # BirthTime doubles as the birth scale factor under cosmology (see the
-# module docstring) -- a_begin gives the star age 0 at the run's start.
-star_birth_time = np.ones(N_star) * a_begin
-print("Star birth time/scale factor (a_begin): {:.6f}".format(a_begin))
+# module docstring). Both values give the star age 0 at the run's start.
+birth = a_begin if a_begin < 1.0 else 0.0
+star_birth_time = np.ones(N_star) * birth
+print("Star birth time/scale factor: {:.6f}".format(birth))
 
 #####################
 # Finally write the ICs in the file
