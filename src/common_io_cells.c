@@ -218,6 +218,46 @@ long long IO_COUNT_PARTICLES_IN_ZOOM_TO_WRITE(neutrinos, neutrinos);
 #endif
 
 /**
+ * @brief Undo the zoom shift on a cell's particle envelope.
+ *
+ * The envelope is box wrapped to match the particle coordinates written to
+ * the snapshot. If the unshifted envelope straddles the box edge along an
+ * axis the particles wrap to both ends of the box, so the envelope along
+ * that axis is the whole box.
+ *
+ * @param count The number of particles in the envelope.
+ * @param min_pos The lower corner of the envelope (updated).
+ * @param max_pos The upper corner of the envelope (updated).
+ * @param shift The shift that was applied by the zoom code to the particles.
+ * @param dim The dimensions of the box.
+ */
+static void io_unshift_cell_envelope(const long long count, double min_pos[3],
+                                     double max_pos[3], const double shift[3],
+                                     const double dim[3]) {
+
+  /* Empty cells have no envelope */
+  if (count == 0) return;
+
+  for (int k = 0; k < 3; k++) {
+
+    /* Nothing to do without a shift */
+    if (shift[k] == 0.) continue;
+
+    const double lo = min_pos[k] - shift[k];
+    const double hi = max_pos[k] - shift[k];
+    const double image_lo = floor(lo / dim[k]);
+
+    if (image_lo == floor(hi / dim[k])) {
+      min_pos[k] = lo - image_lo * dim[k];
+      max_pos[k] = hi - image_lo * dim[k];
+    } else {
+      min_pos[k] = 0.;
+      max_pos[k] = dim[k];
+    }
+  }
+}
+
+/**
  * @brief Write a single rank 1 or rank 2 array to a hdf5 group.
  *
  * This creates a simple Nxdim array with a chunk size of 1024xdim.
@@ -479,6 +519,23 @@ void io_write_cell_offsets(hid_t h_grp, const int cdim[3], const double dim[3],
           &cells_top[i], subsample[swift_type_neutrino],
           subsample_fraction[swift_type_neutrino], snap_num,
           &min_nupart_pos[i * 3], &max_nupart_pos[i * 3]);
+
+      /* Undo the zoom shift on the particle envelopes */
+      io_unshift_cell_envelope(count_part[i], &min_part_pos[i * 3],
+                               &max_part_pos[i * 3], shift, dim);
+      io_unshift_cell_envelope(count_gpart[i], &min_gpart_pos[i * 3],
+                               &max_gpart_pos[i * 3], shift, dim);
+      io_unshift_cell_envelope(count_background_gpart[i],
+                               &min_gpart_background_pos[i * 3],
+                               &max_gpart_background_pos[i * 3], shift, dim);
+      io_unshift_cell_envelope(count_spart[i], &min_spart_pos[i * 3],
+                               &max_spart_pos[i * 3], shift, dim);
+      io_unshift_cell_envelope(count_bpart[i], &min_bpart_pos[i * 3],
+                               &max_bpart_pos[i * 3], shift, dim);
+      io_unshift_cell_envelope(count_sink[i], &min_sink_pos[i * 3],
+                               &max_sink_pos[i * 3], shift, dim);
+      io_unshift_cell_envelope(count_nupart[i], &min_nupart_pos[i * 3],
+                               &max_nupart_pos[i * 3], shift, dim);
 
       /* Offsets including the global offset of all particles on this MPI rank
        * Note that in the distributed case, the global offsets are 0 such that

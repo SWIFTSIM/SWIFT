@@ -1685,30 +1685,38 @@ int main(int argc, char *argv[]) {
 
   /* Time to dump zoom geometry diagnostics if requested. */
   if (with_zoom_geometry_dry_run) {
-    zoom_dump_geometry(&e);
 #ifdef WITH_MPI
-    if ((res = MPI_Finalize()) != MPI_SUCCESS)
-      error("call to MPI_Finalize failed with error %i.", res);
+    /* Split the space so the dumped cells carry their real rank. */
+    if (!restart) engine_split(&e, &initial_partition);
 #endif
+    zoom_dump_geometry(&e);
     if (myrank == 0)
       message(
           "Zoom geometry diagnostic files written. End of zoom "
           "geometry dry run.");
     engine_clean(&e, /*fof=*/0, /*restart=*/0);
     free(params);
+#ifdef WITH_MPI
+    /* MPI_Finalize must come last: engine_clean frees MPI types and comms. */
+    partition_clean(&initial_partition, &reparttype);
+    if ((res = MPI_Finalize()) != MPI_SUCCESS)
+      error("call to MPI_Finalize failed with error %i.", res);
+#endif
     return 0;
   }
 
   /* Time to say good-bye if this was not a serious run. */
   if (dry_run) {
-#ifdef WITH_MPI
-    if ((res = MPI_Finalize()) != MPI_SUCCESS)
-      error("call to MPI_Finalize failed with error %i.", res);
-#endif
     if (myrank == 0)
       message("Time integration ready to start. End of dry-run.");
     engine_clean(&e, /*fof=*/0, /*restart=*/0);
     free(params);
+#ifdef WITH_MPI
+    /* MPI_Finalize must come last: engine_clean frees MPI types and comms. */
+    partition_clean(&initial_partition, &reparttype);
+    if ((res = MPI_Finalize()) != MPI_SUCCESS)
+      error("call to MPI_Finalize failed with error %i.", res);
+#endif
     return 0;
   }
 
