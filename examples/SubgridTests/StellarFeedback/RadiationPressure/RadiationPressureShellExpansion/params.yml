@@ -19,22 +19,21 @@ Gravity:
   max_physical_baryon_softening: 0.005
   mesh_side_length:        32
 
-# Parameters governing the time integration -- long enough to track the
-# shell's dynamical response to radiation pressure (see README).
+# Parameters governing the time integration
 TimeIntegration:
   time_begin:        0.
-  time_end:          3.1e-3  # ~3 Myr
+  time_end:          5.1135e-4  # 0.5 Myr
   dt_min:            1e-12
-  dt_max:            1e-5  # ~0.0098 Myr
+  dt_max:            2e-6  # ~0.002 Myr
 
 # Parameters governing the snapshots
 Snapshots:
   subdir: snap
   basename:   snapshot
   time_first: 0.0
-  delta_time: 5e-5  # ~62 snapshots over the run
+  delta_time: 2.55675e-5  # 0.025 Myr
   recording_triggers_sink:   [-1, -1, -1]
-  compression: 9
+  compression: 4
 
 Scheduler:
   cell_extra_gparts: 10
@@ -58,11 +57,16 @@ SPH:
   resolution_eta:        1.2348
   CFL_condition:         0.1
   minimal_temperature:   1
-  initial_temperature:   1000
+  # Strong artificial viscosity adds outward momentum to a spherical shell.
+  viscosity_alpha_max:   0.1
+
+# Isothermal gas, sound speed sqrt((2/3) u) = 0.2 km/s, far below the shell speed.
+EoS:
+  isothermal_internal_energy: 0.06  # (km/s)^2
 
 # Cooling with Grackle 3.0 -- present for parser completeness; never invoked
 # since run.sh does not pass --cooling (this test isolates radiation pressure
-# from photoionization/thermal effects, see README).
+# from photoionization and thermal effects).
 GrackleCooling:
   # Core Grackle settings. Each optional key states its parser default.
   cloudy_table: CloudyData_UVB=HM2012.h5        # Cloudy table file (required)
@@ -104,7 +108,7 @@ GrackleCooling:
 GEARChemistry:
   # Solar (Z/Zsun=1), not the Z=0 the other StromgrenSphere* examples use --
   # this test needs a non-negligible IR opacity kappa_IR=10 cm^2/g*(Z/Zsun)
-  # (Eq. rp-tauIR) to actually exercise the (1+tau_IR) term (see README).
+  # (Eq. rp-tauIR) to actually exercise the (1+tau_IR) term.
   initial_metallicity: 1
   scale_initial_metallicity: 1
   diffusion_coefficient: 1e-3  # Coefficient for the diffusion (see Shen et al. 2010; differs by gamma^2 due to h^2). (Default: 1e-3)
@@ -133,7 +137,7 @@ GEARFeedback:
 Stars:
   timestep_age_threshold_unlimited_Myr: 11.
   timestep_age_threshold_Myr:           7.
-  max_timestep_young_Myr:               0.1
+  max_timestep_young_Myr:               0.001  # A push leads the gas by at most one star step
   max_timestep_old_Myr:                 1
   min_star_timestep_Myr: 1e-4     # Floor (in Myr) on the gas CFL term of the star time-step. (Default: 0.01)
   # Photoionization is off in this example (see GEARFeedback above), so this
