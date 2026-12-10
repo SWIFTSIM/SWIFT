@@ -3084,6 +3084,9 @@ case "$with_feedback" in
    AGORA)
       AC_DEFINE([FEEDBACK_AGORA], [1], [AGORA stellar feedback and evolution model])
       with_feedback_name="AGORA"
+      if test "$with_stars" != "GEAR"; then
+         AC_MSG_ERROR([--with-feedback=AGORA requires --with-stars=GEAR])
+      fi
    ;;
    none)
       AC_DEFINE([FEEDBACK_NONE], [1], [No feedback])
