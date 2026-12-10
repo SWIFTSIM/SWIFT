@@ -77,9 +77,9 @@ Two consequences worth keeping precise:
     \emph{thermal-pressure} contrast drives the D-type expansion.
     Radiation pressure drives expansion through \emph{direct momentum}
     deposition instead, no heating required.
-    \citet{KrumholzMatzner2009}, already cited above for the Tier-2
-    validation proposal, is literally a paper about comparing these
-    two channels: thermal-pressure-driven expansion dominates for the
+    \citet{KrumholzMatzner2009}, whose momentum-driven shell is the
+    reference of Section~\ref{sec:rp-shell-momentum}, is literally a paper
+    about comparing these two channels: thermal-pressure-driven expansion dominates for the
     modest OB associations STARBENCH-style tests represent, while
     radiation pressure only becomes the dominant \emph{dynamical}
     driver for far more luminous, compact sources (starburst clusters,
@@ -295,8 +295,8 @@ momentum fields are \code{src/feedback/GEAR\_thermal/feedback\_struct.h:976}
 in \code{feedback\_update\_part\_radiation} (\code{radiation\_iact.h:454-469}). The
 flag \code{hit\_by\_radiation} is set at \code{radiation\_iact.h:233}.
 
-\subsection{Tier 2: dynamical shell-expansion validation}
-\label{sec:rp-shell-tier2}
+\subsection{Dynamical validation: momentum of the swept-up shell}
+\label{sec:rp-shell-momentum}
 
 Eq.~\ref{eq:rp-momentum-rate}'s correctness in isolation (weight
 normalization, no missing/double-counted factor) is a formula-level

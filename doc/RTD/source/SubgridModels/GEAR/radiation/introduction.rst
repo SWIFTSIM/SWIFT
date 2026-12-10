@@ -90,7 +90,7 @@ Each channel has its own worked examples under ``examples/SubgridTests/StellarFe
 The ``--gear`` shortcut expands to exactly ``--hydro --limiter --sync --self-gravity --stars --star-formation --cooling --feedback``; note that it does not add ``--sinks``, so a run that also wants sink particles needs that flag on top. Each shipped example's own ``run.sh`` adjusts the flag set to its own setup (some also drop gravity in favour of ``--external-gravity``, or leave out cooling to isolate one channel); see the example's README for the exact flags it uses.
 
 - ``HIIRegions/Starbench`` is a good place to start with photoionization: a single ionizing source, checked against the STARBENCH D-type expansion solution of Bisbas et al. (2015). ``HIIRegions/StromgrenSphere`` is a simpler setup with the same geometry, but its own README states that it exists to exercise the search-radius/rebuild-cadence machinery rather than to reproduce a published result.
-- ``RadiationPressure/RadiationPressureShellExpansion`` exercises the radiation-pressure channel on an expanding shell, checked against the analytic solution of Krumholz and Matzner (2009).
+- ``RadiationPressure/RadiationPressureShellExpansion`` exercises the radiation-pressure channel on an expanding shell: the radial momentum of the gas is checked against the momentum-driven thin shell of Krumholz and Matzner (2009), with infrared trapping.
 - ``ISRF/ISRFPhotoelectricHeating`` is the simplest ISRF setup: photoelectric heating from a single star, no propagation. If you specifically want to check :math:`\mathrm{H}_2` photodissociation, use ``ISRF/ISRFH2Photodissociation`` instead.
 
 The full set under ``HIIRegions/`` and ``ISRF/`` covers more specific behaviour, one aspect per directory.
