@@ -259,6 +259,25 @@ temperature fit]{Hopkins2023}:
 Neither Hu et al.\ nor Smith et al.\ have a metallicity-dependent floor
 at all: both simply clamp ionized gas to a flat $10^4\,$K.
 
+\paragraph{Limit: low-metallicity gas is held far above $10^4\,$K.} For
+$Z < 10^{-3}Z_\odot$ ($Z_\odot = 0.02$ in the code), Eq.~\ref{eq:tcollisional}
+gives $66\,200\,$K, and the smaller term of Eq.~\ref{eq:floor} is
+$\Delta u_{\rm ionized}$ once the mean molecular weight $\mu$ of the gas is
+below about $0.83$, as it is for ionized gas. At a hydrogen mass fraction
+$X_H = 0.76$ it is
+$X_H E_{\rm ion}/m_p \approx 9.9\times10^{12}\,$erg/g, which does not depend on
+$\mu$. The temperature read from it does:
+$T = \tfrac{2}{3}\,\mu\, m_p\, \Delta u_{\rm ionized}/k_B$ is about
+$47\,000\,$K for $\mu = 0.588$ (helium fully ionized) and $50\,600\,$K for
+$\mu = 0.633$ (helium neutral). At and above $Z = 10^{-3}Z_\odot$,
+$T_{\rm collisional}$ is at most about $25\,300\,$K and sets the floor, so the
+held temperature jumps at that metallicity. The case-B recombination
+coefficient at $47\,000\,$K is about four times lower than at $10^4\,$K, so at
+the same density a given photon rate holds about four times more of this gas in
+balance. The temperature is a design choice of the model, which does not fix
+ionized gas at $10^4\,$K. The limit applies to the flag-and-floor mode only: the rate-coupled mode (Section~\ref{sec:rate-coupled})
+forces no energy.
+
 \paragraph{Implementation.} The floor is set in \code{cooling\_ionize\_part\_subgrid}
 (\code{src/cooling/radiation\_rates\_to\_chemistry.h:90-153}), called from the
 cooling task.
@@ -734,11 +753,24 @@ interval to $t_{\rm rec}$.
 \label{sec:persistence}
 
 A tagged particle stays flagged (and re-floored, per
-Eq.~\ref{eq:floor}, every step) until
-\texttt{end\_time = tag\_time\allowbreak{} +
-GEARFeedback:HII\_rebuild\_time\_Myr}, at which
-point it is unflagged and becomes eligible to compete for budget again
-on the star's next rebuild pass. Each star's rebuild is scheduled
+Eq.~\ref{eq:floor}, every step) until the end time of its tag,
+\begin{equation}
+  t_{\rm end} = t_{\rm pass} + 2\,\Delta t_{\rm tag}, \qquad
+  \Delta t_{\rm tag} = \min\left[\max\left(\Delta t_{\rm gap},\,
+  \Delta t_{\rm reb}\right),\, 2\,\Delta t_{\rm nom}\right],
+  \label{eq:hii-tag-end}
+\end{equation}
+where $t_{\rm pass}$ is the time of the pass that claimed or last renewed the
+particle, and $\Delta t_{\rm gap}$ is the time since the star's previous pass,
+at least $\Delta t_{\rm floor}$
+(\code{GEARFeedback:HII\_rebuild\_floor\_Myr}). $\Delta t_{\rm reb}$ is the
+step of the rebuild time bin, the largest power-of-two time step not above
+\code{GEARFeedback:HII\_rebuild\_time\_Myr}, and zero when that parameter is
+zero or negative. $\Delta t_{\rm nom}$ is the parameter itself, or, when it is
+zero or negative, the larger of the star's step and $\Delta t_{\rm floor}$. The
+first cooling call of the particle at or after $t_{\rm end}$ unflags it, and it
+becomes eligible to compete for budget again on the star's next rebuild pass.
+Each star's rebuild is scheduled
 independently off its own age and its own last-rebuild time; there is no cross-star coordination or
 deliberate synchronous/asynchronous toggle like the one
 \citet{Smith2021} implemented (they found no difference between the
@@ -749,6 +781,35 @@ they are identical, not because the code enforces it.
 \code{feedback\_will\_do\_HII\_ionization}
 (\code{src/feedback/GEAR/feedback\_common.c:438-513}), from
 \code{HII\_rebuild\_time} at lines 451-486.
+
+\paragraph{Limit: the end time of a tag falls on a pass.} In a step, the
+cooling of a gas particle runs before the HII pass of its star, and both read
+the same time. Cooling clears a tag when that time is at or after
+$t_{\rm end}$. Without cosmology, the passes of a star with a positive rebuild
+time are equally spaced, by $\Delta t_{\rm reb}$. A tag renewed at pass $n$
+then has $t_{\rm end}$ at the time $t_{n+2}$ of pass $n+2$, apart from the
+rounding of double-precision arithmetic. Suppose that pass $n+1$ does not
+renew the tag, and that the particle is active in the step of pass $n+2$. If
+$t_{\rm end}$ is equal to $t_{n+2}$ or just before it, the cooling of that
+step clears the tag before pass $n+2$ can renew it. If $t_{\rm end}$ is just
+after $t_{n+2}$, the tag survives that cooling, and it is lost only if pass
+$n+2$ does not renew it either. An edge tag is therefore lost after one missed
+renewal at some passes and after two at others, and the rounding decides which.
+A lost renewal roll (below) ends a tag at once. A cleared tag returns only if
+a later pass claims the particle again. With cosmology the passes are not
+equally spaced in time, and this argument does not apply.
+
+\paragraph{Implementation.} The end time is
+\code{feedback\_hii\_tag\_end\_time}
+(\code{src/feedback/GEAR/feedback\_common.c:734-737}). The interval is
+\code{radiation\_hii\_tag\_interval}
+(\code{src/feedback/GEAR/radiation\_hii.h:301-305}). The expiry test is in
+\code{cooling\_ionize\_part\_subgrid}
+(\code{src/cooling/radiation\_rates\_to\_chemistry.h:146}), or, for a
+rate-coupled tag, in \code{cooling\_expire\_rate\_coupled\_tag\_subgrid}
+(\code{:374}). The cooling tasks
+run before the radiation tasks of the stars
+(\code{src/engine\_maketasks.c:4236-4237} and \code{:4337-4338}).
 
 \subsubsection{Time Step of Freshly Claimed Gas}
 
