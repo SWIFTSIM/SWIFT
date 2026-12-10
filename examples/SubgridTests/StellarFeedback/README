@@ -33,8 +33,6 @@ No shipped example yet.
 | `Hu2017` | Four co-located sources in a dense uniform medium (Hu et al. 2017, MNRAS 471, 2151, Appendix A; the same test appears in Smith et al. 2021). Also the setup used for cadence studies. |
 | `ClumpSmith2021` | Erosion of a dense clump by a nearby source (Smith et al. 2021, MNRAS 506, 3882, Fig. 2). Ships matrix-analysis scripts as well as a single-run one. |
 | `StromgrenSphereCosmo` | The `StromgrenSphere` box with cosmology enabled: an identity tier at a ~ 1 that must reproduce the non-cosmological result, and a high-redshift tier checked against the analytic formulas at the instantaneous physical density. |
-| `TaskGraphPair` | A source whose region spans a pair of top-level cells, exercising the neighbour search across a cell boundary. No analytic reference; correct means reaching `time_end` with no error. |
-| `TaskGraphCluster` | Many co-located sources competing for gas in the same region, exercising the locking in the star loops. No analytic reference; correct means reaching `time_end` with no error. |
 
 `Starbench`, `Hu2017`, and `ClumpSmith2021` need `--with-cooling=grackle_1`:
 at mode 1 and above the photon budget is priced against the neutral
