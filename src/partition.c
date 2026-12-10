@@ -412,9 +412,41 @@ void partition_initial_partition(struct partition *initial_partition,
     error("Initial partition failed, not all nodes have cells");
   }
 
-  if (s->e->verbose)
+  if (s->e->verbose) {
+    if (nodeID == 0) partition_report_cells(s, nr_nodes);
     message("took %.3f %s.", clocks_from_ticks(getticks() - tic),
             clocks_getunit());
+  }
+}
+
+/**
+ * @brief Report the spread of the top-level cells over the ranks.
+ *
+ * All ranks hold the same cell to rank assignment, so this is only meant to
+ * be called by one of them. As the top-level cells all have the same volume
+ * this also describes the volume covered by each rank.
+ *
+ * @param s the space of cells.
+ * @param nr_nodes the number of MPI ranks.
+ */
+void partition_report_cells(const struct space *s, int nr_nodes) {
+
+  int *counts = NULL;
+  if ((counts = (int *)calloc(nr_nodes, sizeof(int))) == NULL)
+    error("Failed to allocate cell counts");
+  for (int k = 0; k < s->nr_cells; k++) counts[s->cells_top[k].nodeID]++;
+
+  int min = s->nr_cells;
+  int max = 0;
+  for (int i = 0; i < nr_nodes; i++) {
+    if (counts[i] < min) min = counts[i];
+    if (counts[i] > max) max = counts[i];
+  }
+  free(counts);
+
+  const double mean = (double)s->nr_cells / (double)nr_nodes;
+  message("top-level cells per rank: min %d, max %d, mean %.1f, max/mean %.3f",
+          min, max, mean, (double)max / mean);
 }
 
 /**

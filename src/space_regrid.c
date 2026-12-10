@@ -365,8 +365,10 @@ void space_regrid(struct space *s, int verbose) {
 #else
         initial_partition.type = INITPART_VECTORIZE;
 #endif
-        /* Keep balancing the volume if that was requested (this struct is
-         * otherwise uninitialised). */
+        /* Use the same METIS settings as the repartitioning, including the
+         * volume balancing if that was requested. */
+        initial_partition.usemetis = s->e->reparttype->usemetis;
+        initial_partition.metis_seed = s->e->reparttype->metis_seed;
         initial_partition.volume_weights = s->e->reparttype->volume_weights;
         initial_partition.volume_imbalance = s->e->reparttype->volume_imbalance;
         partition_initial_partition(&initial_partition, s->e->nodeID,

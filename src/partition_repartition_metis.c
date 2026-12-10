@@ -655,9 +655,11 @@ void partition_repartition(struct repartition *reparttype, int nodeID,
     error("Impossible repartition type");
   }
 
-  if (s->e->verbose)
+  if (s->e->verbose) {
+    if (nodeID == 0) partition_report_cells(s, nr_nodes);
     message("took %.3f %s.", clocks_from_ticks(getticks() - tic),
             clocks_getunit());
+  }
 #else
   error("SWIFT was not compiled with METIS or ParMETIS support.");
 #endif
