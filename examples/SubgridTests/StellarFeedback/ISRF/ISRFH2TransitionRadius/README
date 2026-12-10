@@ -1,0 +1,53 @@
+# Intro
+One 29.7 Msun star in a uniform, periodic box of gas with `n_H = 1000 cm^-3` and a dust-to-gas ratio
+of the Milky Way. The gas starts atomic and forms H2 on dust, while the star's Lyman-Werner light
+destroys it. The H2 lines absorb that light along its path
+(`GeajayCooling:h2_self_shielding: transported_column_background_Jeans`). The result is a transition
+radius, inside which the hydrogen is atomic and outside which it is mostly molecular. The check reads
+the radius where half of the hydrogen is in H2 and compares it with an offline solution along one
+straight ray from the star.
+
+## Resolution
+32^3 gas particles of 0.03825 Msun in a 3.38 pc box (smoothing length 0.13 pc).
+
+## What is held fixed
+The internal energy of the gas is held (`with_radiative_cooling: 0`). The run has no
+photoionization, winds, supernovae or UV background. H2 dissociation per unit Lyman-Werner energy
+does not depend on the star (`ISRF_LW_population_dissociation: 0`).
+
+# Configure
+```
+./configure --with-chemistry=GEAR_10 --with-feedback=GEAR --with-cooling=geajay_3 --with-stars=GEAR --with-sink=GEAR --with-star-formation=GEAR --with-tracers=GEAR --with-kernel=wendland-C2 --with-geajay=path/to/geajay --with-chealpix=path/to/chealpix
+make -j
+```
+The check needs Python with numpy, scipy, h5py and matplotlib.
+
+# Run
+```
+./run.sh                      # the run (3 Myr, a few minutes on 8 threads), then the check
+h2_shielding=Jeans ./run.sh   # for comparison: no transported column, local Jeans length column
+```
+`n_threads` overrides the number of threads. The bar is built to fail the Jeans length run (exit status 1).
+
+# Checking
+`./run.sh` ends with `checkH2TransitionRadius.py`. To repeat it:
+```
+python3 checkH2TransitionRadius.py . --geajay-lib path/to/geajay/lib/libgeajay.so
+```
+It reads `used_parameters.yml` and the snapshots from 2.45 to 2.75 Myr. For each, it prints the radius
+where `2 n_H2 / n_H = 0.5` for the run (median in shells), for the straight-ray reference and for the
+same solution with the local Jeans length column. The figure `h2_transition_radius.png` shows the three
+profiles.
+
+The reference takes from the run the gas density, the temperature of the atomic gas, the initial H2
+fraction and the star's luminosities. It computes the light as a point source behind dust, sums the H2
+column along the ray and evolves H2 in time. It shares with the code the shielding function of
+Wolcott-Green and Haiman (2019), the H2 formation rate of Omukai (2000), the H2 dissociation rate per
+unit Lyman-Werner energy, the dust cross-sections and the dust temperature routine of geajay.
+
+The bar: the run must be closer to the reference than the Jeans length column is, by more than
+0.010 dex in the radius (radii closer than this are counted as a tie). The shift against a
+reference that uses the Lyman-Werner light stored by the run is printed too, and is not scored.
+
+The exit status is 0 for a pass, 1 for a failed bar, 2 for a missing input, 3 for a value that is not
+finite and 4 for a run that cannot be judged.
