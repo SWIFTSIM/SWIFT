@@ -206,7 +206,7 @@ The first two parameters relate to the quantity of energy injected and are avail
   
 * ``elements`` is the list of yields to read from the tables. The number of elements is specified at compile time  ``(--with-chemistry=GEAR_N)``
 
-* ``discrete_star_minimal_gravity_mass_Msun``: Minimal gravity mass in solar masses after a discrete star completely explodes. Default: 0.1
+* ``discrete_star_minimal_gravity_mass_Msun``: Minimal gravity mass in solar masses after a star completely explodes. A star left with less counts as completely exploded. Default: 0.1
 
 * ``GEARSupernovaeII:interpolation_size`` is the number of elements to keep in the interpolation of the data.
 
