@@ -439,17 +439,12 @@ struct radiation {
           tabulated mass, from pychem's "Integrated_MeanPhotonEnergyLW"
           dataset. In cgs erg, like #raw.mean_photon_energy_lw.
 
-          Unlike every other "Integrated_*" dataset this is INTENSIVE, not
-          per Msun of stars formed: it is the ratio
-          Integrated_L_LW/Integrated_Q_LW of two cumulative integrals, so
-          it must not be rescaled by a star particle's birth mass. It is
-          also not a cumulative quantity a consumer may difference across
-          a mass window: a difference of two ratios is not the ratio over
-          the window, and pychem does not export Integrated_Q_LW, so no
-          window mean is recoverable. Only the [mass_min, m] value the
-          dataset itself tabulates is meaningful. Stored logged, unlike
-          the linear "Integrated_*" fields above, because it is read as a
-          value at a single mass rather than as a difference. */
+          Unlike the other "Integrated_*" datasets this is INTENSIVE, the
+          ratio Integrated_L_LW/Integrated_Q_LW of two cumulative integrals:
+          never rescale it by birth mass. A difference of two ratios is not
+          the ratio over a mass window, and without Integrated_Q_LW (not
+          exported) no window mean is recoverable. So it is read at a single
+          mass and stored logged, unlike the linear "Integrated_*" above. */
       struct interpolation_1d mean_photon_energy_lw;
 
       /*! #mean_photon_energy_lw, mass x metallicity variant. */
@@ -503,12 +498,10 @@ struct radiation {
 
   /*! Is the local Lyman-Werner/PE feedback
       (GEARFeedback:with_interstellar_radiation_field) on? Set in
-      radiation_init(), before radiation_read_data() is
-      called: the latter requires L_PE/L_LW/Integrated_L_PE/
-      Integrated_L_LW in the table whenever this is set (error() otherwise;
-      no Teff-based fallback). Persists across restart as a plain scalar
-      (#radiation_dump/#radiation_restore), since params is NULL on
-      restart. */
+      radiation_init() before radiation_read_data(), which then requires
+      L_PE/L_LW/Integrated_L_PE/Integrated_L_LW in the table. Kept across
+      restart by #radiation_dump/#radiation_restore, since params is NULL
+      then. */
   char with_ISRF;
 
   /*! Does the loaded table carry a "Teff" dataset? File-derived like

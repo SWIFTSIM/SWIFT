@@ -212,24 +212,18 @@ void feedback_will_do_feedback(
   sp->feedback_data.supernovae.energy_ejected = 0;
   sp->feedback_data.winds.energy_ejected = 0;
 
-  /* The ejected masses are a per-step budget, exactly like the energies
-     above: whatever is left here is what the next step's feedback loops
-     hand to the gas. The stellar evolution below only ever writes them on a
-     step that actually ejects, and it returns early for a star that is
-     already dead, so without this reset a dead star would keep offering its
-     last ejection to the gas on every later step. */
+  /* A per-step budget like the energies above. The stellar evolution writes it
+     only on a step that ejects, so a dead star would otherwise offer its last
+     ejection to the gas on every later step. */
   sp->feedback_data.supernovae.mass_ejected = 0;
   sp->feedback_data.winds.mass_ejected = 0;
 
   sp->feedback_data.will_do_feedback = 0;
   radiation_set_star_will_do_HII_ionization(sp, 0);
 
-  /* Zero the radiation pressure luminosity. Unlike the energies above, this
-     is not otherwise reset when a star is dead (mass floored, or age past
-     lifetime): every early-return path below skips the fresh assignment in
-     stellar_evolution_compute_preSN_feedback_*, so without this a dead star
-     would keep exerting its last living L_bol as a radiation-pressure kick
-     on its gas neighbours indefinitely. */
+  /* The early returns below skip stellar_evolution_compute_preSN_feedback_*,
+     so a dead star would otherwise keep kicking its gas neighbours with its
+     last L_bol (radiation pressure). */
   radiation_set_star_bolometric_luminosity(sp, 0);
 
   /* Quit if the birth_scale_factor or birth_time is negative.
@@ -784,15 +778,11 @@ __attribute__((always_inline)) INLINE static void feedback_hii_claim_part(
         pj->id);
 #endif
 #ifdef WITH_MPI
-  /* Owner-side merge tiebreak and forfeited-budget accounting: only
-     meaningful when pj is a foreign copy (xpj == NULL, this subsystem's
-     established xp == NULL contract, see feedback_get_eligibility_temperature)
-     and this claim must be reported to pj's real owner. A claim on this
-     rank's own local pj (xpj != NULL) has no owner to report to, so leaving
-     these fields untouched avoids latching claimed_this_pass at 1 on a
-     local part, which would otherwise re-echo as a phantom claim every time
-     the whole-part xv/rho/gradient channels re-deliver it to foreign
-     mirrors. */
+  /* Report the claim to pj's owner (merge tiebreak and forfeited budget), only
+     for a foreign copy (xpj == NULL, see
+     feedback_get_eligibility_temperature). On a local part, claimed_this_pass
+     would latch at 1 and echo a phantom claim each time the xv/rho/gradient
+     channels re-send the part to its foreign mirrors. */
   if (xpj == NULL) {
     pj->feedback_data.r2 = r2;
     pj->feedback_data.cost =
@@ -882,12 +872,11 @@ feedback_iact_HII_maintain_ionized_part(
   if (!renewed) {
     pj->feedback_data.end_time = time;
   } else {
-    /* Renew in place: the tag's other fields would otherwise keep values
-       frozen at first claim, growing staler every pass the particle survives.
-       Deliberately no timestep_sync_part() here, unlike a fresh claim: waking
-       every held particle every pass would drag the whole region down to the
-       shortest time bin. Expiry is therefore checked on the gas particle's own
-       next cooling task, so recession can lag by up to one of its timesteps. */
+    /* Renew in place so the tag's other fields do not stay frozen at the first
+       claim. No timestep_sync_part(), unlike a fresh claim: waking every held
+       particle each pass would drag the region to the shortest time bin. The
+       gas particle's next cooling task checks expiry, so recession can lag by
+       up to one of its timesteps. */
     radiation_tag_part_as_ionized(
         pj, xpj, si->id, feedback_hii_tag_end_time(time, dt_tag),
         si->feedback_data.radiation.mean_excess_photon_energy_HI,
@@ -956,18 +945,15 @@ __attribute__((always_inline)) INLINE int feedback_iact_HII_ionization(
      feedback_iact_HII_maintain_ionized_part, not here. */
   if (radiation_is_part_tagged_as_ionized(pj, xpj)) return hii_candidate_passed;
 
-  /* Photons this candidate costs: a one-off payment to strip its remaining
-     NEUTRAL hydrogen (not its total hydrogen content: a particle whose
-     tag lapsed on a marginal budget shortfall, or one pre-ionized by a UV
-     background, is already partway or fully stripped, and re-paying full
-     N_H on reclaim would be a cadence-coupled photon sink), plus a
-     maintenance reserve sized by the *elapsed* interval (the next
-     interval's recombinations are charged by
-     feedback_iact_HII_maintain_ionized_part, not here). That reserve is what
-     makes region growth implicit (dS/dt = (Q-S)/t_rec integrates as
-     dS = (Q-S)*dt/(t_rec+dt)), and so unconditionally stable at the
-     dt >> t_rec that a long HII_rebuild_time_Myr produces. Dropping it would
-     give explicit Euler, which overshoots and then churns. */
+  /* Cost: a one-off payment to strip the remaining NEUTRAL hydrogen, not all of
+     it (a reclaimed or UV-background pre-ionized particle is partly stripped
+     already, and re-paying full N_H would be a cadence-coupled photon sink),
+     plus a maintenance reserve over the *elapsed* interval (later
+     recombinations are charged by feedback_iact_HII_maintain_ionized_part).
+     The reserve makes region growth implicit (dS/dt = (Q-S)/t_rec integrates
+     as dS = (Q-S)*dt/(t_rec+dt)), hence unconditionally stable at the
+     dt >> t_rec of a long HII_rebuild_time_Myr. Without it this is explicit
+     Euler, which overshoots and churns. */
   const struct radiation_gas_context gas = {phys_const, hydro_props, us, cosmo,
                                             cooling};
   const double N_HI =
@@ -1503,13 +1489,9 @@ void feedback_init_after_star_formation(
   /* Zero the energy of supernovae */
   sp->feedback_data.supernovae.energy_ejected = 0;
 
-  /* The star has nothing useful to do in this loop yet. Order of operations
-     for a newly-formed star:
-     1. Star formation: age_beg_step < 0, age_end_step = 0.
-     2. Stars density/prep/feedback-apply tasks this step: nothing to
-        distribute (will_do_feedback = 0 below).
-     3. Timestep task: feedback_will_do_feedback() runs the stellar
-        evolution, to be distributed starting next step. */
+  /* A newborn star has nothing to distribute this step: the timestep task runs
+     its stellar evolution (feedback_will_do_feedback()), which is distributed
+     from the next step on. */
   sp->feedback_data.will_do_feedback = 0;
   radiation_set_star_will_do_HII_ionization(sp, 0);
 
@@ -1703,16 +1685,10 @@ void feedback_struct_restore(struct feedback_props *feedback, FILE *stream,
       radiation_isrf_moment_to_operator, ISRF_MOMENT_COUNT,
       radiation_isrf_operator_owner, ISRF_OPERATOR_COUNT);
 
-  /* radiation_policy is a plain scalar in feedback_props, so it is already
-   * restored by the flat block read above. Photoionization, radiation
-   * pressure, and the local Lyman-Werner/PE feedback (photoelectric
-   * heating / H2 photodissociation, which reads the radiation table's
-   * L_PE/L_LW datasets) all consume the radiation table (see
-   * stellar_evolution_props_init()); must match feedback_props_init()'s
-   * own with_radiation computation exactly, or a restart can restore a
-   * feedback_props whose radiation table was never opened even though the
-   * original run's was. This is a restart-consistency hazard that must be
-   * re-checked whenever this struct's radiation fields change. */
+  /* Must match with_radiation in feedback_props_init(), or a restart leaves the
+   * radiation table closed for a channel that reads it (see
+   * stellar_evolution_props_init()). radiation_policy was restored with the
+   * flat block above. */
   const char with_radiation =
       (feedback->radiation_policy &
        (radiation_policy_photoionization | radiation_policy_radiation_pressure |
@@ -1728,13 +1704,9 @@ void feedback_struct_restore(struct feedback_props *feedback, FILE *stream,
   radiation_set_lw_photon_energy_cgs(&feedback->stellar_model.rad,
                                      &feedback->stellar_model);
 
-  /* feedback->band_edge_weight_pe/lw/photon_weight_lw need NO re-derivation
-     here, unlike the LW photon energy report above: they are plain
-     fields of *feedback, already restored verbatim by the flat
-     restart_read_blocks() call at the top of this function. Announcing the
-     restored value (not re-deriving it) still lets a restarted run's log be
-     checked against its own start-up announcement, confirming the restart
-     path preserves this value across a change to the radiation sub-struct. */
+  /* The band-edge weights are plain fields of *feedback, restored by the flat
+     read above. Printing them lets a restarted log be checked against the
+     start-up one. */
   if (engine_rank == 0 && feedback->radiation_policy != 0)
     message(
         "Band-edge weights restored from the restart file: lambda_E(PE)=%.5g, "
