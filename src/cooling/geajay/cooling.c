@@ -1614,7 +1614,7 @@ static geajay_float cooling_new_energy_or_keep_previous(
      back down within the same step. The floor sets the species itself. */
   float u_ionized;
   if (cooling_update_part_subgrid(phys_const, us, cosmo, hydro_props, cooling,
-                                  p, xp, time, &u_ionized)) {
+                                  p, xp, dt_therm, time, &u_ionized)) {
     cooling_cache_neutral_H_fraction_subgrid(cooling, p, xp);
     cooling_cache_eligibility_temperature_subgrid(
         phys_const, us, cosmo, hydro_props, cooling, p, xp, u_ionized);

@@ -1120,8 +1120,9 @@ static gr_float cooling_new_energy_or_keep_previous(
 
   /* Do subgrid physics before feeding grackle with the gas properties. */
   float u_ionized;
-  const int ionized_this_step = cooling_update_part_subgrid(
-      phys_const, us, cosmo, hydro_props, cooling, p, xp, time, &u_ionized);
+  const int ionized_this_step =
+      cooling_update_part_subgrid(phys_const, us, cosmo, hydro_props, cooling,
+                                  p, xp, dt_therm, time, &u_ionized);
 
   /* A particle held at the subgrid-ionized floor this step must not also
      go through Grackle's own chemistry/cooling solve: Grackle's ODE
