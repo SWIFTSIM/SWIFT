@@ -557,10 +557,11 @@ static void runner_hii_visit_neighbors(struct cell *c,
 #endif
 #endif
 
-    /* Periodic shift between the pair. */
+    /* cj touches radiation_level, but a smaller c can sit more than half a
+       box from cj. */
     double shift[3];
-    runner_hii_get_pair_shift(e->s->dim, e->s->periodic, c->loc, cj->loc,
-                              shift);
+    runner_hii_get_pair_shift(e->s->dim, e->s->periodic,
+                              c->stars.radiation_level->loc, cj->loc, shift);
 
     /* Sorting index. */
     int sid = 0;
