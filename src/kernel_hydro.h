@@ -756,16 +756,16 @@ __attribute__((always_inline, const)) INLINE static float potential_dh(
    * Recall that in our definition the kernel edge is H = kernel_gamma * h. */
   const float q = fminf(u * kernel_gamma_inv, 1.f);
 
-  /* -24 q^7 + 105 q^6 -168 q^5 + 105 q^4 - 21 q^2 */
+  /* -24 q^7 + 105 q^6 -168 q^5 + 105 q^4 - 21 q^2 + 3 */
   float dphi_dh = -24.f * q + 105.f;
   dphi_dh = dphi_dh * q - 168.f;
   dphi_dh = dphi_dh * q + 105.f;
   dphi_dh = dphi_dh * q;
   dphi_dh = dphi_dh * q - 21.f;
   dphi_dh = dphi_dh * q;
-  dphi_dh = dphi_dh * q;
+  dphi_dh = dphi_dh * q + 3.f;
 
-  return dphi_dh * h_inv * h_inv * kernel_gamma_inv * 0.25f;
+  return dphi_dh * h_inv * h_inv * kernel_gamma_inv;
 }
 
 #endif

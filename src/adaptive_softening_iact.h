@@ -79,7 +79,7 @@ adaptive_softening_get_acc_term(const struct part *restrict pi,
    * Note that G/2 is included in the zeta terms.
    * Note also that f_ij is 1/Omega_i in Price's notation. */
   const float adap_acc_term =
-      0.5f * (zetai * f_ij * wi_dr + zetaj * f_ji * wj_dr) * r_inv;
+      (zetai * f_ij * wi_dr + zetaj * f_ji * wj_dr) * r_inv;
 
   return adap_acc_term;
 }
