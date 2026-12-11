@@ -279,7 +279,7 @@ ionized gas at $10^4\,$K. The limit applies to the flag-and-floor mode only: the
 forces no energy.
 
 \paragraph{Implementation.} The floor is set in \code{cooling\_ionize\_part\_subgrid}
-(\code{src/cooling/radiation\_rates\_to\_chemistry.h:90-153}), called from the
+(\code{src/cooling/radiation\_rates\_to\_chemistry.h:92-163}), called from the
 cooling task.
 
 \subsubsection{Applying the Floor: Energy Accounting}
@@ -313,6 +313,20 @@ that window is open, the new-energy computation, and with it the floor,
 is not called at all, so a
 tagged particle is not re-floored until the window closes.
 
+A tagged particle whose stored energy exceeds $f_{\rm rel}\,u_{\rm new}$, with
+$f_{\rm rel}=3$ (\code{RADIATION\_TAG\_RELEASE\_ENERGY\_RATIO}), loses its tag
+at its next cooling call and goes through the ordinary Grackle solve.
+Photoionization cannot hold gas at such energies, so setting it to $u_{\rm
+new}$ would remove the heat that a supernova or a shock gave it. The ratio
+sits above the largest jump of $u_{\rm new}$ between two steps of held gas: a
+factor 2.1 when the equilibrium mean molecular weight of Grackle mode 0
+switches between 1.23 and 0.59 at the same $T_{\rm collisional}$.
+
+\paragraph{Limit.} A released particle is claimed again only once it is cold
+enough to be a candidate ($T \le 1.01\times10^4\,$K). Until the next HII pass
+after that, it can cool below $T_{\rm collisional}$ although a star still
+ionizes it.
+
 The bookkeeping this produces is exact, not merely consistent:
 the cooling step records, every step,
 \begin{equation}
@@ -337,7 +351,7 @@ evaluated at it whenever $u_{\rm collisional} < \Delta u_{\rm
 ionized}$).
 
 \paragraph{Implementation.} \code{cooling\_ionize\_part\_subgrid}
-(\code{src/cooling/radiation\_rates\_to\_chemistry.h:90-153}) returns $u_{\rm new}$ to
+(\code{src/cooling/radiation\_rates\_to\_chemistry.h:92-163}) returns $u_{\rm new}$ to
 \code{cooling\_new\_energy} (\code{src/cooling/grackle/cooling.c:1310-1321}, which calls \code{cooling\_new\_energy\_or\_keep\_previous}, \code{cooling.c:1091-1287}), which
 skips Grackle's \code{local\_solve\_chemistry} on a tagged particle. The
 cooling step that applies Eq.~\ref{eq:cool-dudt} and records the radiated
@@ -474,7 +488,7 @@ differently; see Section~\ref{sec:front-radius}.
 
 \paragraph{Implementation.} The flag is read in
 \code{cooling\_ionize\_part\_subgrid}
-(\code{src/cooling/radiation\_rates\_to\_chemistry.h:90-153}) inside
+(\code{src/cooling/radiation\_rates\_to\_chemistry.h:92-163}) inside
 \code{\#if COOLING\_NETWORK > 0} (the chemical-network level of the cooling library), at lines 100-101; the same compile-time
 gate recurs at line 125. The rate-coupled branch starts at line 101 and leaves the energy alone.
 $\Gamma_{\rm HI}$ is
@@ -483,7 +497,7 @@ $\Gamma_{\rm HI}$ is
 \code{radiation\_get\_star\_mean\_excess\_photon\_energy\_HI}
 (\code{src/feedback/GEAR/radiation\_getters.c:578-585}); the fields are handed to
 Grackle by \code{cooling\_get\_rate\_coupled\_RT\_fields\_subgrid}
-(\code{src/cooling/radiation\_rates\_to\_chemistry.h:271-293}).
+(\code{src/cooling/radiation\_rates\_to\_chemistry.h:265-300}).
 
 \subsubsection{Cooling After a Cut Step}
 \label{sec:cooling-catch-up}
