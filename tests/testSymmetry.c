@@ -37,6 +37,55 @@ void print_bytes(void *p, size_t len) {
   printf(")\n");
 }
 
+/* Tolerances of the field-by-field comparisons: a field differs when
+ * |a - b| > rel (|a| + |b|) + abs. The symmetric and non-symmetric pair
+ * functions evaluate the same expressions, but under -ffast-math the
+ * compiler is free to associate and contract them differently in the two
+ * functions, which leaves differences of a few ulp; the absolute term is
+ * for the fields that nearly cancel (curls and divergences of the random
+ * velocities, the heating rate, the smoothing-length rate), whose terms
+ * reach 1e3 with the random densities. A mistake in one of the terms is
+ * of the order of the term itself. The clang-based compilers (clang, icx
+ * with its default fast model) reassociate more than GCC. */
+#if defined(__clang__)
+#define symmetry_tolerance_rel 1.e-3f
+#define symmetry_tolerance_abs 1.e-3f
+#else
+#define symmetry_tolerance_rel 1.e-4f
+#define symmetry_tolerance_abs 1.e-3f
+#endif
+
+/**
+ * @brief Compares two particles field by field with the tolerances above.
+ *
+ * @return 1 if some field differs by more than the tolerance, 0 otherwise.
+ */
+int particles_differ(const struct part *p, const struct part *p2) {
+
+  int not_ok = 0;
+  for (size_t i = 0; i < sizeof(struct part) / sizeof(float); ++i) {
+
+    /* try this first to avoid dealing with NaNs and infinities */
+    if (!memcmp((const float *)p + i, (const float *)p2 + i, sizeof(float)))
+      continue;
+
+    /* allow some wiggle room for roundoff errors */
+    const float aa = *((const float *)p + i);
+    const float bb = *((const float *)p2 + i);
+
+    const int a_is_not_b =
+        fabsf(aa - bb) > symmetry_tolerance_rel * (fabsf(aa) + fabsf(bb)) +
+                             symmetry_tolerance_abs;
+
+    if (a_is_not_b) {
+      message("%.8e, %.8e, %lu", aa, bb, i);
+    }
+
+    not_ok |= a_is_not_b;
+  }
+  return not_ok;
+}
+
 void test(void) {
 
   /* Start with some values for the cosmological parameters */
@@ -50,18 +99,29 @@ void test(void) {
   cosmology_init_no_cosmo(&cosmo);
   struct chemistry_global_data chemistry_data;
 
-  /* Create two random particles (don't do this at home !) */
+  /* Create two random particles (don't do this at home !). The random
+   * floats go through a buffer and memcpy() so that the structs' non-float
+   * members are initialised as far as the compiler is concerned: writing
+   * them through a float pointer breaks the aliasing rules, and the
+   * optimiser then reads one value through the structure and another
+   * through memory. */
   struct part pi, pj;
+  float buffer_i[sizeof(struct part) / sizeof(float)];
+  float buffer_j[sizeof(struct part) / sizeof(float)];
   for (size_t i = 0; i < sizeof(struct part) / sizeof(float); ++i) {
-    *(((float *)&pi) + i) = (float)random_uniform(0., 2.);
-    *(((float *)&pj) + i) = (float)random_uniform(0., 2.);
+    buffer_i[i] = (float)random_uniform(0., 2.);
+    buffer_j[i] = (float)random_uniform(0., 2.);
   }
+  memcpy(&pi, buffer_i, sizeof(struct part));
+  memcpy(&pj, buffer_j, sizeof(struct part));
 
-  /* Make the particle smoothing length and position reasonable */
+  /* Make the particle smoothing length and position reasonable. The two
+   * smoothing lengths differ so that a term using the wrong particle's h
+   * shows up in the comparison. */
   for (size_t i = 0; i < 3; ++i) pi.x[i] = random_uniform(-1., 1.);
   for (size_t i = 0; i < 3; ++i) pj.x[i] = random_uniform(-1., 1.);
   pi.h = 2.f;
-  pj.h = 2.f;
+  pj.h = 1.5f;
   pi.id = 1ll;
   pj.id = 2ll;
   pi.time_bin = 1;
@@ -164,8 +224,8 @@ void test(void) {
   runner_iact_nonsym_sink(r2, dx, pj2.h, pi2.h, &pj2, &pi2, a, H);
 
   /* Check that the particles are the same */
-  i_not_ok = memcmp(&pi, &pi2, sizeof(struct part));
-  j_not_ok = memcmp(&pj, &pj2, sizeof(struct part));
+  i_not_ok = particles_differ(&pi, &pi2);
+  j_not_ok = particles_differ(&pj, &pj2);
 
   if (i_not_ok) {
     printParticle_single(&pi, &xpi);
@@ -201,8 +261,8 @@ void test(void) {
   runner_iact_nonsym_mhd_gradient(r2, dx, pj2.h, pi2.h, &pj2, &pi2, mu_0, a, H);
   runner_iact_nonsym_gradient_diffusion(r2, dx, pj.h, pi.h, &pj2, &pi2, a, H);
 
-  i_not_ok = memcmp((char *)&pi, (char *)&pi2, sizeof(struct part));
-  j_not_ok = memcmp((char *)&pj, (char *)&pj2, sizeof(struct part));
+  i_not_ok = particles_differ(&pi, &pi2);
+  j_not_ok = particles_differ(&pj, &pj2);
 
   if (i_not_ok) {
     printParticle_single(&pi, &xpi);
@@ -249,59 +309,9 @@ void test(void) {
   runner_iact_nonsym_timebin(r2, dx, pj2.h, pi2.h, &pj2, &pi2, a, H);
   runner_iact_nonsym_rt_timebin(r2, dx, pj2.h, pi2.h, &pj2, &pi2, a, H);
 
-/* Check that the particles are the same */
-#if defined(GIZMO_MFV_SPH)
-  i_not_ok = 0;
-  j_not_ok = 0;
-  for (size_t i = 0; i < sizeof(struct part) / sizeof(float); ++i) {
-
-    /* try this first to avoid dealing with NaNs and infinities */
-    int check_i = memcmp((float *)&pi + i, (float *)&pi2 + i, sizeof(float));
-    int check_j = memcmp((float *)&pj + i, (float *)&pj2 + i, sizeof(float));
-
-    if (!check_i && !check_j) continue;
-
-    if (check_i) {
-      /* allow some wiggle room for roundoff errors */
-      float aa = *(((float *)&pi) + i);
-      float bb = *(((float *)&pi2) + i);
-
-      int a_is_not_b;
-      if ((aa + bb)) {
-        a_is_not_b = (fabs((aa - bb) / (aa + bb)) > 1.e-4);
-      } else {
-        a_is_not_b = !(aa == 0.0f);
-      }
-
-      if (a_is_not_b) {
-        message("%.8e, %.8e, %lu", aa, bb, i);
-      }
-
-      i_not_ok |= a_is_not_b;
-    }
-
-    if (check_j) {
-      /* allow some wiggle room for roundoff errors */
-      float cc = *(((float *)&pj) + i);
-      float dd = *(((float *)&pj2) + i);
-      int c_is_not_d;
-      if ((cc + dd)) {
-        c_is_not_d = (fabs((cc - dd) / (cc + dd)) > 1.e-4);
-      } else {
-        c_is_not_d = !(cc == 0.0f);
-      }
-
-      if (c_is_not_d) {
-        message("%.8e, %.8e, %lu", cc, dd, i);
-      }
-
-      j_not_ok |= c_is_not_d;
-    }
-  }
-#else
-  i_not_ok = memcmp((char *)&pi, (char *)&pi2, sizeof(struct part));
-  j_not_ok = memcmp((char *)&pj, (char *)&pj2, sizeof(struct part));
-#endif
+  /* Check that the particles are the same */
+  i_not_ok = particles_differ(&pi, &pi2);
+  j_not_ok = particles_differ(&pj, &pj2);
 
   if (i_not_ok) {
     printParticle_single(&pi, &xpi);
@@ -325,8 +335,10 @@ int main(int argc, char *argv[]) {
   unsigned long long cpufreq = 0;
   clocks_set_cpufreq(cpufreq);
 
-/* Choke on FPEs */
-#ifdef HAVE_FE_ENABLE_EXCEPT
+/* Choke on FPEs. Not with the clang-based compilers (clang, icx): under
+ * their fast floating-point model they pack scalar divisions into SIMD lanes
+ * with undefined contents, which raises exceptions the code does not. */
+#if defined(HAVE_FE_ENABLE_EXCEPT) && !defined(__clang__)
   feenableexcept(FE_DIVBYZERO | FE_INVALID | FE_OVERFLOW);
 #endif
 

@@ -1,0 +1,36 @@
+#!/bin/bash
+
+# Runs SWIFT for a few steps on a random gas distribution with the cell tree
+# forced to its deepest levels and compares every particle's density and
+# force neighbours against a brute-force calculation. This exercises the
+# multi-level (depth-window) recursion of the neighbour loops, which the
+# cell-based unit tests (test27cells, test125cells, ...) do not reach.
+#
+# Requires a build configured with --enable-hydro-density-checks (ideally =1).
+# Not part of make check (no standard build has the checks on); run from the
+# tests directory by ci/COSMA/swift-runtime-check.sh.
+
+# crash if anything in this script fails
+set -euo pipefail
+
+if ! grep -q "define SWIFT_HYDRO_DENSITY_CHECKS" ../config.h; then
+    echo "Not configured with --enable-hydro-density-checks; skipping."
+    exit 77
+fi
+if [ ! -x ../swift ]; then
+    echo "No non-MPI swift binary in the build directory; skipping."
+    exit 77
+fi
+
+echo "Creating initial conditions"
+python3 @srcdir@/makeNeighbourRecursionIC.py
+
+echo "Running SWIFT with brute-force neighbour checks"
+../swift --hydro --threads=4 @srcdir@/neighbourRecursion.yml 2>&1 | tee neighbour_recursion.log
+
+rm -f neighbourRecursion.hdf5 neighbourRecursion_0*.hdf5 neighbourRecursion.xmf \
+      hydro_checks_swift_step*.dat hydro_checks_exact_step*.dat \
+      statistics.txt timesteps.txt task_level_0.txt dependency_graph_0.csv \
+      used_parameters.yml unused_parameters.yml neighbour_recursion.log
+
+echo "Test passed"

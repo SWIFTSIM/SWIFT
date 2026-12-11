@@ -290,6 +290,9 @@ void DOPAIR2_NAIVE(struct runner *r, const struct cell *restrict ci,
       const char depth_j = pj->depth_h;
       const float hj = pj->h;
       const float hjg2 = hj * hj * kernel_gamma2;
+#ifdef SWIFT_DEBUG_CHECKS
+      const float h_pair = max(hi, hj);
+#endif
 
       /* Compute the pairwise distance. */
       const float pjx[3] = {(float)(pj->x[0] - cj->loc[0]),
@@ -306,16 +309,25 @@ void DOPAIR2_NAIVE(struct runner *r, const struct cell *restrict ci,
         error("Particle pj not drifted to current time");
 #endif
 
-      const int doi = pi_active && (depth_i >= min_depth) &&
-                      (depth_i <= max_depth) && ((r2 < hig2) || (r2 < hjg2));
-      const int doj = pj_active && (depth_j >= min_depth) &&
-                      (depth_j <= max_depth) && ((r2 < hjg2) || (r2 < hig2));
+      /* A pair is handled once, at the level of the particle with the larger
+       * h (the shallower one). This also covers the deeper particle sitting
+       * in a sub-cell that does not touch the shallower one's at the next
+       * level, which the recursion never visits. */
+      const char depth_pair = min(depth_i, depth_j);
+      const int pair_in_window =
+          (depth_pair >= min_depth) && (depth_pair <= max_depth);
+
+      const int doi =
+          pi_active && pair_in_window && ((r2 < hig2) || (r2 < hjg2));
+      const int doj =
+          pj_active && pair_in_window && ((r2 < hjg2) || (r2 < hig2));
 
       /* Hit or miss? */
       if (doi) {
 
 #ifdef SWIFT_DEBUG_CHECKS
-        if (hi < h_min || hi >= h_max) error("Inappropriate h for this level!");
+        if (h_pair < h_min || h_pair >= h_max)
+          error("Inappropriate h for this level!");
 #endif
 
         IACT_NONSYM(r2, dx, hi, hj, pi, pj, a, H);
@@ -327,7 +339,7 @@ void DOPAIR2_NAIVE(struct runner *r, const struct cell *restrict ci,
         runner_iact_nonsym_sink(r2, dx, hi, hj, pi, pj, a, H);
 #endif
 #if (FUNCTION_TASK_LOOP == TASK_LOOP_GRADIENT)
-        runner_iact_gradient_diffusion(r2, dx, hi, hj, pi, pj, a, H);
+        runner_iact_nonsym_gradient_diffusion(r2, dx, hi, hj, pi, pj, a, H);
 #endif
 #if (FUNCTION_TASK_LOOP == TASK_LOOP_FORCE)
         runner_iact_nonsym_timebin(r2, dx, hi, hj, pi, pj, a, H);
@@ -340,7 +352,8 @@ void DOPAIR2_NAIVE(struct runner *r, const struct cell *restrict ci,
       if (doj) {
 
 #ifdef SWIFT_DEBUG_CHECKS
-        if (hj < h_min || hj >= h_max) error("Inappropriate h for this level!");
+        if (h_pair < h_min || h_pair >= h_max)
+          error("Inappropriate h for this level!");
 #endif
 
         dx[0] = -dx[0];
@@ -356,7 +369,7 @@ void DOPAIR2_NAIVE(struct runner *r, const struct cell *restrict ci,
         runner_iact_nonsym_sink(r2, dx, hj, hi, pj, pi, a, H);
 #endif
 #if (FUNCTION_TASK_LOOP == TASK_LOOP_GRADIENT)
-        runner_iact_nonsym_gradient_diffusion(r2, dx, hi, hj, pi, pj, a, H);
+        runner_iact_nonsym_gradient_diffusion(r2, dx, hj, hi, pj, pi, a, H);
 #endif
 #if (FUNCTION_TASK_LOOP == TASK_LOOP_FORCE)
         runner_iact_nonsym_timebin(r2, dx, hj, hi, pj, pi, a, H);
@@ -628,6 +641,9 @@ void DOSELF2_NAIVE(struct runner *r, const struct cell *c,
       const char depth_j = pj->depth_h;
       const float hj = pj->h;
       const float hjg2 = hj * hj * kernel_gamma2;
+#ifdef SWIFT_DEBUG_CHECKS
+      const float h_pair = max(hi, hj);
+#endif
 
       /* Compute the pairwise distance. */
       const float pjx[3] = {(float)(pj->x[0] - c->loc[0]),
@@ -636,10 +652,16 @@ void DOSELF2_NAIVE(struct runner *r, const struct cell *c,
       float dx[3] = {pix[0] - pjx[0], pix[1] - pjx[1], pix[2] - pjx[2]};
       const float r2 = dx[0] * dx[0] + dx[1] * dx[1] + dx[2] * dx[2];
 
-      const int doi = pi_active && (depth_i >= min_depth) &&
-                      (depth_i <= max_depth) && ((r2 < hig2) || (r2 < hjg2));
-      const int doj = pj_active && (depth_j >= min_depth) &&
-                      (depth_j <= max_depth) && ((r2 < hig2) || (r2 < hjg2));
+      /* A pair is handled once, at the level of the particle with the larger
+       * h. */
+      const char depth_pair = min(depth_i, depth_j);
+      const int pair_in_window =
+          (depth_pair >= min_depth) && (depth_pair <= max_depth);
+
+      const int doi =
+          pi_active && pair_in_window && ((r2 < hig2) || (r2 < hjg2));
+      const int doj =
+          pj_active && pair_in_window && ((r2 < hig2) || (r2 < hjg2));
 
 #if defined(SWIFT_DEBUG_CHECKS) && defined(DO_DRIFT_DEBUG_CHECKS)
       /* Check that particles have been drifted to the current time */
@@ -653,8 +675,8 @@ void DOSELF2_NAIVE(struct runner *r, const struct cell *c,
       if (doi && doj) {
 
 #ifdef SWIFT_DEBUG_CHECKS
-        if (hi < h_min || hi >= h_max) error("Inappropriate h for this level!");
-        if (hj < h_min || hj >= h_max) error("Inappropriate h for this level!");
+        if (h_pair < h_min || h_pair >= h_max)
+          error("Inappropriate h for this level!");
 #endif
 
         IACT(r2, dx, hi, hj, pi, pj, a, H);
@@ -678,7 +700,8 @@ void DOSELF2_NAIVE(struct runner *r, const struct cell *c,
       } else if (doi) {
 
 #ifdef SWIFT_DEBUG_CHECKS
-        if (hi < h_min || hi >= h_max) error("Inappropriate h for this level!");
+        if (h_pair < h_min || h_pair >= h_max)
+          error("Inappropriate h for this level!");
 #endif
 
         IACT_NONSYM(r2, dx, hi, hj, pi, pj, a, H);
@@ -702,7 +725,8 @@ void DOSELF2_NAIVE(struct runner *r, const struct cell *c,
       } else if (doj) {
 
 #ifdef SWIFT_DEBUG_CHECKS
-        if (hj < h_min || hj >= h_max) error("Inappropriate h for this level!");
+        if (h_pair < h_min || h_pair >= h_max)
+          error("Inappropriate h for this level!");
 #endif
 
         dx[0] = -dx[0];
@@ -1924,8 +1948,9 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
       const struct part *p = &parts_i[sort_i[k].i];
       const char depth = p->depth_h;
 
-      if (PART_IS_ACTIVE(p, e) && (depth >= min_depth) &&
-          (depth <= max_depth)) {
+      /* Note: deeper particles are kept as they may be updated here with a
+       * partner from this level. So we don't check (depth <= max_depth). */
+      if (PART_IS_ACTIVE(p, e) && (depth >= min_depth)) {
         sort_active_i[count_active_i] = sort_i[k];
         count_active_i++;
       }
@@ -1947,8 +1972,9 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
       const struct part *p = &parts_j[sort_j[k].i];
       const char depth = p->depth_h;
 
-      if (PART_IS_ACTIVE(p, e) && (depth >= min_depth) &&
-          (depth <= max_depth)) {
+      /* Note: deeper particles are kept as they may be updated here with a
+       * partner from this level. So we don't check (depth <= max_depth). */
+      if (PART_IS_ACTIVE(p, e) && (depth >= min_depth)) {
         sort_active_j[count_active_j] = sort_j[k];
         count_active_j++;
       }
@@ -1981,8 +2007,11 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
     const float piy = pi->x[1] - shift_i[1];
     const float piz = pi->x[2] - shift_i[2];
 
-    const int update_i = PART_IS_ACTIVE(pi, e) && local_i &&
-                         (depth_i >= min_depth) && (depth_i <= max_depth);
+    /* Can pi be updated here? It may itself be deeper than this level
+     * (depth_i > max_depth) when its partner sits at this level, so only
+     * depth_i >= min_depth is checked; the pair's window is checked below. */
+    const int update_i =
+        PART_IS_ACTIVE(pi, e) && local_i && (depth_i >= min_depth);
 
     /* Do we need to only check active parts in cj
        (i.e. pi does not need updating) ? */
@@ -2003,6 +2032,9 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
         if (part_is_inhibited(pj, e)) continue;
 
         const float hj = pj->h;
+#ifdef SWIFT_DEBUG_CHECKS
+        const float h_pair = max(hi, hj);
+#endif
 
         /* Get the position of pj in the right frame */
         const float pjx = pj->x[0] - shift_j[0];
@@ -2146,12 +2178,15 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
 #endif
 #endif
 
+        const char depth_j = pj->depth_h;
+        const char depth_pair = min(depth_i, depth_j);
+
         /* Hit or miss?
            (note that we will do the other condition in the reverse loop) */
-        if (r2 < hig2) {
+        if (r2 < hig2 && (depth_i >= min_depth) && (depth_pair <= max_depth)) {
 
 #ifdef SWIFT_DEBUG_CHECKS
-          if (hj < h_min || hj >= h_max)
+          if (h_pair < h_min || h_pair >= h_max)
             error("Inappropriate h for this level!");
 #endif
 
@@ -2190,6 +2225,9 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
         if (part_is_inhibited(pj, e)) continue;
 
         const float hj = pj->h;
+#ifdef SWIFT_DEBUG_CHECKS
+        const float h_pair = max(hi, hj);
+#endif
 
         /* Get the position of pj in the right frame */
         const float pjx = pj->x[0] - shift_j[0];
@@ -2334,16 +2372,20 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
            (note that we will do the other condition in the reverse loop) */
         if (r2 < hig2) {
 
-          const int doj = PART_IS_ACTIVE(pj, e) && local_j &&
-                          (depth_j >= min_depth) && (depth_j <= max_depth);
+          /* A pair is handled once, at the level of the larger h. */
+          const char depth_pair = min(depth_i, depth_j);
+          const int pair_in_window =
+              (depth_pair >= min_depth) && (depth_pair <= max_depth);
+
+          if (!pair_in_window) continue;
+
+          const int doj = PART_IS_ACTIVE(pj, e) && local_j;
 
           /* Does pj need to be updated too? */
           if (doj) {
 
 #ifdef SWIFT_DEBUG_CHECKS
-            if (hi < h_min || hi >= h_max)
-              error("Inappropriate h for this level!");
-            if (hj < h_min || hj >= h_max)
+            if (h_pair < h_min || h_pair >= h_max)
               error("Inappropriate h for this level!");
 #endif
 
@@ -2368,7 +2410,7 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
           } else {
 
 #ifdef SWIFT_DEBUG_CHECKS
-            if (hi < h_min || hi >= h_max)
+            if (h_pair < h_min || h_pair >= h_max)
               error("Inappropriate h for this level!");
 #endif
             IACT_NONSYM(r2, dx, hi, hj, pi, pj, a, H);
@@ -2421,8 +2463,11 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
     const float pjy = pj->x[1] - shift_j[1];
     const float pjz = pj->x[2] - shift_j[2];
 
-    const int update_j = PART_IS_ACTIVE(pj, e) && local_j &&
-                         (depth_j >= min_depth) && (depth_j <= max_depth);
+    /* Can pj be updated here? It may itself be deeper than this level
+     * (depth_j > max_depth) when its partner sits at this level, so only
+     * depth_j >= min_depth is checked; the pair's window is checked below. */
+    const int update_j =
+        PART_IS_ACTIVE(pj, e) && local_j && (depth_j >= min_depth);
 
     /* Do we need to only check active parts in ci
        (i.e. pj does not need updating) ? */
@@ -2444,6 +2489,9 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
 
         const float hi = pi->h;
         const float hig2 = hi * hi * kernel_gamma2;
+#ifdef SWIFT_DEBUG_CHECKS
+        const float h_pair = max(hi, hj);
+#endif
 
         /* Get the position of pi in the right frame */
         const float pix = pi->x[0] - shift_i[0];
@@ -2582,12 +2630,16 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
 #endif
 #endif
 
+        const char depth_i = pi->depth_h;
+        const char depth_pair = min(depth_i, depth_j);
+
         /* Hit or miss?
            (note that we must avoid the r2 < hig2 cases we already processed) */
-        if (r2 < hjg2 && r2 >= hig2) {
+        if (r2 < hjg2 && r2 >= hig2 && (depth_j >= min_depth) &&
+            (depth_pair <= max_depth)) {
 
 #ifdef SWIFT_DEBUG_CHECKS
-          if (hi < h_min || hi >= h_max)
+          if (h_pair < h_min || h_pair >= h_max)
             error("Inappropriate h for this level!");
 #endif
 
@@ -2628,6 +2680,9 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
 
         const float hi = pi->h;
         const float hig2 = hi * hi * kernel_gamma2;
+#ifdef SWIFT_DEBUG_CHECKS
+        const float h_pair = max(hi, hj);
+#endif
 
         /* Get the position of pi in the right frame */
         const float pix = pi->x[0] - shift_i[0];
@@ -2770,16 +2825,20 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
            (note that we must avoid the r2 < hig2 cases we already processed) */
         if (r2 < hjg2 && r2 >= hig2) {
 
-          const int doi = PART_IS_ACTIVE(pi, e) && local_i &&
-                          (depth_i >= min_depth) && (depth_i <= max_depth);
+          /* A pair is handled once, at the level of the larger h. */
+          const char depth_pair = min(depth_i, depth_j);
+          const int pair_in_window =
+              (depth_pair >= min_depth) && (depth_pair <= max_depth);
+
+          if (!pair_in_window) continue;
+
+          const int doi = PART_IS_ACTIVE(pi, e) && local_i;
 
           /* Does pi need to be updated too? */
           if (doi) {
 
 #ifdef SWIFT_DEBUG_CHECKS
-            if (hi < h_min || hi >= h_max)
-              error("Inappropriate h for this level!");
-            if (hj < h_min || hj >= h_max)
+            if (h_pair < h_min || h_pair >= h_max)
               error("Inappropriate h for this level!");
 #endif
 
@@ -2804,7 +2863,7 @@ void DOPAIR2(struct runner *r, const struct cell *restrict ci,
           } else {
 
 #ifdef SWIFT_DEBUG_CHECKS
-            if (hj < h_min || hj >= h_max)
+            if (h_pair < h_min || h_pair >= h_max)
               error("Inappropriate h for this level!");
 #endif
 
@@ -3268,7 +3327,9 @@ void DOSELF2(struct runner *r, const struct cell *c, const int limit_min_h,
   for (int k = 0; k < count; k++) {
     const struct part *p = &parts[k];
     const char depth = p->depth_h;
-    if (PART_IS_ACTIVE(p, e) && (depth >= min_depth) && (depth <= max_depth)) {
+    /* Note: deeper particles are kept as they may be updated here with a
+     * partner from this level. So we don't check (depth <= max_depth). */
+    if (PART_IS_ACTIVE(p, e) && (depth >= min_depth)) {
       indt[countdt] = k;
       countdt += 1;
     }
@@ -3298,8 +3359,7 @@ void DOSELF2(struct runner *r, const struct cell *c, const int limit_min_h,
     const float hig2 = hi * hi * kernel_gamma2;
 
     /* Is the ith particle active and in the range of h we care about? */
-    const int update_i = PART_IS_ACTIVE(pi, e) && (depth_i >= min_depth) &&
-                         (depth_i <= max_depth);
+    const int update_i = PART_IS_ACTIVE(pi, e) && (depth_i >= min_depth);
 
     /* If false then it can only act as a neighbour of others */
     if (!update_i) {
@@ -3313,6 +3373,9 @@ void DOSELF2(struct runner *r, const struct cell *c, const int limit_min_h,
         /* This particle's (square of) search radius. */
         const float hj = pj->h;
         const float hjg2 = hj * hj * kernel_gamma2;
+#ifdef SWIFT_DEBUG_CHECKS
+        const float h_pair = max(hi, hj);
+#endif
 
 #if defined(SWIFT_DEBUG_CHECKS) && defined(DO_DRIFT_DEBUG_CHECKS)
         /* Check that particles have been drifted to the current time */
@@ -3328,11 +3391,15 @@ void DOSELF2(struct runner *r, const struct cell *c, const int limit_min_h,
                              (float)(pjx[2] - pix[2])};
         const float r2 = dx[0] * dx[0] + dx[1] * dx[1] + dx[2] * dx[2];
 
-        /* Hit or miss? */
-        if (r2 < hig2 || r2 < hjg2) {
+        /* Hit or miss?
+         * The pair is handled once, at the level of the larger h. */
+        const char depth_j = pj->depth_h;
+        const char depth_pair = min(depth_i, depth_j);
+        if ((r2 < hig2 || r2 < hjg2) && (depth_i >= min_depth) &&
+            (depth_pair <= max_depth)) {
 
 #ifdef SWIFT_DEBUG_CHECKS
-          if (hj < h_min || hj >= h_max)
+          if (h_pair < h_min || h_pair >= h_max)
             error("Inappropriate h for this level!");
 #endif
 
@@ -3381,6 +3448,9 @@ void DOSELF2(struct runner *r, const struct cell *c, const int limit_min_h,
         /* This particle's (square of) search radius. */
         const float hj = pj->h;
         const float hjg2 = hj * hj * kernel_gamma2;
+#ifdef SWIFT_DEBUG_CHECKS
+        const float h_pair = max(hi, hj);
+#endif
 
 #if defined(SWIFT_DEBUG_CHECKS) && defined(DO_DRIFT_DEBUG_CHECKS)
         /* Check that particles have been drifted to the current time */
@@ -3398,24 +3468,27 @@ void DOSELF2(struct runner *r, const struct cell *c, const int limit_min_h,
 
         /* Decide which of the two particles to update */
 
-        /* We know pi is active and in the right range of h
-         * -> Only check the distance to pj */
-        const int doi = (r2 < hig2) || (r2 < hjg2);
+        /* A pair is handled once, at the level of the larger h. Both
+         * particles are updated there if active. */
+        const char depth_pair = min(depth_i, depth_j);
+        const int pair_in_window =
+            (depth_pair >= min_depth) && (depth_pair <= max_depth);
+
+        /* We know pi is active
+         * -> Check the depth window and the distance to pj */
+        const int doi = pair_in_window && ((r2 < hig2) || (r2 < hjg2));
 
         /* We know nothing about pj
          * -> Check whether it is active
-         * -> Check whether it is in the right range of h
-         * -> Check the distance to pi */
-        const int doj = (PART_IS_ACTIVE(pj, e)) && (depth_j >= min_depth) &&
-                        (depth_j <= max_depth) && ((r2 < hjg2) || (r2 < hig2));
+         * -> Check the depth window and the distance to pi */
+        const int doj = (PART_IS_ACTIVE(pj, e)) && pair_in_window &&
+                        ((r2 < hjg2) || (r2 < hig2));
 
         /* Hit or miss? */
         if (doi && doj) {
 
 #ifdef SWIFT_DEBUG_CHECKS
-          if (hi < h_min || hi >= h_max)
-            error("Inappropriate h for this level!");
-          if (hj < h_min || hj >= h_max)
+          if (h_pair < h_min || h_pair >= h_max)
             error("Inappropriate h for this level!");
 #endif
 
@@ -3442,7 +3515,7 @@ void DOSELF2(struct runner *r, const struct cell *c, const int limit_min_h,
         } else if (doi) {
 
 #ifdef SWIFT_DEBUG_CHECKS
-          if (hi < h_min || hi >= h_max)
+          if (h_pair < h_min || h_pair >= h_max)
             error("Inappropriate h for this level!");
 #endif
 

@@ -20,5 +20,6 @@ Everything is described in :ref:`Analysis_Tools`.
    current_dependencies
    adding_your_own
    adding_your_own_neighbour_loop
+   neighbour_loop_recursion
    adding_to_dependency_plotting_tool
    locks

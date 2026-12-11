@@ -36,7 +36,7 @@ trap ONEXIT EXIT
 #  Wrap calls to make so we can use -j <something> easily.
 #  Also suppress output from libtool. Those logs are too big for gitlab.
 function do_make {
-    make -j 4 V=0 $* || exit 1
+    make -j 4 V=0 "$@" || exit 1
 }
 
 #  Wrap ./configure calls so we can echo that line to the log.
