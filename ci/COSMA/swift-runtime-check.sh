@@ -176,6 +176,16 @@ link_data POPIIsw.h5
 do_run ../../../swift --hydro --sinks --stars --self-gravity --feedback --cooling --sync --limiter --threads=4 params.yml
 cd ../../../
 
+echo "--------------------------------------------------------"
+echo "Neighbour loops against brute force, deep cell recursion"
+echo "--------------------------------------------------------"
+do_make clean
+do_configure --disable-mpi --enable-hydro-density-checks=1 --enable-debugging-checks --enable-debug
+do_make
+cd tests
+do_run ./testNeighbourRecursion.sh
+cd ../
+
 echo "---------------------------------------"
 echo "TREECOOL cooling, cosmological box test"
 echo "---------------------------------------"
