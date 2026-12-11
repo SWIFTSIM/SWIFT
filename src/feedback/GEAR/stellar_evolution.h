@@ -138,14 +138,14 @@ void stellar_evolution_compute_SN_feedback_spart(
     const integertime_t ti_begin, const double star_age_beg_step,
     const double dt);
 
-void stellar_evolution_compute_preSN_feedback_individual_star(
+void stellar_evolution_compute_radiation_and_winds_individual_star(
     struct spart *restrict sp, const struct stellar_model *sm,
     const struct cosmology *cosmo, const struct unit_system *us,
     const struct phys_const *phys_const, const char with_stellar_winds,
     const integertime_t ti_begin, const double star_age_beg_step,
     const double dt);
 
-void stellar_evolution_compute_preSN_feedback_spart(
+void stellar_evolution_compute_radiation_and_winds_spart(
     struct spart *restrict sp, const struct stellar_model *sm,
     const struct cosmology *cosmo, const struct unit_system *us,
     const struct phys_const *phys_const, const char with_stellar_winds,
@@ -156,7 +156,7 @@ void stellar_evolution_compute_radiation_at_birth(
     struct spart *restrict sp, const struct stellar_model *sm,
     const struct unit_system *us, const struct phys_const *phys_const);
 
-void stellar_evolution_compute_preSN_properties(
+void stellar_evolution_compute_wind_properties(
     struct spart *restrict sp, const struct stellar_model *sm,
     const struct unit_system *us, const struct phys_const *phys_const,
     const float dt_myr, const float m_beg_step, const float m_end_step,

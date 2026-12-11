@@ -385,13 +385,13 @@ void stellar_evolution_sn_apply_ejected_mass(struct spart *restrict sp,
  * This function deals with each star_type.
  *
  * Note: This function is called by
- * stellar_evolution_compute_preSN_properties().
+ * stellar_evolution_compute_wind_properties().
  *
  * @param sp The particle to act upon
  * @param sm The #stellar_model structure.
  */
-void stellar_evolution_preSN_apply_ejected_mass(
-    struct spart *restrict sp, const struct stellar_model *sm) {
+void stellar_evolution_wind_apply_ejected_mass(struct spart *restrict sp,
+                                               const struct stellar_model *sm) {
   /* If a star is a discrete star */
   if (sp->star_type == single_star) {
     const char null_mass = (sp->mass == sp->feedback_data.winds.mass_ejected);
@@ -492,7 +492,7 @@ void stellar_evolution_compute_continuous_feedback_properties(
    is checked only if the stellar wind actually ejects mass. (In the case of
    stellar winds without mass-loss) */
   if (sp->feedback_data.winds.mass_ejected != 0.0) {
-    /* The `stellar_evolution_preSN_apply_ejected_mass(...)` function has
+    /* The `stellar_evolution_wind_apply_ejected_mass(...)` function has
        already been called at this stage, verrifying that
        `sp->feedback_data.winds.mass_ejected` is not bigger than `sp->mass`*/
     const double mass_minus_winds =
@@ -582,7 +582,7 @@ void stellar_evolution_compute_discrete_feedback_properties(
    is checked only if the stellar wind actually ejects mass. (In the case of
    stellar winds without mass-loss) */
   if (sp->feedback_data.winds.mass_ejected != 0.0) {
-    /* The `stellar_evolution_preSN_apply_ejected_mass(...)` function has
+    /* The `stellar_evolution_wind_apply_ejected_mass(...)` function has
        already been called at this stage, verrifying that
        `sp->feedback_data.winds.mass_ejected` is not bigger than `sp->mass`*/
     const double mass_minus_winds =
@@ -676,7 +676,7 @@ float stellar_evolution_get_continuous_feedback_mass_sup(
 }
 
 /**
- * @brief Compute the pre-supernova feedback's properties.
+ * @brief Compute the properties of the stellar wind.
  * At the end of this function, the mass and energy ejected by stellar wind are
  * correctly stored in the feedback_data struct in internal units.
  *
@@ -692,7 +692,7 @@ float stellar_evolution_get_continuous_feedback_mass_sup(
  * @param m_init Birth mass in solMass.
  *
  */
-void stellar_evolution_compute_preSN_properties(
+void stellar_evolution_compute_wind_properties(
     struct spart *restrict sp, const struct stellar_model *sm,
     const struct unit_system *us, const struct phys_const *phys_const,
     const float dt_myr, const float m_beg_step, const float m_end_step,
@@ -875,12 +875,9 @@ void stellar_evolution_evolve_individual_star(
     return;
   }
 
-  /* Pre-SN feedback (radiation unconditionally, stellar winds gated on
-     with_stellar_wind_feedback). TODO: this function's name still says
-     "preSN feedback" even though it now computes radiation too; consider
-     renaming to stellar_evolution_compute_continuous_feedback_individual_
-     star (operator ruling needed). */
-  stellar_evolution_compute_preSN_feedback_individual_star(
+  /* Radiation unconditionally, stellar winds gated on
+     with_stellar_wind_feedback. */
+  stellar_evolution_compute_radiation_and_winds_individual_star(
       sp, sm, cosmo, us, phys_const, with_stellar_wind_feedback, ti_begin,
       star_age_beg_step, dt);
 
@@ -935,9 +932,9 @@ void stellar_evolution_evolve_spart(
     return;
   }
 
-  /* Pre-SN feedback (radiation unconditionally, stellar winds gated on
-     with_stellar_wind_feedback) */
-  stellar_evolution_compute_preSN_feedback_spart(
+  /* Radiation unconditionally, stellar winds gated on
+     with_stellar_wind_feedback. */
+  stellar_evolution_compute_radiation_and_winds_spart(
       sp, sm, cosmo, us, phys_const, with_stellar_wind_feedback, ti_begin,
       star_age_beg_step, dt);
 
@@ -1173,13 +1170,10 @@ void stellar_evolution_compute_SN_feedback_spart(
    */
   if (m_end_step >= m_beg_step) return;
 
-  /* Star particles representing only the continuous part of the IMF need a
-  special treatment. They do not contain stars above the mass that separate the
-  IMF into two parts (variable called minimal_discrete_mass_Msun in the sink
-  module). So, if m_end_step > minimal_discrete_mass_Msun, you don't do
-  feedback. Note that the sm structure contains different information for the
-  'first stars' and the 'late stars'. The right sm data is passed to this
-  function so we do not need any special treatment here. */
+  /* A continuous-IMF particle holds no star above minimal_discrete_mass_Msun
+     (set in the sink module): there is no feedback while m_end_step is above
+     it. sm already holds the data of the right population (first or late
+     stars). */
   if (sp->star_type == star_population_continuous_IMF) {
     /* If it's not time yet for feedback, exit. Notice that both masses are in
       solar mass. */
@@ -1330,14 +1324,10 @@ static void stellar_evolution_compute_radiation_individual_star(
     const float log_m = log10f(mass_msun);
 
 #ifdef SWIFT_DEBUG_CHECKS
-    /* 1D and 2D tables share the same mass-axis range [sm->imf.mass_min,
-       sm->imf.mass_max] (radiation_build_tables(), radiation.c): a star
-       above the table's own IMF mass_max silently gets its mass-axis
-       boundary condition applied (always clamped to the mass_max edge
-       value for a 1D table; clamped or zeroed, depending on the table's
-       own edge_policy_* attributes, for a 2D one) instead of its own
-       value, where the code used to abort ("Cannot extrapolate") before
-       this migration. */
+    /* 1D and 2D tables span the same mass range [sm->imf.mass_min,
+       sm->imf.mass_max] (radiation_build_tables()). A star above it silently
+       gets the mass_max edge value (1D), or is clamped or zeroed according to
+       the table's edge_policy_* attributes (2D). */
     if (mass_msun > sm->imf.mass_max) {
       message(
           "WARNING: [id=%lld] star mass %g Msun exceeds the radiation "
@@ -1348,14 +1338,11 @@ static void stellar_evolution_compute_radiation_individual_star(
     }
 #endif
 
-    /* Only used by the 2D getters below (harmless, if unused, for a 1D
-       table); star_age_beg_step_myr is already ZAMS-anchored: GEAR's star
-       particles have no modeled pre-main-sequence phase.
-       lifetime_get_log_lifetime_from_mass() computes the Poirier main-sequence
-       lifetime directly from a star's spawn mass/metallicity, and
-       star_formation_set_spart_birth_time_or_scale_factor() stamps birth_time
-       at the spawning event itself. So no ZAMS offset is needed here to match
-       MainSequenceLifetime's own ZAMS-to-TAMS definition. */
+    /* Only the 2D getters use these. star_age_beg_step_myr needs no ZAMS offset
+       to match MainSequenceLifetime (ZAMS to TAMS): GEAR stars have no
+       pre-main-sequence phase, birth_time is stamped at spawn
+       (star_formation_set_spart_birth_time_or_scale_factor()) and the Poirier
+       lifetime (lifetime_get_log_lifetime_from_mass()) is main-sequence. */
     const float log_z = radiation_get_log_metallicity(metallicity);
     const float star_age_myr = (float)star_age_beg_step_myr;
 
@@ -1431,7 +1418,7 @@ static void stellar_evolution_compute_radiation_individual_star(
 }
 
 /**
- * @brief Compute the pre-supernova feedback for an individual #spart.
+ * @brief Compute the radiation and the stellar winds of an individual #spart.
  *
  * Note: This function treats the case of single/individual stars.
  *
@@ -1446,7 +1433,7 @@ static void stellar_evolution_compute_radiation_individual_star(
  * internal units.
  * @param dt The time-step size of this star in internal units.
  */
-void stellar_evolution_compute_preSN_feedback_individual_star(
+void stellar_evolution_compute_radiation_and_winds_individual_star(
     struct spart *restrict sp, const struct stellar_model *sm,
     const struct cosmology *cosmo, const struct unit_system *us,
     const struct phys_const *phys_const, const char with_stellar_winds,
@@ -1489,12 +1476,12 @@ void stellar_evolution_compute_preSN_feedback_individual_star(
     star_age_end_step_myr = lifetime_myr;
   }
 
-  /* this is needed for stellar_evolution_compute_preSN_properties */
+  /* this is needed for stellar_evolution_compute_wind_properties */
   const float m_beg_step = sp->mass / phys_const->const_solar_mass;
   const float m_end_step = sp->mass / phys_const->const_solar_mass;
 
-  /* This is needed by stellar_evolution_compute_preSN_feedback_properties(),
-     but this is used only for the StellarWindInjection example. */
+  /* This is needed by stellar_evolution_compute_wind_properties(), but this is
+     used only for the StellarWindInjection example. */
   const float m_init =
       stellar_evolution_compute_initial_mass(sp, sm, phys_const);
 
@@ -1502,17 +1489,17 @@ void stellar_evolution_compute_preSN_feedback_individual_star(
   sp->feedback_data.winds.energy_ejected = 0.0;
   sp->feedback_data.winds.mass_ejected = 0.0;
 
-  /* The duration of the preSN feedback in Myr*/
+  /* The duration of the stellar wind emission in Myr*/
   const float feedback_duration_myr =
       (star_age_end_step_myr - star_age_beg_step_myr);
 
-  /*  Compute the preSN properties */
-  stellar_evolution_compute_preSN_properties(sp, sm, us, phys_const,
-                                             feedback_duration_myr, m_beg_step,
-                                             m_end_step, m_init);
+  /*  Compute the wind properties */
+  stellar_evolution_compute_wind_properties(sp, sm, us, phys_const,
+                                            feedback_duration_myr, m_beg_step,
+                                            m_end_step, m_init);
 
   /* Apply the mass-loss */
-  stellar_evolution_preSN_apply_ejected_mass(sp, sm);
+  stellar_evolution_wind_apply_ejected_mass(sp, sm);
 }
 
 /**
@@ -1604,12 +1591,10 @@ static void stellar_evolution_compute_radiation_spart(
     /* Convert to total luminosities */
     radiation_set_star_bolometric_luminosity(sp, L_bol * m_init);
 
-    /* Split off the non-ionizing PE/Lyman-Werner bands, table-direct via
-       Integrated_L_PE/Integrated_L_LW: radiation_read_data() requires
-       these whenever with_ISRF is on, so no fallback branch is needed
-       here. Bounded by the same m_sup_capped dot_N_ion uses above: a star
-       past its own main-sequence lifetime emits nothing, ionizing or
-       not. */
+    /* The non-ionizing PE and Lyman-Werner bands come directly from
+       Integrated_L_PE/Integrated_L_LW, which radiation_read_data() requires
+       when with_ISRF is on. Bounded by m_sup_capped like dot_N_ion above: a
+       star past its main-sequence lifetime emits nothing. */
     if (sm->rad.with_ISRF) {
       float L_PE_per_msun, L_LW_per_msun;
       const float log_z = radiation_get_log_metallicity(metallicity);
@@ -1705,7 +1690,8 @@ static void stellar_evolution_compute_radiation_spart(
 }
 
 /**
- * @brief Compute the pre-supernova feedback for a SSP/continuous-IMF #spart.
+ * @brief Compute the radiation and the stellar winds of a SSP/continuous-IMF
+ * #spart.
  *
  * Note: This function treats the case of particles representing the whole IMF
  * (star_type = star_population) and the particles representing only the
@@ -1722,7 +1708,7 @@ static void stellar_evolution_compute_radiation_spart(
  * internal units.
  * @param dt The time-step size of this star in internal units.
  */
-void stellar_evolution_compute_preSN_feedback_spart(
+void stellar_evolution_compute_radiation_and_winds_spart(
     struct spart *restrict sp, const struct stellar_model *sm,
     const struct cosmology *cosmo, const struct unit_system *us,
     const struct phys_const *phys_const, const char with_stellar_winds,
@@ -1773,16 +1759,11 @@ void stellar_evolution_compute_preSN_feedback_spart(
    * currently below the IMF */
   if (m_beg_step < sm->imf.mass_min) return;
 
-  /* Star particles representing only the continuous part of the IMF need a
-  special treatment. They do not contain stars above the mass that separate the
-  IMF into two parts (variable called minimal_discrete_mass_Msun in the sink
-  module). So, if m_beg_step > minimal_discrete_mass_Msun, you don't do
-  feedback for the discrete part. m_end_step needs the same clamp: radiation
-  is a continuous emission (unlike SN's discrete death events), so a young
-  population where even m_end_step exceeds minimal_discrete_mass_Msun is not
-  "nothing to do yet": every star this particle can contain, up to
-  minimal_discrete_mass_Msun, is still alive and still emitting, so the
-  integral must reach exactly that far, not stop early or reach past it. */
+  /* A continuous-IMF particle holds no star above minimal_discrete_mass_Msun
+     (set in the sink module), so both masses are clamped to it. m_end_step too,
+     because radiation is a continuous emission, unlike SN deaths: if even
+     m_end_step exceeds that mass, all the particle's stars are alive and
+     emitting, and the integral must reach exactly that mass. */
   if (sp->star_type == star_population_continuous_IMF) {
     m_beg_step = min(m_beg_step, sm->imf.minimal_discrete_mass_Msun);
     m_end_step = min(m_end_step, sm->imf.minimal_discrete_mass_Msun);
@@ -1819,12 +1800,12 @@ void stellar_evolution_compute_preSN_feedback_spart(
   sp->feedback_data.winds.energy_ejected = 0.0;
   sp->feedback_data.winds.mass_ejected = 0.0;
 
-  /* compute pre-SN properties */
-  stellar_evolution_compute_preSN_properties(sp, sm, us, phys_const, dt_myr,
-                                             m_beg_step, m_end_step, m_init);
+  /* compute the wind properties */
+  stellar_evolution_compute_wind_properties(sp, sm, us, phys_const, dt_myr,
+                                            m_beg_step, m_end_step, m_init);
 
   /* Apply the mass-loss */
-  stellar_evolution_preSN_apply_ejected_mass(sp, sm);
+  stellar_evolution_wind_apply_ejected_mass(sp, sm);
 }
 
 /**
@@ -1878,12 +1859,9 @@ void stellar_evolution_zero_pointers(struct stellar_model sm) {
   supernovae_ii_zero_pointers(&sm.snii);
   supernovae_ia_zero_pointers(&sm.snia);
   stellar_wind_zero_pointers(&sm.sw);
-  /* NOTE: radiation_zero_pointers() here would be a no-op: sm is passed by
-     value, so every call above and this one mutate a discarded stack
-     copy, not the caller's own struct. Left unfixed: changing this
-     function's signature to take a pointer would make these zeroing
-     calls live on the restart-dump path, which needs a full restart-
-     safety re-verification before landing. */
+  /* radiation_zero_pointers() is not called: sm is passed by value, so these
+     calls only zero a stack copy. Passing a pointer would make them act on the
+     restart-dump path, whose restart safety must then be checked. */
 }
 
 /**

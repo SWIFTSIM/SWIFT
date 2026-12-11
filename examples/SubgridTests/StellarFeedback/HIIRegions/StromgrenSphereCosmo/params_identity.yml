@@ -83,6 +83,13 @@ SPH:
   initial_temperature:   10
 
 GrackleCooling:
+  # PE and H2 keys left at their parser default.
+  # H2_self_shielding is left out: its default is none, and it must be set when the ISRF is on.
+  H2_three_body_rate: 0
+  H2_cie_cooling: 0
+  H2_on_dust: -1
+  photoelectric_heating_efficiency: constant
+  local_dust_to_gas_ratio: -1
   # Core Grackle settings. Each optional key states its parser default.
   cloudy_table: CloudyData_UVB=HM2012.h5        # Cloudy table file (required)
   with_UV_background: 0                         # Metagalactic UV background on or off (required)

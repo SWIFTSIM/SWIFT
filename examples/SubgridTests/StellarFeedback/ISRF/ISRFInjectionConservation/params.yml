@@ -72,6 +72,10 @@ GEARChemistry:
   diffusion_coefficient: 1e-3
 
 GrackleCooling:
+  # PE and H2 keys left at their parser default.
+  H2_three_body_rate: 0
+  H2_cie_cooling: 0
+  H2_on_dust: -1
   # H2 self-shielding: choose a length (not none) in a run that tracks H2 (grackle_2 or grackle_3).
   H2_self_shielding: none                       # H2 self-shielding: none, kernel_radius, kernel_diameter or Jeans
   # Core Grackle settings. Each optional key states its parser default.
@@ -110,6 +114,19 @@ GrackleCooling:
   disable_cooling_for_debugging: 1              # Skips the per-particle cooling update so the gas state stays fixed (no thermal evolution needed, see README) (Default: 0)
 
 GEARFeedback:
+  # Radiation keys left at their parser default.
+  ISRF_LW_population_dissociation: 1
+  # ISRF_cooling_field is left out: its default is own_transmission with the transported H2 column, else kernel_mean.
+  ISRF_dust_extinction_path_in_kernel_radii: 1.0           # constant_kernel_path only
+  ISRF_dust_extinction_jeans_temperature_cap_K: 40         # temperature_capped_jeans only
+  # ISRF_packet_light_speed is left out: its default is cap with ISRF_propagation 1, else unlimited.
+  ISRF_packet_light_speed_fraction_of_c: 0.99
+  ISRF_packet_light_speed_time_step_margin: 0.5
+  ISRF_packet_minimum_hop_speed_km_s: 0
+  ISRF_packet_cone_power: 4
+  ISRF_packet_read_mean_time_Myr: 0
+  ISRF_packet_octant_frame_angles_deg: [24, 36, 66]
+  ISRF_packet_octant_frame_seed_offset: 0
   # Stellar evolution
   yields_table: PopII_parsec_spectral.hdf5                  # Stellar yields table, with the Data/Radiation group
   yields_table_first_stars: PopII_parsec_spectral.hdf5      # First-star table; the same file, so the ISRF source is Pop II either side of the transition

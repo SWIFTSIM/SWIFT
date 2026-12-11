@@ -356,6 +356,9 @@ __attribute__((always_inline)) INLINE static void sink_reset_predicted_values(
 __attribute__((always_inline)) INLINE static void sink_kick_extra(
     struct sink *sp, float dt) {}
 
+__attribute__((always_inline)) INLINE static void sinks_sink_has_no_neighbours(
+    struct sink *restrict sp, const struct cosmology *cosmo);
+
 /**
  * @brief Finishes the calculation of density on sinks
  *
@@ -364,6 +367,12 @@ __attribute__((always_inline)) INLINE static void sink_kick_extra(
  */
 __attribute__((always_inline)) INLINE static void sink_end_density(
     struct sink *si, const struct cosmology *cosmo) {
+
+  /* A fixed cut-off radius may hold no gas */
+  if (si->to_collect.rho_gas <= 0.f) {
+    sinks_sink_has_no_neighbours(si, cosmo);
+    return;
+  }
 
   const float h = si->h;
   const float h_inv = 1.0f / h;                       /* 1/h */
@@ -414,9 +423,10 @@ __attribute__((always_inline)) INLINE static void sinks_sink_has_no_neighbours(
 
   /* Reset problematic values */
   sp->to_collect.internal_energy_gas = -FLT_MAX;
-  sp->to_collect.velocity_gas[0] = sp->v[0];
-  sp->to_collect.velocity_gas[1] = sp->v[1];
-  sp->to_collect.velocity_gas[2] = sp->v[2];
+  /* The gas velocity is relative to the sink */
+  sp->to_collect.velocity_gas[0] = 0.f;
+  sp->to_collect.velocity_gas[1] = 0.f;
+  sp->to_collect.velocity_gas[2] = 0.f;
   sp->to_collect.minimal_h_gas = h;
   sp->density.wcount = kernel_root * h_inv_dim;
   sp->density.wcount_dh = 0.f;

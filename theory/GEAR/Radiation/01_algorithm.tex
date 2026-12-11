@@ -115,7 +115,7 @@ identical in form to Hu et al.'s $N_H\beta n_H$ (their $N_H$ is called
 Smith et al.'s $R_{\rm rec}=\beta m \rho (X_H/m_p)^2$. 
 
 \paragraph{Implementation.} The candidate filter is \code{feedback\_part\_can\_be\_ionized}
-(\code{src/feedback/GEAR/feedback\_common.c:743-777}).
+(\code{src/feedback/GEAR/feedback\_common.c:640-674}).
 
 \subsubsection{Claim Cost vs.\ Maintenance Rate}
 
@@ -315,10 +315,10 @@ ionized}$).
 
 \paragraph{Implementation.} \code{cooling\_ionize\_part\_subgrid}
 (\code{src/cooling/radiation\_rates\_to\_chemistry.h:90-153}) returns $u_{\rm new}$ to
-\code{cooling\_new\_energy} (\code{src/cooling/grackle/cooling.c:1280-1291}, which calls \code{cooling\_new\_energy\_or\_keep\_previous}, \code{cooling.c:1059-1257}), which
+\code{cooling\_new\_energy} (\code{src/cooling/grackle/cooling.c:1310-1321}, which calls \code{cooling\_new\_energy\_or\_keep\_previous}, \code{cooling.c:1091-1287}), which
 skips Grackle's \code{local\_solve\_chemistry} on a tagged particle. The
 cooling step that applies Eq.~\ref{eq:cool-dudt} and records the radiated
-energy is \code{cooling\_cool\_part} (\code{src/cooling/grackle/cooling.c:1498-1610}).
+energy is \code{cooling\_cool\_part} (\code{src/cooling/grackle/cooling.c:1528-1640}).
 The fit of
 Eq.~\ref{eq:tcollisional} is \code{radiation\_get\_T\_collisional\_K}
 (\code{src/feedback/GEAR/radiation\_gas.c:135-153}), with the
@@ -460,7 +460,7 @@ $\Gamma_{\rm HI}$ is
 \code{radiation\_get\_star\_mean\_excess\_photon\_energy\_HI}
 (\code{src/feedback/GEAR/radiation\_getters.c:578-585}); the fields are handed to
 Grackle by \code{cooling\_get\_rate\_coupled\_RT\_fields\_subgrid}
-(\code{src/cooling/radiation\_rates\_to\_chemistry.h:251-276}).
+(\code{src/cooling/radiation\_rates\_to\_chemistry.h:271-293}).
 
 \subsubsection{Cooling After a Cut Step}
 \label{sec:cooling-catch-up}
@@ -657,10 +657,10 @@ or at the end of the age window.
 
 \paragraph{Implementation.} The nominal cadence and its floor are
 \code{feedback\_get\_star\_HII\_nominal\_interval}
-(\code{src/feedback/GEAR/feedback\_common.c:1258-1269}). The issued
+(\code{src/feedback/GEAR/feedback\_common.c:1147-1158}). The issued
 interval, the skips and the tag gap are set in
 \code{runner\_hii\_open\_star\_pass}
-(\code{src/runner\_radiation\_feedback.c:786-882}).
+(\code{src/runner\_radiation\_feedback.c:786-883}).
 
 \subsubsection{Sequential Spend Within a Pass}
 
@@ -739,8 +739,8 @@ they are identical, not because the code enforces it.
 
 \paragraph{Implementation.} The per-star rebuild schedule is decided in
 \code{feedback\_will\_do\_HII\_ionization}
-(\code{src/feedback/GEAR/feedback\_common.c:438-513}), from
-\code{HII\_rebuild\_time} at lines 451-486.
+(\code{src/feedback/GEAR/feedback\_common.c:356-410}), from
+\code{HII\_rebuild\_time} at lines 364-374.
 
 \subsubsection{Time Step of Freshly Claimed Gas}
 
@@ -783,7 +783,7 @@ the bound acts in the claim step there too.
 \code{radiation\_hii\_claim\_part\_timestep}
 (\code{src/feedback/GEAR/radiation\_gas.c:517-530}), taken in
 \code{feedback\_compute\_part\_timestep}. The mark of a fresh claim is set
-in \code{feedback\_hii\_claim\_part} (\code{feedback\_common.c:901}) and in
+in \code{feedback\_hii\_claim\_part} (\code{feedback\_common.c:794}) and in
 \code{feedback\_unpack\_hii\_tag\_report}
 (\code{src/feedback/GEAR\_thermal/feedback.h:241}, \code{:252}), and cleared
 by \code{feedback\_reset\_part} at the drift. The owner's dependency is wired
@@ -881,9 +881,9 @@ of each step, and start again from zero at a restart: they are not in the
 restart file.
 
 \paragraph{Implementation.} The gather is in \code{runner\_hii\_maintain\_held\_region}
-(\code{src/runner\_radiation\_feedback.c:926}), exempt from
+(\code{src/runner\_radiation\_feedback.c:927}), exempt from
 \code{feedback\_part\_can\_be\_ionized}
-(\code{src/feedback/GEAR/feedback\_common.c:743-777}). Its reach and
+(\code{src/feedback/GEAR/feedback\_common.c:640-674}). Its reach and
 Eq.~\eqref{eq:hii-claim-start} are \code{runner\_hii\_held\_search\_radius} and
 \code{runner\_hii\_claim\_start\_radius} (\code{src/runner\_radiation\_feedback.h:189-226}).
 The stop order is \code{runner\_hii\_search\_stop} and the empty-probe count
@@ -894,17 +894,17 @@ counted in \code{runner\_hii\_count\_held\_by\_other\_star}
 \code{runner\_hii\_probe\_count\_met} (\code{src/runner\_radiation\_feedback.h:407}).
 The carry decision is
 \code{feedback\_carry\_star\_HII\_unspent\_photons}
-(\code{src/feedback/GEAR/feedback\_common.c:1337-1349}). The one-probe stops are
+(\code{src/feedback/GEAR/feedback\_common.c:1226-1238}). The one-probe stops are
 counted in \code{runner\_hii\_count\_one\_probe\_stop}
-(\code{src/runner\_radiation\_feedback.c:1166}), the tries and ceiling stops in
-\code{runner\_hii\_count\_growth\_limit\_stop} (\code{:1215}). The counters are summed in
+(\code{src/runner\_radiation\_feedback.c:1202}), the tries and ceiling stops in
+\code{runner\_hii\_count\_growth\_limit\_stop} (\code{:1251}). The counters are summed in
 \code{feedback\_radiation\_hii\_coverage\_reduce}, called at
 \code{src/engine\_collect\_end\_of\_step.c:273}, and printed by
 \code{feedback\_radiation\_hii\_coverage\_report}, called at
 \code{src/engine.c:2798}. The charge and renewal are
 \code{feedback\_iact\_HII\_maintain\_ionized\_part}
-(\code{feedback\_common.c:947-1017}), called at
-\code{src/runner\_radiation\_feedback.c:1003}.
+(\code{feedback\_common.c:840-909}), called at
+\code{src/runner\_radiation\_feedback.c:1004}.
 
 \subsubsection{Maintenance Order: A Receding Front Recedes from the
 Outside In}
@@ -943,7 +943,7 @@ same rule governs every pixel a star's maintenance and new-candidate
 spending draw from.
 
 \paragraph{Implementation.} \code{feedback\_iact\_HII\_maintain\_ionized\_part}
-(\code{src/feedback/GEAR/feedback\_common.c:947-1017}) passes the pixel index found
+(\code{src/feedback/GEAR/feedback\_common.c:840-909}) passes the pixel index found
 for the particle's current direction when it was gathered to
 \code{radiation\_consume\_ionizing\_photons}
 (\code{src/feedback/GEAR/radiation\_gas.c:407-420}).

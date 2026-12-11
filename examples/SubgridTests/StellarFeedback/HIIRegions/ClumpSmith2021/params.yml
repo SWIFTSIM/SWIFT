@@ -68,6 +68,13 @@ SPH:
 
 # Cooling with Grackle 3.0
 GrackleCooling:
+  # PE and H2 keys left at their parser default.
+  # H2_self_shielding is left out: its default is none, and it must be set when the ISRF is on.
+  H2_three_body_rate: 0
+  H2_cie_cooling: 0
+  H2_on_dust: -1
+  photoelectric_heating_efficiency: constant
+  local_dust_to_gas_ratio: -1
   # Core Grackle settings. Each optional key states its parser default.
   cloudy_table: CloudyData_UVB=HM2012_high_density.h5  # High-density table (up to 1e10 cm^-3), needed since the clump's own density is 1e4 cm^-3
   with_UV_background: 0                                # Metagalactic UV background on or off (required)
@@ -111,6 +118,7 @@ GEARChemistry:
   diffusion_coefficient: 1e-3  # Coefficient for the diffusion (see Shen et al. 2010; differs by gamma^2 due to h^2). (Default: 1e-3)
 
 GEARFeedback:
+  with_interstellar_radiation_field: 0                     # No ISRF (parser default)
   # Stellar evolution
   yields_table: radiation_fits_popII.hdf5                                  # Stellar yields table filename
   yields_table_first_stars: radiation_fits_popII.hdf5                      # First-star (Pop III) yields table

@@ -51,6 +51,12 @@ GEARChemistry:
   scale_initial_metallicity: 1
 
 GeajayCooling:
+  # PE and H2 keys left at their parser default.
+  h2_formation_on_dust: default
+  h2_cie_cooling: none
+  h2_three_body_fit: Abel+2002
+  h2_photodissociation_heating: 0
+  photoelectric_heating_rate: -1
   dust_to_gas_model: linear                    # Dust-to-gas ratio model (required)
   photoelectric_heating_model: constant_efficiency # Photoelectric efficiency 0.05 (Wolfire et al. 1995 Eq. 1)
   cloudy_table_file: CloudyData_UVB=HM2012.h5  # Name of the Cloudy table
@@ -68,6 +74,16 @@ GeajayCooling:
   initial_hii_to_h_ratio: 1e-8                 # Residual ionization keeps H2 formation through H- negligible
 
 GEARFeedback:
+  # Radiation keys left at their parser default.
+  ISRF_dust_extinction_path: pair_separation
+  ISRF_dust_extinction_path_in_kernel_radii: 1.0           # constant_kernel_path only
+  ISRF_dust_extinction_jeans_temperature_cap_K: 40         # temperature_capped_jeans only
+  ISRF_packet_light_speed_fraction_of_c: 0.99
+  ISRF_packet_light_speed_time_step_margin: 0.5
+  ISRF_packet_cone_power: 4
+  ISRF_packet_read_mean_time_Myr: 0
+  ISRF_packet_octant_frame_angles_deg: [24, 36, 66]
+  ISRF_packet_octant_frame_seed_offset: 0
   yields_table: PopII_parsec_spectral.hdf5                  # Stellar yields table, with the Data/Radiation group
   yields_table_first_stars: PopII_parsec_spectral.hdf5      # First-star table, the same file
   imf_transition_metallicity: -5                            # Pop III/II IMF cutoff, [Fe/H] (default)

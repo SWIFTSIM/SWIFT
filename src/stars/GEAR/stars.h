@@ -59,11 +59,7 @@ __attribute__((always_inline)) INLINE static float stars_compute_dt_cfl(
   const float h_min =
       cosmo->a * kernel_gamma * min(sp->h, sp->to_collect_gas.minimal_h_gas);
 
-  /* This guard only fires when the star itself is at rest: for a star with
-     no gas neighbours, stars_spart_has_no_neighbours() sets velocity_gas =
-     sp->v (the star's own absolute velocity, not a relative one), so a
-     moving star with no neighbours still gets a real dt_cfl from its own
-     motion. */
+  /* No CFL limit without gas moving relative to the star (or without gas) */
   if (gas_v_norm2 == 0.0) {
     return FLT_MAX;
   }
@@ -307,15 +303,10 @@ __attribute__((always_inline)) INLINE static void stars_spart_has_no_neighbours(
   sp->density.wcount = 0.f;
   sp->density.wcount_dh = 0.f;
 
-  /* Sentinels for the gas gather, mirroring
-     sinks_sink_has_no_neighbours() exactly (src/sink/GEAR/sink.h:388-408):
-     assigns the star's own absolute velocity (not gas velocity relative to
-     the star). stars_compute_dt_cfl()'s gas_v_norm2 == 0.0 guard then only
-     fires when the star itself is at rest, rather than relying on
-     rho_inv's division succeeding. */
-  sp->to_collect_gas.velocity_gas[0] = sp->v[0];
-  sp->to_collect_gas.velocity_gas[1] = sp->v[1];
-  sp->to_collect_gas.velocity_gas[2] = sp->v[2];
+  /* The gas velocity is relative to the star */
+  sp->to_collect_gas.velocity_gas[0] = 0.f;
+  sp->to_collect_gas.velocity_gas[1] = 0.f;
+  sp->to_collect_gas.velocity_gas[2] = 0.f;
   sp->to_collect_gas.minimal_h_gas = sp->h;
 }
 

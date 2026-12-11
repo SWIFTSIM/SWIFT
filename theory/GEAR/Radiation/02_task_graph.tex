@@ -71,7 +71,7 @@ implementation splits the work into two different kinds of task:
 
 \code{cell\_can\_split\_pair\_radiation\_subgrid\_task} /
 \code{cell\_can\_split\_self\_radiation\_subgrid\_task}
-(\code{cell.h:1643-1693}, \code{1702-1721}) are radiation's own splitting
+(\code{cell.h:1650-1700}, \code{1709-1728}) are radiation's own splitting
 criteria, structurally identical to the hydro ones but with an extra
 term: a cell stops splitting (and \code{radiation\_level} is pinned
 there) once
@@ -87,7 +87,7 @@ search radius expands, \code{radiation\_level} can sit strictly
 several \code{hydro.super} subtrees at once. When $h_{\rm hii}$ is
 small this term is inert and
 \texttt{radiation\_level\allowbreak{} == hydro.super} for free. \code{cell\_set\_super\_radiation\_subgrid}
-(\code{cell.c:1502-1540}) walks the tree and stamps
+(\code{cell.c:1508-1546}) walks the tree and stamps
 \code{c->stars.radiation\_level} to the shallowest ancestor holding
 a \code{radiation\_in} link.
 
@@ -107,7 +107,7 @@ enumerating that side's facing progeny geometrically against the
 other, coarser side rather than forcing both to a shared depth, so
 each cell always settles at its \emph{own} \code{radiation\_level} and
 never leaves a link stranded above it. A \code{SWIFT\_DEBUG\_CHECKS}
-assertion (\code{cell.c:1511-1533}) is kept as a live regression tripwire
+assertion (\code{cell.c:1517-1539}) is kept as a live regression tripwire
 for this invariant.
 
 \subsection{Dependency wiring}
@@ -115,10 +115,10 @@ for this invariant.
 For every \code{radiation\_in} self/pair task \code{t} covering
 cell(s) \code{ci}/\code{cj}, \code{engine\_\allowbreak
 make\_extra\_radiationloop\_tasks\_mapper}
-(\code{engine\_maketasks.c:4281-4427}) creates the matching
+(\code{engine\_maketasks.c:4290-4436}) creates the matching
 \code{radiation\_out} task and wires, via
 \code{engine\_radiation\_wire\_super\_deps}
-(\code{engine\_maketasks.c:4218-4239}, which recurses down to every
+(\code{engine\_maketasks.c:4227-4248}, which recurses down to every
 \code{hydro.super} beneath a coarse \code{radiation\_level} cell,
 visiting each disjoint subtree exactly once), the dependency chain
 shown in Figure~\ref{fig:dep-chain}: for every \code{hydro.super}
@@ -164,14 +164,14 @@ is active).
 
 A \code{SWIFT\_DEBUG\_CHECKS} invariant enforces that a
 \code{radiation\_in} pair task always connects two \emph{distinct}
-\code{radiation\_level} regions (\code{engine\_maketasks.c:4367}):
+\code{radiation\_level} regions (\code{engine\_maketasks.c:4376}):
 otherwise both sides would wire identical unlocks onto the same
 \code{hii\_ionization\_feedback} task, a duplicate-unlock error.
 
 \subsection{Activation (unskip)}
 \label{sec:unskip}
 
-\code{cell\_unskip\_radiation\_tasks} (\code{cell\_unskip.c:2413-2619})
+\code{cell\_unskip\_radiation\_tasks} (\code{cell\_unskip.c:2566-2777})
 walks \code{c->stars.radiation\_in} and \code{radiation\_out}
 each timestep. For every active task it also activates
 drift/sync/\code{stars\_in} (or \code{stars\_out}) over
@@ -188,9 +188,9 @@ document); the ordinary \code{cell\_need\_rebuild\_for\_stars\_pair}
 is blind to $h_{\rm hii}$ growth and would under-trigger the tree
 rebuild.
 \code{c->stars.hii\_ionization\_feedback} itself is activated by
-\code{cell\_radiation\_activate\_hii} (\code{cell\_unskip.c:2379-2382}) together with
+\code{cell\_radiation\_activate\_hii} (\code{cell\_unskip.c:2532-2535}) together with
 the \code{radiation\_in} tasks that unlock it, and not by the cell's own star or
-gas activity (\code{cell\_unskip.c:2972-2976}). A starless region that a neighbour's
+gas activity (\code{cell\_unskip.c:3130-3134}). A starless region that a neighbour's
 active star searches into therefore still runs the task.
 
 \subsection{Locking}
@@ -224,7 +224,7 @@ would have done for an ordinary task, but at run time inside a single
 task) until it reaches the ``Working Level'': a cell no smaller than
 needed to contain the current interaction limit: then hands off to
 \code{runner\_dosub\_stars\_hii\_ionization\_feedback}
-(\code{runner\_radiation\_feedback.c:1529}).
+(\code{runner\_radiation\_feedback.c:1565}).
 
 \begin{figure}[h]
   \centering
@@ -281,7 +281,7 @@ first search radius $r_0$ beyond that gas:
     empty (Section~\ref{sec:hii-claim-start} of the algorithm document). These
     two retry kinds are
     genuinely different failure modes and must not be conflated (see
-    the comment at \code{runner\_radiation\_feedback.c:1352-1364}); the
+    the comment at \code{runner\_radiation\_feedback.c:1388-1400}); the
     loop breaks once the budget is exhausted or the retry or expansion
     limit that applies is reached.
 \end{enumerate}
