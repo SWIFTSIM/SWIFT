@@ -215,7 +215,7 @@ $\sigma_{\rm H_2}=2.82\times10^{-18}$\,cm$^2$.
 cm$^2$\,erg$^{-1}$ (\code{src/feedback/GEAR/radiation.h:123}); the mean of the
 three computations above is $1.44253\times10^{-7}$, which agrees with the
 constant within the rounding of the printed values. The energy $12.2$\,eV is
-\code{RADIATION\_LW\_PHOTON\_ENERGY\_EV} (:119, from \citealt{Kim2023},
+\code{RADIATION\_LW\_PHOTON\_ENERGY\_EV} (:127, from \citealt{Kim2023},
 Table~3), which the rate does not read. The mean LW photon energy of the
 yields table sets the LW photon number of the light, not the rate
 (Section~\ref{sec:packet-state}).
@@ -3705,7 +3705,7 @@ band is clamped to zero by \code{radiation\_get\_band\_u\_nonnegative}
 (\code{src/feedback/GEAR/radiation.h:114}, :123). Grackle reads the two rates
 through \code{cooling\_get\_isrf\_habing\_subgrid} and
 \code{cooling\_get\_LW\_dissociation\_rate\_subgrid}
-(\code{src/cooling/radiation\_rates\_to\_chemistry.h:324-374}). The second
+(\code{src/cooling/radiation\_rates\_to\_chemistry.h:323-373}). The second
 returns zero for the networks 0 and 1 of either library
 (\code{COOLING\_NETWORK} below 2, set by \code{--with-cooling}), whose
 chemical network has no H$_2$. For Grackle, both are called in
@@ -3715,7 +3715,7 @@ LW rate is resolved for a particle with extra data, in the preparation of the
 library inputs (\code{src/cooling/geajay/cooling.c:1277-1307}). The Grackle
 switches \code{dust\_chemistry},
 \code{photoelectric\_heating} and \code{use\_isrf\_field} are switched on at
-\code{src/cooling/grackle/cooling.c:1878-1883}. The H$_2$ self-shielding option of
+\code{src/cooling/grackle/cooling.c:1883-1888}. The H$_2$ self-shielding option of
 Sec.~\ref{sec:packet-absorb-summary} is \code{GrackleCooling:H2\_self\_shielding}
 (\code{src/cooling/grackle/cooling\_io.h:396-422}). Its values are \code{none} (the
 default where it is not required), \code{kernel\_radius}, \code{kernel\_diameter} and
@@ -3762,8 +3762,8 @@ absorbs along the path of each hop.
 Eq.~\eqref{eq:isrf-kappa} is \code{radiation\_get\_part\_linear\_absorption\_rate}
 (\code{radiation\_isrf\_extinction.h:181-188}), through
 \code{radiation\_get\_dust\_mass\_opacity} (:140-146) and
-\code{radiation\_get\_dust\_to\_gas\_ratio\_relative\_to\_MW} (\code{radiation.h:97-103}). The
-constants are at \code{radiation.h:70-83}.
+\code{radiation\_get\_dust\_to\_gas\_ratio\_relative\_to\_MW} (\code{radiation.h:105-111}). The
+constants are at \code{radiation.h:78-91}.
 
 \paragraph{Band-edge weights (Sec.~\ref{sec:isrf-rte-comoving}).}
 $\lambda_E({\rm PE})$, $\lambda_E({\rm LW})$ and $\lambda_N({\rm LW})$ are
@@ -3772,7 +3772,7 @@ computed from the integrated table by
 (\code{src/feedback/GEAR/radiation.c:55-180}). They fall back to \code{RADIATION\_BAND\_EDGE\_WEIGHT\_PE\_DEFAULT} (2.154),
 \code{RADIATION\_BAND\_EDGE\_WEIGHT\_LW\_DEFAULT} (6.508) and
 \code{RADIATION\_BAND\_EDGE\_PHOTON\_WEIGHT\_LW\_DEFAULT} (6.0)
-(\code{radiation.h:169-171}) when radiation is inactive or a luminosity
+(\code{radiation.h:177-179}) when radiation is inactive or a luminosity
 vanishes. They are stored as \code{band\_edge\_weight\_pe},
 \code{band\_edge\_weight\_lw} and \code{band\_edge\_photon\_weight\_lw}
 (\code{src/feedback/GEAR\_thermal/feedback\_properties.h:186-188}).
