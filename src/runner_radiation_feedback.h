@@ -591,7 +591,7 @@ void runner_dopair_stars_hii_ionization_feedback(
  *
  * @param dim The size of the simulation box.
  * @param periodic Is the box periodic?
- * @param loc_c Lower corner of the star's cell.
+ * @param loc_c Lower corner of the star's radiation_level cell.
  * @param loc_cj Lower corner of the neighbour cell.
  * @param shift (return) Vector to add to the neighbour's coordinates.
  */
