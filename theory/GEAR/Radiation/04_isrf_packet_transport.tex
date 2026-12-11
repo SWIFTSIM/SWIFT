@@ -13,8 +13,9 @@ summaries, how light merges and how it is absorbed.
 Section~\ref{sec:isrf-numerics} gives the numerics: the speed of the light,
 conservation, rounding, the accuracy of the transport and the known limits.
 Section~\ref{sec:isrf-traphic} compares the scheme with TRAPHIC, the method it
-is closest to. Section~\ref{sec:isrf-code} gives the code locations. Only that
-last section names files, functions, run-time parameters and build options.
+is closest to. Section~\ref{sec:isrf-code} gives the code locations. Files,
+functions and build options appear there and in the blocks marked ``In the
+code''. The text also names a run-time parameter where it selects the physics.
 
 % ---------------------------------------------------------------------------
 \subsection{The physical problem}
@@ -48,9 +49,10 @@ Lyman and Werner electronic bands. About one excitation in seven decays into
 the vibrational continuum of the ground state, and the molecule dissociates
 \citep{DraineBertoldi1996}. The dissociation rate per molecule is
 proportional to the LW flux,
-$k_{\rm diss}=(\sigma_{\rm H_2}/\bar E_{\rm LW})\,F_{\rm LW}$
+$k_{\rm diss}=(\sigma_{\rm H_2}/\bar E_{\rm LW})\,F_{\rm LW}$ (s$^{-1}$)
 \citep{Sternberg2014}. Here $F_{\rm LW}$ is the LW energy flux from all
-directions and $\bar E_{\rm LW}$ the mean LW photon energy. $\sigma_{\rm H_2}$
+directions (erg\,s$^{-1}$\,cm$^{-2}$) and $\bar E_{\rm LW}$ the mean LW photon
+energy (erg). $\sigma_{\rm H_2}$ (cm$^2$)
 is the effective dissociation cross-section per molecule; it already contains
 the fraction of excitations that dissociate. It sets how much of the gas can stay molecular, and so
 the H$_2$ cooling and the chemistry of cold gas.
@@ -86,7 +88,7 @@ times the number of receivers.
 
 \paragraph{What the channel gives to the gas.} The transport ends with a
 specific energy $\tilde u_b$ of each band at each gas particle (energy per unit
-mass). Grackle receives two numbers from it:
+mass). The cooling library receives two numbers from it:
 \begin{align}
   G_0 &= \frac{c\,\rho\,(\tilde u_{\rm PE}+\tilde u_{\rm LW})}{F_{\rm H}},
   \label{eq:isrf-G0}\\
@@ -94,14 +96,18 @@ mass). Grackle receives two numbers from it:
   \tilde u_{\rm LW},
   \label{eq:isrf-kdiss}
 \end{align}
-with $\rho$ the physical gas density and
+with $c$ the speed of light, $\rho$ the physical gas density and
 $\sigma_{\rm H_2}/\bar E_{\rm LW}=1.4425\times10^{-7}$\,cm$^2$\,erg$^{-1}$,
 derived below for the Draine field (section~\ref{sec:isrf-lw-coefficient}).
+$G_0$ is dimensionless and $k_{\rm diss}$ is in s$^{-1}$.
+
+\textbf{In the code.}
 The code holds this value as a compile-time constant, not read from the yields
 table. A table with the dissociating LW luminosity must carry the attribute
 \code{h2\_dissociation\_reference}, and the code stops if it differs from the
 constant by more than $10^{-6}$ in relative terms
 (\code{src/feedback/GEAR/radiation\_table\_io.c:1150-1182}).
+
 The cooling library computes the photoelectric heating from $G_0$, with the
 efficiency law chosen in its parameters. The library is Grackle or geajay, and
 SWIFT is built with one chemical network of it. The networks are numbered 0
@@ -110,10 +116,11 @@ only, 4. Grackle has the build modes \code{grackle\_0} to \code{grackle\_3},
 geajay the builds \code{geajay\_0} to \code{geajay\_4}. Only the networks 2 and
 above track H$_2$, and only they receive $k_{\rm diss}$. In the networks 0 and
 1, $k_{\rm diss}$ is zero: the LW band still heats through $G_0$, but it
-dissociates nothing. The light that dust absorbs on the
+dissociates nothing. A Grackle build of network 0 cannot run with the ISRF: SWIFT
+stops at start-up. The light that dust absorbs on the
 way is not added to the gas as heat; the gas is heated only through $G_0$.
 The scheme also carries the photon number of each band. The LW photon number
-is an output only; Grackle does not read it.
+is an output only; neither cooling library reads it.
 
 \paragraph{The coefficient $\sigma_{\rm H_2}/\bar E_{\rm LW}$.}
 \label{sec:isrf-lw-coefficient}
@@ -201,7 +208,9 @@ range as the uncertainty:
   \label{eq:isrf-c-result}
 \end{equation}
 At $\bar E_{\rm LW}=12.2$\,eV $=1.9546\times10^{-11}$\,erg this is
-$\sigma_{\rm H_2}=2.82\times10^{-18}$\,cm$^2$. The constant is
+$\sigma_{\rm H_2}=2.82\times10^{-18}$\,cm$^2$.
+
+\textbf{In the code.} The constant is
 \code{RADIATION\_SIGMA\_H2\_OVER\_E\_LW\_CGS}, $1.4425206587\times10^{-7}$ in
 cm$^2$\,erg$^{-1}$ (\code{src/feedback/GEAR/radiation.h:115}); the mean of the
 three computations above is $1.44253\times10^{-7}$, which agrees with the
@@ -209,8 +218,9 @@ constant within the rounding of the printed values. The energy $12.2$\,eV is
 \code{RADIATION\_LW\_PHOTON\_ENERGY\_EV} (:119, from \citealt{Kim2023},
 Table~3), which the rate does not read. The mean LW photon energy of the
 yields table sets the LW photon number of the light, not the rate
-(Section~\ref{sec:packet-state}). Two more
-errors are not in the half range. The rate of \citet{Sternberg2014} has two
+(Section~\ref{sec:packet-state}).
+
+Two more errors are not in the half range. The rate of \citet{Sternberg2014} has two
 significant figures ($\pm0.9$ per cent). The line list assumes a $300$\,K
 population of the rotational levels; the rows of Table~2 of
 \citet{DraineBertoldi1996} for $50$ to $200$\,K change the rate of the
@@ -244,7 +254,9 @@ at $10^4$\,K; the field of a hot main-sequence star of spectral type
 \emph{B0}, $u_\nu\propto\nu^{-2}$
 \citep{DraineBertoldi1996}, gives $+27$ per cent. Independently of this sum,
 Table~2 of \citet{DraineBertoldi1996} gives a ratio $1.26$ between that field
-and the Draine field. The mean photon energy in the band does not fix $\kappa_{\rm LW}$: it
+and the Draine field.
+
+The mean photon energy in the band does not fix $\kappa_{\rm LW}$: it
 moves by $2$ per cent between the $10^4$\,K and $2\times10^4$\,K blackbodies while
 $\kappa_{\rm LW}$ moves by $42$ per cent. From $10^4$\,K to $5\times10^4$\,K the numbers
 are $3.3$ and $66$ per cent. The blackbodies are only a proxy: the atmospheres of real stars absorb
@@ -253,8 +265,8 @@ an upper envelope. The value of Eq.~\eqref{eq:isrf-c-result} applies to the
 Draine field. Gas lit by young stars can have a rate up to $15$ to $40$ per cent above the
 one the code computes, larger than the $1.9$ per cent uncertainty of the
 coefficient. The result is for the free-space, optically thin rate; the
-shielding by H$_2$ itself is a separate factor, applied by Grackle or, with
-the transported H$_2$ column on, by the transport
+shielding by H$_2$ itself is a separate factor, applied by the cooling library or,
+with the transported H$_2$ column on, by the transport
 (Section~\ref{sec:packet-h2}).
 
 \paragraph{The light of a star.} Each star particle has a luminosity $L_b$
@@ -301,7 +313,9 @@ population of its continuous part, with no cap by the main-sequence lifetime.
 The bolometric luminosity is then multiplied by the radiation pressure
 efficiency, as at every later step
 (Section~\ref{sec:rp-momentum}). The same call marks the star for the HII
-channel when photoionisation is on. Code:
+channel when photoionisation is on.
+
+\textbf{In the code.} The function is
 \code{stellar\_evolution\_compute\_radiation\_at\_birth}
 (\code{src/feedback/GEAR/stellar\_evolution.c:1823-1846}), called from the
 zero-length branch of \code{feedback\_will\_do\_feedback}
@@ -933,7 +947,9 @@ Eqs.~\eqref{eq:packet-slot24} and~\eqref{eq:packet-slot48}, $m$ is the axis of
 the largest $|y|$ (the lowest axis on a tie), $s=[\,y_m\ge0\,]$, $(m_1,m_2)$
 are the two other axes in axis order, $t=[\,|y_{m_1}|\ge|y_{m_2}|\,]$, and $b$
 and $c$ are $[\,y\ge0\,]$ for the larger and for the smaller of $|y_{m_1}|$ and
-$|y_{m_2}|$. In
+$|y_{m_2}|$.
+
+In
 Eq.~\eqref{eq:packet-slot12}, $m$ is the axis of the smallest $|y|$, the
 lowest axis on a tie. The indices $(m_1,m_2)$ are the two other axes in axis
 order: $(1,2)$ for $m=0$, $(0,2)$ for $m=1$ and $(0,1)$ for $m=2$. For $K=8$
@@ -1140,6 +1156,7 @@ fraction $\epsilon E_{\rm PE}/(E_{\rm LW}+\epsilon E_{\rm PE})$ of the weight, w
 $E_b$ the energy of band $b$ that they bring: one half at
 $E_{\rm PE}=10^6E_{\rm LW}$. One origin and one direction serve both
 bands, so the PE light follows the LW origin too.
+
 The slot keeps the origin sum
 $O_k=\sum_s w_s\boldsymbol{o}_s$ of its waiting light and the waiting weight
 $W_{\rm wait}=\sum_{\beta,b}\omega_b P_{\beta,k,b}$, with $\omega_{\rm LW}=1$ and
@@ -1276,10 +1293,9 @@ transport and do not depend on how fast the light moves.
   \item With \code{GEARFeedback:ISRF\_propagation} $=0$ there is no transport
     and the emission cells are not used. The star gives the light of its step
     to each receiver in the feedback loop, with the kernel weight of the pair
-    times $e^{-\kappa_b\ell}$, as described above under ``Without transport''
-    (\code{src/feedback/GEAR/radiation\_iact.h:281-301}). The shares
-    $\varphi_j$ and the escaped fraction of Eq.~\eqref{eq:packet-escape} do
-    not apply, and no light escapes.
+    times $e^{-\kappa_b\ell}$, as described above under ``Without transport''.
+    The shares $\varphi_j$ and the escaped fraction of
+    Eq.~\eqref{eq:packet-escape} do not apply, and no light escapes.
   \item With the transport and \code{ISRF\_packet\_light\_speed} $=$
     \code{cap} (the default), the share waits in the near bins and far cells
     of the receiver, with the delay of Section~\ref{sec:packet-lightspeed}.
@@ -1290,6 +1306,10 @@ transport and do not depend on how fast the light moves.
     reservoir of Section~\ref{sec:packet-reservoir}. The reservoir spreads the
     share in equal parts over the step of the star.
 \end{itemize}
+
+\textbf{In the code.} The delivery without transport is in
+\code{src/feedback/GEAR/radiation\_iact.h:280-300}.
+
 A star books the light of its step at the end of the step. With a limited
 speed, the window in which the light arrives is set in
 Section~\ref{sec:packet-lightspeed} (paragraph ``Arrival bins and cells'').
@@ -1951,7 +1971,9 @@ ratio. The search stops at a step below $2^{-26}$ in $\ln\Sigma$, a quarter of
 the float rounding $2^{-24}$ of the stored column. Near the root the error
 after a Newton step is of the order of the square of the step, so the column
 error of the inverse is far below the rounding of its storage. At most 64
-evaluations are made; bisection alone reaches the tolerance in 32. A ratio at or above the factor at
+evaluations are made; bisection alone reaches the tolerance in 32.
+
+A ratio at or above the factor at
 $\Sigma_{\rm floor}$ gives $\Sigma_k=0$, and one at or below the factor at
 $\Sigma_{\rm cap}$ gives $\Sigma_{\rm cap}$. A ratio within $10^{-6}$ of
 $\mathcal S_0$ also gives $\Sigma_k=0$ without the inverse: clear light keeps
@@ -2207,7 +2229,9 @@ lattice changes (below), so most of the light of a star step leaves in one merge
 field peaks at many times its mean. The field ripple thus sets in between $16$ and $32$
 steps of the receiver, in the capped and the step-bounding modes alike. A star step not longer than
 that of the receiver, a window that starts after $t_0$, and a receiver with no
-step yet keep the window as it is. A
+step yet keep the window as it is.
+
+A
 receiver keeps the waiting light of each slot in $N_{\rm n}$ near bins and two far
 cells (Fig.~\ref{fig:isrf-bins}). The near bins are one receiver step wide, on
 the multiples of its step; bin $0$ ends at the end of its step. The far cells
@@ -2232,7 +2256,9 @@ faint light can be a large part of one cell. Light due after the end of the time
 latest arrival time in the last cell, so it holds the other light of that cell
 for as long. Light that widens the cells delays all the light
 beyond the near bins, from every source, by up to one widened cell: the widest
-width is set by the farthest non-faint source. A far cell of a receiver with a step keeps the shape of its light: the fraction
+width is set by the farthest non-faint source.
+
+A far cell of a receiver with a step keeps the shape of its light: the fraction
 that has arrived by the end of each of $8$ equal sub-steps but the last, in
 $1000$ levels. The $7$ fractions do not decrease, and a cell stores their rank
 among the non-decreasing sequences, which takes $35$ per cent of the $59$ bits
@@ -2254,6 +2280,7 @@ slides by one cell as the cell falls due, and its light goes into the near bins
 as one pulse per sub-step of one step. Its light then waits less than $W$ steps,
 $W$ the width of the cells. A widened cell waits for the next change of its
 lattice, and the light due by then leaves in one merge.
+
 When the step or the width changes, the light of a cell is placed again as
 pulses, one at the end of each sub-step that holds light, each in the cell that
 holds that time, and a cell that has no shape as a pulse at its end. Each pulse but the last is
@@ -2262,6 +2289,7 @@ stored fraction, and the last takes the rest. A far lattice that only slides
 by one cell keeps the shaped cells whole. The pulse at the end of a cell does
 not move if the new width divides the old one, and moves by less than the new
 width otherwise.
+
 Only a width above all earlier ones adds a wait, so light that arrived at $T$
 leaves no later than the first merge at or after $T+W_{\max}\Delta t$, with
 $W_{\max}\Delta t$ the width in time of the widest cell that held it ($\Delta t$
@@ -2313,7 +2341,9 @@ that of the receiver. With $q=v\,\Delta t_r/h_r$ and $r_h$ the smoothing length
 of the sender over that of the receiver, the bulk of the light (a mean hop of
 $0.97\,h$) needs $\lceil 0.97\,r_h/q\rceil+s$ bins and the kernel edge
 $\lceil 1.94\,r_h/q\rceil+s$ (kernel support $1.94\,h$). In the step-bounding mode $q\le
-f_{\Delta t}$, and the code prints this demand at start-up. A run also
+f_{\Delta t}$, and the code prints this demand at start-up.
+
+A run also
 counts the new light placed in the near bins and the far cells, and the number
 of placements. The light of a receiver without a known step is placed again
 when its step is set and does not count. The run adds the counts of every step
@@ -2321,7 +2351,9 @@ over the threads and the ranks and warns once, when the share since the start
 exceeds $0.03$ after at least 300 placements: a share $f$ from $n$ placements
 has a relative error of about $1/\sqrt{f\,n}$, a third at $n=9/f$. At the end
 of the run it prints the share of the whole run. After a restart the
-sums start again. The far light waits at most $W-1$ steps
+sums start again.
+
+The far light waits at most $W-1$ steps
 (Section~\ref{sec:isrf-far-limit}). A share
 $f$ slows the light by at most about $f\,(W-1)/(2R)$ for a hop of $R$ receiver steps,
 which is $0.035$ to $0.053$ at $f=0.03$, $W=8$ and $R$ between 3 and 2. The shape
@@ -2586,7 +2618,9 @@ has crossed and the transmission of the H$_2$ lines at that column
 Section~\ref{sec:packet-h2-limits}). The dissociation rate $k_{\rm diss}$ follows
 the LW energy weighted by this transmission, and the cooling library leaves the
 transported LW rate out of its own H$_2$ shielding. Without it, the
-transport has no H$_2$ line absorption. When the H$_2$ self-shielding option of Grackle is on
+transport has no H$_2$ line absorption.
+
+When the H$_2$ self-shielding option of Grackle is on
 (Section~\ref{sec:isrf-problem}), Grackle multiplies $k_{\rm diss}$ by a
 factor \citep{WolcottGreenHaiman2019} from a local H$_2$ column: $n_{\rm H_2}$
 times a multiple of the kernel support radius, or times the Jeans length. In
@@ -2611,24 +2645,27 @@ with the sum over the neighbours $j$ taken in the gradient loop, the SPH
 neighbour pass that runs between the density and the force loops, and $\eta$
 the resolution eta of the hydro scheme. The length is that of the last gradient
 loop of the particle, and $\gamma h$ before the first one. The choice needs the
-ISRF part of the GEAR feedback and a hydro scheme with a gradient loop; the run
-stops otherwise. The difference form vanishes in uniform
+ISRF part or the Sobolev part of the GEAR feedback and a hydro scheme with a
+gradient loop; the run stops otherwise. The difference form vanishes in uniform
 gas, where $L=\gamma h$ exactly. The floor $\Delta$ is the scale below which
 the SPH gradient does not resolve a density change. It is the fraction
 $1/(\eta\gamma)$ of the kernel radius, 0.42 for $\eta=1.2348$ with the
 Wendland C2 kernel. The kernel smoothing of the gradient makes the unfloored
 ratio shorter than $\rho/|\nabla\rho|$ when the density changes over less
 than a kernel radius. The factor $1/2$ of Richings and Schaye (2016) is not
-applied. The second geajay choice, \code{hybrid\_chimes}, is the shielding length of
-Ploeckinger et al. (2025): the larger of the thermal and the turbulent Jeans
-column of the gas, from its temperature, its hydrogen density $n_{\rm H}$ and a
-turbulent velocity dispersion (6 km/s by default), times $R_{\rm sh}=0.5$,
-divided by $n_{\rm H}$, and capped at a proper length $l_{\max}(z)$ that is
-by default 50 kpc below $z=7$ and 10 kpc above. Its parameters are listed in the user
+applied.
+
+The second geajay choice, \code{hybrid\_chimes}, is the shielding length of
+Ploeckinger et al. (2025). It takes the larger of the thermal and the turbulent
+Jeans column of the gas (cm$^{-2}$), from its temperature, its hydrogen density
+$n_{\rm H}$ (cm$^{-3}$) and a turbulent velocity dispersion (6 km/s by
+default). It multiplies this column by $R_{\rm sh}=0.5$ and divides by
+$n_{\rm H}$. The length is capped at a proper length $l_{\max}(z)$ that is
+by default 50 kpc below redshift $z=7$ and 10 kpc above. Its parameters are listed in the user
 guide. With \code{per\_band} dust attenuation the same length is the
 path of the dust column of the backgrounds. The kernel and Sobolev lengths are comoving in
-the code, a comoving length being $1/a$ times the physical one, and the library
-receives the physical length $a\,L$. The library forms the Jeans length itself,
+the code, a comoving length being $1/a$ times the physical one ($a$ the scale
+factor), and the library receives the physical length $a\,L$. The library forms the Jeans length itself,
 and the hybrid\_chimes length is formed from the physical density and
 temperature, so no $a$ enters either.
 Without the transported column, one factor shields the background rate and the light of the stars
@@ -2638,6 +2675,40 @@ from outside the box has no carried column.
 The choice \code{none} switches the library shielding off: of everything
 without the transported column, and of the background alone with it. SWIFT then
 prints a warning in an ISRF run that tracks H$_2$.
+
+\paragraph{The factor of the two libraries.} Both libraries evaluate
+Eq.~\eqref{eq:h2-factor} with the exponent of Eq.~\eqref{eq:h2-exponent}, from
+their own gas temperature and density, with $T$ clamped to $100$ to $8000$\,K
+and $n$ capped at $10^7$\,cm$^{-3}$. Neither library has the density floor of
+$10^{-8}$\,cm$^{-3}$. geajay takes the column $\Sigma=n_{{\rm H}_2}L$ and the line width of
+Eq.~\eqref{eq:h2-exponent}. Grackle can differ in two ways. First, it forms the
+column in two steps: it divides the H$_2$ mass density by $m_{\rm H}$, which
+gives $2\,n_{{\rm H}_2}$, and multiplies by the length. For the two kernel lengths SWIFT hands
+Grackle half the length, so the column is $n_{{\rm H}_2}L$. The Jeans length is
+formed inside Grackle, so there the column is $2\,n_{{\rm H}_2}L$. Second, a
+Grackle that uses the hydrogen-atom mass in the line width has the width
+$\sqrt{2k_{\rm B}T/m_{\rm H}}$, $\sqrt2$ times the thermal Doppler parameter
+$b_{\rm D}$ of Eq.~\eqref{eq:h2-tau0}. Grackle before version 3.4 does so;
+version 3.4 and later use the H$_2$ mass. The factor $2$ in the Jeans column
+remains in every release up to 3.4.1.
+
+In the comparison below, the column is the one through the chosen length,
+$n_{{\rm H}_2}L$. For a release with the wider line, at $T=100$\,K and
+$n=100$\,cm$^{-3}$, the factor that Grackle applies with a kernel length is
+$1.44$ times Eq.~\eqref{eq:h2-factor} at a column of $10^{15}$\,cm$^{-2}$,
+$1.23$ times at $10^{16}$ and $1.02$ times at $10^{17}$. In cold gas the wing
+term, which has no line width, dominates above about $10^{17}$\,cm$^{-2}$ and
+the two agree. In warm gas the exponent $\alpha$ is small, the first term stays
+the larger one, and the factor of Grackle stays above that of geajay: $1.24$
+times at $10^{20}$\,cm$^{-2}$ for $5000$\,K and $10^3$\,cm$^{-3}$. With the
+Jeans length, Grackle's factor is $0.65$ to $0.70$ times
+Eq.~\eqref{eq:h2-factor} for $10^{15}$ to $10^{18}$\,cm$^{-2}$, and $0.60$
+times at $10^{20}$\,cm$^{-2}$. With Grackle 3.4 or later the kernel lengths give
+the same factor as geajay, and the Jeans length gives $0.44$ to $0.70$ times it
+at $100$\,K.
+
+The length $L$ itself is a modelling choice. Each length is a local estimate of
+the true column, and the model does not establish which one is physically right.
 
 % ---------------------------------------------------------------------------
 \subsection{Numerics: speed, conservation, rounding, accuracy and limits}
