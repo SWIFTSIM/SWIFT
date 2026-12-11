@@ -1076,8 +1076,7 @@ int main(int argc, char *argv[]) {
    * cell_need_rebuild_for_stars_pair() separately bounds it by the unfactored,
    * unexempted stars.h_max alone (8c).
    *
-   * Geometry is TaskGraphPair's (examples/SubgridTests/StellarFeedback/
-   * HIIRegions/TaskGraphPair/params.yml): a periodic box of 0.16 with
+   * Geometry of a two-star HII run: a periodic box of 0.16 with
    * Scheduler:max_top_level_cells 4 and the default min_top_level_cells 3,
    * so the grid sits at cdim = {4,4,4} with dmin = 0.04. cell_min and
    * cell_max_width mirror space_init()'s derivation (src/space.c:1271 and
