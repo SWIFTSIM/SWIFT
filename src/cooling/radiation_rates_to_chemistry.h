@@ -72,6 +72,8 @@ INLINE static double rates_to_chemistry_get_LW_dissociation_rate(
  * @param cooling The #cooling_function_data used in the run.
  * @param p Pointer to the particle data.
  * @param xp Pointer to the particle extra data
+ * @param u_ad_before The physical internal energy after this step's
+ *        hydrodynamic heating, from which the ordinary cooling solve starts.
  * @param time The current simulation time.
  * @param u_out (return) The internal energy the particle is held at while
  *        ionized, only set if this returns 1. The caller must land this
@@ -85,13 +87,16 @@ INLINE static double rates_to_chemistry_get_LW_dissociation_rate(
  *         call, 0 otherwise. The caller uses this to skip Grackle's own
  *         chemistry/cooling solve for this step: otherwise Grackle's
  *         ODE integrator, unaware of the external forcing, pulls the
- *         energy back down within the same step it was just floored.
+ *         energy back down within the same step it was just floored. A
+ *         particle whose u_ad_before exceeds
+ *         #RADIATION_TAG_RELEASE_ENERGY_RATIO times the floor loses its tag
+ *         and returns 0.
  */
 INLINE static int cooling_ionize_part_subgrid(
     const struct phys_const *phys_const, const struct unit_system *us,
     const struct cosmology *cosmo, const struct hydro_props *hydro_props,
     const struct cooling_function_data *cooling, struct part *p,
-    struct xpart *xp, double time, float *u_out) {
+    struct xpart *xp, double u_ad_before, double time, float *u_out) {
 #ifndef IONIZATION_FEEDBACK_DEBUG_NO_COOLING
   if (!radiation_is_part_tagged_as_ionized(p, xp)) {
     return 0;
@@ -120,6 +125,15 @@ INLINE static int cooling_ionize_part_subgrid(
   const struct radiation_gas_context gas = {phys_const, hydro_props, us, cosmo,
                                             cooling};
   const float u_new = radiation_get_part_ionized_internal_energy(&gas, p, xp);
+
+  /* Photoionization cannot hold gas far hotter than its photoionized value:
+     forcing it down would remove the heat another source gave it. Held gas
+     stores last step's floor, so this step's heating (e.g. by a shock) is
+     only in du/dt, which u_ad_before includes. */
+  if (u_ad_before > RADIATION_TAG_RELEASE_ENERGY_RATIO * u_new) {
+    radiation_reset_part_ionized_tag(p, xp);
+    return 0;
+  }
   *u_out = u_new;
 
 #if COOLING_NETWORK > 0
@@ -141,8 +155,8 @@ INLINE static int cooling_ionize_part_subgrid(
 
   /* Keep the particle flagged (and re-floored above, every step) until
      the tag end time, RADIATION_TAG_LIFETIME_INTERVALS rebuild intervals
-     after the last claim or renewal. Reset only once that window has
-     elapsed. */
+     after the last claim or renewal, or until it is heated well above the
+     floor. */
   if (time >= radiation_get_part_ionized_end_time(p, xp)) {
     radiation_reset_part_ionized_tag(p, xp);
   }
@@ -164,6 +178,8 @@ INLINE static int cooling_ionize_part_subgrid(
  * @param cooling The #cooling_function_data used in the run.
  * @param p Pointer to the particle data.
  * @param xp Pointer to the particle extra data
+ * @param u_ad_before The physical internal energy after this step's
+ *        hydrodynamic heating. See #cooling_ionize_part_subgrid.
  * @param time The current simulation time.
  * @param u_out (return) The internal energy the particle is held at, only
  *        set if this returns 1. See #cooling_ionize_part_subgrid.
@@ -174,11 +190,12 @@ INLINE static int cooling_update_part_subgrid(
     const struct phys_const *phys_const, const struct unit_system *us,
     const struct cosmology *cosmo, const struct hydro_props *hydro_props,
     const struct cooling_function_data *cooling, struct part *p,
-    struct xpart *xp, double time, float *u_out) {
+    struct xpart *xp, double u_ad_before, double time, float *u_out) {
 
   /* Apply ionization */
-  const int ionized_this_step = cooling_ionize_part_subgrid(
-      phys_const, us, cosmo, hydro_props, cooling, p, xp, time, u_out);
+  const int ionized_this_step =
+      cooling_ionize_part_subgrid(phys_const, us, cosmo, hydro_props, cooling,
+                                  p, xp, u_ad_before, time, u_out);
 
   /* TODO: apply a space-time varying UV background. */
 
@@ -546,6 +563,8 @@ INLINE static void cooling_cache_eligibility_temperature_subgrid(
  * @param cooling The #cooling_function_data used in the run.
  * @param p Pointer to the particle data.
  * @param xp Pointer to the particle extra data
+ * @param u_ad_before The physical internal energy after this step's
+ *        hydrodynamic heating. Unused.
  * @param time The current simulation time.
  * @param u_out (return) The forced internal energy. Unused.
  * @return Always 0: this subgrid model never floors a particle's energy.
@@ -554,7 +573,7 @@ INLINE static int cooling_update_part_subgrid(
     const struct phys_const *phys_const, const struct unit_system *us,
     const struct cosmology *cosmo, const struct hydro_props *hydro_props,
     const struct cooling_function_data *cooling, struct part *p,
-    struct xpart *xp, double time, float *u_out) {
+    struct xpart *xp, double u_ad_before, double time, float *u_out) {
   return 0;
 }
 
