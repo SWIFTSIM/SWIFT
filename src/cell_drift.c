@@ -331,8 +331,9 @@ void cell_drift_part(struct cell *c, const struct engine *e, int force,
 
       /* When running a zoom, we need to convert hydro particles that have
        * exited the zoom region to background dark matter. */
-      if (e->s->with_zoom_region && zoom_check_part_wanderer(e, c, p, xp))
+      if (e->s->with_zoom_region && zoom_check_part_wanderer(e, c, p, xp)) {
         continue;
+      }
 
       /* Limit h to within the allowed range */
       p->h = min(p->h, hydro_h_max);
@@ -773,8 +774,9 @@ void cell_drift_spart(struct cell *c, const struct engine *e, int force,
 
       /* When running a zoom, we need to convert star particles that have
        * exited the zoom region to background dark matter. */
-      if (e->s->with_zoom_region && zoom_check_spart_wanderer(e, c, sp))
+      if (e->s->with_zoom_region && zoom_check_spart_wanderer(e, c, sp)) {
         continue;
+      }
 
       /* Limit h to within the allowed range */
       sp->h = min(sp->h, stars_h_max);
@@ -1029,8 +1031,9 @@ void cell_drift_bpart(struct cell *c, const struct engine *e, int force,
 
       /* When running a zoom, we need to convert black hole particles that
        * have exited the zoom region to background dark matter. */
-      if (e->s->with_zoom_region && zoom_check_bpart_wanderer(e, c, bp))
+      if (e->s->with_zoom_region && zoom_check_bpart_wanderer(e, c, bp)) {
         continue;
+      }
 
       /* Limit h to within the allowed range */
       bp->h = min(bp->h, black_holes_h_max);
@@ -1262,8 +1265,9 @@ void cell_drift_sink(struct cell *c, const struct engine *e, int force,
       }
 
       /* When running a zoom, we remove sinks that exit the zoom region. */
-      if (e->s->with_zoom_region && zoom_check_sink_wanderer(e, c, sink))
+      if (e->s->with_zoom_region && zoom_check_sink_wanderer(e, c, sink)) {
         continue;
+      }
 
       /* Limit h to within the allowed range */
       sink->h = min(sink->h, sinks_h_max);
