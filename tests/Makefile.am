@@ -249,4 +249,5 @@ EXTRA_DIST = testReading.sh makeInput.py testActivePair.sh \
              testZoomInit.sh zoom_params_small.yml zoom_params_large.yml zoom_params_cells.yml zoom_params_cells_exact.yml zoom_params_auto.yml testGetZoomIJKFunc.sh \
              testZoomRegrid.sh testZoomVoidTree.sh \
              testNeutrinoCosmology.dat testNeutrinoCosmology.sh testCustomMPI.sh \
+             testNeighbourRecursion.sh makeNeighbourRecursionIC.py neighbourRecursion.yml \
              testZoomMeshDistributed.sh

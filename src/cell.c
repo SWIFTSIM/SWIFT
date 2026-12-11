@@ -1947,9 +1947,8 @@ int cell_cant_use_mesh_anymore(struct engine *e, const struct cell *ci,
  * @param e The #engine.
  * @return 1 if forcerebuild was set, 0 otherwise.
  */
-static int cell_check_grav_mesh_pairs_recursive(struct cell *ci,
-                                                struct cell *cj,
-                                                struct engine *e) {
+int cell_check_grav_mesh_pairs_recursive(struct cell *ci, struct cell *cj,
+                                         struct engine *e) {
 
   struct space *s = e->s;
 
@@ -2072,48 +2071,19 @@ static int cell_check_grav_mesh_pairs_recursive(struct cell *ci,
 }
 
 /**
- * @brief Check if gravity mesh pairs from a top-level cell can still be
- * skipped.
- *
- * This function finds all top-level pairs involving the given cell (using
- * the same logic as engine_make_self_gravity_tasks_mapper) and recursively
- * checks if pairs that were skipped due to the mesh at rebuild can still
- * be skipped. If any pair can no longer use the mesh, a rebuild is triggered.
+ * @brief Check the gravity mesh pairs of a top-level cell with the cells of
+ * its top-level grid.
  *
  * @param c The top-level #cell.
  * @param e The #engine.
+ * @param cells The top-level cells of the grid @c c belongs to.
+ * @param cdim The dimensions of that grid.
+ * @param delta_m The search range below the cell (in cells).
+ * @param delta_p The search range above the cell (in cells).
  */
-void cell_check_grav_mesh_pairs(struct cell *c, struct engine *e) {
-
-  struct space *s = e->s;
-  const int cdim[3] = {s->cdim[0], s->cdim[1], s->cdim[2]};
-  struct cell *cells = s->cells_top;
-
-  /* Skip cells without gravity particles */
-  if (c->grav.count == 0) return;
-
-  /* Early exit if not doing self-gravity */
-  if (!(e->policy & engine_policy_self_gravity)) {
-    return;
-  }
-
-  /* Early exit if not using mesh */
-  if (!s->periodic) {
-    return;
-  }
-
-  /* Early exit if forcerebuild already set */
-  if (e->forcerebuild) {
-    return;
-  }
-
-  /* Check the same range used to create the gravity pair tasks. */
-#ifdef SWIFT_DEBUG_CHECKS
-  if (s->grav_P2P_search_delta_m == 0)
-    error("Gravity pair search range has not been set");
-#endif
-  const int delta_m = s->grav_P2P_search_delta_m;
-  const int delta_p = s->grav_P2P_search_delta_p;
+void cell_check_grav_mesh_pairs_grid(struct cell *c, struct engine *e,
+                                     struct cell *cells, const int cdim[3],
+                                     const int delta_m, const int delta_p) {
 
   /* Get the cell index and integer indices in the top-level grid */
   const int cid = c - cells;
@@ -2157,268 +2127,28 @@ void cell_check_grav_mesh_pairs(struct cell *c, struct engine *e) {
 }
 
 /**
- * @brief Recursively check mesh interactions for zoom pair interactions.
+ * @brief Check if gravity mesh pairs from a top-level cell can still be
+ * skipped.
  *
- * This function mirrors the logic in
- * zoom_scheduler_splittask_gravity_void_pair, recursing through the void cell
- * hierarchy and then using the normal pair recursive function once we reach
- * non-void cells.
+ * This function finds all top-level pairs involving the given cell (using
+ * the same logic as engine_make_self_gravity_tasks_mapper) and recursively
+ * checks if pairs that were skipped due to the mesh at rebuild can still
+ * be skipped. If any pair can no longer use the mesh, a rebuild is triggered.
  *
- * @param ci The current #cell from the hierarchy being processed.
- * @param cj The current #cell being paired with.
+ * @param c The top-level #cell.
  * @param e The #engine.
- * @return 1 if a rebuild is needed, 0 otherwise.
  */
-static int cell_check_grav_mesh_pairs_zoom_pair_recursive(struct cell *ci,
-                                                          struct cell *cj,
-                                                          struct engine *e) {
-
-#ifdef SWIFT_DEBUG_CHECKS
-  if (!e->s->with_zoom_region) {
-    error(
-        "This function should only be called when running a zoom simulation.");
-  }
-#endif
-
-  /* If neither cell is a void cell, use the normal pair recursive function */
-  if (ci->subtype != cell_subtype_void && cj->subtype != cell_subtype_void) {
-    return cell_check_grav_mesh_pairs_recursive(ci, cj, e);
-  }
+void cell_check_grav_mesh_pairs(struct cell *c, struct engine *e) {
 
   struct space *s = e->s;
-
-  /* Loop over progeny pairs, mirroring
-   * zoom_scheduler_splittask_gravity_void_pair */
-  for (int i = 0; i < 8; i++) {
-    struct cell *cpi = ci->progeny[i];
-
-    /* Skip NULL progeny */
-    if (cpi == NULL) continue;
-
-    /* Skip void progeny that do not contain any zoom cells. This mirrors
-     * zoom_scheduler_splittask_gravity_void_pair(). */
-    if (cpi->subtype == cell_subtype_void && !cpi->contains_zoom_cells)
-      continue;
-
-    /* Skip empty progeny */
-    if (cell_is_empty_mpole(cpi)) continue;
-
-    for (int j = 0; j < 8; j++) {
-      struct cell *cpj = cj->progeny[j];
-
-      /* Skip NULL progeny */
-      if (cpj == NULL) continue;
-
-      /* Skip void progeny that do not contain any zoom cells. This mirrors
-       * zoom_scheduler_splittask_gravity_void_pair(). */
-      if (cpj->subtype == cell_subtype_void && !cpj->contains_zoom_cells)
-        continue;
-
-      /* Skip leaf neighbours interacting with non-useful void cells. */
-      if (!ci->split && cpj->subtype == cell_subtype_void) continue;
-
-      /* Skip empty progeny */
-      if (cell_is_empty_mpole(cpj)) continue;
-
-      /* Skip entirely foreign pairs. */
-      if (cpi->nodeID != engine_rank && cpj->nodeID != engine_rank) continue;
-
-      /* Can we use the mesh for this pair? */
-      if (cell_can_use_mesh(e, cpi, cpj)) {
-
-        /* Atomically drift the multipole in ci if needs be. */
-        lock_lock(&cpi->grav.mlock);
-        if (cpi->grav.ti_old_multipole < e->ti_current)
-          cell_drift_multipole(cpi, e);
-        if (lock_unlock(&cpi->grav.mlock) != 0)
-          error("Impossible to unlock m-pole");
-
-        /* Atomically drift the multipole in cj if needs be. */
-        lock_lock(&cpj->grav.mlock);
-        if (cpj->grav.ti_old_multipole < e->ti_current)
-          cell_drift_multipole(cpj, e);
-        if (lock_unlock(&cpj->grav.mlock) != 0)
-          error("Impossible to unlock m-pole");
-
-        /* Check if we can no longer use the mesh */
-        if (cell_cant_use_mesh_anymore(e, cpi, cpj)) {
-          atomic_inc(&e->forcerebuild);
-          return 1;
-        }
-        /* Mesh still valid, continue */
-        continue;
-      }
-
-      /* Can we use M-M for this pair? */
-      if (cell_can_use_pair_mm(cpi, cpj, e, s, /*use_rebuild_data=*/1,
-                               /*is_tree_walk=*/1,
-                               /*periodic boundaries*/ s->periodic,
-                               /*use_mesh*/ s->periodic)) {
-        /* M-M task handles this, skip */
-        continue;
-      }
-
-      /* Recurse to find more mesh interactions */
-      if (cell_check_grav_mesh_pairs_zoom_pair_recursive(cpi, cpj, e)) {
-        return 1;
-      }
-    }
-  }
-
-  return 0;
-}
-
-/**
- * @brief Recursively check mesh interactions for zoom self interactions.
- *
- * This function mirrors the logic in
- * zoom_scheduler_splittask_gravity_void_self, recursing through the void cell
- * hierarchy and then using the normal self recursive function once we reach
- * non-void cells.
- *
- * @param ci The current #cell from the hierarchy being processed.
- * @param e The #engine.
- * @return 1 if a rebuild is needed, 0 otherwise.
- */
-static int cell_check_grav_mesh_pairs_zoom_self_recursive(struct cell *ci,
-                                                          struct engine *e) {
-
-#ifdef SWIFT_DEBUG_CHECKS
-  if (!e->s->with_zoom_region) {
-    error(
-        "This function should only be called when running a zoom simulation.");
-  }
-#endif
-
-  /* If not a void cell, use the normal self recursive function */
-  if (ci->subtype != cell_subtype_void) {
-    return cell_check_grav_mesh_pairs_recursive(ci, NULL, e);
-  }
-
-  /* Loop over progeny for self interactions */
-  for (int k = 0; k < 8; k++) {
-    if (ci->progeny[k] == NULL) continue;
-
-    struct cell *cp = ci->progeny[k];
-
-    /* Skip void progeny that do not contain any zoom cells. */
-    if (cp->subtype == cell_subtype_void && !cp->contains_zoom_cells) continue;
-
-    /* Skip empty progeny */
-    if (cell_is_empty_mpole(cp)) continue;
-
-    /* Skip foreign zoom progeny (no such thing as a foreign self task). */
-    if (cp->type == cell_type_zoom && cp->nodeID != engine_rank) continue;
-
-    if (cell_check_grav_mesh_pairs_zoom_self_recursive(cp, e)) {
-      return 1;
-    }
-  }
-
-  /* Now handle pair interactions between progeny */
-  for (int j = 0; j < 8; j++) {
-    if (ci->progeny[j] == NULL) continue;
-
-    /* Skip void progeny that do not contain any zoom cells. */
-    if (ci->progeny[j]->subtype == cell_subtype_void &&
-        !ci->progeny[j]->contains_zoom_cells)
-      continue;
-
-    /* Skip empty non-void progeny. */
-    if (ci->progeny[j]->subtype != cell_subtype_void &&
-        ci->progeny[j]->grav.count == 0)
-      continue;
-
-    struct cell *cpj = ci->progeny[j];
-
-    for (int k = j + 1; k < 8; k++) {
-      if (ci->progeny[k] == NULL) continue;
-
-      /* Skip void progeny that do not contain any zoom cells. */
-      if (ci->progeny[k]->subtype == cell_subtype_void &&
-          !ci->progeny[k]->contains_zoom_cells)
-        continue;
-
-      /* Skip empty progeny */
-      if (cell_is_empty_mpole(ci->progeny[k])) continue;
-
-      struct cell *cpk = ci->progeny[k];
-
-      /* Skip entirely foreign pairs. */
-      if ((cpj->type == cell_type_zoom && cpk->type == cell_type_zoom) &&
-          cpj->nodeID != engine_rank && cpk->nodeID != engine_rank)
-        continue;
-
-      /* Can we use the mesh for this pair? */
-      if (cell_can_use_mesh(e, cpj, cpk)) {
-
-        /* Atomically drift the multipole in cj if needs be. */
-        lock_lock(&cpj->grav.mlock);
-        if (cpj->grav.ti_old_multipole < e->ti_current)
-          cell_drift_multipole(cpj, e);
-        if (lock_unlock(&cpj->grav.mlock) != 0)
-          error("Impossible to unlock m-pole");
-
-        /* Atomically drift the multipole in cj if needs be. */
-        lock_lock(&cpk->grav.mlock);
-        if (cpk->grav.ti_old_multipole < e->ti_current)
-          cell_drift_multipole(cpk, e);
-        if (lock_unlock(&cpk->grav.mlock) != 0)
-          error("Impossible to unlock m-pole");
-
-        /* Check if we can no longer use the mesh */
-        if (cell_cant_use_mesh_anymore(e, cpj, cpk)) {
-          atomic_inc(&e->forcerebuild);
-          return 1;
-        }
-        /* Mesh still valid, continue */
-        continue;
-      }
-
-      /* Otherwise recurse as a pair interaction */
-      if (cell_check_grav_mesh_pairs_zoom_pair_recursive(cpj, cpk, e)) {
-        return 1;
-      }
-    }
-  }
-
-  return 0;
-}
-
-/**
- * @brief Check all gravity pairs that would use mesh gravity in zoom
- * simulations.
- *
- * This function mirrors the zoom task creation and splitting logic to check
- * if any mesh gravity interactions can no longer use the mesh due to particle
- * motion. This version handles void cells and the zoom cell hierarchy.
- *
- * @param c The top-level #cell (void or background cell).
- * @param e The #engine.
- */
-void cell_check_grav_mesh_pairs_zoom(struct cell *c, struct engine *e) {
-
-#ifdef SWIFT_DEBUG_CHECKS
-  if (!e->s->with_zoom_region) {
-    error(
-        "This function should only be called when running a zoom simulation.");
-  }
-#endif
-
-  /* Ignore zoom cells (these will be handled during recursion from the void
-   * top level background cells down into the zoom cells. */
-  if (c->type == cell_type_zoom) {
-    return;
-  }
-
-  struct space *s = e->s;
-  struct cell *bkg_cells = s->zoom_props->bkg_cells_top;
 
   /* Skip cells without gravity particles */
-  if (cell_is_empty_mpole(c)) return;
+  if (c->grav.count == 0) return;
 
-  /* Skip void cells that do not contain any zoom cells. */
-  if (c->subtype == cell_subtype_void && !c->contains_zoom_cells) return;
+  /* Early exit if not doing self-gravity */
+  if (!(e->policy & engine_policy_self_gravity)) {
+    return;
+  }
 
   /* Early exit if not using mesh */
   if (!s->periodic) {
@@ -2430,97 +2160,13 @@ void cell_check_grav_mesh_pairs_zoom(struct cell *c, struct engine *e) {
     return;
   }
 
-  /* Check self-interaction. If it returns true (forcerebuild set), we don't
-   * need to check any pairs. */
-  if (cell_check_grav_mesh_pairs_zoom_self_recursive(c, e)) {
-    message("Self interaction triggers a rebuild due to mesh pair failure.");
-    return;
-  }
-
-  const int cdim[3] = {s->cdim[0], s->cdim[1], s->cdim[2]};
-
   /* Check the same range used to create the gravity pair tasks. */
 #ifdef SWIFT_DEBUG_CHECKS
   if (s->grav_P2P_search_delta_m == 0)
     error("Gravity pair search range has not been set");
 #endif
-  const int delta_m = s->grav_P2P_search_delta_m;
-  const int delta_p = s->grav_P2P_search_delta_p;
 
-  /* Get this cell's position in the background grid. */
-  const int cid = c - bkg_cells;
-  const int i = cid / (cdim[1] * cdim[2]);
-  const int j = (cid / cdim[2]) % cdim[1];
-  const int k = cid % cdim[2];
-
-  /* Loop over background cells that could have had a gravity pair task. */
-  for (int ii = i - delta_m; ii <= i + delta_p; ii++) {
-    for (int jj = j - delta_m; jj <= j + delta_p; jj++) {
-      for (int kk = k - delta_m; kk <= k + delta_p; kk++) {
-
-        /* Apply periodic boundary conditions. */
-        const int iii = (ii + cdim[0]) % cdim[0];
-        const int jjj = (jj + cdim[1]) % cdim[1];
-        const int kkk = (kk + cdim[2]) % cdim[2];
-
-        struct cell *cj = &bkg_cells[cell_getid(cdim, iii, jjj, kkk)];
-
-        /* Avoid self contributions (already handled above). */
-        if (c == cj) continue;
-
-        /* Skip pairs that would not have been created on this rank. */
-        if (c->nodeID != engine_rank && cj->nodeID != engine_rank) continue;
-
-        /* Skip void cells that do not contain any zoom cells. */
-        if (cj->subtype == cell_subtype_void && !cj->contains_zoom_cells)
-          continue;
-
-        /* Skip empty cells. */
-        if (cell_is_empty_mpole(cj)) continue;
-
-        /* Can we use the mesh for this top-level pair? */
-        if (cell_can_use_mesh(e, c, cj)) {
-
-          /* Atomically drift the multipole in c if needs be. */
-          lock_lock(&c->grav.mlock);
-          if (c->grav.ti_old_multipole < e->ti_current)
-            cell_drift_multipole(c, e);
-          if (lock_unlock(&c->grav.mlock) != 0)
-            error("Impossible to unlock m-pole");
-
-          /* Atomically drift the multipole in cj if needs be. */
-          lock_lock(&cj->grav.mlock);
-          if (cj->grav.ti_old_multipole < e->ti_current)
-            cell_drift_multipole(cj, e);
-          if (lock_unlock(&cj->grav.mlock) != 0)
-            error("Impossible to unlock m-pole");
-
-          /* Check if we can no longer use the mesh. */
-          if (cell_cant_use_mesh_anymore(e, c, cj)) {
-            atomic_inc(&e->forcerebuild);
-            message(
-                "Top-level pair interaction triggers a rebuild due to mesh "
-                "pair failure");
-            return;
-          }
-          continue;
-        }
-
-        /* Can we use M-M for this top-level pair? */
-        if (cell_can_use_pair_mm(c, cj, e, s, /*use_rebuild_data=*/1,
-                                 /*is_tree_walk=*/0,
-                                 /*periodic boundaries*/ s->periodic,
-                                 /*use_mesh*/ s->periodic)) {
-          continue;
-        }
-
-        /* Check mesh interactions introduced by splitting the void task. */
-        if (cell_check_grav_mesh_pairs_zoom_pair_recursive(c, cj, e)) {
-          message(
-              "Pair interaction triggers a rebuild due to mesh pair failure");
-          return;
-        }
-      }
-    }
-  }
+  cell_check_grav_mesh_pairs_grid(c, e, s->cells_top, s->cdim,
+                                  s->grav_P2P_search_delta_m,
+                                  s->grav_P2P_search_delta_p);
 }
