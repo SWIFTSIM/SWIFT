@@ -2500,8 +2500,15 @@ source that moves with its gas at the bulk speed $V$ would leave its light
 behind, by about $V/v_{\rm hop}$ hop lengths per hop. A uniform boost of the
 whole box would then change the result. In the gas frame, only the velocity of
 the source relative to the absorbing gas enters, and it is small for a star
-that moves with its natal cloud. The Hubble flow is a coordinate effect that
+that moves with its natal cloud. Its size when it is not small is the limit of
+Section~\ref{sec:packet-moving-gas}. The Hubble flow is a coordinate effect that
 comoving offsets absorb exactly.
+
+One term does read the box frame: the factor $v/(v-u_j)$ of the arrival time
+(Eq.~\eqref{eq:packet-arrival}) uses the peculiar velocity of the receiver,
+not its velocity relative to the sender. A uniform boost of the whole box
+therefore changes the arrival times. The change is small while the boost is far
+below the limit speed $v$.
 
 The transport keeps the redshift of the Hubble flow and drops the terms of the
 peculiar flow, the Doppler shift and the aberration. Per hop the dropped
@@ -2978,6 +2985,37 @@ additivity of the directions.
 
 The scheme has no correction for this: it keeps the total energy, but not the
 field of several sources at a single particle.
+
+\subsubsection{Limit: gas that moves relative to the star}
+\label{sec:packet-moving-gas}
+
+Light that a particle receives now left the star a delay $\Delta$ earlier. In
+the frame of the gas, the star moves at $V$ and has since left the emission
+point. Let $c_{\rm E}$ be the speed at which the light actually crosses the gas,
+so that $\Delta\approx r/c_{\rm E}$ at the distance $r$. In the default mode it
+is of the order of the hop speed $v_{\rm hop}$, far below $c$; in the
+step-bounding mode it lies below $v$ (Section~\ref{sec:isrf-speed}). For a
+steady star in optically thin gas, to first order in
+$\beta_{\rm E}=V/c_{\rm E}$, the model gives
+\begin{equation}
+  u_b(r,\mu)\approx\frac{L_b}{4\pi r^2c_{\rm E}}\,
+    \left(1-\beta_{\rm E}\,\mu\right),
+  \label{eq:packet-moving-gas}
+\end{equation}
+with $\mu$ the cosine of the angle between the direction from the star to the
+particle and the upstream direction, so that $\mu>0$ for gas that approaches the
+star. Upstream gas receives less light and downstream gas more.
+
+Relativity gives the opposite sign and a much smaller size. In the frame of the
+gas the energy density of the star's light is that in the frame of the star times
+$\gamma^2(1+\beta\mu)^2\approx1+2\beta\mu$, with $\beta=V/c$ and $\gamma$ the
+Lorentz factor. At $V=10\,{\rm km\,s^{-1}}$ this is $\pm7\times10^{-5}$, while
+the model gives $\mp1$ per cent for $c_{\rm E}=1000\,{\rm km\,s^{-1}}$. The
+effect of the model is a retardation at a reduced speed of light, not a Doppler
+shift or an aberration, which it does not follow. The shift of the H$_2$ lines
+does follow the velocity of the gas (Section~\ref{sec:packet-h2}).
+Equation~\eqref{eq:packet-moving-gas} is what the model predicts. No valid run
+has measured it.
 
 \subsubsection{Limit: the far light at a slow speed}
 \label{sec:isrf-far-limit}
