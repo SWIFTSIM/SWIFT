@@ -108,10 +108,11 @@ python3 stromgren_analytic_check.py -s 'snap/snapshot_*.hdf5'
 # hii_anisotropy_check.py only gives a meaningful result under the
 # IONIZATION_FEEDBACK_DEBUG_NO_COOLING build (see README's Configure
 # section); skip it otherwise rather than report a misleading result.
-if ../../../../../swift --version 2>&1 | grep -q IONIZATION_FEEDBACK_DEBUG_NO_COOLING; then
+# swift prints its build flags at start-up, so the log of the run holds them.
+if grep -q IONIZATION_FEEDBACK_DEBUG_NO_COOLING output.log; then
     python3 hii_anisotropy_check.py -s 'snap/snapshot_*.hdf5'
 else
-    echo "Skipping hii_anisotropy_check.py: swift was not built with -DIONIZATION_FEEDBACK_DEBUG_NO_COOLING."
+    echo "Skipping hii_anisotropy_check.py: the start-up text of this run does not show -DIONIZATION_FEEDBACK_DEBUG_NO_COOLING (pass it in CFLAGS, see README)."
 fi
 
 if [ -z "$run_name" ]; then
