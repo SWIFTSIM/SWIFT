@@ -77,7 +77,8 @@ Two consequences worth keeping precise:
     Radiation pressure drives expansion through \emph{direct momentum}
     deposition instead, no heating required.
     \citet{KrumholzMatzner2009} compare these
-    two channels. Thermal-pressure-driven expansion dominates for the
+    two channels; their momentum-driven shell is the reference of
+    Section~\ref{sec:rp-shell-momentum}. Thermal-pressure-driven expansion dominates for the
     modest OB associations STARBENCH-style tests represent, while
     radiation pressure only becomes the dominant \emph{dynamical}
     driver for far more luminous, compact sources (starburst clusters,
@@ -149,8 +150,7 @@ implemented (a single effective opacity, not \citet{Hopkins2020}'s full
 5-band architecture): consistent with this channel's local, SPH-kernel
 momentum-sharing scheme, which does not propagate radiation between
 particles at all; a genuine multi-band scheme would need that transport
-first, judged out of scope (see \S\ref{sec:rp-shell-tier2}'s roadmap
-note).
+first, judged out of scope.
 
 $L_{\rm bol}$ is \code{sp->feedback\_data.radiation.L\_bol}, read from
 the pychem tables (as is the ionizing photon rate) and scaled
@@ -291,8 +291,8 @@ momentum fields are \code{src/feedback/GEAR\_thermal/feedback\_struct.h:978}
 in \code{feedback\_update\_part\_radiation} (\code{radiation\_iact.h:455-470}). The
 flag \code{hit\_by\_radiation} is set at \code{radiation\_iact.h:233}.
 
-\subsection{Tier 2: dynamical shell-expansion validation}
-\label{sec:rp-shell-tier2}
+\subsection{Dynamical validation: momentum of the swept-up shell}
+\label{sec:rp-shell-momentum}
 
 Eq.~\ref{eq:rp-momentum-rate}'s correctness in isolation (weight
 normalization, no missing/double-counted factor) is a formula-level
@@ -304,50 +304,63 @@ constant momentum injection rate $\dot p = f_{\rm trap}L_{\rm bol}/c$ in a
 uniform ambient medium ($k_\rho=0$): their Eq.~11,
 $x = [(4-k_\rho)/2\,\tau^2]^{1/(4-k_\rho)}$ with $x=R/r_{\rm ch}$,
 $\tau=t/t_{\rm ch}$, is \emph{their own radiation-only limit} (no
-competing gas-pressure/photoionization driver), matching this codebase's
-\texttt{RadiationPressureShellExpansion} example exactly (photoionization
-off, no thermal driver at all).
+competing gas-pressure/photoionization driver). The
+\texttt{RadiationPressureShellExpansion} example is set up for this
+regime: radiation pressure acts alone on a uniform, periodic box of
+isothermal gas whose sound speed is far below the shell speed, with
+photoionization, cooling and gravity off.
 
 Substituting their Eq.~9 definition of $t_{\rm ch}$ into Eq.~11 at
 $k_\rho=0$, $r_{\rm ch}$ cancels exactly, giving the same result as
 directly integrating the thin-shell ODE
-$\mathrm{d}/\mathrm{d}t\,(M(R)\,\dot R) = f_{\rm trap}L_{\rm bol}/c$ with
-$M(R)=\tfrac{4}{3}\pi\rho_0 R^3$ from rest:
+$\mathrm{d}/\mathrm{d}t\,(M(R)\,\dot R) = f_{\rm trap}L_{\rm bol}/c$ from
+rest with a constant trapping factor $f_{\rm trap}$ and
+$M(R)=\tfrac{4}{3}\pi\rho_0 R^3$:
 \begin{equation}
   R(t) = \left[\frac{3\,f_{\rm trap}\,L_{\rm bol}\,t^2}
   {2\pi\,\rho_0\,c}\right]^{1/4},
   \label{eq:rp-shell-radius}
 \end{equation}
-$\rho_0$ the (known, uniform) ambient density and $f_{\rm trap}$ this
-codebase's own $(1-e^{-\tau_{\rm NUV}})(1+\tau_{\rm IR})$ (their trapping
-factor, minus the winds/Lyman-$\alpha$ channels not modeled here) --
-self-contained, no need for \citet{KrumholzMatzner2009}'s own
-$T_i$/$T_o$-dependent $r_{\rm ch}$ machinery, which was built for their
-combined radiation-plus-gas-pressure problem.
+with $R$ the shell radius (cm), $t$ the time since the source turns on (s),
+$L_{\rm bol}$ the bolometric luminosity (erg\,s$^{-1}$), $\rho_0$ the
+uniform ambient density (g\,cm$^{-3}$) and $c$ the speed of light
+(cm\,s$^{-1}$).
 
-Unlike \citet{KrumholzMatzner2009}'s constant $f_{\rm trap}$, this
-codebase's is not constant: it depends on the star's own local
-SPH-kernel gas column (Sec.~\ref{sec:rp-sobolev}), which changes as
-radiation pressure empties the region around the star. The factor
-can be measured directly per snapshot (from the debug-gated
-\code{EnrichmentWeight}/\code{GradRhoStar}/\code{ZStar} star output
-fields) instead of assuming a
-literature fiducial value. Its drift over a run then tests, rather than
-assumes, whether the star's adaptive smoothing
-length keeps its local coupling tracking the swept-up shell as the
-interior cavity grows.
+\paragraph{Reference solution.} The example is compared with a thin shell
+that absorbs all of the star's ultraviolet continuum and traps the
+infrared with the column of the swept-up shell,
+$\Sigma_{\rm sh} = M(R)/(4\pi R^2) = \rho_0 R/3$ (g\,cm$^{-2}$). Its radial
+momentum $p$ (g\,cm\,s$^{-1}$) and radius obey
+\begin{equation}
+  \frac{\mathrm{d}p}{\mathrm{d}t} = (1+\tau_{\rm IR})\,\frac{L_{\rm bol}}{c},
+  \qquad
+  \tau_{\rm IR} = \frac{\kappa_{\rm IR}\,\rho_0\,R}{3},
+  \qquad
+  \frac{4}{3}\pi\rho_0 R^3\,\frac{\mathrm{d}R}{\mathrm{d}t} = p,
+  \label{eq:rp-shell-momentum}
+\end{equation}
+from $p=0$ and $R=0$, with $\kappa_{\rm IR}$ (cm$^2$\,g$^{-1}$) the opacity
+of Eq.~\ref{eq:rp-tauIR}. The trapping factor $1+\tau_{\rm IR}$ grows with
+$R$, so these equations are integrated numerically.
+Eq.~\ref{eq:rp-shell-radius} with $f_{\rm trap}=1$ is their limit
+$\tau_{\rm IR}\to0$.
 
-The simulated shell radius itself is measured as a Lagrangian-mass
-radius: the radius at which the run's own current cumulative gas-mass
-profile reaches the theoretically-predicted swept mass
-$\tfrac{4}{3}\pi\rho_0 R(t)^3$, the same accounting
-Eq.~\ref{eq:rp-shell-radius}'s own derivation assumes, avoiding a noisy
-density-peak fit. Run results and their caveats are validation-campaign
-content, not design: they are logged in the GEAR radiation logbook
-(\code{swift-gear} repository, \code{theory/radiation/
-04\_radiation\_pressure\_and\_isrf.tex}), not here.
+The judged quantity is the total radial momentum of the gas about the
+star, $\sum_j m_j\,\vec v_j\cdot\hat{\vec r}_{j\star}$, with $m_j$ (g) and
+$\vec v_j$ (cm\,s$^{-1}$) the mass and velocity of gas particle $j$ and
+$\hat{\vec r}_{j\star}$ the unit vector from the star to it. It is compared
+with $p(t)$. The momentum is what the injection sets directly. The shell
+radius is a weaker test: gas at rest in a uniform medium already holds the
+mass $\tfrac{4}{3}\pi\rho_0R^3$ inside any radius $R$.
 
+The reference does not use the code's coupling. The code takes the factor
+$(1-e^{-\tau_{\rm NUV}})(1+\tau_{\rm IR})$ of Eq.~\ref{eq:rp-momentum-rate}
+from the column at the star itself (Section~\ref{sec:rp-sobolev}), which
+changes as radiation pressure empties the region around the star. The
+example therefore tests whether this local column gives the momentum that
+the swept-up shell should receive.
 
-\paragraph{Implementation.} The star output fields \code{EnrichmentWeight},
-\code{GradRhoStar} and \code{ZStar} are registered in
-\code{src/stars/GEAR/stars\_io.h:285}, \code{:294} and \code{:301}.
+\paragraph{Numerical limit.} Artificial viscosity adds outward radial
+momentum to a spherical shell; this is not part of the model. A low
+viscosity ceiling limits the effect but lets particles cross the shell, so
+the shell radius and density profile are then not meaningful.

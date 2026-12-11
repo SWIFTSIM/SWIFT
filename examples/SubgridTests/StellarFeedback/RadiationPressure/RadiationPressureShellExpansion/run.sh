@@ -11,14 +11,14 @@ scripts_location="../../../../GEAR_ICs_and_SCRIPTS"
 set -eo pipefail
 
 n_threads=${n_threads:=8}  #Number of threads to use
-gas_density=${gas_density:=1e3} #Gas density in atom/cm^3; see README's Density and metallicity section
-gas_particle_mass=${gas_mass:=0.1} #Mass of the gas particles (Msun)
+gas_density=${gas_density:=3e2} #Gas density in atom/cm^3
+gas_particle_mass=${gas_mass:=3} #Mass of the gas particles (Msun)
 star_mass=${star_mass:=29.7} #Star mass (Msun)
 star_type=${star_type:="single_star"}
-level=${level:=6} #Resolution level: N = (2**level)**3 gas particles
-time_end=${time_end:=3.1e-3} #TimeIntegration:time_end override (internal units, ~3 Myr)
-dt_max=${dt_max:=1e-5} #TimeIntegration:dt_max override (internal units)
-delta_time=${delta_time:=5e-5} #Snapshots:delta_time override (internal units)
+level=${level:=5} #Resolution level: N = (2**level)**3 gas particles
+time_end=${time_end:=5.1135e-4} #TimeIntegration:time_end override (internal units, 0.5 Myr)
+dt_max=${dt_max:=2e-6} #TimeIntegration:dt_max override (internal units)
+delta_time=${delta_time:=2.55675e-5} #Snapshots:delta_time override (internal units)
 run_name=${run_name:=""}
 
 # Remove the ICs
@@ -74,7 +74,7 @@ fi
 printf "Running simulation..."
 
 # --external-gravity with no Potential: block gives zero gravitational
-# force. No --cooling: see README's Configure section.
+# force. No --cooling: this example isolates radiation pressure.
 ../../../../../swift --hydro --stars --external-gravity --feedback \
 		   --sync --limiter --verbose=0 --threads=$n_threads \
 		   -P TimeIntegration:time_end:$time_end \
@@ -83,9 +83,10 @@ printf "Running simulation..."
 		   -P SPH:h_max:$h_max \
 		   params.yml 2>&1 | tee output.log
 
-# Compare the simulated shell expansion against the Krumholz & Matzner
-# (2009) momentum-conserving analytic solution
-python3 radiation_pressure_shell_expansion_check.py
+# Compare the gas radial momentum against the momentum-driven shell of
+# Krumholz & Matzner (2009). A failed check still lets the outputs be moved.
+check_status=0
+python3 radiation_pressure_shell_expansion_check.py || check_status=$?
 
 if [ -z "$run_name" ]; then
     echo "run_name is empty."
@@ -103,3 +104,5 @@ else
 	mv used_parameters.yml $run_name
     fi
 fi
+
+exit $check_status
