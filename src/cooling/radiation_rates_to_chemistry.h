@@ -85,7 +85,9 @@ INLINE static double rates_to_chemistry_get_LW_dissociation_rate(
  *         call, 0 otherwise. The caller uses this to skip Grackle's own
  *         chemistry/cooling solve for this step: otherwise Grackle's
  *         ODE integrator, unaware of the external forcing, pulls the
- *         energy back down within the same step it was just floored.
+ *         energy back down within the same step it was just floored. A
+ *         particle stored at more than #RADIATION_TAG_RELEASE_ENERGY_RATIO
+ *         times the floor loses its tag and returns 0.
  */
 INLINE static int cooling_ionize_part_subgrid(
     const struct phys_const *phys_const, const struct unit_system *us,
@@ -120,6 +122,14 @@ INLINE static int cooling_ionize_part_subgrid(
   const struct radiation_gas_context gas = {phys_const, hydro_props, us, cosmo,
                                             cooling};
   const float u_new = radiation_get_part_ionized_internal_energy(&gas, p, xp);
+
+  /* Photoionization cannot hold gas far hotter than its photoionized value:
+     forcing it down would remove the heat another source gave it. */
+  const float u_stored = hydro_get_physical_internal_energy(p, xp, cosmo);
+  if (u_stored > RADIATION_TAG_RELEASE_ENERGY_RATIO * u_new) {
+    radiation_reset_part_ionized_tag(p, xp);
+    return 0;
+  }
   *u_out = u_new;
 
 #if COOLING_NETWORK > 0
@@ -141,8 +151,8 @@ INLINE static int cooling_ionize_part_subgrid(
 
   /* Keep the particle flagged (and re-floored above, every step) until
      the tag end time, RADIATION_TAG_LIFETIME_INTERVALS rebuild intervals
-     after the last claim or renewal. Reset only once that window has
-     elapsed. */
+     after the last claim or renewal, or until it is heated well above the
+     floor. */
   if (time >= radiation_get_part_ionized_end_time(p, xp)) {
     radiation_reset_part_ionized_tag(p, xp);
   }
