@@ -34,6 +34,7 @@
 #include "multipole.h"
 #include "neutrino.h"
 #include "part_init.h"
+#include "zoom_region/zoom.h"
 
 #ifdef WITH_LIGHTCONE
 /**
@@ -329,50 +330,9 @@ void cell_drift_part(struct cell *c, const struct engine *e, int force,
       }
 
       /* When running a zoom, we need to convert hydro particles that have
-       * exited the zoom region to dark matter.  */
-      if (e->s->with_zoom_region) {
-
-        /* Get the zoom region bounds. */
-        const double *lower = e->s->zoom_props->region_lower_bounds;
-        const double *upper = e->s->zoom_props->region_upper_bounds;
-
-        /* Did the particle leave the zoom region? If so the cell returned by
-         * cell_getid will be beyond the zoom cells in cells_top. */
-        if ((p->x[0] < lower[0]) || (p->x[0] > upper[0]) ||  // x
-            (p->x[1] < lower[1]) || (p->x[1] > upper[1]) ||  // y
-            (p->x[2] < lower[2]) || (p->x[2] > upper[2])) {  // z
-
-          lock_lock(&e->s->lock);
-
-          /* Re-check that the particle has not been removed
-           * by another thread before we do the deed. */
-          if (!part_is_inhibited(p, e)) {
-
-#ifdef WITH_CSDS
-            if (e->policy & engine_policy_csds) {
-              /* Log the particle one last time. */
-              csds_log_part(e->csds, p, xp, e, /* log_all */ 1,
-                            csds_flag_delete, /* data */ 0);
-            }
-#endif
-
-            /* Convert the particle to dark matter */
-            cell_convert_part_to_gpart(e, c, p, xp);
-
-            /* Increment the number of wanderers */
-            atomic_inc(&e->s->zoom_props->nr_wanderers);
-
-            warning(
-                "part %lld converted to dark matter after leaving the zoom "
-                "region.",
-                p->id);
-          }
-
-          if (lock_unlock(&e->s->lock) != 0)
-            error("Failed to unlock the space!");
-
-          continue;
-        }
+       * exited the zoom region to background dark matter. */
+      if (e->s->with_zoom_region && zoom_check_part_wanderer(e, c, p, xp)) {
+        continue;
       }
 
       /* Limit h to within the allowed range */
@@ -812,51 +772,10 @@ void cell_drift_spart(struct cell *c, const struct engine *e, int force,
         }
       }
 
-      /* When running a zoom, we need to convert hydro particles that have
-       * exited the zoom region to dark matter.  */
-      if (e->s->with_zoom_region) {
-
-        /* Get the zoom region bounds. */
-        const double *lower = e->s->zoom_props->region_lower_bounds;
-        const double *upper = e->s->zoom_props->region_upper_bounds;
-
-        /* Did the particle leave the zoom region? If so the cell returned by
-         * cell_getid will be beyond the zoom cells in cells_top. */
-        if ((sp->x[0] < lower[0]) || (sp->x[0] > upper[0]) ||  // x
-            (sp->x[1] < lower[1]) || (sp->x[1] > upper[1]) ||  // y
-            (sp->x[2] < lower[2]) || (sp->x[2] > upper[2])) {  // z
-
-          lock_lock(&e->s->lock);
-
-          /* Re-check that the particle has not been removed
-           * by another thread before we do the deed. */
-          if (!spart_is_inhibited(sp, e)) {
-
-#ifdef WITH_CSDS
-            if (e->policy & engine_policy_csds) {
-              /* Log the particle one last time. */
-              csds_log_spart(e->csds, sp, e, /* log_all */ 1, csds_flag_delete,
-                             /* data */ 0);
-            }
-#endif
-
-            /* Convert the particle to dark matter */
-            cell_convert_spart_to_gpart(e, c, sp);
-
-            /* Increment the number of wanderers */
-            atomic_inc(&e->s->zoom_props->nr_wanderers);
-
-            warning(
-                "spart %lld converted to dark matter after leaving the zoom "
-                "region.",
-                sp->id);
-          }
-
-          if (lock_unlock(&e->s->lock) != 0)
-            error("Failed to unlock the space!");
-
-          continue;
-        }
+      /* When running a zoom, we need to convert star particles that have
+       * exited the zoom region to background dark matter. */
+      if (e->s->with_zoom_region && zoom_check_spart_wanderer(e, c, sp)) {
+        continue;
       }
 
       /* Limit h to within the allowed range */
@@ -1110,49 +1029,10 @@ void cell_drift_bpart(struct cell *c, const struct engine *e, int force,
         }
       }
 
-      /* When running a zoom, we need to convert hydro particles that have
-       * exited the zoom region to dark matter.  */
-      if (e->s->with_zoom_region) {
-
-        /* Get the zoom region bounds. */
-        const double *lower = e->s->zoom_props->region_lower_bounds;
-        const double *upper = e->s->zoom_props->region_upper_bounds;
-
-        /* Did the particle leave the zoom region? If so the cell returned by
-         * cell_getid will be beyond the zoom cells in cells_top. */
-        if ((bp->x[0] < lower[0]) || (bp->x[0] > upper[0]) ||  // x
-            (bp->x[1] < lower[1]) || (bp->x[1] > upper[1]) ||  // y
-            (bp->x[2] < lower[2]) || (bp->x[2] > upper[2])) {  // z
-
-          lock_lock(&e->s->lock);
-
-          /* Re-check that the particle has not been removed
-           * by another thread before we do the deed. */
-          if (!bpart_is_inhibited(bp, e)) {
-
-#ifdef WITH_CSDS
-            if (e->policy & engine_policy_csds) {
-              error("Logging of black hole particles is not yet implemented.");
-            }
-#endif
-
-            /* Convert the particle to dark matter */
-            cell_convert_bpart_to_gpart(e, c, bp);
-
-            /* Increment the number of wanderers */
-            atomic_inc(&e->s->zoom_props->nr_wanderers);
-
-            warning(
-                "bpart %lld converted to dark matter after leaving the zoom "
-                "region.",
-                bp->id);
-          }
-
-          if (lock_unlock(&e->s->lock) != 0)
-            error("Failed to unlock the space!");
-
-          continue;
-        }
+      /* When running a zoom, we need to convert black hole particles that
+       * have exited the zoom region to background dark matter. */
+      if (e->s->with_zoom_region && zoom_check_bpart_wanderer(e, c, bp)) {
+        continue;
       }
 
       /* Limit h to within the allowed range */
@@ -1385,47 +1265,8 @@ void cell_drift_sink(struct cell *c, const struct engine *e, int force,
       }
 
       /* When running a zoom, we remove sinks that exit the zoom region. */
-      if (e->s->with_zoom_region) {
-
-        /* Get the zoom region bounds. */
-        const double *lower = e->s->zoom_props->region_lower_bounds;
-        const double *upper = e->s->zoom_props->region_upper_bounds;
-
-        /* Did the particle leave the zoom region? If so the cell returned by
-         * cell_getid will be beyond the zoom cells in cells_top. */
-        if ((sink->x[0] < lower[0]) || (sink->x[0] > upper[0]) ||  // x
-            (sink->x[1] < lower[1]) || (sink->x[1] > upper[1]) ||  // y
-            (sink->x[2] < lower[2]) || (sink->x[2] > upper[2])) {  // z
-
-          lock_lock(&e->s->lock);
-
-          /* Re-check that the particle has not been removed
-           * by another thread before we do the deed. */
-          if (!sink_is_inhibited(sink, e)) {
-
-#ifdef WITH_CSDS
-            if (e->policy & engine_policy_csds) {
-              error("Logging of sink particles is not yet implemented.");
-            }
-#endif
-
-            /* Remove the particle entirely */
-            cell_remove_sink(e, c, sink);
-
-            /* Increment the number of wanderers */
-            atomic_inc(&e->s->zoom_props->nr_wanderers);
-
-            warning(
-                "sink %lld converted to dark matter after leaving the zoom "
-                "region.",
-                sink->id);
-          }
-
-          if (lock_unlock(&e->s->lock) != 0)
-            error("Failed to unlock the space!");
-
-          continue;
-        }
+      if (e->s->with_zoom_region && zoom_check_sink_wanderer(e, c, sink)) {
+        continue;
       }
 
       /* Limit h to within the allowed range */
