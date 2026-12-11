@@ -59,8 +59,8 @@ __attribute__((always_inline)) INLINE static float stars_compute_dt_cfl(
   const float h_min =
       cosmo->a * kernel_gamma * min(sp->h, sp->to_collect_gas.minimal_h_gas);
 
-  /* No CFL limit without gas moving relative to the star (or without gas) */
-  if (gas_v_norm2 == 0.0) {
+  /* No CFL limit without gas (c = v = 0); gas at rest still limits via c */
+  if (denominator <= 0.f) {
     return FLT_MAX;
   }
   return 2.f * CFL_condition * h_min / denominator;
@@ -303,7 +303,9 @@ __attribute__((always_inline)) INLINE static void stars_spart_has_no_neighbours(
   sp->density.wcount = 0.f;
   sp->density.wcount_dh = 0.f;
 
-  /* The gas velocity is relative to the star */
+  /* The gas velocity is relative to the star. Drop the unnormalised sound
+     speed sum of gas at the kernel edge, so that no gas gives no CFL limit. */
+  sp->to_collect_gas.sound_speed_gas = 0.f;
   sp->to_collect_gas.velocity_gas[0] = 0.f;
   sp->to_collect_gas.velocity_gas[1] = 0.f;
   sp->to_collect_gas.velocity_gas[2] = 0.f;

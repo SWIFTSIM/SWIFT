@@ -86,8 +86,8 @@ __attribute__((always_inline)) INLINE static float sink_compute_timestep(
       cosmo->a * kernel_gamma * min(sink->h, sink->to_collect.minimal_h_gas);
   float dt_cfl = 0.0;
 
-  /* This case can happen if the sink is just born. */
-  if (gas_v_norm2 == 0.0) {
+  /* This case can happen if the sink is just born: no gas has c = v = 0. */
+  if (denominator <= 0.f) {
     dt_cfl = FLT_MAX;
   } else {
     dt_cfl = 2.f * CFL_condition * h_min / denominator;
@@ -423,7 +423,9 @@ __attribute__((always_inline)) INLINE static void sinks_sink_has_no_neighbours(
 
   /* Reset problematic values */
   sp->to_collect.internal_energy_gas = -FLT_MAX;
-  /* The gas velocity is relative to the sink */
+  /* The gas velocity is relative to the sink. Drop the unnormalised sound
+     speed sum of gas at the kernel edge, so that no gas gives no CFL limit. */
+  sp->to_collect.sound_speed_gas = 0.f;
   sp->to_collect.velocity_gas[0] = 0.f;
   sp->to_collect.velocity_gas[1] = 0.f;
   sp->to_collect.velocity_gas[2] = 0.f;
