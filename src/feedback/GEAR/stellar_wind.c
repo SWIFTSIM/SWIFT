@@ -236,8 +236,8 @@ void stellar_wind_read_yields_array(
   io_read_array_dataset(group_id, hdf5_dataset_name, DOUBLE, data, count);
 
   /* Initialize the raw interpolation */
-  float log_mass_max = log_mass_min + step_size_m * Nm;
-  float log_metallicity_max = log_metallicity_min + step_size_z * Nz;
+  float log_mass_max = log_mass_min + step_size_m * (Nm - 1);
+  float log_metallicity_max = log_metallicity_min + step_size_z * (Nz - 1);
 
   interpolate_2d_init_uniform_x(
       interp, log_metallicity_min, log_metallicity_max, interpolation_size_z,
