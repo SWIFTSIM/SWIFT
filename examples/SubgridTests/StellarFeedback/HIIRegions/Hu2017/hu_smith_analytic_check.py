@@ -48,13 +48,13 @@ spread.
 Default config matches Hu et al. (2017) Appendix A's D-type convergence
 test: 4 co-located 19.2 Msun sources (Q_H~2.5e48/s each, ~1e49/s combined),
 n_H=100/cm3, t_end=8 Myr, at this code's own Z=0 ionized/neutral
-temperature floors (T_i~47500 K, T_o~1e3 K via SPH:minimal_temperature),
+temperature floors (T_i~17255 K, T_o~1e3 K via SPH:minimal_temperature),
 not the papers' flat T_i=1e4 K -- T_i is therefore MEASURED from the
 run's own tagged gas by default (override via --T-ionized-K, which warns
 on a >10% mismatch), and T_o via --T-neutral-K plus the measured
 precursor recheck. See this example's README for the
 box-size derivation and why Z=0 is used here instead of the
-Z/Zsun~0.231 workaround used elsewhere in this project.
+Z/Zsun~0.49 workaround used elsewhere in this project.
 
 The same applies to composition. These solutions are parameterised by n_H,
 T_i, T_o, Q_H and the mean molecular weights, none of which is tied to the
@@ -88,8 +88,7 @@ particles that are still ionized, so it is not the default. Both radii and
 the raw ever-tagged maximum are printed on every row.
 
 Scope and limits: the box size of 100 pc and HII_max_search_radius of 40 pc give a margin of 1.5 to 2 over the
-Raga-II prediction of about 26 pc at t=8 Myr. At the natural T_i~47500 K of the plain build the equivalent radius
-exceeds even this box, so the script limits its comparison window to when the analytic prediction is box-valid.
+Raga-II prediction of about 26 pc at t=8 Myr. The script limits its comparison window to when the analytic prediction is box-valid.
 The Bisbas et al. blend reads about 20 pc against the 25 pc of the papers' curve at t=8 Myr for this
 configuration, because its time-dependent weight is calibrated for a single source.
 

@@ -85,12 +85,11 @@ from radiation_table_reader import ionizing_photon_rate, load_radiation_table
 # -----------------------------------------------------------------------------
 # Analytic Stromgren-sphere solution
 # -----------------------------------------------------------------------------
-# This code's own ionized-gas temperature floor is metallicity-dependent
-# (min(Delta_u_ionized, u_collisional), src/cooling/grackle/
-# radiation_rates_to_chemistry.h), unlike the classical D-type solution's flat
+# This code's own ionized-gas temperature is metallicity-dependent
+# (radiation_get_T_collisional_K in src/feedback/GEAR/radiation_gas.c),
+# unlike the classical D-type solution's flat
 # 1e4 K assumption. At this example's default Z=0, the applied temperature
-# is ~47,500 K (Delta_u_ionized binds; see theory/GEAR/Radiation/,
-# Section "Metallicity is not the explanation..."), not 1e4 K -- both
+# is ~17,255 K (see theory/GEAR/Radiation/), not 1e4 K -- both
 # alpha_B (now temperature-dependent since the Hui & Gnedin 1997 fix,
 # src/feedback/GEAR/radiation.c) and the isothermal sound speed driving
 # the D-type expansion should be evaluated there, not at the classical

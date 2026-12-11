@@ -8,7 +8,7 @@ HII photoionization
 
 A young, hot star ionizes and heats the gas around it, carving out an HII region. GEAR models this as a Strömgren (Stromgren)-sphere-like budget: each star is given an ionizing photon rate (:math:`Q_\mathrm{H}`, read from the radiation table), and it spends this budget on the gas particles around it, closest first.
 
-A gas particle is eligible to be ionized if it is cold (:math:`T \leq 1.01 \times 10^4` K) and dense enough (physical density above ``GEARFeedback:HII_min_density_Hpcm3``). Once ionized, a particle is held at a temperature that is the minimum of the energy needed to fully ionize the gas and a metallicity-dependent collisional-equilibrium temperature floor (Hopkins 2023's photoionization temperature fit). The floor itself falls from about :math:`6.6 \times 10^4` K at zero metallicity, down through :math:`10^4` K around :math:`Z \approx 0.23\,Z_\odot`, to lower values above solar metallicity, so a metal-poor particle is generally held hotter than a metal-rich one.
+A gas particle is eligible to be ionized if it is cold (:math:`T \leq 1.01 \times 10^4` K) and dense enough (physical density above ``GEARFeedback:HII_min_density_Hpcm3``). Once ionized, a particle is held at a metallicity-dependent temperature, a fit to the mean temperature of ionized gas in Cloudy photoionization models: :math:`T = 17\,255\,\mathrm{K} / [1 + (Z/0.78\,Z_\odot)^{0.683}]`. It is valid for gas densities of 1 to :math:`10^6` hydrogen atoms per cm\ :sup:`3` and does not depend on the ionizing photon rate. It falls from 17,255 K at zero metallicity, through :math:`10^4` K around :math:`Z \approx 0.49\,Z_\odot`, to about 7,900 K at solar metallicity, so a metal-poor particle is held hotter than a metal-rich one.
 
 Claiming a fresh particle costs its remaining neutral hydrogen content, plus a maintenance reserve sized to the interval until the star's next pass; this reserve is what makes the region's growth implicit and numerically stable even when that interval is much longer than the local recombination time. A particle stays ionized as long as the star can afford its recombination losses every pass, computed from the case-B recombination coefficient (Hui and Gnedin 1997, a fit accurate to 0.7% from 1 K to :math:`10^9` K) evaluated at the held temperature above. When the budget of a cone pays the upkeep of a held particle only in part, the particle is renewed with probability paid/owed. A particle that loses the draw ends its ionization tag at once (cooling clears the flag on its next call). So a particle that costs more upkeep than the cone emits does not stay ionized for ever, and the ionized mass is the Strömgren mass on average when the gas recombination time is short compared with the pass interval.
 
@@ -92,5 +92,5 @@ References
 -----------
 
 - Hui and Gnedin (1997), MNRAS 292, 27, Appendix A: case-B recombination coefficient.
-- Hopkins (2023): metallicity-dependent photoionization temperature floor.
+- Cloudy 25.00 photoionization models: the fit of the ionized gas temperature to the metallicity.
 - Osterbrock and Ferland (2006): HI photoionization cross-section at the Lyman limit.

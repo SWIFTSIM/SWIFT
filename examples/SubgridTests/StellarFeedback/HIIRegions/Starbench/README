@@ -2,7 +2,7 @@
 Reproduces STARBENCH's (Bisbas et al. 2015, MNRAS 453, 1324, arXiv:1507.05621) late-phase D-type expansion test: a single ionizing source at the center of a uniform medium of the paper's mass density (`n_H ~ 3115 cm^-3` for pure hydrogen, about 2370 H atoms per cm^-3 with the helium this code carries; `Q_H = 1e49` photons/s). The check script compares with STARBENCH's semi-empirical solution (Eqns 8, 12, 28, 29: a blend of the pressure-driven ODE and the shell-inertia solution, which stops at the stagnation radius), not the classical Spitzer (1978) formula the sibling `../StromgrenSphere/` example uses.
 
 ## Temperature
-STARBENCH assumes a flat `T_i=1e4 K` / `T_o=1e3 K` two-temperature medium. This code computes `T_i` from metallicity instead; at `Z=0` (this example's default) it gives `T_i~47500 K`. To match STARBENCH's own convention, build with the flag below. `SPH:minimal_temperature=1000` floors the neutral gas at `T_o` regardless of build (already set in `params.yml`).
+STARBENCH assumes a flat `T_i=1e4 K` / `T_o=1e3 K` two-temperature medium. This code computes `T_i` from metallicity instead; at `Z=0` (this example's default) it gives `T_i~17255 K`. To match STARBENCH's own convention, build with the flag below. `SPH:minimal_temperature=1000` floors the neutral gas at `T_o` regardless of build (already set in `params.yml`).
 
 ## Star mass
 `star_mass=26.75 Msun` gives `Q_H=1e49 s^-1` in the SWIFT-GEAR mass-luminosity fit.
