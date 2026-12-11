@@ -34,8 +34,8 @@ for a rebuild.
 The star's own smoothing length grows as its local neighbourhood empties
 out, and is otherwise unbounded (`SPH:h_max` defaults to `FLT_MAX`).
 `run.sh` computes and sets it from the run's own box size (just under
-`(boxsize/3)/kernel_gamma`, this example's cell-grid limit) to avoid a
-`cell_set_spart_h_depth()` crash once the shell has grown enough to matter.
+`(boxsize/3)/(kernel_gamma*1.10)`, this example's cell-grid limit) to avoid a
+crash once the shell has grown enough to matter.
 
 # Configure
 ```
