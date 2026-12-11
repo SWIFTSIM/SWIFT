@@ -557,9 +557,8 @@ static void runner_hii_visit_neighbors(struct cell *c,
 #endif
 #endif
 
-    /* Periodic shift between the pair, from the radiation_level corner: cj
-       touches that cell, while the corner of a smaller c can lie more than
-       half a box from a direct neighbour. */
+    /* cj touches radiation_level, but a smaller c can sit more than half a
+       box from cj. */
     double shift[3];
     runner_hii_get_pair_shift(e->s->dim, e->s->periodic,
                               c->stars.radiation_level->loc, cj->loc, shift);
