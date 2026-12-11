@@ -18,9 +18,29 @@
 ################################################################################
 """
 Cosmological counterpart of ../StromgrenSphere/stromgren_analytic_check.py:
-compares the simulated HII region growth against the classical Stromgren
-equilibrium radius + Spitzer (1978) D-type expansion, evaluated at the
+judges the simulated HII region radius against an analytic D-type band, at the
 INSTANTANEOUS PHYSICAL density.
+
+At each snapshot the lower edge is the Spitzer (1978) radius and the upper edge
+the Hosokawa & Inutsuka (2006) radius, for gas at the temperature the build pins
+it to. The mean molecular weight is the highest plausible one for the lower edge
+(He neutral) and the lowest for the upper edge (He doubly ionized). The density
+is the total gas mass over the physical box volume. Each edge is widened by:
+
+- the 2 per cent agreement of the STARBENCH formula with high-resolution codes
+  (Bisbas et al. 2015),
+- one HII rebuild interval in time,
+- one mean particle spacing in radius,
+- a noise term. The gas particles sit at random positions, so the density inside
+  the starting Stromgren sphere, which holds N of them, scatters by 1/sqrt(N).
+  The radius scatters by R(t) (2/3) k / sqrt(N), with k = d ln R / d ln R_st of
+  the Spitzer law. The term is z of these, z set so that this scatter fails a
+  correct run at most once in a hundred over all judged snapshots and both
+  edges.
+
+The run passes when at least 10 snapshots are judged and all lie inside the
+band. A snapshot is judged from 1 Myr, while the Spitzer radius fits the box
+half-width and the star is active.
 
 Every length/density SWIFT writes to a cosmological snapshot is COMOVING.
 This script converts to physical explicitly, per field, using that field's
@@ -30,12 +50,9 @@ per field name. That conversion is the entire point of this script: for
 params_identity.yml (a~=1 throughout) it should barely matter, but for
 params_highz.yml (a_begin=0.1) skipping it would be a ~1000x density error.
 
-Composition is treated the same way as T_i. The Spitzer solution is
-parameterised by n_H, T_i, Q_H and the ionized mean molecular weight, none
-of which is tied to the classical setup, so c_s is evaluated at the run's
-OWN measured mu_i rather than at the pure-hydrogen mu_i=0.5 that gives the
-familiar 12.85 km/s. The neutral mu is measured and printed too, but this
-curve has no T_o term and does not use it. See resolve_composition().
+The temperature and composition measured in the run are printed and never enter
+the band, so a fault that puts the wrong energy into the ionized gas cannot move
+the band with it.
 
 Usage:
     python3 cosmo_stromgren_analytic_check.py [-s snap/snapshot] [-o out.png]
@@ -44,8 +61,8 @@ Usage:
 import argparse
 import glob
 import os
-import re
 import sys
+from statistics import NormalDist
 
 import h5py
 import numpy as np
@@ -61,6 +78,11 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 from hydrogen_mass_fraction import read_hydrogen_mass_fraction
 from radiation_table_reader import ionizing_photon_rate, load_radiation_table
 
+STARBENCH_SPREAD = 0.02
+T_FIRST_MYR = 1.0
+MIN_POINTS = 10
+FALSE_FAIL_RATE = 0.01
+
 
 def a_scale_exponent(dataset):
     """The "a-scale exponent" n such that physical = comoving * a**n for
@@ -69,9 +91,7 @@ def a_scale_exponent(dataset):
 
 
 # -----------------------------------------------------------------------------
-# Analytic Stromgren-sphere solution, evaluated at the run's own applied
-# T_ionized (see ../StromgrenSphere/stromgren_analytic_check.py for why this
-# departs from the classical flat 1e4 K assumption).
+# Analytic Stromgren-sphere solution
 # -----------------------------------------------------------------------------
 def alpha_b_hui_gnedin(T):
     """Case-B recombination coefficient (Hui & Gnedin 1997, MNRAS 292, 27,
@@ -85,11 +105,7 @@ def alpha_b_hui_gnedin(T):
 
 
 def sound_speed_ionized(T_ionized, mu_ionized):
-    """Isothermal sound speed of the photoionized gas, c_s = sqrt(kT/(mu m_p)).
-
-    Evaluated at the run's own ionized mean molecular weight rather than at
-    the classical pure-hydrogen mu = 0.5 (which gives the familiar 12.85
-    km/s at 1e4 K), for the reason given in resolve_composition()."""
+    """Isothermal sound speed of the photoionized gas, c_s = sqrt(kT/(mu m_p))."""
     return (np.sqrt(const.k_B * T_ionized / (mu_ionized * const.m_p))).to(u.km / u.s)
 
 
@@ -102,6 +118,16 @@ def stromgren_radius(Q_H, n_H, alpha_B):
 def dtype_expansion_radius(t, R_st, c_s):
     """Spitzer (1978) D-type expansion: R(t) = R_st (1 + 7 c_s t / (4 R_st))^(4/7)."""
     return R_st * (1.0 + 7.0 * c_s * t / (4.0 * R_st)) ** (4.0 / 7.0)
+
+
+def density_noise_radius(t, R_st, c_s, spacing):
+    """1 sigma scatter of the D-type radius that comes from the random number of
+    particles inside the starting Stromgren sphere."""
+    particles = (4.0 * np.pi / 3.0 * (R_st / spacing) ** 3).decompose().value
+    x = (7.0 * c_s * t / (4.0 * R_st)).decompose().value
+    sensitivity = 1.0 - 4.0 / 7.0 * x / (1.0 + x)
+    radius = dtype_expansion_radius(t, R_st, c_s)
+    return radius * 2.0 / 3.0 * sensitivity / np.sqrt(particles)
 
 
 # -----------------------------------------------------------------------------
@@ -252,38 +278,30 @@ def robust_ever_tagged_radius(offsets_kpc):
     return float(r_sorted[cut + 1]), true_max
 
 
-def snapshot_index(filename):
-    """Trailing integer of a snapshot filename (snapshot_0007.hdf5 -> 7), or
-    None when the stem carries no such index."""
-    stem = os.path.splitext(os.path.basename(filename))[0]
-    match = re.search(r"(\d+)$", stem)
-    return int(match.group(1)) if match else None
+# -----------------------------------------------------------------------------
+# Undisturbed gas of each snapshot and the run's rebuild interval
+# -----------------------------------------------------------------------------
+def read_mean_density(files, X_H):
+    """Return the physical n_H and mean particle spacing of each snapshot. In a
+    periodic box the total gas mass over the box volume is the undisturbed
+    density, whatever shell the HII region has swept up.
 
-
-def print_n_H_with_source(n_H, source, files, label="n_H"):
-    """Print n_H together with the snapshot it was measured in, and warn when
-    that snapshot is not the run's own first one.
-
-    n_H is read once, from the first snapshot of the glob that holds a live
-    star, and never revisited. A glob that skips the run's early snapshots
-    samples a post-expansion, shell-biased density instead of the initial
-    uniform one, which shifts every reference curve computed from it -- so
-    the source has to be visible in the output rather than implicit.
+    @return (n_H, spacing), one value per snapshot.
     """
-    print(f"{label:<19}: {n_H:.4g}  (measured in {source})")
-    if source != files[0]:
-        print(
-            f"  NOTE: not the earliest snapshot in the glob ({files[0]}); "
-            f"that one holds no live star yet."
-        )
-    first_index = snapshot_index(files[0])
-    if first_index is not None and first_index != 0:
-        print(
-            f"  WARNING: the snapshot glob starts at index {first_index}, not "
-            f"0. n_H is then measured after the region has already expanded, "
-            f"so it is a shell-biased density and every reference curve below "
-            f"is shifted. Re-run against the complete snapshot series."
-        )
+    n_H, spacing = [], []
+    for filename in files:
+        with h5py.File(filename, "r") as h:
+            a = float(h["Header"].attrs["Scale-factor"][0])
+            u_L = h["Units"].attrs["Unit length in cgs (U_L)"][0]
+            u_M = h["Units"].attrs["Unit mass in cgs (U_M)"][0]
+            box = h["Header"].attrs["BoxSize"] * a * u_L * u.cm
+            masses = h["PartType0/Masses"]
+            to_physical = a ** a_scale_exponent(masses) * u_M
+            mass = np.sum(masses[...] * to_physical, dtype=float) * u.g
+            volume = box[0] * box[1] * box[2]
+            n_H.append((X_H * mass / volume / const.m_p).to(u.cm**-3))
+            spacing.append((volume / len(masses)) ** (1.0 / 3.0))
+    return u.Quantity(n_H), u.Quantity(spacing)
 
 
 # -----------------------------------------------------------------------------
@@ -590,30 +608,18 @@ def resolve_composition(files, uses_neutral):
 def resolve_T_ionized_K(requested_K, files):
     """Return (T_i [K] the reference is computed at, verdict marker).
 
-    None (the default) means "measure it from the run's own tagged gas". An
-    explicit value is honoured, but when it disagrees with the measured one
-    by more than 10% the reference describes a temperature the run never
-    held. The marker returned alongside is appended to every verdict token
-    below: a banner printed at the top of the output does not survive a
-    harness grepping for PASS/FAIL, so without it such a harness records a
-    clean verdict reached against the wrong temperature.
+    When the requested temperature disagrees with the one measured in the run
+    by more than 10% the reference describes a temperature the run never held.
+    The marker returned alongside is appended to the verdict token: a banner
+    printed at the top of the output does not survive a harness grepping for
+    PASS/FAIL, so without it such a harness records a clean verdict reached
+    against the wrong temperature.
 
-    @param requested_K Explicit T_i [K], or None to measure it.
+    @param requested_K T_i [K] the build pins the ionized gas to.
     @param files Snapshot filenames, in time order.
     @return (T_i [K], "" or a " (T_i MISMATCH: ...)" verdict marker).
     """
     T_measured_K, _, _, source = measure_ionized_temperature_K(files)
-    if requested_K is None:
-        if T_measured_K is None:
-            raise RuntimeError(
-                "Could not measure T_i (no snapshot holds enough tagged "
-                "gas); pass --T-ionized-K explicitly."
-            )
-        print(
-            f"T_ionized          : {T_measured_K:.4g} K "
-            f"(measured from tagged gas, {source})"
-        )
-        return T_measured_K, ""
     if T_measured_K is not None and abs(T_measured_K / requested_K - 1.0) > 0.1:
         print("\n" + "!" * 72)
         print(
@@ -623,8 +629,8 @@ def resolve_T_ionized_K(requested_K, files):
         )
         print(
             "Every reference curve below is computed at a temperature the "
-            "run did not use, so the verdict is not meaningful. Omit "
-            "--T-ionized-K to use the measured value."
+            "run did not use, so the verdict is not meaningful. Build with the "
+            "flag of the README, or pass the value the run was built with."
         )
         print("!" * 72 + "\n")
         return requested_K, (
@@ -649,18 +655,12 @@ def main():
         help="Output plot filename.",
     )
     parser.add_argument(
-        "--tol",
-        type=float,
-        default=0.3,
-        help="Relative-error tolerance at the final time for a pass (default: 0.3).",
-    )
-    parser.add_argument(
         "--T-ionized-K",
         type=float,
-        default=None,
+        default=1e4,
         dest="T_ionized_K",
-        help="Ionized-gas temperature alpha_B and c_s are evaluated at. "
-        "Default: measured from the run's own tagged gas.",
+        help="Temperature the build pins the ionized gas to, at which alpha_B "
+        "and c_s are evaluated (default: 1e4).",
     )
     parser.add_argument(
         "--hydrogen-mass-fraction",
@@ -672,144 +672,113 @@ def main():
     )
     args = parser.parse_args()
     files = sorted(glob.glob(args.snapshot_glob))
-    T_ionized_K, T_i_marker = resolve_T_ionized_K(args.T_ionized_K, files)
-
-    T_IONIZED_K = T_ionized_K * u.K
-    ALPHA_B = alpha_b_hui_gnedin(T_IONIZED_K)
-    mu_i, mu_o, mu_marker = resolve_composition(
-        sorted(glob.glob(args.snapshot_glob)), uses_neutral=False
+    t_sim, r_sim, _, r_now, star_mass_msun, _, _, files = read_simulated_r_hii(
+        args.snapshot_glob, args.hydrogen_mass_fraction
     )
-    verdict_marker = T_i_marker + mu_marker
-    C_S_IONIZED = sound_speed_ionized(T_IONIZED_K, mu_i)
-
-    (
-        t_sim,
-        r_sim,
-        r_sim_max,
-        r_now,
-        star_mass_msun,
-        n_H,
-        n_H_source,
-        files,
-    ) = read_simulated_r_hii(args.snapshot_glob, args.hydrogen_mass_fraction)
-
-    if star_mass_msun is None or n_H is None:
-        raise RuntimeError("Could not infer star mass / n_H from the snapshots.")
-
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    radiation_table = load_radiation_table(files, script_dir)
-    Q_H = ionizing_photon_rate(radiation_table, star_mass_msun)
-    R_st = stromgren_radius(Q_H, n_H, ALPHA_B)
+    if star_mass_msun is None:
+        raise RuntimeError("Could not infer the star mass from the snapshots.")
 
     with h5py.File(files[0], "r") as h:
-        a0 = float(h["Header"].attrs["Scale-factor"][0])
+        X_H, _ = read_hydrogen_mass_fraction(
+            h["Parameters"].attrs,
+            h["SubgridScheme"].attrs.get("Cooling Model"),
+            args.hydrogen_mass_fraction,
+        )
+        # The Parameters attributes are byte strings of the parameter text.
+        rebuild = float(h["Parameters"].attrs["GEARFeedback:HII_rebuild_time_Myr"])
+        a = float(h["Header"].attrs["Scale-factor"][0])
         u_L = h["Units"].attrs["Unit length in cgs (U_L)"][0]
-        boxsize_comoving0 = h["Header"].attrs["BoxSize"][0]
-        a_L = a_scale_exponent(h["PartType0/Coordinates"])
-        box_half_width0 = (
-            0.5 * boxsize_comoving0 * a0**a_L * (u_L * u.cm).to(u.kpc).value
-        ) * u.kpc
+        half_width = 0.5 * h["Header"].attrs["BoxSize"][0] * a * u_L * u.cm
+    if rebuild <= 0:
+        raise RuntimeError("The band needs a positive HII_rebuild_time_Myr.")
+    rebuild = rebuild * u.Myr
+
+    T_ionized_K, T_i_marker = resolve_T_ionized_K(args.T_ionized_K, files)
+    T_ionized = T_ionized_K * u.K
+    alpha_B = alpha_b_hui_gnedin(T_ionized)
+    helium_fraction = 1.0 - X_H
+    c_low = sound_speed_ionized(T_ionized, 1.0 / (2 * X_H + helium_fraction / 4))
+    c_high = sound_speed_ionized(T_ionized, 1.0 / (2 * X_H + 3 * helium_fraction / 4))
+
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    Q_H = ionizing_photon_rate(
+        load_radiation_table(files, script_dir), star_mass_msun
+    ).to(1 / u.s)
+    n_H, spacing = read_mean_density(files, X_H)
+    R_st = stromgren_radius(Q_H, n_H, alpha_B)
+
+    spitzer = dtype_expansion_radius(t_sim, R_st, c_low).to(u.pc)
+    t_early = np.maximum(t_sim - rebuild, 0 * u.Myr)
+    lower = dtype_expansion_radius(t_early, R_st, c_low)
+    upper = dtype_expansion_radius(t_sim + rebuild, R_st, np.sqrt(4 / 3) * c_high)
+    sigma = density_noise_radius(t_sim, R_st, c_low, spacing)
+
+    # Liveness comes from h_hii (r_now): the ever-tagged extent keeps growing
+    # by advection after the star dies.
+    judged = (t_sim >= T_FIRST_MYR * u.Myr) & (spitzer <= half_width) & (r_now > 0)
+    n = int(np.sum(judged))
+    z = NormalDist().inv_cdf(1 - FALSE_FAIL_RATE / (2 * max(n, 1)))
+    low = ((1 - STARBENCH_SPREAD) * lower - spacing - z * sigma).to(u.pc)
+    high = ((1 + STARBENCH_SPREAD) * upper + spacing + z * sigma).to(u.pc)
+    r_sim = r_sim.to(u.pc)
+
+    finite = all(np.all(np.isfinite(x)) for x in (r_sim, spitzer, low, high))
+    inside = (r_sim >= low) & (r_sim <= high)
+    passed = finite and n >= MIN_POINTS and np.all(inside[judged])
 
     print(f"Star mass          : {star_mass_msun:.3f} Msun")
-    print_n_H_with_source(n_H, n_H_source, files, label="n_H (physical, t=0)")
     print(f"Q_H                : {Q_H:.4g}")
-    print(
-        f"T_ionized (applied): {T_IONIZED_K:.4g}  ->  alpha_B = {ALPHA_B:.4g}, "
-        f"c_s = {C_S_IONIZED:.4g} (mu_i={mu_i:.4f})"
-    )
-    print(f"Equilibrium R_st   : {R_st.to(u.pc):.4g} = {R_st.to(u.kpc):.4g}")
-    print(f"Physical box half-width (t=0): {box_half_width0.to(u.pc):.4g}")
-    if R_st > box_half_width0:
+    print(f"n_H (physical, t=0): {n_H[0]:.4g}")
+    print(f"Particle spacing   : {spacing[0].to(u.pc):.3g}")
+    print(f"T_ionized (applied): {T_ionized:.4g}  ->  alpha_B = {alpha_B:.4g}")
+    print(f"c_s of the band    : {c_low:.4g} to {c_high:.4g}")
+    print(f"Equilibrium R_st   : {R_st[0].to(u.pc):.4g}")
+    print(f"HII rebuild time   : {rebuild:.4g}")
+    # The composition and sound speed of the run are diagnostics only.
+    mu_i, _, _ = resolve_composition(files, uses_neutral=False)
+    T_measured_K = measure_ionized_temperature_K(files)[0]
+    if T_measured_K is not None:
+        c_measured = sound_speed_ionized(T_measured_K * u.K, mu_i)
+        print(f"c_s in the run     : {c_measured:.4g} (not used by the band)")
+
+    if n:
+        z_sigma = (z * sigma[judged]).to(u.pc)
         print(
-            "  WARNING: R_st exceeds the physical box half-width -- the "
-            "periodic box is too small to contain a full infinite-medium "
-            "Stromgren sphere. The analytic curve below is an upper bound."
+            f"Noise term         : z={z:.2f}, {z_sigma.min():.3g} to {z_sigma.max():.3g}"
         )
-
-    r_analytic = dtype_expansion_radius(t_sim, R_st, C_S_IONIZED).to(u.kpc)
-
-    # Same validity window logic as the non-cosmological check: only compare
-    # while the analytic radius still fits the (physical) box and the star
-    # is alive/tracked (r_sim > 0). box_half_width0 is used throughout since
-    # its scale-factor drift over these runs' short a-span is negligible
-    # (<2.4% even for params_highz.yml) compared to this check's tolerance.
-    # Liveness comes from h_hii (r_now), not from the ever-tagged extent:
-    # the HIIStarIDs stamp is never cleared, so r_sim keeps growing by
-    # advection after the star dies and never returns to 0.
-    valid = (r_analytic <= box_half_width0) & (r_now > 0)
-    box_exceeded_at = t_sim[r_analytic > box_half_width0]
-    nonzero_idx = np.where(r_now > 0)[0]
-    dead_mask = np.zeros(len(r_now), dtype=bool)
-    if len(nonzero_idx) > 0:
-        dead_mask[nonzero_idx[0] + 1 :] = r_now[nonzero_idx[0] + 1 :] == 0
-    star_dead_at = t_sim[dead_mask]
-    if not np.any(valid):
-        raise RuntimeError(
-            "No snapshot has both an analytic radius within the physical "
-            "box and an alive, actively-tracked r_sim > 0 -- no meaningful "
-            "comparison point exists in this run."
-        )
-    last_valid = np.where(valid)[0][-1]
-    t_sim_final = t_sim[last_valid]
-    r_sim_final = r_sim[last_valid]
-    r_analytic_final = r_analytic[last_valid]
-    rel_error = float(
-        (np.abs(r_sim_final - r_analytic_final) / r_analytic_final).decompose()
-    )
-    verdict = "PASS" if rel_error <= args.tol else "FAIL"
+        low_margin = np.min(r_sim[judged] - low[judged])
+        high_margin = np.min(high[judged] - r_sim[judged])
+        offset = np.mean((r_sim[judged] / spitzer[judged]).decompose().value) - 1
+        print(f"Smallest margin    : {low_margin:.3g} lower, {high_margin:.3g} upper")
+        print(f"Mean offset from Spitzer: {offset:+.2%}")
     print(
-        f"Comparison time: t={t_sim_final:.4g}  r_sim={r_sim_final:.4g}  "
-        f"r_analytic={r_analytic_final:.4g}  rel_error={rel_error:.2%}  "
-        f"[{verdict}{verdict_marker}]"
+        f"Judged snapshots: {n}, outside the band: {np.sum(~inside[judged])}, "
+        f"finite: {finite}  [{'PASS' if passed else 'FAIL'}{T_i_marker}]"
     )
-    print(
-        f"  (secondary diagnostic, true max ever-tagged extent: "
-        f"{r_sim_max[last_valid]:.4g})"
-    )
-    if last_valid < len(t_sim) - 1:
-        reason = []
-        if len(box_exceeded_at) > 0:
-            reason.append(f"box half-width exceeded from t={box_exceeded_at[0]:.4g}")
-        if len(star_dead_at) > 0:
-            reason.append(f"star inactive/dead from t={star_dead_at[0]:.4g}")
-        print(
-            f"  (not the final simulated time t={t_sim[-1]:.4g} -- "
-            f"{'; '.join(reason)}.)"
-        )
 
+    t_Myr = t_sim.to(u.Myr).value
     fig, ax = plt.subplots()
-    ax.plot(
-        t_sim.to(u.Myr), r_sim.to(u.pc), "o-", label="Simulation ($r_{hii}$, physical)"
-    )
-    ax.plot(
-        t_sim.to(u.Myr),
-        r_analytic.to(u.pc),
-        "--",
-        label="Analytic (Spitzer 1978 D-type)",
-    )
-    ax.axhline(
-        R_st.to(u.pc).value, color="grey", linestyle=":", label="Equilibrium $R_{st}$"
-    )
-    ax.axhline(
-        box_half_width0.to(u.pc).value,
-        color="firebrick",
-        linestyle=":",
-        label="Physical box half-width",
-    )
-    ax.axvline(
-        t_sim_final.to(u.Myr).value,
-        color="black",
-        linestyle="-.",
-        alpha=0.6,
-        label="Comparison point",
-    )
+    ax.fill_between(t_Myr, low.value, high.value, alpha=0.25, label="Pass band")
+    ax.plot(t_Myr, spitzer.value, "--", label="Spitzer (1978)")
+    ax.plot(t_Myr, r_sim.value, "o-", ms=3, label="Simulation ($r_{hii}$, physical)")
+    if n:
+        ax.axvspan(
+            t_Myr[judged][0],
+            t_Myr[judged][-1],
+            color="grey",
+            alpha=0.1,
+            label="Judged window",
+        )
+    ax.set_ylim(0, 1.4 * half_width.to(u.pc).value)
     ax.set_xlabel("Time [Myr]")
     ax.set_ylabel("HII region radius [pc] (physical)")
     ax.legend()
-    ax.grid(True, linestyle="--", alpha=0.5)
     fig.tight_layout()
     fig.savefig(args.output, dpi=200)
     print(f"Plot saved to {args.output}")
+
+    if not passed or T_i_marker:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

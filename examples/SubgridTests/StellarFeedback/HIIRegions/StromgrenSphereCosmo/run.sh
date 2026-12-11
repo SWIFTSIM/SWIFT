@@ -8,6 +8,7 @@ n_threads=${n_threads:=8}      #Number of threads to use
 tier=${tier:="identity"}       #"identity" (a~=1, catches frame bugs) or "highz" (z~=9)
 gas_density=${gas_density:=5}  #Target PHYSICAL gas density at a_begin, in atom/cm^3
 star_mass=${star_mass:=29.7}   #Mass of the star in Msun
+seed=${seed:=1}                #Seed of the gas particle positions
 run_name=${run_name:=""}
 restart=${restart:=0}
 
@@ -41,7 +42,7 @@ if [ -e "$ics_file" ]; then
 fi
 echo "Generating initial conditions for tier=$tier (a_begin=$a_begin)..."
 python3 makeIC.py --a_begin $a_begin --boxsize $boxsize --rho $gas_density \
-        --mass $gas_particle_mass --star_mass $star_mass \
+        --mass $gas_particle_mass --star_mass $star_mass --seed $seed \
         -o "$ics_file"
 
 # Get the Grackle cooling table
@@ -80,13 +81,15 @@ printf "Running simulation (tier=%s)...\n" "$tier"
                    --threads=$n_threads \
                    "$params" 2>&1 | tee output.log
 
-# cosmo_stromgren_analytic_check.py only applies to tier=highz (compares
-# against the equilibrium Stromgren radius and Spitzer D-type expansion).
+# cosmo_stromgren_analytic_check.py only applies to tier=highz (judges the
+# radius against an analytic D-type expansion band).
 # tier=identity's check (cosmo_identity_check.py) needs a second,
 # separately-run control (../StromgrenSphere) and stays a documented
 # manual cross-run step, see README's Checking section.
+# A non-zero status of the check is returned after the output has been moved.
+check_status=0
 if [ "$tier" = "highz" ]; then
-    python3 cosmo_stromgren_analytic_check.py -s 'snap/snapshot_*.hdf5'
+    python3 cosmo_stromgren_analytic_check.py -s 'snap/snapshot_*.hdf5' || check_status=$?
 fi
 
 if [ -z "$run_name" ]; then
@@ -109,3 +112,5 @@ else
         fi
     fi
 fi
+
+exit $check_status

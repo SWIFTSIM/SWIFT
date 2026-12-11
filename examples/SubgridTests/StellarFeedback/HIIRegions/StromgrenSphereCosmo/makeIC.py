@@ -154,6 +154,14 @@ def parse_options():
         help="output filename",
     )
 
+    parser.add_argument(
+        "--seed",
+        action="store",
+        type=int,
+        default=1,
+        help="Seed of the random gas particle positions",
+    )
+
     options = parser.parse_args()
     return options
 
@@ -177,7 +185,7 @@ UnitLength = UnitLength_in_cgs * units.cm
 UnitTime = UnitTime_in_cgs * units.s
 UnitVelocity = UnitVelocity_in_cgs * units.cm / units.s
 
-np.random.seed(1)
+np.random.seed(opt.seed)
 
 a_begin = opt.a_begin
 
