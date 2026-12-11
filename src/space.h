@@ -357,6 +357,9 @@ struct space {
   /*! Structure dealing with the computation of a unique ID */
   struct unique_id unique_id;
 
+  /*! The cells with a gravity unskip flag to clear at the end of the unskip */
+  struct cell_grav_unskip_list *grav_unskip_flagged;
+
   /*! Have the top-level cells' time-steps been updated? */
   char *cells_top_updated;
 
@@ -369,7 +372,7 @@ struct space {
   /*! Buffers for g-parts that we will receive from foreign cells. */
   struct gpart_foreign *gparts_foreign;
   struct gpart_fof_foreign *gparts_fof_foreign;
-  size_t nr_gparts_foreign, size_gparts_foreign;
+  size_t nr_gparts_foreign, size_gparts_foreign, size_gparts_fof_foreign;
 
   /*! Buffers for s-parts that we will receive from foreign cells. */
   struct spart *sparts_foreign;
