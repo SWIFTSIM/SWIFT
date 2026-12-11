@@ -89,6 +89,9 @@ void zoom_engine_make_self_gravity_tasks(struct space *s, struct engine *e);
 void zoom_cell_set_void_super_mapper(void *map_data, int num_elements,
                                      void *extra_data);
 
+/* Mesh pair checks during unskipping. */
+void zoom_cell_check_grav_mesh_pairs(struct cell *c, struct engine *e);
+
 /* Void cell gravity task creation. */
 void zoom_engine_make_hierarchical_void_tasks(struct engine *e);
 
