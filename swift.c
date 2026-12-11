@@ -1072,8 +1072,10 @@ int main(int argc, char *argv[]) {
     /* If we are restarting at the very end of a run, just build the tree and
      * prepare to dump.
      * The main simulation loop below (where rebuild normally happens) won't be
-     * executed. */
-    if (engine_is_done(&e)) space_rebuild(e.s, /*repartitioned=*/0, e.verbose);
+     * executed. We need a full rebuild (not just the space) such that the
+     * foreign cells and the communication tasks exist for FOF over MPI. */
+    if (engine_is_done(&e))
+      engine_rebuild(&e, /*repartitioned=*/0, /*clean_h_values=*/0);
 
   } else {
 
@@ -1637,14 +1639,16 @@ int main(int argc, char *argv[]) {
 
   /* Time to say good-bye if this was not a serious run. */
   if (dry_run) {
-#ifdef WITH_MPI
-    if ((res = MPI_Finalize()) != MPI_SUCCESS)
-      error("call to MPI_Finalize failed with error %i.", res);
-#endif
     if (myrank == 0)
       message("Time integration ready to start. End of dry-run.");
     engine_clean(&e, /*fof=*/0, /*restart=*/0);
     free(params);
+#ifdef WITH_MPI
+    /* MPI_Finalize must come last: engine_clean frees MPI types and comms. */
+    partition_clean(&initial_partition, &reparttype);
+    if ((res = MPI_Finalize()) != MPI_SUCCESS)
+      error("call to MPI_Finalize failed with error %i.", res);
+#endif
     return 0;
   }
 
