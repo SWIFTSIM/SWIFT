@@ -51,9 +51,13 @@ struct feedback_xpart_data {};
  * dt_cfl gate whenever --with-stars=GEAR, regardless of feedback module;
  * always 0 here, since this no-feedback model has no equivalent
  * star-evolution-finished state.
+ *
+ * enrichment_weight is written by src/stars/GEAR/stars_io.h in
+ * --enable-debug-interactions-stars builds; always 0 here.
  */
 struct feedback_spart_data {
   int is_dead;
+  float enrichment_weight;
 };
 
 /**
