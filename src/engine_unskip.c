@@ -28,6 +28,7 @@
 #include "active.h"
 #include "cell.h"
 #include "memswap.h"
+#include "zoom_region/zoom.h"
 
 /* Load the profiler header, if needed. */
 #ifdef WITH_PROFILER
@@ -246,7 +247,7 @@ static void engine_do_unskip_gravity(struct cell *c, struct engine *e) {
     if (!e->s->with_zoom_region) {
       cell_check_grav_mesh_pairs(c, e);
     } else {
-      cell_check_grav_mesh_pairs_zoom(c, e);
+      zoom_cell_check_grav_mesh_pairs(c, e);
     }
   }
 
@@ -533,10 +534,57 @@ void engine_unskip(struct engine *e) {
   data.num_active_cells = num_active_cells;
   data.multiplier = multiplier;
 
-  /* Activate all the regular tasks */
-  threadpool_map(&e->threadpool, engine_do_unskip_mapper, local_active_cells,
-                 num_active_cells * multiplier, sizeof(int), /*chunk=*/1,
-                 &data);
+  if (!s->with_zoom_region) {
+
+    /* Activate all the regular tasks */
+    threadpool_map(&e->threadpool, engine_do_unskip_mapper, local_active_cells,
+                   num_active_cells * multiplier, sizeof(int), /*chunk=*/1,
+                   &data);
+  }
+
+  /* When running with a zoom region we unskip each cell grid individually. */
+  else {
+
+    /* Move the active zoom cells to the front of the active cells. */
+    int num_active_zoom_cells = 0;
+    for (int k = 0; k < num_active_cells; k++) {
+      if (s->cells_top[local_cells[k]].type == cell_type_zoom) {
+        if (num_active_zoom_cells != k)
+          memswap(&local_cells[k], &local_cells[num_active_zoom_cells],
+                  sizeof(int));
+        num_active_zoom_cells += 1;
+      }
+    }
+    const int num_active_bkg_cells = num_active_cells - num_active_zoom_cells;
+
+    /* Make the copies of the zoom cells followed by those of the background
+     * cells. */
+    if (multiplier > 1) {
+      for (int m = 0; m < multiplier; m++) {
+        memcpy(local_active_cells + m * num_active_zoom_cells, local_cells,
+               num_active_zoom_cells * sizeof(int));
+        memcpy(local_active_cells + multiplier * num_active_zoom_cells +
+                   m * num_active_bkg_cells,
+               local_cells + num_active_zoom_cells,
+               num_active_bkg_cells * sizeof(int));
+      }
+    }
+
+    /* Activate the tasks of the zoom cells (the void cells stop at the
+     * top-level zoom cells). */
+    data.list_base = local_active_cells;
+    data.num_active_cells = num_active_zoom_cells;
+    threadpool_map(&e->threadpool, engine_do_unskip_mapper, data.list_base,
+                   num_active_zoom_cells * multiplier, sizeof(int),
+                   /*chunk=*/1, &data);
+
+    /* Activate the tasks of the background cells. */
+    data.list_base = local_active_cells + multiplier * num_active_zoom_cells;
+    data.num_active_cells = num_active_bkg_cells;
+    threadpool_map(&e->threadpool, engine_do_unskip_mapper, data.list_base,
+                   num_active_bkg_cells * multiplier, sizeof(int),
+                   /*chunk=*/1, &data);
+  }
 
   /* Clear the flags used to avoid treating cells twice in the activation
    * of the gravity tasks */

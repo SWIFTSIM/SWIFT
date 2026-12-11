@@ -24,6 +24,7 @@
 #include "swift.h"
 
 /* Standard headers. */
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -196,6 +197,12 @@ static int zoom_mesh_init_survives(const int zoom_mesh_side_length,
   /* Back in the parent, how did the child get on? */
   int status;
   if (waitpid(pid, &status, 0) < 0) error("waitpid() failed");
+
+  /* In debug builds error() aborts instead of exiting, which is still a
+   * rejection by the setup. */
+  if (!check_covered && WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT) {
+    return 0;
+  }
   if (!WIFEXITED(status)) {
     error("Zoom mesh guard test child terminated with signal %d",
           WTERMSIG(status));
