@@ -145,7 +145,11 @@ def main():
     parser.add_argument("-s", "--snapshot-glob", default="snap/snapshot_*.hdf5")
     parser.add_argument("-o", "--output", default="shell_expansion_check.png")
     parser.add_argument(
-        "--tol", type=float, default=0.10, help="Relative tolerance (default: 0.10)."
+        "--tol",
+        type=float,
+        default=0.10,
+        help="Relative tolerance (default: 0.10, a stated choice, not derived "
+        "from a mechanism; gaps of 0.030 and 0.065 pass, 0.128 fails).",
     )
     parser.add_argument(
         "--window",
