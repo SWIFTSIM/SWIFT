@@ -51,6 +51,7 @@ struct SESAME_params {
   float *table_log_s_rho_T;
   int version_date, num_rho, num_T;
   float u_tiny, P_tiny, c_tiny, s_tiny;
+  float P_asinh_scale, P_min;
   enum eos_planetary_material_id mat_id;
 };
 
@@ -281,6 +282,16 @@ INLINE static void prepare_table_SESAME(struct SESAME_params *SESAME) {
   SESAME->c_tiny *= 1e-3f;
   SESAME->s_tiny *= 1e-3f;
 
+  // Pressure scale (Pa) for the asinh(P / P_asinh_scale) interpolation
+  SESAME->P_asinh_scale = 1e6f;
+
+  // Minimum pressure: none with strength (applied by the strength scheme)
+#ifdef MATERIAL_STRENGTH
+  SESAME->P_min = -FLT_MAX;
+#else
+  SESAME->P_min = 0.f;
+#endif /* MATERIAL_STRENGTH */
+
   // Convert sp. int. energies to log(sp. int. energy), same for sp. entropies
   for (int i_rho = 0; i_rho < SESAME->num_rho; i_rho++) {
     for (int i_T = 0; i_T < SESAME->num_T; i_T++) {
@@ -298,11 +309,6 @@ INLINE static void prepare_table_SESAME(struct SESAME_params *SESAME) {
 
       SESAME->table_log_s_rho_T[i_rho * SESAME->num_T + i_T] =
           logf(SESAME->table_log_s_rho_T[i_rho * SESAME->num_T + i_T]);
-
-      // Ensure P > 0
-      if (SESAME->table_P_rho_T[i_rho * SESAME->num_T + i_T] <= 0) {
-        SESAME->table_P_rho_T[i_rho * SESAME->num_T + i_T] = SESAME->P_tiny;
-      }
     }
   }
 }
@@ -355,6 +361,9 @@ INLINE static void convert_units_SESAME(struct SESAME_params *SESAME,
       units_cgs_conversion_factor(us, UNIT_CONV_ENERGY_PER_UNIT_MASS);
   SESAME->P_tiny *= units_cgs_conversion_factor(&si, UNIT_CONV_PRESSURE) /
                     units_cgs_conversion_factor(us, UNIT_CONV_PRESSURE);
+  SESAME->P_asinh_scale *=
+      units_cgs_conversion_factor(&si, UNIT_CONV_PRESSURE) /
+      units_cgs_conversion_factor(us, UNIT_CONV_PRESSURE);
   SESAME->c_tiny *= units_cgs_conversion_factor(&si, UNIT_CONV_SPEED) /
                     units_cgs_conversion_factor(us, UNIT_CONV_SPEED);
   SESAME->s_tiny *=
@@ -586,43 +595,22 @@ INLINE static float SESAME_pressure_from_internal_energy(
       SESAME->table_P_rho_T[(idx_rho + 1) * SESAME->num_T + idx_u_2 + 1];
 
   // If below the minimum u at this rho then just use the lowest table values
-  if ((idx_rho > 0.f) &&
-      ((intp_u_1 < 0.f) || (intp_u_2 < 0.f))) {
-    intp_u_1 = 0;
-    intp_u_2 = 0;
-  }
+  if (intp_u_1 < 0.f) intp_u_1 = 0.f;
+  if (intp_u_2 < 0.f) intp_u_2 = 0.f;
 
-  // If more than two table values are non-positive then return zero
-  int num_non_pos = 0;
-  if (P_1 <= 0.f) num_non_pos++;
-  if (P_2 <= 0.f) num_non_pos++;
-  if (P_3 <= 0.f) num_non_pos++;
-  if (P_4 <= 0.f) num_non_pos++;
-  if (num_non_pos > 0) {
-    // If just one or two are non-positive then replace them with a tiny value
-    // Unless already trying to extrapolate in which case return zero
-    if ((num_non_pos > 2) || (SESAME->P_tiny == 0.f) || (intp_rho < 0.f) ||
-        (intp_u_1 < 0.f) || (intp_u_2 < 0.f)) {
-      return 0.f;
-    }
-    if (P_1 <= 0.f) P_1 = SESAME->P_tiny;
-    if (P_2 <= 0.f) P_2 = SESAME->P_tiny;
-    if (P_3 <= 0.f) P_3 = SESAME->P_tiny;
-    if (P_4 <= 0.f) P_4 = SESAME->P_tiny;
-  }
-
-  // Interpolate with the log values
-  P_1 = logf(P_1);
-  P_2 = logf(P_2);
-  P_3 = logf(P_3);
-  P_4 = logf(P_4);
+  // Interpolate with the asinh values
+  P_1 = asinhf(P_1 / SESAME->P_asinh_scale);
+  P_2 = asinhf(P_2 / SESAME->P_asinh_scale);
+  P_3 = asinhf(P_3 / SESAME->P_asinh_scale);
+  P_4 = asinhf(P_4 / SESAME->P_asinh_scale);
   const float P_1_2 = (1.f - intp_u_1) * P_1 + intp_u_1 * P_2;
   const float P_3_4 = (1.f - intp_u_2) * P_3 + intp_u_2 * P_4;
 
-  const float P = (1.f - intp_rho) * P_1_2 + intp_rho * P_3_4;
+  // Convert back from asinh
+  const float P = SESAME->P_asinh_scale *
+                  sinhf((1.f - intp_rho) * P_1_2 + intp_rho * P_3_4);
 
-  // Convert back from log
-  return expf(P);
+  return fmaxf(P, SESAME->P_min);
 }
 
 // gas_internal_energy_from_pressure
@@ -634,7 +622,7 @@ INLINE static float SESAME_internal_energy_from_pressure(
   return 0.f;
 }
 
-// Sound speed of the log-interpolated P(rho, u), in the table cell
+// Sound speed of the asinh-interpolated P(rho, u), in the table cell
 // found by SESAME_soundspeed_from_internal_energy()
 INLINE static float SESAME_soundspeed_from_interpolated_pressure(
     const float density, const float u, const int idx_rho, const int idx_u_1,
@@ -660,53 +648,47 @@ INLINE static float SESAME_soundspeed_from_interpolated_pressure(
       SESAME->table_log_u_rho_T[(idx_rho + 1) * SESAME->num_T + idx_u_2];
 
   // If below the minimum u at this rho then just use the lowest table values
-  if ((idx_rho > 0) &&
-      ((intp_u_1 < 0.f) || (intp_u_2 < 0.f))) {
+  if (intp_u_1 < 0.f) {
     intp_u_1 = 0.f;
-    intp_u_2 = 0.f;
     d_log_u_1 = 0.f;
+  }
+  if (intp_u_2 < 0.f) {
+    intp_u_2 = 0.f;
     d_log_u_2 = 0.f;
   }
 
-  // If more than two table values are non-positive then return zero
-  int num_non_pos = 0;
-  if (P_1 <= 0.f) num_non_pos++;
-  if (P_2 <= 0.f) num_non_pos++;
-  if (P_3 <= 0.f) num_non_pos++;
-  if (P_4 <= 0.f) num_non_pos++;
-  if (num_non_pos > 0) {
-    // If just one or two are non-positive then replace them with a tiny value
-    // Unless already trying to extrapolate in which case return zero
-    if ((num_non_pos > 2) || (SESAME->P_tiny == 0.f) || (intp_rho < 0.f) ||
-        (intp_u_1 < 0.f) || (intp_u_2 < 0.f)) {
-      return 0.f;
-    }
-    if (P_1 <= 0.f) P_1 = SESAME->P_tiny;
-    if (P_2 <= 0.f) P_2 = SESAME->P_tiny;
-    if (P_3 <= 0.f) P_3 = SESAME->P_tiny;
-    if (P_4 <= 0.f) P_4 = SESAME->P_tiny;
-  }
-
-  // Interpolate with the log values
-  P_1 = logf(P_1);
-  P_2 = logf(P_2);
-  P_3 = logf(P_3);
-  P_4 = logf(P_4);
+  // Interpolate with the asinh values
+  P_1 = asinhf(P_1 / SESAME->P_asinh_scale);
+  P_2 = asinhf(P_2 / SESAME->P_asinh_scale);
+  P_3 = asinhf(P_3 / SESAME->P_asinh_scale);
+  P_4 = asinhf(P_4 / SESAME->P_asinh_scale);
   const float P_12 = (1.f - intp_u_1) * P_1 + intp_u_1 * P_2;
   const float P_34 = (1.f - intp_u_2) * P_3 + intp_u_2 * P_4;
-  P = expf((1.f - intp_rho) * P_12 + intp_rho * P_34);
+  const float asinh_P = (1.f - intp_rho) * P_12 + intp_rho * P_34;
+  P = SESAME->P_asinh_scale * sinhf(asinh_P);
 
-  // dlog(P)/dlog(rho) and dlog(P)/dlog(u) of the interpolation
-  float dlogP_dlogrho = 0.f;
-  float dlogP_dlogu = 0.f;
-  if (d_log_rho != 0.f) dlogP_dlogrho = (P_34 - P_12) / d_log_rho;
+  // dasinh(P)/dlog(rho) and dasinh(P)/dlog(u) of the interpolation
+  float dasinhP_dlogrho = 0.f;
+  float dasinhP_dlogu = 0.f;
+  if (d_log_rho != 0.f) dasinhP_dlogrho = (P_34 - P_12) / d_log_rho;
   if (d_log_u_1 != 0.f)
-    dlogP_dlogu += (1.f - intp_rho) * (P_2 - P_1) / d_log_u_1;
-  if (d_log_u_2 != 0.f) dlogP_dlogu += intp_rho * (P_4 - P_3) / d_log_u_2;
+    dasinhP_dlogu += (1.f - intp_rho) * (P_2 - P_1) / d_log_u_1;
+  if (d_log_u_2 != 0.f) dasinhP_dlogu += intp_rho * (P_4 - P_3) / d_log_u_2;
+
+  // dP/dasinh(P), from P = P_asinh_scale * sinh(asinh_P)
+  const float dP_dasinhP = SESAME->P_asinh_scale * coshf(asinh_P);
+
+  // (dP/drho)_u
+  const float dP_drho = dP_dasinhP * dasinhP_dlogrho / density;
+
+  // P/rho^2 (dP/du)_rho, as P/(rho u) to stay finite for tiny rho and u
+  float P_dP_du_over_rho_sq = 0.f;
+  if (dasinhP_dlogu != 0.f)
+    P_dP_du_over_rho_sq =
+        P / (density * u) * dP_dasinhP * dasinhP_dlogu / density;
 
   // c^2 = (dP/drho)_u + P/rho^2 (dP/du)_rho
-  const float c_sq =
-      P / density * (dlogP_dlogrho + P / (density * u) * dlogP_dlogu);
+  const float c_sq = dP_drho + P_dP_du_over_rho_sq;
 
   if (c_sq <= 0.f) {
     return 0.f;
@@ -831,11 +813,8 @@ INLINE static float SESAME_soundspeed_from_internal_energy(
   c_4 = logf(c_4);
 
   // If below the minimum u at this rho then just use the lowest table values
-  if ((idx_rho > 0.f) &&
-      ((intp_u_1 < 0.f) || (intp_u_2 < 0.f))) {
-    intp_u_1 = 0;
-    intp_u_2 = 0;
-  }
+  if (intp_u_1 < 0.f) intp_u_1 = 0.f;
+  if (intp_u_2 < 0.f) intp_u_2 = 0.f;
 
   const float c = (1.f - intp_rho) * ((1.f - intp_u_1) * c_1 + intp_u_1 * c_2) +
                   intp_rho * ((1.f - intp_u_2) * c_3 + intp_u_2 * c_4);
@@ -1171,8 +1150,7 @@ INLINE static float SESAME_density_from_pressure_and_internal_energy(
         SESAME->table_P_rho_T[(idx_rho + 1) * SESAME->num_T + idx_u_2 + 1];
 
     // If below the minimum u at this rho then just use the lowest table values
-    if ((idx_rho > 0.f) &&
-        ((intp_u_1 < 0.f) || (intp_u_2 < 0.f))) {
+    if ((idx_rho > 0.f) && ((intp_u_1 < 0.f) || (intp_u_2 < 0.f))) {
       intp_u_1 = 0;
       intp_u_2 = 0;
     }
@@ -1312,8 +1290,7 @@ INLINE static float SESAME_density_from_pressure_and_internal_energy(
         SESAME->table_P_rho_T[(idx_rho + 1) * SESAME->num_T + idx_u_2 + 1];
 
     // If below the minimum u at this rho then just use the lowest table values
-    if ((idx_rho > 0.f) &&
-        ((intp_u_1 < 0.f) || (intp_u_2 < 0.f))) {
+    if ((idx_rho > 0.f) && ((intp_u_1 < 0.f) || (intp_u_2 < 0.f))) {
       intp_u_1 = 0;
       intp_u_2 = 0;
     }
