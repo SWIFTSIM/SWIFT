@@ -1609,12 +1609,18 @@ static geajay_float cooling_new_energy_or_keep_previous(
 
   *kept_previous_state = 0;
 
+  /* Energy after this step's hydrodynamic heating: the solve starts from it,
+     and the subgrid forcing releases gas heated well above its floor. */
+  const geajay_float u_ad_before =
+      hydro_get_physical_internal_energy(p, xp, cosmo) +
+      dt_therm * hydro_get_physical_internal_energy_dt(p, cosmo);
+
   /* A particle held at the subgrid-ionized floor this step skips the solve:
      the solver does not know the forcing and would cool the floored energy
      back down within the same step. The floor sets the species itself. */
   float u_ionized;
   if (cooling_update_part_subgrid(phys_const, us, cosmo, hydro_props, cooling,
-                                  p, xp, time, &u_ionized)) {
+                                  p, xp, u_ad_before, time, &u_ionized)) {
     cooling_cache_neutral_H_fraction_subgrid(cooling, p, xp);
     cooling_cache_eligibility_temperature_subgrid(
         phys_const, us, cosmo, hydro_props, cooling, p, xp, u_ionized);
@@ -1655,9 +1661,7 @@ static geajay_float cooling_new_energy_or_keep_previous(
 
   /* general particle data */
   const double density = cooling_get_physical_density(p, cosmo, cooling);
-  geajay_float energy =
-      hydro_get_physical_internal_energy(p, xp, cosmo) +
-      dt_therm * hydro_get_physical_internal_energy_dt(p, cosmo);
+  geajay_float energy = u_ad_before;
   energy = max(energy, hydro_props->minimal_internal_energy);
 
   /* The stored density already passed the finite/positive guard above, so a

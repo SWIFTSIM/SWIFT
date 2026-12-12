@@ -47,6 +47,14 @@
     tag outlives the gap to its star's next rebuild pass. */
 #define RADIATION_TAG_LIFETIME_INTERVALS 2.0
 
+/*! Ratio of the internal energy after this step's hydrodynamic heating to the
+    photoionized internal energy above which the cooling drops the ionization
+    tag, so that gas heated by another source (e.g. a supernova or a shock)
+    cools by its own physics. Must exceed the step-to-step jump of
+    the photoionized energy of held gas: 2.1 when the equilibrium mean
+    molecular weight of Grackle mode 0 switches between 1.23 and 0.59. */
+#define RADIATION_TAG_RELEASE_ENERGY_RATIO 3.0
+
 /*! Lifetime of an LW/PE illumination episode, in integer timesteps of the
     illuminating star. Must exceed 1 so it outlives the gap to the star's next
     visit. */

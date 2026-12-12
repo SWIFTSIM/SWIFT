@@ -1118,10 +1118,17 @@ static gr_float cooling_new_energy_or_keep_previous(
   data.grid_start = grid_start;
   data.grid_end = grid_end;
 
+  /* Energy after this step's hydrodynamic heating: the solve starts from it,
+     and the subgrid forcing releases gas heated well above its floor. */
+  const gr_float u_ad_before =
+      hydro_get_physical_internal_energy(p, xp, cosmo) +
+      dt_therm * hydro_get_physical_internal_energy_dt(p, cosmo);
+
   /* Do subgrid physics before feeding grackle with the gas properties. */
   float u_ionized;
-  const int ionized_this_step = cooling_update_part_subgrid(
-      phys_const, us, cosmo, hydro_props, cooling, p, xp, time, &u_ionized);
+  const int ionized_this_step =
+      cooling_update_part_subgrid(phys_const, us, cosmo, hydro_props, cooling,
+                                  p, xp, u_ad_before, time, &u_ionized);
 
   /* A particle held at the subgrid-ionized floor this step must not also
      go through Grackle's own chemistry/cooling solve: Grackle's ODE
@@ -1177,8 +1184,7 @@ static gr_float cooling_new_energy_or_keep_previous(
 
   /* general particle data */
   gr_float density = cooling_get_physical_density(p, cosmo, cooling);
-  gr_float energy = hydro_get_physical_internal_energy(p, xp, cosmo) +
-                    dt_therm * hydro_get_physical_internal_energy_dt(p, cosmo);
+  gr_float energy = u_ad_before;
   energy = max(energy, hydro_props->minimal_internal_energy);
 
   /* The stored density already passed the finite/positive guard above, so a
