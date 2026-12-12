@@ -268,7 +268,6 @@ INLINE static void convert_units_Til(struct Til_params *Til,
   Til->u_0 *= units_cgs_conversion_factor(&si, UNIT_CONV_ENERGY_PER_UNIT_MASS);
   Til->u_iv *= units_cgs_conversion_factor(&si, UNIT_CONV_ENERGY_PER_UNIT_MASS);
   Til->u_cv *= units_cgs_conversion_factor(&si, UNIT_CONV_ENERGY_PER_UNIT_MASS);
-  Til->P_min *= units_cgs_conversion_factor(&si, UNIT_CONV_PRESSURE);
 
   for (int i = 0; i < N; i++) {
     Til->A1_u_cold[i] *=
@@ -290,7 +289,12 @@ INLINE static void convert_units_Til(struct Til_params *Til,
   Til->u_0 /= units_cgs_conversion_factor(us, UNIT_CONV_ENERGY_PER_UNIT_MASS);
   Til->u_iv /= units_cgs_conversion_factor(us, UNIT_CONV_ENERGY_PER_UNIT_MASS);
   Til->u_cv /= units_cgs_conversion_factor(us, UNIT_CONV_ENERGY_PER_UNIT_MASS);
-  Til->P_min /= units_cgs_conversion_factor(us, UNIT_CONV_PRESSURE);
+
+  // Minimum pressure, unless -FLT_MAX for none (which would overflow)
+  if (Til->P_min != -FLT_MAX) {
+    Til->P_min *= units_cgs_conversion_factor(&si, UNIT_CONV_PRESSURE) /
+                  units_cgs_conversion_factor(us, UNIT_CONV_PRESSURE);
+  }
 
   for (int i = 0; i < N; i++) {
     Til->A1_u_cold[i] /=

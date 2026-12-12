@@ -364,6 +364,12 @@ INLINE static void convert_units_SESAME(struct SESAME_params *SESAME,
   SESAME->P_asinh_scale *=
       units_cgs_conversion_factor(&si, UNIT_CONV_PRESSURE) /
       units_cgs_conversion_factor(us, UNIT_CONV_PRESSURE);
+
+  // Minimum pressure, unless -FLT_MAX for none (which would overflow)
+  if (SESAME->P_min != -FLT_MAX) {
+    SESAME->P_min *= units_cgs_conversion_factor(&si, UNIT_CONV_PRESSURE) /
+                     units_cgs_conversion_factor(us, UNIT_CONV_PRESSURE);
+  }
   SESAME->c_tiny *= units_cgs_conversion_factor(&si, UNIT_CONV_SPEED) /
                     units_cgs_conversion_factor(us, UNIT_CONV_SPEED);
   SESAME->s_tiny *=
