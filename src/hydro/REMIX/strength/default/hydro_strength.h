@@ -46,7 +46,7 @@ hydro_strength_state_init_drift(struct strength_state *s,
   strength_state_init(
       s, p->mat_id, p->mass, p->rho_evol, p->u, strength_get_damage(p),
       p->strength_data.deviatoric_stress_tensor,
-      p->strength_data.strain_rate_tensor, p->phase, p->is_h_max, mp);
+      p->strength_data.strain_rate_tensor, p->phase, p->use_fallback, mp);
   strength_state_set_method_fields(s, p, mp);
 }
 
@@ -68,7 +68,7 @@ hydro_strength_state_init_kick(struct strength_state *s,
                       strength_get_damage_full(p, xp),
                       xp->strength_data.deviatoric_stress_tensor_full,
                       p->strength_data.strain_rate_tensor, p->phase,
-                      p->is_h_max, mp);
+                      p->use_fallback, mp);
   strength_state_set_method_fields(s, p, mp);
 }
 /**

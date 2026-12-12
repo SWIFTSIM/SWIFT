@@ -162,6 +162,12 @@ struct part {
   /*! Gradient of geometric moment m_0. */
   float grad_m0[3];
 
+  /*! Vacuum boundary switch: 1 near vacuum boundaries, 0 in the bulk. */
+  float vac_switch;
+
+  /*! Vacuum boundary kernel gradient correction matrix L. */
+  struct sym_matrix L;
+
   /* Store density/force specific stuff. */
   union {
 
@@ -260,9 +266,6 @@ struct part {
       /*! Gradient of linear-order reproducing kernel coefficient */
       float grad_B[3][3];
 
-      /*! Variable switch to identify proximity to vacuum boundaries. */
-      float vac_switch;
-
       /*! Constant needed for slope limiter: 1 / eta_neighbours. */
       float eta_crit;
 
@@ -305,8 +308,8 @@ struct part {
   /*! Tree-depth at which size / 2 <= h * gamma < size */
   char depth_h;
 
-  /* Whether or not the particle has h=h_max ('1' or '0') */
-  char is_h_max;
+  /* Whether to fall back to standard kernel */
+  char use_fallback;
 
   /*! Time-step limiter information */
   struct timestep_limiter_data limiter_data;

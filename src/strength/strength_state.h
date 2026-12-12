@@ -117,8 +117,8 @@ struct strength_state {
   /*! Strain rate tensor */
   struct sym_matrix strain_rate_tensor;
 
-  /*! Whether the smoothing length is at h_max */
-  int is_h_max;
+  /*! Whether the particle reverts to fluid (e.g. smoothing length at h_max) */
+  int reverts_to_fluid;
 
 #ifdef STRENGTH_DAMAGE_SHEAR_COLLINS
   /*! Whether the yield stress limited the deviatoric stress tensor in the

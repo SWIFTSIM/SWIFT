@@ -56,8 +56,8 @@ strength_state_set_method_fields(struct strength_state *s,
 __attribute__((always_inline)) INLINE static int strength_reverts_to_fluid(
     const struct strength_state *s) {
 
-  /* Smoothing length at h_max */
-  if (s->is_h_max) {
+  /* Flagged by the hydro scheme, e.g. smoothing length at h_max */
+  if (s->reverts_to_fluid) {
     return 1;
   }
 
@@ -76,7 +76,7 @@ __attribute__((always_inline)) INLINE static int strength_reverts_to_fluid(
  * @param deviatoric_stress_tensor The deviatoric stress tensor.
  * @param strain_rate_tensor The strain rate tensor.
  * @param phase The current phase of the particle.
- * @param is_h_max Whether the smoothing length is at h_max.
+ * @param reverts_to_fluid Whether the particle reverts to fluid.
  * @param mp The material parameters.
  */
 __attribute__((always_inline)) INLINE static void strength_state_init(
@@ -85,7 +85,7 @@ __attribute__((always_inline)) INLINE static void strength_state_init(
     const struct strength_damage damage,
     const struct sym_matrix deviatoric_stress_tensor,
     const struct sym_matrix strain_rate_tensor, const enum mat_phase phase,
-    const int is_h_max, const struct mat_params *mp) {
+    const int reverts_to_fluid, const struct mat_params *mp) {
 
   /* Properties of the particle. */
   s->mat_id = mat_id;
@@ -95,7 +95,7 @@ __attribute__((always_inline)) INLINE static void strength_state_init(
   s->damage = damage;
   s->deviatoric_stress_tensor = deviatoric_stress_tensor;
   s->strain_rate_tensor = strain_rate_tensor;
-  s->is_h_max = is_h_max;
+  s->reverts_to_fluid = reverts_to_fluid;
 
   /* Quantities derived from the above are computed when first needed. */
   s->cache = (struct strength_state_cache){0};

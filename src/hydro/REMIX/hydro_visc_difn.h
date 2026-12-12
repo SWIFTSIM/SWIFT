@@ -274,15 +274,12 @@ __attribute__((always_inline)) INLINE static void hydro_set_Qi_Qj(
   const float a_visc = no_reconstruction ? 0.f : const_remix_visc_a;
   const float b_visc = no_reconstruction ? 1.f : const_remix_visc_b;
 
-  if ((pi->is_h_max) || (pj->is_h_max)) {
-    /* Don't reconstruct velocity if either particle has h=h_max */
-    vtilde_i[0] = 0.f;
-    vtilde_i[1] = 0.f;
-    vtilde_i[2] = 0.f;
-
-    vtilde_j[0] = 0.f;
-    vtilde_j[1] = 0.f;
-    vtilde_j[2] = 0.f;
+  if ((pi->use_fallback) || (pj->use_fallback)) {
+    /* Don't reconstruct velocity if either particle uses fallback */
+    for (int i = 0; i < 3; i++) {
+      vtilde_i[i] = pi->v[i];
+      vtilde_j[i] = pj->v[i];
+    }
 
   } else {
     /* A numerators and denominators (Sandnes+2025 Eqn. 38) */
@@ -410,17 +407,6 @@ __attribute__((always_inline)) INLINE static void hydro_set_u_rho_difn(
 
   const float eta_crit = 0.5f * (pi->force.eta_crit + pj->force.eta_crit);
   const float slope_limiter_exp_denom = const_remix_slope_limiter_exp_denom;
-
-  if ((pi->is_h_max) || (pj->is_h_max)) {
-    /* Don't reconstruct internal energy of density if either particle has
-     * h=h_max */
-    *utilde_i = 0.f;
-    *utilde_j = 0.f;
-    *rhotilde_i = 0.f;
-    *rhotilde_j = 0.f;
-
-    return;
-  }
 
   /* A numerators and denominators (Sandnes+2025 Eqns. 48 and 49) */
   float A_i_u = 0.f;

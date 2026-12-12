@@ -184,7 +184,7 @@ INLINE static void hydro_write_particles(const struct part *parts,
                                          struct io_props *list,
                                          int *num_fields) {
 
-  *num_fields = 11;
+  *num_fields = 12;
 
   /* List what we want to write */
   list[0] = io_make_output_field_convert_part(
@@ -219,6 +219,9 @@ INLINE static void hydro_write_particles(const struct part *parts,
   list[10] = io_make_output_field_convert_part(
       "Potentials", FLOAT, 1, UNIT_CONV_POTENTIAL, 0.f, parts, xparts,
       convert_part_potential, "Gravitational potentials of the particles");
+  list[11] = io_make_output_field("VacuumSwitches", FLOAT, 1,
+                                  UNIT_CONV_NO_UNITS, 0.f, parts, vac_switch,
+                                  "Vacuum boundary switches of the particles");
 
   hydro_write_particles_strength(parts, xparts, list, num_fields);
 }
@@ -234,7 +237,8 @@ INLINE static void hydro_write_flavour(hid_t h_grpsph) {
   io_write_attribute_s(h_grpsph, "Kernel gradients",
                        "Linear-order reproducing kernels with grad-h terms");
   io_write_attribute_s(h_grpsph, "Vacuum boundary treatment",
-                       "As presented in Sandnes et al. (2025)");
+                       "Kernel gradients, switched by neighbourhood "
+                       "thickness");
   io_write_attribute_s(
       h_grpsph, "Artificial viscosity",
       "With linear reconstruction, van Leer slope limiter, Balsara switch");
