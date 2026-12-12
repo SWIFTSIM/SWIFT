@@ -3733,9 +3733,9 @@ transport needs the HEALPix C library (\code{--with-chealpix}).
 
 \paragraph{Coupling to Grackle (Sec.~\ref{sec:isrf-problem}).} $G_0$,
 Eq.~\eqref{eq:isrf-G0}, is \code{radiation\_get\_part\_isrf\_habing}
-(\code{src/feedback/GEAR/radiation\_gas.c:792-811}), and $k_{\rm diss}$,
+(\code{src/feedback/GEAR/radiation\_gas.c:801-820}), and $k_{\rm diss}$,
 Eq.~\eqref{eq:isrf-kdiss}, is
-\code{radiation\_get\_part\_LW\_dissociation\_rate\_internal} (:829-850). Each
+\code{radiation\_get\_part\_LW\_dissociation\_rate\_internal} (:838-859). Each
 band is clamped to zero by \code{radiation\_get\_band\_u\_nonnegative}
 (:760-776). The constants $F_{\rm H}$ and $\sigma_{\rm H_2}/\bar E_{\rm LW}$ are
 \code{RADIATION\_HABING\_FLUX\_CGS} and

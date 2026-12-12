@@ -123,32 +123,57 @@ double radiation_get_part_number_neutral_hydrogen_atoms(
 }
 
 /**
- * @brief Collisional-equilibrium temperature floor as a function of Z
- * (Hopkins 2023 fit; theory/GEAR/Radiation/01_algorithm.tex, Eq. tcollisional).
+ * @brief Check that a stored double is finite (not NaN or +/-Inf).
+ *
+ * Reads the bit pattern because -ffast-math lets the compiler assume isnan()
+ * is false. The test on the exponent bits is an integer test, so the compiler
+ * cannot fold it to true.
+ *
+ * @param x Pointer to the value.
+ * @return 1 if *x is finite, 0 otherwise.
+ */
+__attribute__((noinline)) static int radiation_double_is_finite(
+    const double *x) {
+  uint64_t bits;
+  memcpy(&bits, x, sizeof(bits));
+  return ((bits >> 52) & 0x7FFULL) != 0x7FFULL;
+}
+
+/* Fit of the mean temperature of ionised gas to Cloudy models,
+   T = T0 / (1 + (Z / Z0)^p), with Z in solar units
+   (theory/GEAR/Radiation/01_algorithm.tex, Eq. ionizedgastemperature). */
+#define RADIATION_IONISED_T0_K 17255.0
+#define RADIATION_IONISED_Z0_OVER_Z_SUN 0.78
+#define RADIATION_IONISED_METALLICITY_EXPONENT 0.683
+#define RADIATION_Z_SUN 0.02
+/* The Cloudy models reach 2 Zsun; above it the temperature is held constant. */
+#define RADIATION_IONISED_Z_MAX_OVER_Z_SUN 2.0
+
+/**
+ * @brief Temperature at which ionised gas is held, as a function of Z
+ * (Cloudy fit; theory/GEAR/Radiation/01_algorithm.tex, Eq.
+ * ionizedgastemperature).
  *
  * Compile with -DIONIZATION_FEEDBACK_DEBUG_FIXED_IONIZED_TEMPERATURE_K=<value>
  * to force a fixed value regardless of Z.
  *
  * @param Z Metal mass fraction.
- * @return Collisional-equilibrium temperature (Kelvin).
+ * @return Temperature of the ionised gas (Kelvin).
  */
-__attribute__((always_inline)) INLINE double radiation_get_T_collisional_K(
-    const double Z) {
+__attribute__((always_inline)) INLINE double
+radiation_get_ionized_gas_temperature_K(const double Z) {
 
 #ifdef IONIZATION_FEEDBACK_DEBUG_FIXED_IONIZED_TEMPERATURE_K
   return IONIZATION_FEEDBACK_DEBUG_FIXED_IONIZED_TEMPERATURE_K;
 #else
-  const double Z_sun = 0.02;
-  const double ten_to_four_K = 1e4;
+  /* Z <= 0 and a non-finite Z give the metal-free value, never a NaN. */
+  if (Z <= 0. || !radiation_double_is_finite(&Z)) return RADIATION_IONISED_T0_K;
 
-  /* Guard against Z << Z_sun, where the fit below would give T < 0. */
-  if (Z >= Z_sun * 1e-3) {
-    /* Hopkins (2023)'s fit is in log10(Z/Z_sun), not ln. */
-    const double tmp = 0.86 / (1 + 0.22 * log10(Z / Z_sun));
-    return ten_to_four_K * min(6.62, tmp);
-  } else {
-    return 6.62 * ten_to_four_K; /* High-temperature asymptote */
-  }
+  const double Z0 = RADIATION_Z_SUN * RADIATION_IONISED_Z0_OVER_Z_SUN;
+  const double Z_fit =
+      min(Z, RADIATION_Z_SUN * RADIATION_IONISED_Z_MAX_OVER_Z_SUN);
+  return RADIATION_IONISED_T0_K /
+         (1. + pow(Z_fit / Z0, RADIATION_IONISED_METALLICITY_EXPONENT));
 #endif
 }
 
@@ -191,7 +216,7 @@ double radiation_get_part_mean_molecular_weight(
 
 /**
  * @brief Specific internal energy of this #part once ionized: the minimum of
- * the energy to fully ionize it and the collisional-equilibrium energy.
+ * the energy to fully ionize it and the energy at the fit temperature.
  *
  * Shared by cooling_ionize_part_subgrid() and
  * radiation_get_part_rate_to_fully_ionize().
@@ -216,13 +241,13 @@ double radiation_get_part_ionized_internal_energy(
   const double Z = chemistry_get_total_metal_mass_fraction_for_feedback(p);
   const double mu = radiation_get_part_mean_molecular_weight(gas, p, xp);
 
-  const double T_collisional =
-      radiation_get_T_collisional_K(Z) /
+  const double T_ionized_gas =
+      radiation_get_ionized_gas_temperature_K(Z) /
       units_cgs_conversion_factor(gas->us, UNIT_CONV_TEMPERATURE);
-  const double u_collisional =
-      cooling_internal_energy_from_T(T_collisional, mu, k_B, m_p);
+  const double u_ionized_gas =
+      cooling_internal_energy_from_T(T_ionized_gas, mu, k_B, m_p);
 
-  return min(Delta_u_ionized, u_collisional);
+  return min(Delta_u_ionized, u_ionized_gas);
 }
 
 /**
@@ -728,23 +753,6 @@ _Static_assert(sizeof(radiation_isrf_moment_clamp_name) /
                    ISRF_MOMENT_COUNT,
                "radiation_isrf_moment_clamp_name needs one initialiser per "
                "ISRF_MOMENT_COUNT entry.");
-
-/**
- * @brief Check that a stored double is finite (not NaN or +/-Inf).
- *
- * Reads the bit pattern because -ffast-math lets the compiler assume isnan()
- * is false. The test on the exponent bits is an integer test, so the compiler
- * cannot fold it to true.
- *
- * @param x Pointer to the value.
- * @return 1 if *x is finite, 0 otherwise.
- */
-__attribute__((noinline)) static int radiation_double_is_finite(
-    const double *x) {
-  uint64_t bits;
-  memcpy(&bits, x, sizeof(bits));
-  return ((bits >> 52) & 0x7FFULL) != 0x7FFULL;
-}
 
 /**
  * @brief Fetch one ISRF band's specific energy, clamped to be non-negative.

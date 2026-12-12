@@ -46,7 +46,7 @@ ionized and neutral temperatures this run actually holds, not at the papers'
 flat T_i=1e4 K and T_o=1e3 K: T_i is measured from the tagged gas and T_o from
 the never-tagged gas before the wave of the shell reaches it
 (--T-ionized-K and --T-neutral-K override them). See this example's README
-for the parameter derivation and why Z=0 (not the Z/Zsun~0.231 workaround
+for the parameter derivation and why Z=0 (not the Z/Zsun~0.49 workaround
 used elsewhere in this project) is the right choice here.
 
 Two r_hii conventions are reported, because the photon-count budget can

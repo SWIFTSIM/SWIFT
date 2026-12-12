@@ -60,7 +60,7 @@ SPH:
   CFL_condition:         0.1
   minimal_temperature:   1000  # Floors the neutral gas near STARBENCH's T_o=1e3 K. A direct check
                                # found this code's real cooling physics (metal-line cooling at
-                               # Z/Zsun~0.231, needed to hit T_i=1e4 K) collapses the neutral gas to
+                               # Z/Zsun of a few tenths, needed to hit T_i=1e4 K) collapses the neutral gas to
                                # ~2-5 K almost immediately -- nowhere near T_o -- which removes the
                                # pressure confinement the STARBENCH stagnation radius depends on.
                                # This floor does not hold gas fixed at T_o (it can still heat freely,

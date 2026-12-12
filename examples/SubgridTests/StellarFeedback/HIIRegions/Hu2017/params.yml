@@ -60,7 +60,7 @@ SPH:
   CFL_condition:         0.1
   minimal_temperature:   1000  # Floors the neutral gas near Hu/Smith's T_o=1e3 K. A direct check
                                # on the sibling Starbench example found real
-                               # Grackle cooling (metal-line cooling at Z/Zsun~0.231) collapses
+                               # Grackle cooling (metal-line cooling at Z/Zsun of a few tenths) collapses
                                # the neutral gas to ~2-5 K almost immediately without this floor
                                # -- removing the pressure confinement the STARBENCH stagnation
                                # radius depends on. Does not force a full isothermal EOS (gas can
@@ -119,13 +119,13 @@ GEARChemistry:
   # Z=0: no metals, as in Hu et al. (2017) and Smith et al. (2021), who have
   # no metal term in their algorithm. The hydrogen mass fraction is set by
   # hydrogen_mass_fraction in run.sh (README, Run). An earlier version of this example used
-  # Z/Zsun~0.231 to hit the papers' flat T_i=1e4 K target via this code's
-  # metallicity-dependent collisional-equilibrium fit, but that introduces
+  # a metal-enriched medium (Z/Zsun~0.49 gives the papers' flat T_i=1e4 K target via this
+  # code's metallicity-dependent ionized-gas temperature), but that introduces
   # real metal-line cooling the papers' idealized medium doesn't have --
   # see Starbench/README's "What actually happened" section
   # for the direct measurement (neutral gas collapsing to ~2-5 K instead
   # of T_o) that motivated switching to Z=0 here too. This code's own Z=0
-  # floor gives T_i~47500 K, not 1e4 K -- the STARBENCH comparison is
+  # floor gives T_i~17255 K, not 1e4 K -- the STARBENCH comparison is
   # evaluated at this run's actual T_i/T_o
   # (hu_smith_analytic_check.py --T-ionized-K), not hardcoded to the
   # papers' own numbers.

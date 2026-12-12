@@ -9,14 +9,14 @@ Q_H ~ 1e49 s^-1.
 ## Metallicity
 `initial_metallicity=0` (pure hydrogen, matching the paper) is the
 default. This code's own ionized-gas temperature floor is
-metallicity-dependent, reaching ~47,500 K at Z=0, not the paper's flat
+metallicity-dependent, reaching ~17,255 K at Z=0, not the paper's flat
 1e4 K.
 
 Combine `initial_metallicity=0` with the
 `IONIZATION_FEEDBACK_DEBUG_FIXED_IONIZED_TEMPERATURE_K=1e4` build flag
 (see Configure below) to match the paper's 1e4 K convention instead.
-`initial_metallicity=0.231 ./run.sh` (the Z/Zsun that gives
-T_collisional=1e4 K exactly) reaches the same T_i without the build flag.
+`initial_metallicity=0.49 ./run.sh` (about the Z/Zsun that gives
+T_i=1e4 K) reaches the same T_i without the build flag.
 
 ## Resolution
 The default target is 20 Msun, Smith et al. 2021's own resolution. The glass
@@ -80,16 +80,16 @@ python3 clump_hemisphere_density_change.py # near vs. far median n_H, final/t=0 
 All three take `--gas-mass`/`--metallicity`/`--rebuild` to select a
 subset of a matrix of runs (see `--help`); run directories are expected
 to be named `gas${gas_mass}_${z_label}_nside${nside}_rebuild${rebuild}`,
-where `z_label` already includes the leading `z` (e.g. `z0231`, `z0`),
+where `z_label` already includes the leading `z` (e.g. `z049`, `z0`),
 `nside` is the literal string `nside0` or `nside1`, and `rebuild`
 replaces `.` with `p` (e.g. `0p01` for a 0.01 Myr cadence).
 
 To produce one matrix cell, set the matching env vars and `run_name` to
 the directory name the matrix scripts expect, e.g. gas_mass=20,
-Z/Zsun=0.231, uniform (`nside=0`) scheme, 0.01 Myr cadence:
+Z/Zsun=0.49, uniform (`nside=0`) scheme, 0.01 Myr cadence:
 ```
-gas_mass=20 initial_metallicity=0.231 nside=0 rebuild_time_myr=0.01 \
-    run_name=gas20_z0231_nside0_rebuild0p01 ./run.sh
+gas_mass=20 initial_metallicity=0.49 nside=0 rebuild_time_myr=0.01 \
+    run_name=gas20_z049_nside0_rebuild0p01 ./run.sh
 ```
 Repeat for each `nside`/`initial_metallicity`/`rebuild_time_myr`/`gas_mass`
 combination needed, then run the three scripts above from this directory.
