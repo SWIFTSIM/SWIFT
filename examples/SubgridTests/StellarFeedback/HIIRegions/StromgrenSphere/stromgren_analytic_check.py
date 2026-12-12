@@ -86,7 +86,7 @@ from radiation_table_reader import ionizing_photon_rate, load_radiation_table
 # Analytic Stromgren-sphere solution
 # -----------------------------------------------------------------------------
 # This code's own ionized-gas temperature is metallicity-dependent
-# (radiation_get_T_collisional_K in src/feedback/GEAR/radiation_gas.c),
+# (radiation_get_ionized_gas_temperature_K in src/feedback/GEAR/radiation_gas.c),
 # unlike the classical D-type solution's flat
 # 1e4 K assumption. At this example's default Z=0, the applied temperature
 # is ~17,255 K (see theory/GEAR/Radiation/), not 1e4 K -- both

@@ -277,7 +277,7 @@ double radiation_get_part_mean_molecular_weight(
 
 double radiation_get_case_b_recombination_coefficient_cgs(const double T);
 
-double radiation_get_T_collisional_K(const double Z);
+double radiation_get_ionized_gas_temperature_K(const double Z);
 
 double radiation_get_photoionization_rate_coefficient_from_flux_HI(
     const struct unit_system *us, const double ionizing_flux_HI);

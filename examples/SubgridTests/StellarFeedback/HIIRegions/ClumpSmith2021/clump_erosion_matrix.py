@@ -29,7 +29,7 @@ which produced internally inconsistent results (see README).
 
 Usage:
     python3 clump_erosion_matrix.py
-    python3 clump_erosion_matrix.py --gas-mass 20 --metallicity z0231
+    python3 clump_erosion_matrix.py --gas-mass 20 --metallicity z049
     python3 clump_erosion_matrix.py --no-plot
 """
 
@@ -122,9 +122,9 @@ def main():
     parser.add_argument(
         "--metallicity",
         nargs="+",
-        default=["z0231", "z0"],
+        default=["z049", "z0"],
         help="Metallicity labels to sweep (matches run_name's z${z_label} "
-        "prefix, default: z0231 z0).",
+        "prefix, default: z049 z0).",
     )
     parser.add_argument(
         "--rebuild",

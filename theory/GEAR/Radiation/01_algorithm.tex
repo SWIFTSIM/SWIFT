@@ -79,8 +79,8 @@ Section~\ref{sec:front-radius} relies on. ``Tagged'' below always
 means holding an active (not yet lapsed) claim.
 
 \paragraph{Implementation.} The tag is applied by \code{radiation\_tag\_part\_as\_ionized}
-(\code{src/feedback/GEAR/radiation\_gas.c:458-474}) and reset by
-\code{radiation\_reset\_part\_ionized\_tag} (\code{radiation\_gas.c:482-486}),
+(\code{src/feedback/GEAR/radiation\_gas.c:463-479}) and reset by
+\code{radiation\_reset\_part\_ionized\_tag} (\code{radiation\_gas.c:487-491}),
 which leaves the star id in place.
 
 \subsubsection{Candidate Gating and the Recombination Rate}
@@ -235,21 +235,23 @@ model inherits the same approximation.
 Once a particle is tagged, its internal energy is set (and reset every
 step while tagged, in the cooling task) to
 \begin{equation}
-  u_{\rm new} = \min\left(\Delta u_{\rm ionized},\ u_{\rm collisional}\right),
+  u_{\rm new} = \min\left(\Delta u_{\rm ionized},\ u_{\rm ion}\right),
   \label{eq:floor}
 \end{equation}
 where $\Delta u_{\rm ionized} = N_{H,b} E_{\rm ion}/m_b$ is the specific
 energy needed to fully ionize the particle ($E_{\rm ion}=13.6\,$eV per
-H atom, metallicity-independent), and $u_{\rm collisional}$ comes from
-a metallicity-dependent temperature of ionized gas, $T_{\rm collisional}$.
+H atom, metallicity-independent), and $u_{\rm ion}$ comes from
+a metallicity-dependent temperature of ionized gas, $T_{\rm ion}$.
 It is a fit to the mean temperature of ionized gas in Cloudy
 photoionization models, with $Z$ in solar units ($Z_\odot = 0.02$ in the
 code):
 \begin{equation}
-  T_{\rm collisional} = \frac{17\,255\,{\rm K}}{1 + (Z/0.78\,Z_\odot)^{0.683}}.
-  \label{eq:tcollisional}
+  T_{\rm ion} = \frac{17\,255\,{\rm K}}{1 + (Z/0.78\,Z_\odot)^{0.683}}.
+  \label{eq:ionizedgastemperature}
 \end{equation}
-It equals $17\,255\,$K at $Z=0$ and falls monotonically with $Z$. The fit is
+It equals $17\,255\,$K at $Z=0$ and falls monotonically with $Z$. The Cloudy
+models reach $Z = 2\,Z_\odot$, so the code holds $Z$ at $2\,Z_\odot$ above that
+($T_{\rm ion}\ge 5\,945\,$K). The fit is
 valid for gas densities of $1$ to $10^6$ hydrogen atoms per cm$^3$. The
 ionizing photon rate is not an input of the fit, although at fixed $Z$ the
 Cloudy temperature changes by about 46 per cent over the range of photon
@@ -257,12 +259,12 @@ rates.
 Neither Hu et al.\ nor Smith et al.\ have a metallicity-dependent floor
 at all: both simply clamp ionized gas to a flat $10^4\,$K.
 
-\paragraph{Limit.} The temperature depends on $Z$ alone. Eq.~\ref{eq:tcollisional}
+\paragraph{Limit.} The temperature depends on $Z$ alone. Eq.~\ref{eq:ionizedgastemperature}
 does not follow the photon rate or the spectrum of the star, and it does not
 apply to gas denser than $10^6$ hydrogen atoms per cm$^3$.
-For any physical mean molecular weight ($\mu > 0.22$ at
-$X_H = 0.76$) $u_{\rm collisional}$ is the smaller term of
-Eq.~\ref{eq:floor}, so it sets the floor. The limit
+The minimum of Eq.~\ref{eq:floor} now only guards: $\Delta u_{\rm ionized}$
+is the smaller term only for $X_H \mu < 0.164$, which for fully ionized
+helium means $X_H < 0.155$. Otherwise $u_{\rm ion}$ sets the floor. The limit
 applies to the flag-and-floor mode only: the rate-coupled mode
 (Section~\ref{sec:rate-coupled}) forces no energy.
 
@@ -322,11 +324,11 @@ supernova that heats gas directly raises $u_{\rm physical}$ itself; both
 cases release the tag. The ratio sits above the largest jump of $u_{\rm
 new}$ between two steps of held gas: a factor 2.1 when the equilibrium mean
 molecular weight of Grackle mode 0 switches between 1.23 and 0.59 at the same
-$T_{\rm collisional}$.
+$T_{\rm ion}$.
 
 \paragraph{Limit: released gas.} A released particle is claimed again only
 once it is cold enough to be a candidate ($T \le 1.01\times10^4\,$K). Until
-the next HII pass after that, it can cool below $T_{\rm collisional}$
+the next HII pass after that, it can cool below $T_{\rm ion}$
 although a star still ionizes it.
 
 \paragraph{Limit: slow heating stays held.} For held gas, $u_{\rm physical}
@@ -347,14 +349,10 @@ loses its heat in that build.
 \paragraph{Limit: release by enrichment alone.} Eq.~\ref{eq:tag-release}
 compares with $u_{\rm new}$ at the particle's current metallicity, so a fall
 of $u_{\rm new}$ by more than $f_{\rm rel}$ between two steps also releases
-the tag, without any heating. Gas held below $10^{-3}Z_\odot$ sits at $\Delta
-u_{\rm ionized}$, about $47\,000\,$K for $\mu=0.59$ (see the limit above).
-Enriched above about $9\times10^{-3}Z_\odot$ ($6\times10^{-3}Z_\odot$ for
-$\mu=0.63$), its $T_{\rm collisional}$ falls below a third of that, and the
-gas loses its tag on metals alone. From $Z=10^{-3}Z_\odot$ itself
-($T_{\rm collisional}=25\,300\,$K), a drop by $f_{\rm rel}$ needs
-enrichment above $1.2\,Z_\odot$. The released gas cools by the ordinary solve
-and is claimed again at the next HII pass once it is a candidate.
+the tag, without any heating. Eq.~\ref{eq:ionizedgastemperature} falls by a
+factor $17\,255/5\,945 = 2.9$ from $Z=0$ to $2\,Z_\odot$, below
+$f_{\rm rel}=3$, so enrichment alone does not release the tag within the
+validity range of the fit.
 
 The bookkeeping this produces is exact, not merely consistent:
 the cooling step records, every step,
@@ -369,7 +367,7 @@ radiated energy (negative, i.e.\ recorded as heating, whenever the
 floor raises the particle's energy) always equals the energy
 correction actually applied to the particle that step.
 
-The fit reaches $T_{\rm collisional}=10^4\,$K, the reference temperature of
+The fit reaches $T_{\rm ion}=10^4\,$K, the reference temperature of
 \citet{Hu2017} and \citet{Smith2021}, at $Z/Z_\odot\approx0.49$.
 
 \paragraph{Implementation.} \code{cooling\_ionize\_part\_subgrid}
@@ -379,9 +377,9 @@ skips Grackle's \code{local\_solve\_chemistry} on a tagged particle. The
 cooling step that applies Eq.~\ref{eq:cool-dudt} and records the radiated
 energy is \code{cooling\_cool\_part} (\code{src/cooling/grackle/cooling.c:1534-1646}).
 The fit of
-Eq.~\ref{eq:tcollisional} is \code{radiation\_get\_T\_collisional\_K}
-(\code{src/feedback/GEAR/radiation\_gas.c:160-172}), with its constants at
-lines 145-148 and the guard that returns $17\,255\,$K for $Z \le 0$ or a non-finite $Z$ at line 167.
+Eq.~\ref{eq:ionizedgastemperature} is \code{radiation\_get\_ionized\_gas\_temperature\_K}
+(\code{src/feedback/GEAR/radiation\_gas.c:163-178}), with its constants at
+lines 145-150 and the guard that returns $17\,255\,$K for $Z \le 0$ or a non-finite $Z$ at line 170, and the clamp at $2\,Z_\odot$ at lines 173-174.
 
 \subsection{Temperature dependence of $\beta$}
 \label{sec:beta-temperature}
@@ -413,7 +411,7 @@ computation of that energy, so the two never disagree.
 
 For reference, evaluating Eq.~\ref{eq:alphaB-huignedin} across the
 range this model's own temperature floor
-(Eq.~\ref{eq:floor}--\ref{eq:tcollisional}) applies
+(Eq.~\ref{eq:floor}--\ref{eq:ionizedgastemperature}) applies
 ($\approx$7,900\,K at $Z=Z_\odot$ up to $17\,255\,$K at $Z=0$):
 \begin{center}
 \begin{tabular}{lr}
@@ -438,12 +436,12 @@ highest.
 \code{src/rt/SPHM1RT/rt\_cooling\_rates.h}, with $\lambda = 315614\,{\rm K}/T$
 at lines 169 and 262. In this model,
 \code{radiation\_get\_case\_b\_recombination\_coefficient\_cgs}
-(\code{src/feedback/GEAR/radiation\_gas.c:256-261}) implements
+(\code{src/feedback/GEAR/radiation\_gas.c:261-266}) implements
 Eq.~\ref{eq:alphaB-huignedin}, and
 \code{radiation\_get\_part\_ionized\_internal\_energy}
-(\code{radiation\_gas.c:224-246}) is shared by
+(\code{radiation\_gas.c:229-251}) is shared by
 \code{radiation\_get\_part\_rate\_to\_fully\_ionize}
-(\code{radiation\_gas.c:271}) and \code{cooling\_ionize\_part\_subgrid}, to
+(\code{radiation\_gas.c:276}) and \code{cooling\_ionize\_part\_subgrid}, to
 guarantee the two never disagree.
 
 \subsection{Applying a tag: flag-and-floor vs.\ rate-coupled}
@@ -515,7 +513,7 @@ differently; see Section~\ref{sec:front-radius}.
 gate recurs at line 139. The rate-coupled branch starts at line 106 and leaves the energy alone.
 $\Gamma_{\rm HI}$ is
 \code{radiation\_get\_photoionization\_rate\_coefficient\_from\_flux\_HI}
-(\code{src/feedback/GEAR/radiation\_gas.c:637-646}); the excess photon energy is
+(\code{src/feedback/GEAR/radiation\_gas.c:642-651}); the excess photon energy is
 \code{radiation\_get\_star\_mean\_excess\_photon\_energy\_HI}
 (\code{src/feedback/GEAR/radiation\_getters.c:578-585}); the fields are handed to
 Grackle by \code{cooling\_get\_rate\_coupled\_RT\_fields\_subgrid}
@@ -886,7 +884,7 @@ the bound acts in the claim step there too.
 
 \paragraph{Implementation.} The bound is
 \code{radiation\_hii\_claim\_part\_timestep}
-(\code{src/feedback/GEAR/radiation\_gas.c:537-550}), taken in
+(\code{src/feedback/GEAR/radiation\_gas.c:542-555}), taken in
 \code{feedback\_compute\_part\_timestep}. The mark of a fresh claim is set
 in \code{feedback\_hii\_claim\_part} (\code{feedback\_common.c:794}) and in
 \code{feedback\_unpack\_hii\_tag\_report}
@@ -1052,7 +1050,7 @@ spending draw from.
 (\code{src/feedback/GEAR/feedback\_common.c:840-909}) passes the pixel index found
 for the particle's current direction when it was gathered to
 \code{radiation\_consume\_ionizing\_photons}
-(\code{src/feedback/GEAR/radiation\_gas.c:427-440}).
+(\code{src/feedback/GEAR/radiation\_gas.c:432-445}).
 
 \subsection{Front-radius measure}
 \label{sec:front-radius}
@@ -1094,8 +1092,8 @@ historical-extent measure would instead freeze at the historical
 maximum once the region starts to recede.
 
 \paragraph{Implementation.} The id is written by \code{radiation\_tag\_part\_as\_ionized}
-(\code{src/feedback/GEAR/radiation\_gas.c:458-474}) and is left in place by
-\code{radiation\_reset\_part\_ionized\_tag} (\code{radiation\_gas.c:482-486}).
+(\code{src/feedback/GEAR/radiation\_gas.c:463-479}) and is left in place by
+\code{radiation\_reset\_part\_ionized\_tag} (\code{radiation\_gas.c:487-491}).
 
 \subsubsection{Robust Historical Extent: Gap-Aware Outlier Rejection}
 
