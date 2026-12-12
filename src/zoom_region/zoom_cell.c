@@ -32,12 +32,17 @@
 #endif
 
 /* Local includes */
+#include "active.h"
 #include "cell.h"
 #include "engine.h"
 #include "multipole.h"
 #include "multipole_accept.h"
 #include "space.h"
 #include "zoom.h"
+
+#ifdef WITH_CSDS
+#include "csds.h"
+#endif
 
 /**
  * @brief Find which background cells contain the zoom region.
@@ -1127,4 +1132,223 @@ void zoom_cell_check_grav_mesh_pairs(struct cell *c, struct engine *e) {
       }
     }
   }
+}
+
+/**
+ * @brief Has a particle wandered out of the zoom region?
+ *
+ * @param s The #space.
+ * @param x The position of the particle.
+ *
+ * @return 1 if the particle is outside the zoom region, 0 otherwise.
+ */
+static int zoom_is_wanderer(const struct space *s, const double x[3]) {
+
+  /* Get the zoom region bounds. */
+  const double *lower = s->zoom_props->region_lower_bounds;
+  const double *upper = s->zoom_props->region_upper_bounds;
+
+  /* Outside along any axis? */
+  for (int i = 0; i < 3; i++) {
+    if (x[i] < lower[i] || x[i] > upper[i]) return 1;
+  }
+
+  return 0;
+}
+
+/**
+ * @brief Turn the #gpart left behind by a wanderer into background dark
+ * matter.
+ *
+ * Wanderers are outside the zoom region so they are background particles now.
+ * Crucially this also means they no longer count towards the extent of the
+ * high resolution particles, otherwise a few fast moving escapees would drag
+ * the zoom region out with them every time we regrid.
+ *
+ * Note that once converted to background their softening will be updated at
+ * the next drift to follow the usual background convention, i.e.
+ * Gravity:softening_ratio_background times the mean inter-particle separation
+ * for their mass, (m / rho_mean)^(1/3).
+ *
+ * @param s The #space.
+ * @param gp The #gpart the wanderer has become.
+ * @param type_name The name of the particle type we converted (for the
+ * warning).
+ */
+static void zoom_wanderer_to_background(struct space *s, struct gpart *gp,
+                                        const char *type_name) {
+
+  /* It's background dark matter now. */
+  gp->type = swift_type_dark_matter_background;
+
+  /* Increment the number of wanderers */
+  atomic_inc(&s->zoom_props->nr_wanderers);
+
+  warning(
+      "%s %lld converted to background dark matter after leaving the zoom "
+      "region.",
+      type_name, gp->id_or_neg_offset);
+}
+
+/**
+ * @brief Convert a #part to background dark matter if it has left the zoom
+ * region.
+ *
+ * @param e The #engine.
+ * @param c The #cell the particle is in.
+ * @param p The #part to check.
+ * @param xp The #xpart of the particle.
+ *
+ * @return 1 if the particle was a wanderer (and is now gone), 0 otherwise.
+ */
+int zoom_check_part_wanderer(const struct engine *e, struct cell *c,
+                             struct part *p, struct xpart *xp) {
+
+  /* Still in the zoom region? Then nothing to do. */
+  if (!zoom_is_wanderer(e->s, p->x)) return 0;
+
+  lock_lock(&e->s->lock);
+
+  /* Re-check that the particle has not been removed
+   * by another thread before we do the deed. */
+  if (!part_is_inhibited(p, e)) {
+
+#ifdef WITH_CSDS
+    if (e->policy & engine_policy_csds) {
+      /* Log the particle one last time. */
+      csds_log_part(e->csds, p, xp, e, /* log_all */ 1, csds_flag_delete,
+                    /* data */ 0);
+    }
+#endif
+
+    /* Convert the particle to background dark matter */
+    struct gpart *gp = cell_convert_part_to_gpart(e, c, p, xp);
+    zoom_wanderer_to_background(e->s, gp, "part");
+  }
+
+  if (lock_unlock(&e->s->lock) != 0) error("Failed to unlock the space!");
+
+  return 1;
+}
+
+/**
+ * @brief Convert a #spart to background dark matter if it has left the zoom
+ * region.
+ *
+ * @param e The #engine.
+ * @param c The #cell the particle is in.
+ * @param sp The #spart to check.
+ *
+ * @return 1 if the particle was a wanderer (and is now gone), 0 otherwise.
+ */
+int zoom_check_spart_wanderer(const struct engine *e, struct cell *c,
+                              struct spart *sp) {
+
+  /* Still in the zoom region? Then nothing to do. */
+  if (!zoom_is_wanderer(e->s, sp->x)) return 0;
+
+  lock_lock(&e->s->lock);
+
+  /* Re-check that the particle has not been removed
+   * by another thread before we do the deed. */
+  if (!spart_is_inhibited(sp, e)) {
+
+#ifdef WITH_CSDS
+    if (e->policy & engine_policy_csds) {
+      /* Log the particle one last time. */
+      csds_log_spart(e->csds, sp, e, /* log_all */ 1, csds_flag_delete,
+                     /* data */ 0);
+    }
+#endif
+
+    /* Convert the particle to background dark matter */
+    struct gpart *gp = cell_convert_spart_to_gpart(e, c, sp);
+    zoom_wanderer_to_background(e->s, gp, "spart");
+  }
+
+  if (lock_unlock(&e->s->lock) != 0) error("Failed to unlock the space!");
+
+  return 1;
+}
+
+/**
+ * @brief Convert a #bpart to background dark matter if it has left the zoom
+ * region.
+ *
+ * @param e The #engine.
+ * @param c The #cell the particle is in.
+ * @param bp The #bpart to check.
+ *
+ * @return 1 if the particle was a wanderer (and is now gone), 0 otherwise.
+ */
+int zoom_check_bpart_wanderer(const struct engine *e, struct cell *c,
+                              struct bpart *bp) {
+
+  /* Still in the zoom region? Then nothing to do. */
+  if (!zoom_is_wanderer(e->s, bp->x)) return 0;
+
+  lock_lock(&e->s->lock);
+
+  /* Re-check that the particle has not been removed
+   * by another thread before we do the deed. */
+  if (!bpart_is_inhibited(bp, e)) {
+
+#ifdef WITH_CSDS
+    if (e->policy & engine_policy_csds) {
+      error("Logging of black hole particles is not yet implemented.");
+    }
+#endif
+
+    /* Convert the particle to background dark matter */
+    struct gpart *gp = cell_convert_bpart_to_gpart(e, c, bp);
+    zoom_wanderer_to_background(e->s, gp, "bpart");
+  }
+
+  if (lock_unlock(&e->s->lock) != 0) error("Failed to unlock the space!");
+
+  return 1;
+}
+
+/**
+ * @brief Remove a #sink if it has left the zoom region.
+ *
+ * Unlike the other baryons, sinks are removed entirely rather than converted
+ * to dark matter.
+ *
+ * @param e The #engine.
+ * @param c The #cell the particle is in.
+ * @param sink The #sink to check.
+ *
+ * @return 1 if the particle was a wanderer (and is now gone), 0 otherwise.
+ */
+int zoom_check_sink_wanderer(const struct engine *e, struct cell *c,
+                             struct sink *sink) {
+
+  /* Still in the zoom region? Then nothing to do. */
+  if (!zoom_is_wanderer(e->s, sink->x)) return 0;
+
+  lock_lock(&e->s->lock);
+
+  /* Re-check that the particle has not been removed
+   * by another thread before we do the deed. */
+  if (!sink_is_inhibited(sink, e)) {
+
+#ifdef WITH_CSDS
+    if (e->policy & engine_policy_csds) {
+      error("Logging of sink particles is not yet implemented.");
+    }
+#endif
+
+    /* Remove the particle entirely */
+    cell_remove_sink(e, c, sink);
+
+    /* Increment the number of wanderers */
+    atomic_inc(&e->s->zoom_props->nr_wanderers);
+
+    warning("sink %lld removed after leaving the zoom region.", sink->id);
+  }
+
+  if (lock_unlock(&e->s->lock) != 0) error("Failed to unlock the space!");
+
+  return 1;
 }
