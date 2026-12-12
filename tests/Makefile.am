@@ -43,7 +43,7 @@ TESTS = testGreetings testMaths testReading.sh testKernel testKernelAccuracy \
         testSymmetry testFuseConservation testFusePrepareForce testZoomInit.sh \
         testGetZoomIJKFunc.sh testZoomRegrid.sh testSpaceSplit testZoomVoidTree.sh \
         testZoomGravityDown testZoomMeshGravity testZoomMeshResolutionGuard \
-        testSortShiftBound testCompression
+        testSortShiftBound testCompression testGravityBackgroundSoftening
 
 # List of test programs to compile
 check_PROGRAMS = testGreetings testReading testTimeIntegration testKernelLongGrav \
@@ -61,7 +61,8 @@ check_PROGRAMS = testGreetings testReading testTimeIntegration testKernelLongGra
 		 testSymmetricMatrix testHydroLinearGradients testFuseConservation \
 		 testFusePrepareForce testZoomInit testGetZoomIJKFunc testZoomRegrid \
 		 testSpaceSplit testZoomVoidTree testZoomGravityDown testSortShiftBound \
-		 testZoomMeshGravity testZoomMeshResolutionGuard testCompression
+		 testZoomMeshGravity testZoomMeshResolutionGuard testCompression \
+		 testGravityBackgroundSoftening
 
 # Rebuild tests when SWIFT is updated.
 $(check_PROGRAMS): ../src/.libs/libswiftsim.a
@@ -226,6 +227,8 @@ testZoomRegrid_SOURCES = testZoomRegrid.c
 testZoomVoidTree_SOURCES = testZoomVoidTree.c
 
 testZoomGravityDown_SOURCES = testZoomGravityDown.c
+
+testGravityBackgroundSoftening_SOURCES = testGravityBackgroundSoftening.c
 
 # Files necessary for distribution
 EXTRA_DIST = testReading.sh makeInput.py testActivePair.sh \
