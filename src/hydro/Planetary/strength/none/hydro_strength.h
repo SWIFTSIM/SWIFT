@@ -151,6 +151,17 @@ hydro_predict_strength_beginning(struct part *restrict p,
                                  const float dt_therm) {}
 
 /**
+ * @brief Predict the evolved density forward in time when drifting, and use it
+ * as the hydro density. After the hydro quantities have been drifted, and
+ * before hydro_predict_strength_end().
+ *
+ * @param p The particle to act upon
+ * @param dt_therm The time-step used to evolve hydrodynamical quantities.
+ */
+__attribute__((always_inline)) INLINE static void
+hydro_predict_strength_density(struct part *restrict p, const float dt_therm) {}
+
+/**
  * @brief Predict additional particle strength properties forward in time when
  * drifting. At end of hydro function, after hydro quantities have been drifted.
  *
@@ -172,6 +183,17 @@ __attribute__((always_inline)) INLINE static void hydro_predict_strength_end(
  * @param dt_therm The time-step for this kick (for thermodynamic quantities).
  */
 __attribute__((always_inline)) INLINE static void hydro_kick_strength_beginning(
+    struct part *restrict p, struct xpart *restrict xp, float dt_therm) {}
+
+/**
+ * @brief Kick the evolved density forward in time. After the hydro quantities
+ * have been kicked, and before hydro_kick_strength_end().
+ *
+ * @param p The particle to act upon.
+ * @param xp The particle extended data to act upon.
+ * @param dt_therm The time-step for this kick (for thermodynamic quantities).
+ */
+__attribute__((always_inline)) INLINE static void hydro_kick_strength_density(
     struct part *restrict p, struct xpart *restrict xp, float dt_therm) {}
 
 /**
