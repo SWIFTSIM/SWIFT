@@ -165,7 +165,8 @@ struct part {
   /*! Vacuum boundary switch: 1 near vacuum boundaries, 0 in the bulk. */
   float vac_switch;
 
-  /*! Vacuum boundary kernel gradient correction matrix L. */
+  /*! Vacuum boundary kernel gradient correction matrix L, summed as its
+   * inverse in the gradient loop and inverted at the end of it. */
   struct sym_matrix L;
 
   /* Store density/force specific stuff. */
