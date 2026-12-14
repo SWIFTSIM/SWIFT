@@ -32,7 +32,7 @@
  * instance and pass it to the linker stage.
  */
 #if defined(EOS_PLANETARY)
-struct eos_parameters eos = {.Til_iron.rho_0 = -1.f};
+struct eos_parameters eos = {.all_Til[0].rho_0 = -1.f};
 #elif defined(EOS_ISOTHERMAL_GAS)
 struct eos_parameters eos = {.isothermal_internal_energy = -1.};
 #elif defined(EOS_BAROTROPIC_GAS)

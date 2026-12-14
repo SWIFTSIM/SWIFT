@@ -322,7 +322,7 @@ __attribute__((always_inline)) INLINE static void hydro_end_force_strength(
 
   /* Mechanical volumetric strain rate, for the drift and kicks. */
   porosity_compute_rate(
-      p, -p->strength_data.drho_dt / p->strength_data.rho_evol, mp);
+      p, &s, -p->strength_data.drho_dt / p->strength_data.rho_evol, mp);
 }
 
 /**
@@ -394,14 +394,15 @@ hydro_predict_strength_beginning(struct part *restrict p,
 }
 
 /**
- * @brief Predict additional particle strength properties forward in time when
- * drifting. At end of hydro function, after hydro quantities have been drifted.
+ * @brief Predict the evolved density forward in time when drifting, and use it
+ * as the hydro density. After the hydro quantities have been drifted, and
+ * before hydro_predict_strength_end().
  *
  * @param p The particle to act upon
  * @param dt_therm The time-step used to evolve hydrodynamical quantities.
  */
-__attribute__((always_inline)) INLINE static void hydro_predict_strength_end(
-    struct part *restrict p, const float dt_therm) {
+__attribute__((always_inline)) INLINE static void
+hydro_predict_strength_density(struct part *restrict p, const float dt_therm) {
 
   /* Evolve density. */
   p->strength_data.rho_evol += p->strength_data.drho_dt * dt_therm;
@@ -413,6 +414,18 @@ __attribute__((always_inline)) INLINE static void hydro_predict_strength_end(
   /* Use the evolved density as the hydro density. */
   p->strength_data.rho_evol = max(p->strength_data.rho_evol, min_rho);
   p->rho = p->strength_data.rho_evol;
+}
+
+/**
+ * @brief Predict additional particle strength properties forward in time when
+ * drifting. At end of hydro function, after hydro quantities (including the
+ * evolved density and internal energy) have been drifted.
+ *
+ * @param p The particle to act upon
+ * @param dt_therm The time-step used to evolve hydrodynamical quantities.
+ */
+__attribute__((always_inline)) INLINE static void hydro_predict_strength_end(
+    struct part *restrict p, const float dt_therm) {
 
   /* Strength state from the drifted values, with the evolved density. */
   const struct mat_params *mp = material_params(p->mat_id);
@@ -465,17 +478,14 @@ __attribute__((always_inline)) INLINE static void hydro_kick_strength_beginning(
 }
 
 /**
- * @brief Kick the additional particle strength properties
- * At end of hydro function, after hydro quantities have been kicked.
- *
- * Additional hydrodynamic quantities are kicked forward in time here. These
- * include thermal quantities (thermal energy or total energy or entropy, ...).
+ * @brief Kick the evolved density forward in time. After the hydro quantities
+ * have been kicked, and before hydro_kick_strength_end().
  *
  * @param p The particle to act upon.
  * @param xp The particle extended data to act upon.
  * @param dt_therm The time-step for this kick (for thermodynamic quantities).
  */
-__attribute__((always_inline)) INLINE static void hydro_kick_strength_end(
+__attribute__((always_inline)) INLINE static void hydro_kick_strength_density(
     struct part *restrict p, struct xpart *restrict xp, const float dt_therm) {
 
   /* Evolve density. Note this comes after e.g. calculation of stress tensor for
@@ -496,6 +506,20 @@ __attribute__((always_inline)) INLINE static void hydro_kick_strength_end(
     p->strength_data.drho_dt = 0.f;
   }
 }
+
+/**
+ * @brief Kick the additional particle strength properties
+ * At end of hydro function, after hydro quantities have been kicked.
+ *
+ * Additional hydrodynamic quantities are kicked forward in time here. These
+ * include thermal quantities (thermal energy or total energy or entropy, ...).
+ *
+ * @param p The particle to act upon.
+ * @param xp The particle extended data to act upon.
+ * @param dt_therm The time-step for this kick (for thermodynamic quantities).
+ */
+__attribute__((always_inline)) INLINE static void hydro_kick_strength_end(
+    struct part *restrict p, struct xpart *restrict xp, const float dt_therm) {}
 
 /**
  * @brief Initialises the strength properties for the first time

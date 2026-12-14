@@ -27,6 +27,7 @@
  */
 
 #include "const.h"
+#include "dimension.h"
 #include "hydro_parameters.h"
 #include "math.h"
 
@@ -160,6 +161,7 @@ hydro_prepare_gradient_extra_kernel(struct part *restrict p) {
   zero_sym_matrix(&p->gradient.grad_m2_bar[1]);
   zero_sym_matrix(&p->gradient.grad_m2_bar[2]);
   zero_sym_matrix(&p->gradient.grad_m2_bar_gradhterm);
+  zero_sym_matrix(&p->L);
 
   /* Geometric moments and gradients that us a kernel given by 0.5 * (W_{ij} +
    * W_{ji}). These are used to construct the linear-order repr. kernel */
@@ -266,6 +268,12 @@ hydro_runner_iact_gradient_extra_kernel(struct part *restrict pi,
       pj->gradient.grad_m2_bar_gradhterm.elements[i] +=
           dx[j] * dx[k] * wj_dx_gradhterm * volume_i;
 
+      /* Own-kernel term for L^-1 */
+      pi->L.elements[i] +=
+          -dx[j] * dx[k] * wi_dx * hi_inv_dim_plus_one * r_inv * volume_j;
+      pj->L.elements[i] +=
+          -dx[j] * dx[k] * wj_dx * hj_inv_dim_plus_one * r_inv * volume_i;
+
       for (int l = 0; l < 3; l++) {
         pi->gradient.grad_m2_bar[l].elements[i] +=
             dx[j] * dx[k] * wi_dx_term[l] * volume_j;
@@ -352,6 +360,10 @@ hydro_runner_iact_nonsym_gradient_extra_kernel(
       pi->gradient.grad_m2_bar_gradhterm.elements[i] +=
           dx[j] * dx[k] * wi_dx_gradhterm * volume_j;
 
+      /* Own-kernel term for L^-1 */
+      pi->L.elements[i] +=
+          -dx[j] * dx[k] * wi_dx * hi_inv_dim_plus_one * r_inv * volume_j;
+
       for (int l = 0; l < 3; l++) {
         pi->gradient.grad_m2_bar[l].elements[i] +=
             dx[j] * dx[k] * wi_dx_term[l] * volume_j;
@@ -398,8 +410,85 @@ hydro_end_gradient_extra_kernel(struct part *restrict p) {
 }
 
 /**
+ * @brief The smallest standard deviation of the neighbour positions about
+ * their centre of mass, in units of the kernel standard deviation h / 2.
+ * Neighbours are weighted by the kernel function, as in the moments.
+ *
+ * For example, 0.5 means that in their thinnest direction the neighbours are
+ * spread by half a kernel standard deviation about their centre of mass. It
+ * is 1 in the bulk and approaches 0 for planar or linear
+ * neighbourhoods.
+ *
+ * @param m0_bar The zeroth geometric moment.
+ * @param m1_bar The first geometric moment.
+ * @param m2_bar The second geometric moment.
+ * @param h The smoothing length.
+ */
+__attribute__((always_inline)) INLINE static float
+hydro_neighbourhood_thickness(const float m0_bar, const float m1_bar[3],
+                              const struct sym_matrix *m2_bar, const float h) {
+
+  /* Centre of mass of the neighbours, relative to the particle */
+  double centre_of_mass[3] = {0., 0., 0.};
+  for (int i = 0; i < hydro_dimension_integer; i++) {
+    centre_of_mass[i] = m1_bar[i] / m0_bar;
+  }
+
+  /* Covariance of the neighbour positions about their centre of mass, in
+   * units of (h / 2)^2 */
+  float m2_bar_matrix[hydro_dimension_integer][hydro_dimension_integer];
+  get_matrix_from_sym_matrix(m2_bar_matrix, m2_bar);
+  const double inv_half_h_squared = 4. / (h * h);
+  double covariance[3][3] = {{0.}};
+  for (int i = 0; i < hydro_dimension_integer; i++) {
+    for (int j = 0; j < hydro_dimension_integer; j++) {
+      covariance[i][j] = (m2_bar_matrix[i][j] / m0_bar -
+                          centre_of_mass[i] * centre_of_mass[j]) *
+                         inv_half_h_squared;
+    }
+  }
+
+  /* Smallest eigenvalue: the variance in the direction in which the
+   * neighbours are least spread */
+#if defined(HYDRO_DIMENSION_3D)
+  double eigenvalues[3];
+  matrix_3x3_symmetric_eigenvalues(covariance, eigenvalues);
+  const double min_variance =
+      fmin(fmin(eigenvalues[0], eigenvalues[1]), eigenvalues[2]);
+#elif defined(HYDRO_DIMENSION_2D)
+  const double mean = 0.5 * (covariance[0][0] + covariance[1][1]);
+  const double half_diff = 0.5 * (covariance[0][0] - covariance[1][1]);
+  const double min_variance =
+      mean - sqrt(half_diff * half_diff + covariance[0][1] * covariance[0][1]);
+#else
+  const double min_variance = covariance[0][0];
+#endif
+
+  /* Avoid negative values from round-off for planar neighbourhoods */
+  return sqrt(fmax(min_variance, 0.));
+}
+
+/**
+ * @brief Vacuum boundary switch: 1 for vacuum boundary gradients, 0 for
+ * linear-order reproducing kernel gradients.
+ *
+ * @param neighbourhood_thickness The neighbourhood thickness
+ */
+__attribute__((always_inline)) INLINE static float hydro_vacuum_switch(
+    const float neighbourhood_thickness) {
+
+  const float thickness_vac_min = 0.7f;
+  const float thickness_vac_max = 0.8f;
+  return fminf(fmaxf((thickness_vac_max - neighbourhood_thickness) /
+                         (thickness_vac_max - thickness_vac_min),
+                     0.f),
+               1.f);
+}
+
+/**
  * @brief Set the linear-order reproducing kernel parameters to their
- * "defaults", so that standard kernel gradients are used.
+ * "defaults" and flag that the particle uses fallback, so that standard
+ * kernel gradients are used.
  *
  * @param p The particle to act upon
  */
@@ -407,7 +496,8 @@ __attribute__((always_inline)) INLINE static void
 hydro_set_standard_kernel_gradients(struct part *restrict p) {
 
   p->force.A = 1.f;
-  p->force.vac_switch = 1.f;
+  p->use_fallback = 1;
+  p->vac_switch = 0.f;
   memset(p->force.B, 0.f, 3 * sizeof(float));
   memset(p->force.grad_A, 0.f, 3 * sizeof(float));
   memset(p->force.grad_B, 0.f, 3 * 3 * sizeof(float));
@@ -421,8 +511,8 @@ hydro_set_standard_kernel_gradients(struct part *restrict p) {
 __attribute__((always_inline)) INLINE static void
 hydro_prepare_force_extra_kernel(struct part *restrict p) {
 
-  /* Use standard kernel gradients if h=h_max */
-  if (p->is_h_max) {
+  /* Use standard kernel gradients if the particle uses fallback */
+  if (p->use_fallback) {
     hydro_set_standard_kernel_gradients(p);
     return;
   }
@@ -442,6 +532,17 @@ hydro_prepare_force_extra_kernel(struct part *restrict p) {
     }
   }
 
+  /* Correction matrix for the vacuum boundary gradients, regularised as for
+   * m2_bar below */
+  const struct sym_matrix L_inv = p->L;
+  int L_regularised = 0;
+  const int L_inversion_failed = sym_matrix_invert_regularised(
+      &p->L, &L_inv, const_remix_max_condition_number, &L_regularised);
+  if (L_inversion_failed) {
+    hydro_set_standard_kernel_gradients(p);
+    return;
+  }
+
   /* Inverse of symmetric geometric moment m_2 (bar) */
   struct sym_matrix m2_bar_inv;
   /* Make m2_bar dimensionless for calculation of inverse */
@@ -454,11 +555,15 @@ hydro_prepare_force_extra_kernel(struct part *restrict p) {
    * standard kernel gradients if m2_bar cannot be inverted at all */
   int regularised = 0;
   if (sym_matrix_invert_regularised(&m2_bar_inv, &m2_bar_over_h2,
-                                    const_remix_m2_bar_max_condition_number,
+                                    const_remix_max_condition_number,
                                     &regularised)) {
     hydro_set_standard_kernel_gradients(p);
     return;
   }
+
+  const float neighbourhood_thickness = hydro_neighbourhood_thickness(
+      p->gradient.m0_bar, p->gradient.m1_bar, &p->gradient.m2_bar, p->h);
+  p->vac_switch = hydro_vacuum_switch(neighbourhood_thickness);
   for (int i = 0; i < sym_matrix_num_elements; i++) {
     m2_bar_inv.elements[i] /= (p->h * p->h);
   }
@@ -527,17 +632,35 @@ hydro_prepare_force_extra_kernel(struct part *restrict p) {
   memcpy(p->force.B, B, 3 * sizeof(float));
   memcpy(p->force.grad_A, grad_A, 3 * sizeof(float));
   memcpy(p->force.grad_B, grad_B, 3 * 3 * sizeof(float));
+}
 
-  /* Vacuum-boundary proximity switch (Sandnes+2025 Eqn. 33) */
-  p->force.vac_switch = 1.f;
-  const float hB = p->h * sqrtf(B[0] * B[0] + B[1] * B[1] + B[2] * B[2]);
-  const float offset = 0.8f;
+/**
+ * @brief Pairwise gradient fallback: 1 for standard kernel gradients for both
+ * particles of a pair whose gradients disagree, measured by the gradient ratio
+ * max(|Gi|, |Gj|) / min(|Gi|, |Gj|). The switch ramps from 0 to 1 as the ratio
+ * goes from 10 to 100.
+ *
+ * @param Gi The gradient for particle i.
+ * @param Gj The gradient for particle j.
+ */
+__attribute__((always_inline)) INLINE static float
+hydro_pairwise_gradient_fallback(const float Gi[3], const float Gj[3]) {
 
-  if (hB > offset) {
-    const float sigma = 0.2f;
-    p->force.vac_switch =
-        expf(-(hB - offset) * (hB - offset) / (2.f * sigma * sigma));
+  const float Gi_norm = sqrtf(Gi[0] * Gi[0] + Gi[1] * Gi[1] + Gi[2] * Gi[2]);
+  const float Gj_norm = sqrtf(Gj[0] * Gj[0] + Gj[1] * Gj[1] + Gj[2] * Gj[2]);
+  const float G_min = fminf(Gi_norm, Gj_norm);
+  const float G_max = fmaxf(Gi_norm, Gj_norm);
+  if (G_min == 0.f) {
+    return (G_max > 0.f) ? 1.f : 0.f;
   }
+
+  const float gradient_ratio = G_max / G_min;
+  const float gradient_ratio_min = 10.f;
+  const float gradient_ratio_max = 100.f;
+  return fminf(fmaxf((gradient_ratio - gradient_ratio_min) /
+                         (gradient_ratio_max - gradient_ratio_min),
+                     0.f),
+               1.f);
 }
 
 /**
@@ -547,12 +670,8 @@ hydro_prepare_force_extra_kernel(struct part *restrict p) {
  * al.(2025). These are used in the REMIX equations of motion (Sandnes+2025
  * Eqns. 14--16).
  *
- * @param Gi (return) Gradient of linear-order reproducing kernel for first
- * particle.
- * @param Gj (return) Gradient of linear-order reproducing kernel for second
- * particle.
- * @param Gi_linear (return) Gi before the vacuum boundary switch is applied.
- * @param Gj_linear (return) Gj before the vacuum boundary switch is applied.
+ * @param Gi (return) Kernel gradient for first particle.
+ * @param Gj (return) Kernel gradient for second particle.
  * @param pi First particle.
  * @param pj Second particle.
  * @param dx Comoving vector separating both particles (pi - pj).
@@ -562,10 +681,9 @@ hydro_prepare_force_extra_kernel(struct part *restrict p) {
  * @param wj_dx The norm of the gradient of wj: dW(r, hj)/dr * hj^(d+1).
  */
 __attribute__((always_inline)) INLINE static void hydro_set_Gi_Gj_forceloop(
-    float Gi[3], float Gj[3], float Gi_linear[3], float Gj_linear[3],
-    const struct part *restrict pi, const struct part *restrict pj,
-    const float dx[3], const float wi, const float wj, const float wi_dx,
-    const float wj_dx) {
+    float Gi[3], float Gj[3], const struct part *restrict pi,
+    const struct part *restrict pj, const float dx[3], const float wi,
+    const float wj, const float wi_dx, const float wj_dx) {
 
   /* Get r and 1/r. */
   const float r = sqrtf(dx[0] * dx[0] + dx[1] * dx[1] + dx[2] * dx[2]);
@@ -584,19 +702,17 @@ __attribute__((always_inline)) INLINE static void hydro_set_Gi_Gj_forceloop(
   const float wi_dr = hi_inv_dim_plus_one * wi_dx;
   const float wj_dr = hj_inv_dim_plus_one * wj_dx;
 
-  if ((pi->is_h_max) || (pj->is_h_max)) {
-    /* If one or both particles have h=h_max, revert to standard kernel grads,
-     * without grad-h terms */
-    Gi[0] = wi_dr * dx[0] * r_inv;
-    Gi[1] = wi_dr * dx[1] * r_inv;
-    Gi[2] = wi_dr * dx[2] * r_inv;
+  /* Standard kernel gradients, without grad-h terms, for fallback */
+  float Gi_standard[3], Gj_standard[3];
+  for (int i = 0; i < 3; i++) {
+    Gi_standard[i] = wi_dr * dx[i] * r_inv;
+    Gj_standard[i] = -wj_dr * dx[i] * r_inv;
+  }
 
-    Gj[0] = -wj_dr * dx[0] * r_inv;
-    Gj[1] = -wj_dr * dx[1] * r_inv;
-    Gj[2] = -wj_dr * dx[2] * r_inv;
-
-    memcpy(Gi_linear, Gi, 3 * sizeof(float));
-    memcpy(Gj_linear, Gj, 3 * sizeof(float));
+  if ((pi->use_fallback) || (pj->use_fallback)) {
+    /* If one or both particles use fallback, revert to standard kernel grads */
+    memcpy(Gi, Gi_standard, 3 * sizeof(float));
+    memcpy(Gj, Gj_standard, 3 * sizeof(float));
 
     return;
   }
@@ -646,30 +762,29 @@ __attribute__((always_inline)) INLINE static void hydro_set_Gi_Gj_forceloop(
     }
   }
 
-  /* Standard-kernel gradients, to be used for vacuum boundary switch (For
-   * second term in Sandnes+2025 Eqn. 32)*/
-  float wi_dx_term_vac[3], wj_dx_term_vac[3];
-  for (int i = 0; i < 3; i++) {
-    wi_dx_term_vac[i] = dx[i] * r_inv * wi_dx * hi_inv_dim_plus_one;
-    wj_dx_term_vac[i] = -dx[i] * r_inv * wj_dx * hj_inv_dim_plus_one;
+  /* Vacuum boundary switch, the larger of the pair */
+  const float vacuum_switch = fmaxf(pi->vac_switch, pj->vac_switch);
 
-    wi_dx_term_vac[i] += -(hydro_dimension * wi + (r * hi_inv) * wi_dx) *
-                         hi_inv_dim_plus_one * pi->dh_norm_kernel[i];
-    wj_dx_term_vac[i] += -(hydro_dimension * wj + (r * hj_inv) * wj_dx) *
-                         hj_inv_dim_plus_one * pj->dh_norm_kernel[i];
+  /* Apply switch to vacuum boundary kernels */
+  float Li_dx[3] = {0.f, 0.f, 0.f};
+  float Lj_dx[3] = {0.f, 0.f, 0.f};
+  sym_matrix_multiply_by_vector(Li_dx, &pi->L, dx);
+  sym_matrix_multiply_by_vector(Lj_dx, &pj->L, dx);
+  for (int i = 0; i < 3; i++) {
+    const float Gi_vac = Li_dx[i] * r_inv * wi_dr;
+    const float Gj_vac = -Lj_dx[i] * r_inv * wj_dr;
+    Gi[i] = (1.f - vacuum_switch) * Gi[i] + vacuum_switch * Gi_vac;
+    Gj[i] = (1.f - vacuum_switch) * Gj[i] + vacuum_switch * Gj_vac;
   }
 
-  /* Store the linear-order reproducing kernel gradients before vacuum switch.
-   */
-  memcpy(Gi_linear, Gi, 3 * sizeof(float));
-  memcpy(Gj_linear, Gj, 3 * sizeof(float));
-
-  /* Gradients, including vacuum boundary switch (Sandnes+2025 Eqn. 32) */
+  /* Apply pairwise gradient fallback */
+  const float pairwise_gradient_fallback =
+      hydro_pairwise_gradient_fallback(Gi, Gj);
   for (int i = 0; i < 3; i++) {
-    Gi[i] = pi->force.vac_switch * Gi[i] +
-            (1.f - pi->force.vac_switch) * wi_dx_term_vac[i];
-    Gj[i] = pj->force.vac_switch * Gj[i] +
-            (1.f - pj->force.vac_switch) * wj_dx_term_vac[i];
+    Gi[i] = (1.f - pairwise_gradient_fallback) * Gi[i] +
+            pairwise_gradient_fallback * Gi_standard[i];
+    Gj[i] = (1.f - pairwise_gradient_fallback) * Gj[i] +
+            pairwise_gradient_fallback * Gj_standard[i];
   }
 }
 

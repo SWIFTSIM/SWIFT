@@ -928,14 +928,17 @@ __attribute__((always_inline)) INLINE static void hydro_predict_extra(
   else
     p->rho *= expf(w2);
 
-  /* Do strength updates before computing new values */
-  hydro_predict_strength_end(p, dt_therm);
+  /* Evolved density, if used */
+  hydro_predict_strength_density(p, dt_therm);
 
 #ifdef PLANETARY_FIXED_ENTROPY
   /* Override the internal energy to satisfy the fixed entropy, after any
    * strength update of the density */
   p->u = gas_internal_energy_from_entropy(p->rho, p->s_fixed, p->mat_id);
 #endif
+
+  /* Do strength updates before computing new values */
+  hydro_predict_strength_end(p, dt_therm);
 
   /* Compute the new pressure */
   const float pressure = hydro_get_comoving_pressure(p);
@@ -1012,7 +1015,8 @@ __attribute__((always_inline)) INLINE static void hydro_kick_extra(
     p->u_dt = 0.f;
   }
 
-  hydro_kick_strength_end(p, xp, dt_therm);
+  /* Evolved density, if used */
+  hydro_kick_strength_density(p, xp, dt_therm);
 
 #ifdef PLANETARY_FIXED_ENTROPY
   /* Override the internal energy to satisfy the fixed entropy */
@@ -1023,6 +1027,8 @@ __attribute__((always_inline)) INLINE static void hydro_kick_extra(
   xp->u_full = gas_internal_energy_from_entropy(p->rho, p->s_fixed, p->mat_id);
 #endif
 #endif
+
+  hydro_kick_strength_end(p, xp, dt_therm);
 }
 
 /**

@@ -170,13 +170,15 @@ strength_get_porosity_full(const struct part *restrict p,
  * Computed once at the end of the force calculation, from the drifted values.
  *
  * @param p The particle of interest.
+ * @param s The strength state of the particle.
  * @param div_v The velocity divergence, from the evolved density.
  * @param mp The material parameters.
  */
 __attribute__((always_inline)) INLINE static void porosity_compute_rate(
-    struct part *restrict p, const float div_v, const struct mat_params *mp) {
+    struct part *restrict p, const struct strength_state *s, const float div_v,
+    const struct mat_params *mp) {
 
-  if (p->is_h_max) {
+  if (s->reverts_to_fluid) {
     p->strength_data.vol_strain_rate = 0.f;
     return;
   }

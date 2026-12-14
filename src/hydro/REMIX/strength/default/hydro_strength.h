@@ -47,7 +47,7 @@ hydro_strength_state_init_drift(struct strength_state *s,
       s, p->mat_id, p->mass, p->rho_evol, p->u, strength_get_damage(p),
       strength_get_porosity(p), strength_get_acoustic_fluidisation(p),
       p->strength_data.deviatoric_stress_tensor,
-      p->strength_data.strain_rate_tensor, p->phase, p->is_h_max, mp);
+      p->strength_data.strain_rate_tensor, p->phase, p->use_fallback, mp);
   strength_state_set_method_fields(s, p, mp);
 }
 
@@ -70,7 +70,7 @@ hydro_strength_state_init_kick(struct strength_state *s,
       strength_get_damage_full(p, xp), strength_get_porosity_full(p, xp),
       strength_get_acoustic_fluidisation_full(p, xp),
       xp->strength_data.deviatoric_stress_tensor_full,
-      p->strength_data.strain_rate_tensor, p->phase, p->is_h_max, mp);
+      p->strength_data.strain_rate_tensor, p->phase, p->use_fallback, mp);
   strength_state_set_method_fields(s, p, mp);
 }
 /**
@@ -175,7 +175,7 @@ hydro_get_comoving_entropy_strength(const struct part *restrict p,
       &s, p->mat_id, p->mass, p->rho_evol, xp->u_full, strength_get_damage(p),
       strength_get_porosity(p), strength_get_acoustic_fluidisation(p),
       p->strength_data.deviatoric_stress_tensor,
-      p->strength_data.strain_rate_tensor, p->phase, p->is_h_max, mp);
+      p->strength_data.strain_rate_tensor, p->phase, p->use_fallback, mp);
 
   return strength_state_get_entropy(&s, mp);
 }
@@ -352,7 +352,7 @@ __attribute__((always_inline)) INLINE static void hydro_end_force_strength(
   acoustic_fluidisation_compute_rates(p, &s, mp);
 
   /* Mechanical volumetric strain rate, for the drift and kicks. */
-  porosity_compute_rate(p, -p->drho_dt / p->rho_evol, mp);
+  porosity_compute_rate(p, &s, -p->drho_dt / p->rho_evol, mp);
 }
 
 /**

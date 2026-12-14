@@ -600,7 +600,7 @@ __attribute__((always_inline)) INLINE static void hydro_part_has_no_neighbours(
   p->density.rho_dh = 0.f;
   p->density.wcount_dh = 0.f;
 
-  p->is_h_max = 1;
+  p->use_fallback = 1;
   p->m0 = p->mass * kernel_root * h_inv_dim / p->rho_evol;
 }
 
@@ -624,11 +624,12 @@ __attribute__((always_inline)) INLINE static void hydro_prepare_gradient(
     const struct cosmology *cosmo, const struct hydro_props *hydro_props,
     const struct pressure_floor_props *pressure_floor) {
 
-  /* Set p->is_h_max = 1 if smoothing length is h_max */
+  /* Use fallback if smoothing length is h_max (also set later if a
+   * correction matrix cannot be inverted) */
   if (p->h > 0.999f * hydro_props->h_max) {
-    p->is_h_max = 1;
+    p->use_fallback = 1;
   } else {
-    p->is_h_max = 0;
+    p->use_fallback = 0;
   }
 
   hydro_prepare_gradient_extra_kernel(p);

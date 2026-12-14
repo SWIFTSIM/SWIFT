@@ -306,10 +306,10 @@ __attribute__((always_inline)) INLINE static void runner_iact_force(
   float wj, wj_dx;
   kernel_deval(xj, &wj, &wj_dx);
 
-  /* Linear-order reproducing kernel gradient term (Sandnes+2025 Eqn. 28) */
-  float Gj[3], Gi[3], G_mean[3], Gi_linear[3], Gj_linear[3];
-  hydro_set_Gi_Gj_forceloop(Gi, Gj, Gi_linear, Gj_linear, pi, pj, dx, wi, wj,
-                            wi_dx, wj_dx);
+  /* Kernel gradients (Sandnes+2025 Eqn. 28, with vacuum boundary gradients
+   * and the pairwise gradient fallback) */
+  float Gj[3], Gi[3], G_mean[3];
+  hydro_set_Gi_Gj_forceloop(Gi, Gj, pi, pj, dx, wi, wj, wi_dx, wj_dx);
 
   /* Mean kernel gradient, used for the normalising and diffusion terms */
   G_mean[0] = 0.5f * (Gi[0] - Gj[0]);
@@ -423,12 +423,11 @@ __attribute__((always_inline)) INLINE static void runner_iact_force(
 
   /* Strength. */
   const float r_inv = r ? 1.0f / r : 0.0f;
-  hydro_runner_iact_force_strength(pi, pj, dx, Gi_linear, Gj_linear, G_mean,
-                                   r_inv);
+  hydro_runner_iact_force_strength(pi, pj, dx, Gi, Gj, G_mean, r_inv);
 
-  if ((pi->is_h_max) || (pj->is_h_max)) {
-    /* Do not add diffusion or normalising terms if either particle has h=h_max
-     */
+  if ((pi->use_fallback) || (pj->use_fallback)) {
+    /* Do not add diffusion or normalising terms if either particle uses
+     * fallback */
     return;
   }
 
@@ -451,13 +450,13 @@ __attribute__((always_inline)) INLINE static void runner_iact_force(
       const_remix_norm_alpha *
       (pj->phase == mat_phase_solid ? const_remix_norm_solid_factor : 1.f);
 
-  float drho_dt_norm_and_difn_i =
-      alpha_norm_i * mj * v_sig_norm * pi->force.vac_switch *
-      (pi->m0 * rhoi - rhoi) * mod_G * mean_rho_inv;
+  float drho_dt_norm_and_difn_i = alpha_norm_i * mj * v_sig_norm *
+                                  (1.f - pi->vac_switch) *
+                                  (pi->m0 * rhoi - rhoi) * mod_G * mean_rho_inv;
 
-  float drho_dt_norm_and_difn_j =
-      alpha_norm_j * mi * v_sig_norm * pj->force.vac_switch *
-      (pj->m0 * rhoj - rhoj) * mod_G * mean_rho_inv;
+  float drho_dt_norm_and_difn_j = alpha_norm_j * mi * v_sig_norm *
+                                  (1.f - pj->vac_switch) *
+                                  (pj->m0 * rhoj - rhoj) * mod_G * mean_rho_inv;
 
   /* Only include diffusion for same-material particle pair */
   if (hydro_difn_include_pair(pi, pj)) {
@@ -494,12 +493,12 @@ __attribute__((always_inline)) INLINE static void runner_iact_force(
                                (rhotilde_j - rhotilde_i) * mod_G * mean_rho_inv;
   }
 
-  /* Normalising term + diffusion must not move m0 away from from 1 */
+  /* Normalising term + diffusion must not move m0 away from 1 */
   if ((pi->m0 - 1.f) * drho_dt_norm_and_difn_i < 0.f) {
-    drho_dt_norm_and_difn_i *= 1.f - pi->force.vac_switch;
+    drho_dt_norm_and_difn_i *= pi->vac_switch;
   }
   if ((pj->m0 - 1.f) * drho_dt_norm_and_difn_j < 0.f) {
-    drho_dt_norm_and_difn_j *= 1.f - pj->force.vac_switch;
+    drho_dt_norm_and_difn_j *= pj->vac_switch;
   }
 
   /* Add normalising term and artificial diffusion to evolution of density */
@@ -562,10 +561,10 @@ __attribute__((always_inline)) INLINE static void runner_iact_nonsym_force(
   float wj, wj_dx;
   kernel_deval(xj, &wj, &wj_dx);
 
-  /* Linear-order reproducing kernel gradient term (Sandnes+2025 Eqn. 28) */
-  float Gj[3], Gi[3], G_mean[3], Gi_linear[3], Gj_linear[3];
-  hydro_set_Gi_Gj_forceloop(Gi, Gj, Gi_linear, Gj_linear, pi, pj, dx, wi, wj,
-                            wi_dx, wj_dx);
+  /* Kernel gradients (Sandnes+2025 Eqn. 28, with vacuum boundary gradients
+   * and the pairwise gradient fallback) */
+  float Gj[3], Gi[3], G_mean[3];
+  hydro_set_Gi_Gj_forceloop(Gi, Gj, pi, pj, dx, wi, wj, wi_dx, wj_dx);
 
   /* Mean kernel gradient, used for the normalising and diffusion terms */
   G_mean[0] = 0.5f * (Gi[0] - Gj[0]);
@@ -658,11 +657,11 @@ __attribute__((always_inline)) INLINE static void runner_iact_nonsym_force(
 
   /* Strength. */
   const float r_inv = r ? 1.0f / r : 0.0f;
-  hydro_runner_iact_nonsym_force_strength(pi, pj, dx, Gi_linear, G_mean, r_inv);
+  hydro_runner_iact_nonsym_force_strength(pi, pj, dx, Gi, G_mean, r_inv);
 
-  if ((pi->is_h_max) || (pj->is_h_max)) {
-    /* Do not add diffusion or normalising terms if either particle has h=h_max
-     */
+  if ((pi->use_fallback) || (pj->use_fallback)) {
+    /* Do not add diffusion or normalising terms if either particle uses
+     * fallback */
     return;
   }
 
@@ -682,9 +681,9 @@ __attribute__((always_inline)) INLINE static void runner_iact_nonsym_force(
       const_remix_norm_alpha *
       (pi->phase == mat_phase_solid ? const_remix_norm_solid_factor : 1.f);
 
-  float drho_dt_norm_and_difn_i =
-      alpha_norm_i * mj * v_sig_norm * pi->force.vac_switch *
-      (pi->m0 * rhoi - rhoi) * mod_G * mean_rho_inv;
+  float drho_dt_norm_and_difn_i = alpha_norm_i * mj * v_sig_norm *
+                                  (1.f - pi->vac_switch) *
+                                  (pi->m0 * rhoi - rhoi) * mod_G * mean_rho_inv;
 
   /* Only include diffusion for same-material particle pair */
   if (hydro_difn_include_pair(pi, pj)) {
@@ -714,9 +713,9 @@ __attribute__((always_inline)) INLINE static void runner_iact_nonsym_force(
                                (rhotilde_i - rhotilde_j) * mod_G * mean_rho_inv;
   }
 
-  /* Normalising term + diffusion must not move m0 away from from 1 */
+  /* Normalising term + diffusion must not move m0 away from 1 */
   if ((pi->m0 - 1.f) * drho_dt_norm_and_difn_i < 0.f) {
-    drho_dt_norm_and_difn_i *= 1.f - pi->force.vac_switch;
+    drho_dt_norm_and_difn_i *= pi->vac_switch;
   }
 
   /* Add normalising term and artificial diffusion to evolution of density */

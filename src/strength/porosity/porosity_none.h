@@ -78,11 +78,13 @@ strength_get_porosity_full(const struct part *restrict p,
  * @brief Computes the mechanical volumetric strain rate.
  *
  * @param p The particle of interest.
+ * @param s The strength state of the particle.
  * @param div_v The velocity divergence, from the evolved density.
  * @param mp The material parameters.
  */
 __attribute__((always_inline)) INLINE static void porosity_compute_rate(
-    struct part *restrict p, const float div_v, const struct mat_params *mp) {}
+    struct part *restrict p, const struct strength_state *s, const float div_v,
+    const struct mat_params *mp) {}
 
 /**
  * @brief Sets the values of additional particle porosity properties at a

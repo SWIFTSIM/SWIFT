@@ -59,9 +59,9 @@
 #define const_remix_norm_solid_factor 0.1f
 #define const_remix_slope_limiter_exp_denom 0.04f
 
-/* Maximum condition number of m2_bar before its inverse is regularised in
- * the poorly sampled directions */
-#define const_remix_m2_bar_max_condition_number 60.
+/* Maximum condition number of the moment matrices (m2_bar and L^-1) before
+ * their inverses are regularised in the poorly sampled directions */
+#define const_remix_max_condition_number 60.
 
 /* The viscosity that the particles are reset to after being hit by a
  * feedback event. This should be set to the same value as the
