@@ -31,7 +31,7 @@ The material's ID is set by a somewhat arbitrary base type ID
 planetary initial conditions, `WoMa  <https://github.com/srbonilla/WoMa>`_:
 
 + Ideal gas: ``0``
-    + Default (Set :math:`\gamma` using ``--with-adiabatic-index``, default 5/3): ``0``
+    + Default (Set :math:`\gamma` using ``EoS:planetary_idg_def_gamma``, or ``--with-adiabatic-index`` if not given, default 5/3): ``0``
 + Tillotson (Melosh, 2007): ``1``
     + Iron: ``100``
     + Granite: ``101``
@@ -85,6 +85,9 @@ Note that there is a typo in the sign of
 but the correct version was used in the actual derivation.
 
 The ideal gas uses the same equations detailed in :ref:`equation_of_state`.
+Its adiabatic index can be set with the optional ``planetary_idg_def_gamma:``
+parameter in the ``EoS`` section of the parameter file, which defaults to the
+value set at configure time with ``--with-adiabatic-index``.
 
 The data files for the tabulated EoS can be downloaded using
 the ``examples/Planetary/EoSTables/get_eos_tables.sh`` script.

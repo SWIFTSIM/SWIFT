@@ -882,7 +882,10 @@ __attribute__((always_inline)) INLINE static void eos_init(
 
   // Ideal gas
   if (parser_get_opt_param_int(params, "EoS:planetary_use_idg_def", 0)) {
-    set_idg_def(&e->all_idg[eos_unit_id_idg_def], eos_mat_id_idg_def);
+    const float idg_gamma = parser_get_opt_param_float(
+        params, "EoS:planetary_idg_def_gamma", hydro_gamma);
+    set_idg_def(&e->all_idg[eos_unit_id_idg_def], eos_mat_id_idg_def,
+                idg_gamma);
 
     sprintf(param_name, "EoS:idg_def_mat_params_file");
     parser_get_opt_param_string(params, param_name, mat_params_file, "NoFile");

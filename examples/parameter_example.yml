@@ -337,6 +337,7 @@ EoS:
   external_pressure:             0.         # External pressure added to the continuous barotropic equation of state (in internal units)
   # Select which planetary EoS material(s) to enable for use.
   planetary_use_idg_def:    0               # Default ideal gas, material ID 0
+  planetary_idg_def_gamma:  1.4             # (Optional) Adiabatic index of the default ideal gas (default: hydro_gamma, set by --with-adiabatic-index)
   planetary_use_Til_iron:       1           # Tillotson iron, material ID 100
   planetary_use_Til_granite:    1           # Tillotson granite, material ID 101
   planetary_use_Til_water:      0           # Tillotson water, material ID 102
