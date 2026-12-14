@@ -100,8 +100,8 @@ __attribute__((always_inline)) INLINE static float external_gravity_timestep(
   const double xyz[3] = {dx, dy, dz};
 
   /* Compute potential and forces at the current time */
-  const double pot = agama_evalPotential(potential->agama_potential, xyz,
-                                         time, deriv, deriv2);
+  const double pot =
+      agama_evalPotential(potential->agama_potential, xyz, time, deriv, deriv2);
 
   const float a_2 = g->a_grav[0] * g->a_grav[0] + g->a_grav[1] * g->a_grav[1] +
                     g->a_grav[2] * g->a_grav[2];
@@ -112,8 +112,7 @@ __attribute__((always_inline)) INLINE static float external_gravity_timestep(
   const float v_2 = max(vv_2, vp_2);
 
   float dt_orbit = FLT_MAX;
-  if (fabsf(a_2) > 0.f)
-    dt_orbit = potential->timestep_mult * sqrtf(v_2 / a_2);
+  if (fabsf(a_2) > 0.f) dt_orbit = potential->timestep_mult * sqrtf(v_2 / a_2);
 
   /* Background-variability bound: probe the gradient a short interval
    * `dt_probe` later and bound the step by the ratio of the local force
@@ -181,8 +180,8 @@ __attribute__((always_inline)) INLINE static void external_gravity_acceleration(
    * either, so a genuinely time-dependent AGAMA potential (a moving
    * LMC/SMC `center=`, a MW reflex `UniformAcceleration`, ...) is
    * evaluated at the right moment with no extra bookkeeping. */
-  const double pot = agama_evalPotential(potential->agama_potential, xyz,
-                                         time, deriv, deriv2);
+  const double pot =
+      agama_evalPotential(potential->agama_potential, xyz, time, deriv, deriv2);
 
   g->a_grav[0] -= deriv[0] / G_newton;
   g->a_grav[1] -= deriv[1] / G_newton;
@@ -231,8 +230,8 @@ external_gravity_get_potential_energy(
    * directly -- see e.g. point_mass's -G*M/r. agama_evalPotential() already
    * includes AGAMA's own G (set to match G_newton via agama.setUnits()), so
    * no further division/multiplication by G_newton is needed here. */
-  const double pot = agama_evalPotential(potential->agama_potential, xyz,
-                                         time, deriv, deriv2);
+  const double pot =
+      agama_evalPotential(potential->agama_potential, xyz, time, deriv, deriv2);
 
   return pot;
 }
@@ -286,7 +285,8 @@ static INLINE void potential_init_backend(
    * this run's actual UnitMass_in_cgs. */
   const double kpc_in_cgs = 3.0856775814913673e21;
   const double kms_in_cgs = 1.0e5;
-  const double unit_velocity_in_cgs = us->UnitLength_in_cgs / us->UnitTime_in_cgs;
+  const double unit_velocity_in_cgs =
+      us->UnitLength_in_cgs / us->UnitTime_in_cgs;
   if (fabs(us->UnitLength_in_cgs - kpc_in_cgs) / kpc_in_cgs > 1e-3 ||
       fabs(unit_velocity_in_cgs - kms_in_cgs) / kms_in_cgs > 1e-3)
     error(
