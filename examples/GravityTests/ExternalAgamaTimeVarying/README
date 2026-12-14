@@ -1,0 +1,231 @@
+# Context
+
+This example demonstrates a *time-dependent* external potential provided by the AGAMA library
+(https://agama.software/): a Milky Way with a moving Large Magellanic Cloud (LMC), built directly
+on AGAMA's own vendored worked example `py/example_lmc_mw_interaction.py` (E. Vasiliev). The LMC's
+orbit around the Milky Way is integrated under their mutual gravity plus Chandrasekhar dynamical
+friction, and the resulting trajectory is encoded in the AGAMA potential file via a moving `center=`
+and a `UniformAcceleration` component that corrects for the Milky Way's own reflex motion. A single,
+effectively massless tracer particle is then evolved through this potential and compared against an
+independent AGAMA orbit integration in the same, exactly time-dependent potential.
+
+Unlike the companion `ExternalAgama` example (a single static potential), this example exercises the
+AGAMA backend's actual time-dependence: `external_gravity_acceleration()` and
+`external_gravity_timestep()` (`src/potential/agama/potential.h`) pass the real simulation time
+through to `agama_evalPotential()`, rather than always evaluating at t=0. Getting that right also
+required two further fixes in the same backend (an undocumented `G=` units key AGAMA's C interface
+needs, and a `gravity_add_comoving_potential()` unit convention bug) -- see the comment block at the
+top of `build_mw_lmc_potential.py` and the diff of `potential.h` for the full story.
+
+The Milky Way model (bulge + disk + spherical halo) and the dynamical-friction prescription are not
+a free choice in this example: the Coulomb-logarithm calibration used for the friction term is tied
+to this specific Milky Way model, both taken unchanged from AGAMA's vendored example. Swapping in a
+different Milky Way model (e.g. `McMillan17.ini`) would need that calibration redone for the new
+model's density/velocity-dispersion profile.
+
+The Small Magellanic Cloud is deliberately not included: a physically consistent treatment would
+need it integrated under both Milky Way *and* LMC gravity (it is tidally bound to/perturbed by the
+LMC, not an independent Milky Way satellite), which is beyond the scope of this example.
+
+A gotcha worth recording for anyone extending this example: do NOT build the composite,
+time-dependent potential with `agama.Potential(...).export()`. That silently discards the
+time-dependence -- a `center=`-shifted component gets re-expanded into a plain static multipole
+snapshot, and a `UniformAcceleration` component's `file=` parameter is dropped entirely ("other
+parameters are not stored" -- AGAMA prints this, but it's easy to miss). `build_mw_lmc_potential.py`
+instead hand-assembles the `.ini` text directly, which is verified every time it runs to round-trip
+exactly against the in-memory potential it was built from.
+
+
+# How to run this example
+
+In a terminal at the root of the "swiftsim" directory, type:
+
+`./autogen.sh`
+
+Then, configure swift to take into account external potentials. Type:
+
+`./configure --with-agama=path_to_agama_directory --with-ext-potential=agama`
+
+where `path_to_agama_directory` is the AGAMA root directory that must contain `agama.so` and `agama.a`.
+See the "How to compile AGAMA" section below to check how to compile this library.
+
+Feel free to adapt other configuration parameters depending on your system. Then, build the code by typing:
+
+`make`
+
+Finally, to run this example, open a terminal in the present directory and type:
+
+`./run.sh`
+
+This builds the potential and tracer-particle initial conditions (if not already present), runs
+SWIFT, and plots the tracer orbit against the independent AGAMA reference (`orbit.png`). With the
+parameters in this directory, SWIFT's own integration matches the AGAMA reference to a maximum
+relative position error of a few $\times 10^{-4}$ over the full 2.5 Gyr run.
+
+Note that the potential file `mw_lmc_potential.ini`, the trajectory files `lmc_trajectory.txt` and
+`mw_reflex.txt`, the reference orbit `reference_orbit.txt`, and the IC `test_particle.hdf5` can all
+be (re-)created by running:
+
+`python3 build_mw_lmc_potential.py`
+
+
+# Worked example: starting an orbit 3 Gyr in the past
+
+`build_mw_lmc_potential.py` also accepts `--x/--y/--z` (position, kpc), optionally `--vx/--vy/--vz`
+(velocity, km/s), `--t0` (Gyr, relative to "today" = 0) and `--duration` (Gyr) to integrate *any*
+test-particle orbit through this same composite potential -- not just the shipped demo. This section
+walks through a case that comes up often: you know where an object should be *today*, but you want
+to start a simulation of it 3 Gyr in the past instead.
+
+**Why `time_begin` can't just be `0.0` for such a run.** The potential's time axis is absolute, not
+relative to your simulation: `t=0` means, specifically, "the LMC's observed present-day position,"
+because that is what `lmc_trajectory.txt`/`mw_reflex.txt` were tabulated against when
+`build_mw_lmc_potential.py` ran. SWIFT passes its own `time` straight into `agama_evalPotential()`
+with no remapping (see "Context" above), so if you set `TimeIntegration:time_begin: 0.0` for a
+particle whose phase-space coordinates were computed for 3 Gyr ago, SWIFT will correctly place the
+particle there but evaluate the LMC at *today's* position -- a background completely inconsistent
+with where that particle actually is. `time_begin` has to equal wherever your IC's phase-space state
+actually sits on the potential's own timeline, here `-3` Gyr, not a relabelled zero.
+
+**Step 1 -- find out where the particle was 3 Gyr ago** (pure Python/AGAMA, nothing is run in SWIFT
+yet). Starting from a circular-ish orbit at 70 kpc *today* and integrating backward:
+
+    python3 build_mw_lmc_potential.py --x 70 --y 0 --z 0 --t0 0.0 --duration -3.0 --ecc 0.5 \
+        --out-prefix back3gyr
+
+The *last* row of `back3gyr_orbit.txt` is the full phase-space state at t=-3 Gyr -- read it directly,
+no need to re-run anything to get it:
+
+    t=-3.068112   x=-69.221   y=19.397   z=-1.070   vx=-67.338   vy=-116.196   vz=25.570
+
+(`agama.orbit()` accepts a negative `--duration` to integrate backward; this was verified against an
+independent forward+backward round-trip test, which recovers the original state to ~1e-5 kpc / ~1e-4
+km/s -- effectively exact, since a test particle moving through this already-built, fixed
+time-dependent field has no dissipative term of its own, unlike the LMC's own orbit construction.)
+
+**Step 2 -- build the actual SWIFT-runnable IC**, starting from that -3 Gyr state (this *is* a normal
+forward run from SWIFT's point of view -- SWIFT's integrator always steps forward in its own clock,
+so "integrating backward" only ever happens in this Python pre-processing step):
+
+    python3 build_mw_lmc_potential.py --x -69.221087264 --y 19.396685642 --z -1.0697493835 \
+        --vx -67.338205696 --vy -116.19642877 --vz 25.569624572 \
+        --t0 -3.0 --duration 3.0 --out-prefix fwd_from_m3
+
+This writes `fwd_from_m3_particle.hdf5` with `Time = -3.068112` (printed by the script as
+`time_begin=-3.068112`), and `fwd_from_m3_orbit.txt`, the forward-time-ordered reference trajectory
+from -3 Gyr to today.
+
+**Step 3 -- the `params.yml` changes.** Only `TimeIntegration` and `InitialConditions:file_name`
+move from the shipped file; everything else (units, `AGAMAPotential`, `Gravity`) is unchanged:
+
+    TimeIntegration:
+      time_begin: -3.068112   # must match the IC's own time, not 0
+      time_end:    0.000000   # today
+
+    InitialConditions:
+      file_name:  fwd_from_m3_particle.hdf5
+
+Run it the normal way: `<path-to-swift> --external-gravity --threads=4 params.yml`. If everything is
+consistent, SWIFT's own forward integration from -3 Gyr should land back near `(70, 0, 0)` kpc at
+`t=0` -- the same round-trip check from Step 1, now carried through SWIFT's own leapfrog integrator.
+
+**Boosting your own (externally generated) satellite IC onto this orbit** works the same way, and
+does *not* need Step 2 at all -- the phase-space state printed in Step 1 is already the complete
+boost vector:
+
+    import numpy as np
+    row = np.loadtxt("back3gyr_orbit.txt")[-1]
+    t0, ic6 = row[0], row[1:]                      # t0 = -3.068112; ic6 = x,y,z,vx,vy,vz
+
+    pos = pos_rest + ic6[:3]                        # pos_rest, vel_rest: your tool's own
+    vel = vel_rest + ic6[3:]                        # IC, centred at rest at the origin
+
+Write `pos`/`vel`/`mass` into a SWIFT HDF5 IC (box-shifted, `PartType1/Coordinates,Velocities,
+Masses,ParticleIDs`), set `TimeIntegration:time_begin: -3.068112` to match, and run with
+`--self-gravity --external-gravity`.
+
+
+# Files
+
+- `build_mw_lmc_potential.py` -- run this first (needs the `agama` Python module). It builds
+  everything else in this directory:
+  - `mw_lmc_potential.ini` -- the composite AGAMA potential file loaded by
+    `AGAMAPotential:filename` in `params.yml`.
+  - `lmc_trajectory.txt` -- the LMC's moving centre (`t x y z vx vy vz`), integrated under mutual
+    MW-LMC gravity plus dynamical friction, from 4 Gyr in the past through "today" (t=0) to 2.5 Gyr
+    in the future.
+  - `mw_reflex.txt` -- the `(t, ax, ay, az)` reflex acceleration consumed by the `MW_reflex`
+    `UniformAcceleration` component (the actual second time-derivative of the MW's own computed
+    trajectory, not an approximation).
+  - `reference_orbit.txt` -- a reference test-particle orbit integrated directly in Python via
+    `agama.orbit()` in the *exact same* composite potential, for comparing against SWIFT's own
+    integration.
+  - `test_particle.hdf5` -- a single, effectively massless (1 Msun) tracer particle, with the same
+    initial condition used for `reference_orbit.txt`.
+
+  Run with no arguments, it reproduces the fixed D_START=70 kpc, ecc=0.5, "today forward" demo
+  above. It also accepts `--x/--y/--z` (and optionally `--vx/--vy/--vz`, `--t0`, `--duration`,
+  `--ecc`, `--out-prefix`) to integrate a different test-particle orbit -- forward or backward --
+  through the same potential on demand; see "Worked example" above and `--help`.
+- `params.yml` -- runs that one tracer particle through SWIFT in the composite potential, over the
+  same time span as `reference_orbit.txt`.
+- `plotorbit.py` -- compares the SWIFT run's snapshots against `reference_orbit.txt` and writes
+  `orbit.png`.
+- `run.sh` -- builds the potential/IC if missing, runs SWIFT, then plots.
+
+
+# Verifying SWIFT reproduces the AGAMA orbit
+
+`reference_orbit.txt` and the SWIFT snapshots (in `snap/`) both start from the same initial
+condition, in the same `mw_lmc_potential.ini`, evolved over the same time span -- they should trace
+out the same orbit (up to integration error). With the current build, SWIFT's own integration
+matches the independent AGAMA reference to a maximum relative position error of 3.2e-4 over the full
+2.5 Gyr run (see `orbit.png`, written by `plotorbit.py`).
+
+Further verification (a 20-orbit grid test, a self-gravitating satellite test, and a full write-up
+of the implementation) lives in the sibling `ExternalAgamaTimeVarying_dev/` directory, kept separate
+so this one stays a single, minimal, runnable example.
+
+
+# Physics caveats (please read before using this scientifically)
+
+This MW+LMC treatment is still a simplified, standard one, not a self-consistent N-body simulation:
+the MW is a rigid, non-deforming three-component model (its own structural response to the LMC is
+approximated purely as the frame-correction `UniformAcceleration`, not an evolving shape); the LMC is
+likewise a rigid, non-deforming profile that translates along its orbit; and the dynamical friction
+on the LMC uses a Chandrasekhar formula with a distance-dependent Coulomb logarithm, not a full
+N-body treatment. See the citations in `build_mw_lmc_potential.py` for exactly which
+astrometric/mass values these parameters come from.
+
+
+# Known limitation: timestep synchronization
+
+Because the potential's time-dependence lives inside AGAMA's own splines (there is no snapshot array
+on the SWIFT side to bracket), SWIFT cannot cheaply detect "the simulation clock ran past the end of
+the integrated LMC trajectory" -- AGAMA's splines will just extrapolate/clamp silently. Make sure
+`TimeIntegration:time_end` (and `time_begin`) stay within the trajectory span printed by
+`build_mw_lmc_potential.py` (currently [-4, +2.5] Gyr relative to "today"); `integrate_orbit()` itself
+raises a `ValueError` if you ask it for a span outside that range, but SWIFT's own `params.yml` is
+not checked against it automatically. `external_gravity_timestep()` does add a background-variability
+time-step bound (a finite-difference probe of the force a short interval ahead, controlled by the
+`AGAMAPotential:timestep_mult_bg` parameter) so that no particle's step can skip over a large chunk
+of the LMC's motion, but this only protects against *too-coarse sampling*, not against running
+outside the integrated range.
+
+
+# Python requirements
+
+Besides the packages of `examples/requirements.txt`, this example needs the python packages of AGAMA
+(see below), `h5py`, and `scipy`.
+
+
+# How to compile AGAMA
+
+1. clone AGAMA from the official repository
+2. use pip to compile and install it
+3. check that the folder where pip installed AGAMA contains: `agama.a`, `agama.so` and `agama/interface_c.h`
+```
+git clone https://github.com/GalacticDynamics-Oxford/Agama.git
+cd Agama
+pip install --no-build-isolation .
+```
