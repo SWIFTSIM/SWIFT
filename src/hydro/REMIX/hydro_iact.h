@@ -422,7 +422,9 @@ __attribute__((always_inline)) INLINE static void runner_iact_force(
   pj->force.v_sig = max(pj->force.v_sig, v_sig);
 
   /* Strength. */
-  hydro_runner_iact_force_strength(pi, pj, dx, Gi_linear, Gj_linear);
+  const float r_inv = r ? 1.0f / r : 0.0f;
+  hydro_runner_iact_force_strength(pi, pj, dx, Gi_linear, Gj_linear, G_mean,
+                                   r_inv);
 
   if ((pi->is_h_max) || (pj->is_h_max)) {
     /* Do not add diffusion or normalising terms if either particle has h=h_max
@@ -655,7 +657,8 @@ __attribute__((always_inline)) INLINE static void runner_iact_nonsym_force(
   pi->force.v_sig = max(pi->force.v_sig, v_sig);
 
   /* Strength. */
-  hydro_runner_iact_nonsym_force_strength(pi, pj, dx, Gi_linear);
+  const float r_inv = r ? 1.0f / r : 0.0f;
+  hydro_runner_iact_nonsym_force_strength(pi, pj, dx, Gi_linear, G_mean, r_inv);
 
   if ((pi->is_h_max) || (pj->is_h_max)) {
     /* Do not add diffusion or normalising terms if either particle has h=h_max

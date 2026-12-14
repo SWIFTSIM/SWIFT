@@ -108,13 +108,15 @@ hydro_runner_iact_nonsym_density_strength(struct part *restrict pi,
  * vj).
  * @param dv_dot_G_j Dot product of kernel gradient for second particle and (vi
  * - vj).
+ * @param G_mean Pair-mean kernel gradient.
+ * @param r_inv The inverse of the particle separation.
  */
 __attribute__((always_inline)) INLINE static void
 hydro_runner_iact_force_strength(struct part *restrict pi,
                                  struct part *restrict pj, const float dx[3],
                                  const float Gi[3], const float Gj[3],
-                                 const float dv_dot_G_i,
-                                 const float dv_dot_G_j) {
+                                 const float dv_dot_G_i, const float dv_dot_G_j,
+                                 const float G_mean[3], const float r_inv) {
 
   /* Add contribution to drho/dt. */
   pi->strength_data.drho_dt += pj->mass * dv_dot_G_i;
@@ -129,6 +131,8 @@ hydro_runner_iact_force_strength(struct part *restrict pi,
         pj->strength_data.dv_force_loop, pj->v, pi->v, Gj,
         pi->mass / pi->strength_data.rho_evol);
   }
+
+  acoustic_fluidisation_iact_force(pi, pj, G_mean, r_inv);
 }
 
 /**
@@ -140,12 +144,16 @@ hydro_runner_iact_force_strength(struct part *restrict pi,
  * @param Gi Kernel gradient for first particle.
  * @param dv_dot_G_i Dot product of kernel gradient for first particle and (vi -
  * vj).
+ * @param G_mean Pair-mean kernel gradient.
+ * @param r_inv The inverse of the particle separation.
  */
 __attribute__((always_inline)) INLINE static void
 hydro_runner_iact_nonsym_force_strength(struct part *restrict pi,
                                         const struct part *restrict pj,
                                         const float dx[3], const float Gi[3],
-                                        const float dv_dot_G_i) {
+                                        const float dv_dot_G_i,
+                                        const float G_mean[3],
+                                        const float r_inv) {
 
   /* Add contribution to drho/dt. */
   pi->strength_data.drho_dt += pj->mass * dv_dot_G_i;
@@ -156,6 +164,8 @@ hydro_runner_iact_nonsym_force_strength(struct part *restrict pi,
         pi->strength_data.dv_force_loop, pi->v, pj->v, Gi,
         pj->mass / pj->strength_data.rho_evol);
   }
+
+  acoustic_fluidisation_iact_nonsym_force(pi, pj, G_mean, r_inv);
 }
 
 #endif /* SWIFT_PLANETARY_STRENGTH_IACT_DEFAULT_H */

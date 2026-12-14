@@ -33,6 +33,7 @@
 #include "./strength/strength_state.h"
 
 // Strength models
+#include "./strength/strength_acoustic_fluidisation.h"
 #include "./strength/strength_artificial_stress.h"
 #include "./strength/strength_damage.h"
 #include "./strength/strength_porosity.h"

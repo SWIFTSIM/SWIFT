@@ -29,6 +29,7 @@
 #include "equation_of_state.h"
 #include "hydro_parameters.h"
 #include "math.h"
+#include "strength/acoustic_fluidisation/acoustic_fluidisation_data.h"
 #include "strength/damage/damage_data.h"
 #include "strength/porosity/porosity_data.h"
 #include "symmetric_matrix.h"
@@ -57,6 +58,11 @@ struct strength_xpart_data {
 #ifdef STRENGTH_POROSITY
   // Porosity state at the last full step
   struct strength_porosity porosity_full;
+#endif
+
+#ifdef STRENGTH_ACOUSTIC_FLUIDISATION_MELOSH
+  // Acoustic fluidisation state at the last full step
+  struct strength_acoustic_fluidisation acoustic_fluidisation_full;
 #endif
 };
 
@@ -120,6 +126,17 @@ struct strength_part_data {
 
   // Initial distension, from the ICs and constant
   float initial_distension;
+#endif
+
+#ifdef STRENGTH_ACOUSTIC_FLUIDISATION_MELOSH
+  // Acoustic fluidisation state
+  struct strength_acoustic_fluidisation acoustic_fluidisation;
+
+  // Rates of change of the acoustic fluidisation state
+  struct strength_acoustic_fluidisation_rates acoustic_fluidisation_rates;
+
+  // Initial specific acoustic energy, from the ICs
+  float initial_acoustic_energy;
 #endif
 
 #ifdef STRENGTH_DAMAGE_TENSILE_BENZ_ASPHAUG

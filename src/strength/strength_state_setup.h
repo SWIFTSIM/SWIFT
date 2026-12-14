@@ -74,6 +74,7 @@ __attribute__((always_inline)) INLINE static int strength_reverts_to_fluid(
  * @param u The specific internal energy.
  * @param damage The damage.
  * @param porosity The porosity.
+ * @param acoustic_fluidisation The acoustic fluidisation state.
  * @param deviatoric_stress_tensor The deviatoric stress tensor.
  * @param strain_rate_tensor The strain rate tensor.
  * @param phase The current phase of the particle.
@@ -85,6 +86,7 @@ __attribute__((always_inline)) INLINE static void strength_state_init(
     const float mass, const float density, const float u,
     const struct strength_damage damage,
     const struct strength_porosity porosity,
+    const struct strength_acoustic_fluidisation acoustic_fluidisation,
     const struct sym_matrix deviatoric_stress_tensor,
     const struct sym_matrix strain_rate_tensor, const enum mat_phase phase,
     const int is_h_max, const struct mat_params *mp) {
@@ -94,6 +96,7 @@ __attribute__((always_inline)) INLINE static void strength_state_init(
   s->mass = mass;
   s->density = density;
   s->porosity = porosity;
+  s->acoustic_fluidisation = acoustic_fluidisation;
   s->u = u;
   s->damage = damage;
   s->deviatoric_stress_tensor = deviatoric_stress_tensor;
@@ -466,6 +469,7 @@ strength_state_get_yield_stress(struct strength_state *s,
 
   if (!s->cache.yield_stress_computed) {
     s->cache.yield_stress = yield_compute_yield_stress(s, mp);
+    acoustic_fluidisation_apply_to_yield_stress(&s->cache.yield_stress, s, mp);
     s->cache.yield_stress_computed = true;
   }
   return s->cache.yield_stress;

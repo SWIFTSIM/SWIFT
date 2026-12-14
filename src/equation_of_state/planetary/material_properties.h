@@ -150,6 +150,14 @@ INLINE static void set_material_params_default(struct mat_params *mat_params) {
   mat_params->porosity_epsilon_alpha_Gamma_s0 = -1.f;
 #endif
 
+#if defined(STRENGTH_ACOUSTIC_FLUIDISATION_MELOSH)
+  mat_params->acoustic_fluidisation_lambda = -1.f;
+  mat_params->acoustic_fluidisation_Q = -1.f;
+  mat_params->acoustic_fluidisation_xi = -1.f;
+  mat_params->acoustic_fluidisation_e_s = -1.f;
+  mat_params->acoustic_fluidisation_psi = -1.f;
+#endif
+
 #if defined(STRENGTH_ARTIFICIAL_STRESS_BASIS_INDEPENDENT)
   mat_params->artif_stress_basis_independent_transition_factor = 5.f;
 #elif defined(STRENGTH_ARTIFICIAL_STRESS_CARTESIAN_COMPONENTS)
@@ -302,6 +310,36 @@ INLINE static void set_material_params_from_file(struct mat_params *mat_params,
   }
 #endif
 
+#if defined(STRENGTH_ACOUSTIC_FLUIDISATION_MELOSH)
+  // No e_v key: the volumetric source is dropped, since Rajšić et al. (2024)
+  // found it redundant once shear regeneration is included
+  if (parser_get_section_id(file_params, "AcousticFluidisationMelosh") >= 0) {
+    mat_params->acoustic_fluidisation_lambda = parser_get_param_float(
+        file_params, "AcousticFluidisationMelosh:lambda");
+    mat_params->acoustic_fluidisation_Q =
+        parser_get_param_float(file_params, "AcousticFluidisationMelosh:Q");
+    mat_params->acoustic_fluidisation_xi =
+        parser_get_param_float(file_params, "AcousticFluidisationMelosh:xi");
+    mat_params->acoustic_fluidisation_e_s =
+        parser_get_param_float(file_params, "AcousticFluidisationMelosh:e_s");
+    mat_params->acoustic_fluidisation_psi =
+        parser_get_param_float(file_params, "AcousticFluidisationMelosh:psi");
+    if (mat_params->acoustic_fluidisation_lambda <= 0.f)
+      error("%s: AcousticFluidisationMelosh:lambda must be > 0", param_file);
+    if (mat_params->acoustic_fluidisation_Q <= 0.f)
+      error("%s: AcousticFluidisationMelosh:Q must be > 0", param_file);
+    if (mat_params->acoustic_fluidisation_xi < 0.f)
+      error("%s: AcousticFluidisationMelosh:xi must be >= 0", param_file);
+    if (mat_params->acoustic_fluidisation_e_s < 0.f)
+      error("%s: AcousticFluidisationMelosh:e_s must be >= 0", param_file);
+    if (mat_params->acoustic_fluidisation_psi <= 0.f)
+      error("%s: AcousticFluidisationMelosh:psi must be > 0", param_file);
+    if (mat_params->yield_stress_collins_mu_d <= 0.f)
+      error("%s: AcousticFluidisationMelosh needs YieldStressCollins:mu_d > 0",
+            param_file);
+  }
+#endif
+
 #if defined(STRENGTH_ARTIFICIAL_STRESS_BASIS_INDEPENDENT)
   mat_params->artif_stress_basis_independent_transition_factor =
       parser_get_opt_param_float(
@@ -403,6 +441,24 @@ INLINE static void convert_units_material_params(struct mat_params *mat_params,
   // cgs to internal
   mat_params->porosity_epsilon_alpha_c_s0 /=
       units_cgs_conversion_factor(us, UNIT_CONV_SPEED);
+#endif
+
+#if defined(STRENGTH_ACOUSTIC_FLUIDISATION_MELOSH)
+  // SI to cgs
+  mat_params->acoustic_fluidisation_lambda *=
+      units_cgs_conversion_factor(&si, UNIT_CONV_LENGTH);
+  mat_params->acoustic_fluidisation_xi *=
+      units_cgs_conversion_factor(&si, UNIT_CONV_LENGTH) *
+      units_cgs_conversion_factor(&si, UNIT_CONV_LENGTH) /
+      units_cgs_conversion_factor(&si, UNIT_CONV_TIME);
+
+  // cgs to internal
+  mat_params->acoustic_fluidisation_lambda /=
+      units_cgs_conversion_factor(us, UNIT_CONV_LENGTH);
+  mat_params->acoustic_fluidisation_xi /=
+      units_cgs_conversion_factor(us, UNIT_CONV_LENGTH) *
+      units_cgs_conversion_factor(us, UNIT_CONV_LENGTH) /
+      units_cgs_conversion_factor(us, UNIT_CONV_TIME);
 #endif
 #endif /* MATERIAL_STRENGTH */
 }
@@ -613,9 +669,11 @@ INLINE static void set_material_params(struct mat_params *all_mat_params,
  *
  * @param sp The material strength parameters.
  * @param params The main parameter file.
+ * @param all_mat_params The parameters of all materials, already set.
  */
 INLINE static void set_strength_props(struct strength_props *sp,
-                                      struct swift_params *params) {
+                                      struct swift_params *params,
+                                      const struct mat_params *all_mat_params) {
 
   sp->damage_tensile_timestep_factor = parser_get_opt_param_float(
       params, "Strength:damage_tensile_timestep_factor", 0.1f);
@@ -627,6 +685,23 @@ INLINE static void set_strength_props(struct strength_props *sp,
     error("Strength:damage_tensile_timestep_factor must be > 0");
   if (sp->damage_shear_timestep_factor <= 0.f)
     error("Strength:damage_shear_timestep_factor must be > 0");
+
+#ifdef STRENGTH_ACOUSTIC_FLUIDISATION_MELOSH
+  sp->acoustic_fluidisation_timestep_factor = parser_get_opt_param_float(
+      params, "Strength:acoustic_fluidisation_timestep_factor", 0.1f);
+  if (sp->acoustic_fluidisation_timestep_factor <= 0.f)
+    error("Strength:acoustic_fluidisation_timestep_factor must be > 0");
+
+  /* The pair rate uses (D_i + D_j) / 2, so the time-step needs the largest D
+   * of any material with the model, not the particle's own */
+  sp->acoustic_fluidisation_D_max = 0.f;
+  for (int i = 0; i < eos_count_total; i++) {
+    if (all_mat_params[i].acoustic_fluidisation_lambda > 0.f)
+      sp->acoustic_fluidisation_D_max =
+          fmaxf(sp->acoustic_fluidisation_D_max,
+                0.25f * all_mat_params[i].acoustic_fluidisation_xi);
+  }
+#endif
 }
 #endif /* MATERIAL_STRENGTH */
 

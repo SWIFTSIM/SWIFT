@@ -137,11 +137,14 @@ hydro_runner_iact_nonsym_gradient_strength(struct part *restrict pi,
  * @param dx Comoving vector separating both particles (pi - pj).
  * @param Gi Kernel gradient for first particle.
  * @param Gj Kernel gradient for second particle.
+ * @param G_mean Pair-mean kernel gradient.
+ * @param r_inv The inverse of the particle separation.
  */
 __attribute__((always_inline)) INLINE static void
 hydro_runner_iact_force_strength(struct part *restrict pi,
                                  struct part *restrict pj, const float dx[3],
-                                 const float Gi[3], const float Gj[3]) {
+                                 const float Gi[3], const float Gj[3],
+                                 const float G_mean[3], const float r_inv) {
 
   /* Add contribution to dv/dr for interactions with strength. */
   /* NOTE: currently not linear exact at non-strength boundaries, since
@@ -154,6 +157,8 @@ hydro_runner_iact_force_strength(struct part *restrict pi,
                                                 pj->v, pi->v, Gj,
                                                 pi->mass / pi->rho_evol);
   }
+
+  acoustic_fluidisation_iact_force(pi, pj, G_mean, r_inv);
 }
 
 /**
@@ -163,11 +168,15 @@ hydro_runner_iact_force_strength(struct part *restrict pi,
  * @param pj Second particle.
  * @param dx Comoving vector separating both particles (pi - pj).
  * @param Gi Kernel gradient for first particle.
+ * @param G_mean Pair-mean kernel gradient.
+ * @param r_inv The inverse of the particle separation.
  */
 __attribute__((always_inline)) INLINE static void
 hydro_runner_iact_nonsym_force_strength(struct part *restrict pi,
                                         const struct part *restrict pj,
-                                        const float dx[3], const float Gi[3]) {
+                                        const float dx[3], const float Gi[3],
+                                        const float G_mean[3],
+                                        const float r_inv) {
 
   /* Add contribution to dv/dr for interactions with strength. */
   /* NOTE: currently not linear exact at non-strength boundaries, since
@@ -177,6 +186,8 @@ hydro_runner_iact_nonsym_force_strength(struct part *restrict pi,
                                                 pi->v, pj->v, Gi,
                                                 pj->mass / pj->rho_evol);
   }
+
+  acoustic_fluidisation_iact_nonsym_force(pi, pj, G_mean, r_inv);
 }
 
 #endif /* SWIFT_REMIX_STRENGTH_IACT_DEFAULT_H */

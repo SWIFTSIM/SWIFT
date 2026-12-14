@@ -99,13 +99,15 @@ hydro_runner_iact_nonsym_density_strength(struct part *restrict pi,
  * vj).
  * @param dv_dot_G_j Dot product of kernel gradient for second particle and (vi
  * - vj).
+ * @param G_mean Pair-mean kernel gradient.
+ * @param r_inv The inverse of the particle separation.
  */
 __attribute__((always_inline)) INLINE static void
 hydro_runner_iact_force_strength(struct part *restrict pi,
                                  struct part *restrict pj, const float dx[3],
                                  const float Gi[3], const float Gj[3],
-                                 const float dv_dot_G_i,
-                                 const float dv_dot_G_j) {}
+                                 const float dv_dot_G_i, const float dv_dot_G_j,
+                                 const float G_mean[3], const float r_inv) {}
 
 /**
  * @brief Extra strength force interaction between two particles (non-symmetric)
@@ -117,11 +119,15 @@ hydro_runner_iact_force_strength(struct part *restrict pi,
  * @param Gj Kernel gradient for second particle.
  * @param dv_dot_G_i Dot product of kernel gradient for first particle and (vi -
  * vj).
+ * @param G_mean Pair-mean kernel gradient.
+ * @param r_inv The inverse of the particle separation.
  */
 __attribute__((always_inline)) INLINE static void
 hydro_runner_iact_nonsym_force_strength(struct part *restrict pi,
                                         const struct part *restrict pj,
                                         const float dx[3], const float Gi[3],
-                                        const float dv_dot_G_i) {}
+                                        const float dv_dot_G_i,
+                                        const float G_mean[3],
+                                        const float r_inv) {}
 
 #endif /* SWIFT_PLANETARY_STRENGTH_IACT_NONE_H */

@@ -437,7 +437,8 @@ __attribute__((always_inline)) INLINE static void runner_iact_force(
   pi->force.v_sig = max(pi->force.v_sig, v_sig);
   pj->force.v_sig = max(pj->force.v_sig, v_sig);
 
-  hydro_runner_iact_force_strength(pi, pj, dx, Gi, Gj, dv_dot_G_i, dv_dot_G_j);
+  hydro_runner_iact_force_strength(pi, pj, dx, Gi, Gj, dv_dot_G_i, dv_dot_G_j,
+                                   G_mean, r_inv);
 
 #ifdef SWIFT_HYDRO_DENSITY_CHECKS
   pi->n_force += wi + wj;
@@ -595,7 +596,8 @@ __attribute__((always_inline)) INLINE static void runner_iact_nonsym_force(
   /* Update the signal velocity. */
   pi->force.v_sig = max(pi->force.v_sig, v_sig);
 
-  hydro_runner_iact_nonsym_force_strength(pi, pj, dx, Gi, dv_dot_G_i);
+  hydro_runner_iact_nonsym_force_strength(pi, pj, dx, Gi, dv_dot_G_i, G_mean,
+                                          r_inv);
 
 #ifdef SWIFT_HYDRO_DENSITY_CHECKS
   pi->n_force += wi + wj;

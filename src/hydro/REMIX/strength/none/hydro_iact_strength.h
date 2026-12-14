@@ -127,11 +127,14 @@ hydro_runner_iact_nonsym_gradient_strength(struct part *restrict pi,
  * @param dx Comoving vector separating both particles (pi - pj).
  * @param Gi Kernel gradient for first particle.
  * @param Gj Kernel gradient for second particle.
+ * @param G_mean Pair-mean kernel gradient.
+ * @param r_inv The inverse of the particle separation.
  */
 __attribute__((always_inline)) INLINE static void
 hydro_runner_iact_force_strength(struct part *restrict pi,
                                  struct part *restrict pj, const float dx[3],
-                                 const float Gi[3], const float Gj[3]) {}
+                                 const float Gi[3], const float Gj[3],
+                                 const float G_mean[3], const float r_inv) {}
 
 /**
  * @brief Extra strength force interaction between two particles (non-symmetric)
@@ -140,10 +143,14 @@ hydro_runner_iact_force_strength(struct part *restrict pi,
  * @param pj Second particle.
  * @param dx Comoving vector separating both particles (pi - pj).
  * @param Gi Kernel gradient for first particle.
+ * @param G_mean Pair-mean kernel gradient.
+ * @param r_inv The inverse of the particle separation.
  */
 __attribute__((always_inline)) INLINE static void
 hydro_runner_iact_nonsym_force_strength(struct part *restrict pi,
                                         const struct part *restrict pj,
-                                        const float dx[3], const float Gi[3]) {}
+                                        const float dx[3], const float Gi[3],
+                                        const float G_mean[3],
+                                        const float r_inv) {}
 
 #endif /* SWIFT_REMIX_STRENGTH_IACT_NONE_H */

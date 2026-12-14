@@ -680,6 +680,29 @@ if test "$with_strength_porosity" != "none"; then
    AC_DEFINE([STRENGTH_POROSITY], [1], [Any strength porosity])
 fi
 
+#  Strength: acoustic fluidisation
+AC_ARG_WITH([strength-acoustic-fluidisation],
+   [AS_HELP_STRING([--with-strength-acoustic-fluidisation=<method>],
+      [strength acoustic fluidisation @<:@none, melosh, default: none@:>@]
+   )],
+   [with_strength_acoustic_fluidisation="$withval"],
+   [with_strength_acoustic_fluidisation="none"]
+)
+case "$with_strength_acoustic_fluidisation" in
+   none)
+      AC_DEFINE([STRENGTH_ACOUSTIC_FLUIDISATION_NONE], [1], [No acoustic fluidisation])
+   ;;
+   melosh)
+      AC_DEFINE([STRENGTH_ACOUSTIC_FLUIDISATION_MELOSH], [1], [Melosh acoustic fluidisation])
+   ;;
+   *)
+      AC_MSG_ERROR([Unknown strength acoustic fluidisation: $with_strength_acoustic_fluidisation])
+   ;;
+esac
+if test "$with_strength_acoustic_fluidisation" != "none"; then
+   AC_DEFINE([STRENGTH_ACOUSTIC_FLUIDISATION], [1], [Any strength acoustic fluidisation])
+fi
+
 #  Strength: object IDs
 AC_ARG_ENABLE([strength-object-ids],
    [AS_HELP_STRING([--enable-strength-object-ids],
@@ -701,6 +724,7 @@ if test "$enable_material_strength" != "yes"; then
            "$with_strength_damage_tensile" != "none" -o \
            "$with_strength_damage_shear" != "none" -o \
            "$with_strength_porosity" != "none" -o \
+           "$with_strength_acoustic_fluidisation" != "none" -o \
            "$enable_strength_object_ids" = "yes"; then
       AC_MSG_ERROR([The strength options need --enable-material-strength])
    fi
@@ -714,6 +738,9 @@ fi
 if test "$with_strength_damage_shear" = "collins" -a "$with_strength_yield_stress" != "collins"; then
    AC_MSG_ERROR([--with-strength-damage-shear=collins needs --with-strength-yield-stress=collins])
 fi
+if test "$with_strength_acoustic_fluidisation" = "melosh" -a "$with_strength_yield_stress" != "collins"; then
+   AC_MSG_ERROR([--with-strength-acoustic-fluidisation=melosh needs --with-strength-yield-stress=collins])
+fi
 
 #  Strength: summary
 if test "$enable_material_strength" = "yes"; then
@@ -725,6 +752,7 @@ if test "$enable_material_strength" = "yes"; then
    Strength tensile damage     : $with_strength_damage_tensile
    Strength shear damage       : $with_strength_damage_shear
    Strength porosity           : $with_strength_porosity
+   Strength acoustic fluid.    : $with_strength_acoustic_fluidisation
    Strength object IDs         : $enable_strength_object_ids"
 else
    material_strength_summary="no"
@@ -2631,6 +2659,9 @@ esac
 
 if test "$with_strength_porosity" != "none" -a "$with_hydro" != "remix" -a "$with_hydro" != "planetary"; then
    AC_MSG_ERROR([--with-strength-porosity needs --with-hydro=remix or --with-hydro=planetary])
+fi
+if test "$with_strength_acoustic_fluidisation" != "none" -a "$with_hydro" != "remix" -a "$with_hydro" != "planetary"; then
+   AC_MSG_ERROR([--with-strength-acoustic-fluidisation needs --with-hydro=remix or --with-hydro=planetary])
 fi
 
 # SPMHD scheme.

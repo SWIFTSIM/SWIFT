@@ -60,6 +60,14 @@ INLINE static void hydro_read_particles_strength(struct part *parts,
       strength_data.initial_distension, default_initial_distension);
   *num_fields += 1;
 #endif
+#ifdef STRENGTH_ACOUSTIC_FLUIDISATION_MELOSH
+  const float default_initial_acoustic_energy = 0.f;
+  list[*num_fields] = io_make_input_field_default(
+      "AcousticEnergies", FLOAT, 1, OPTIONAL, UNIT_CONV_ENERGY_PER_UNIT_MASS,
+      parts, strength_data.initial_acoustic_energy,
+      default_initial_acoustic_energy);
+  *num_fields += 1;
+#endif
 #ifdef STRENGTH_DAMAGE_TENSILE_BENZ_ASPHAUG
   list[*num_fields] =
       io_make_input_field("NumFlaws", INT, 1, COMPULSORY, UNIT_CONV_NO_UNITS,
@@ -158,6 +166,14 @@ INLINE static void hydro_write_particles_strength(const struct part *parts,
       strength_data.porosity.vol_strain,
       "Volumetric strains of the particles due to mechanical compression");
   *num_fields += 2;
+#endif
+#ifdef STRENGTH_ACOUSTIC_FLUIDISATION_MELOSH
+  list[*num_fields] = io_make_output_field(
+      "AcousticEnergies", FLOAT, 1, UNIT_CONV_ENERGY_PER_UNIT_MASS,
+      -3.f * hydro_gamma_minus_one, parts,
+      strength_data.acoustic_fluidisation.E,
+      "Specific acoustic (vibrational) energies of the particles");
+  *num_fields += 1;
 #endif
 #ifdef STRENGTH_OBJECT_IDS
   list[*num_fields] =

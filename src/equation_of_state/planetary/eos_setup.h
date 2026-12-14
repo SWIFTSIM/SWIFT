@@ -334,6 +334,14 @@ struct mat_params {
   float porosity_epsilon_alpha_Gamma_s0;
 #endif
 
+#if defined(STRENGTH_ACOUSTIC_FLUIDISATION_MELOSH)
+  float acoustic_fluidisation_lambda;
+  float acoustic_fluidisation_Q;
+  float acoustic_fluidisation_xi;
+  float acoustic_fluidisation_e_s;
+  float acoustic_fluidisation_psi;
+#endif
+
 #if defined(STRENGTH_ARTIFICIAL_STRESS_BASIS_INDEPENDENT)
   float artif_stress_basis_independent_transition_factor;
 #elif defined(STRENGTH_ARTIFICIAL_STRESS_CARTESIAN_COMPONENTS)
@@ -358,6 +366,15 @@ struct strength_props {
 
   /*! Target smoothing length in units of the mean inter-particle separation */
   float eta_neighbours;
+
+#ifdef STRENGTH_ACOUSTIC_FLUIDISATION_MELOSH
+  /*! Time-step factor for acoustic fluidisation */
+  float acoustic_fluidisation_timestep_factor;
+
+  /*! Largest acoustic energy diffusivity, xi / 4, over the materials with
+   * acoustic fluidisation */
+  float acoustic_fluidisation_D_max;
+#endif
 };
 #endif /* MATERIAL_STRENGTH */
 
