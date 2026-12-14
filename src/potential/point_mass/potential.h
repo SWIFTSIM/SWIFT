@@ -26,6 +26,7 @@
 /* Some standard headers. */
 #include <float.h>
 #include <math.h>
+#include <string.h>
 
 /* Local includes. */
 #include "error.h"
@@ -49,6 +50,9 @@ struct external_potential {
 
   /*! Time-step condition pre-factor */
   float timestep_mult;
+
+  /*! Axis (0, 1, 2) along which the potential acts alone, or -1 for all */
+  int single_axis;
 };
 
 /**
@@ -67,6 +71,20 @@ __attribute__((always_inline)) INLINE static float external_gravity_timestep(
     const struct gpart *restrict g) {
 
   const float G_newton = phys_const->const_newton_G;
+
+  /* Single axis case */
+  if (potential->single_axis >= 0) {
+    const int i = potential->single_axis;
+    const float d = g->x[i] - potential->x[i];
+    const float dinv = 1.f / fabsf(d);
+    const float dota =
+        2.f * G_newton * potential->mass * dinv * dinv * dinv * g->v_full[i];
+    if (fabsf(dota) > 0.f)
+      return potential->timestep_mult * fabsf(g->a_grav[i] / dota);
+    else
+      return FLT_MAX;
+  }
+
   const float dx = g->x[0] - potential->x[0];
   const float dy = g->x[1] - potential->x[1];
   const float dz = g->x[2] - potential->x[2];
@@ -110,6 +128,16 @@ __attribute__((always_inline)) INLINE static void external_gravity_acceleration(
     double time, const struct external_potential *restrict potential,
     const struct phys_const *restrict phys_const, struct gpart *restrict g) {
 
+  /* Single axis case */
+  if (potential->single_axis >= 0) {
+    const int i = potential->single_axis;
+    const float d = g->x[i] - potential->x[i];
+    const float dinv = 1.f / fabsf(d);
+    g->a_grav[i] += -potential->mass * d * dinv * dinv * dinv;
+    gravity_add_comoving_potential(g, -potential->mass * dinv);
+    return;
+  }
+
   const float dx = g->x[0] - potential->x[0];
   const float dy = g->x[1] - potential->x[1];
   const float dz = g->x[2] - potential->x[2];
@@ -135,6 +163,13 @@ __attribute__((always_inline)) INLINE static float
 external_gravity_get_potential_energy(
     double time, const struct external_potential *potential,
     const struct phys_const *const phys_const, const struct gpart *g) {
+
+  /* Single axis case */
+  if (potential->single_axis >= 0) {
+    const int i = potential->single_axis;
+    const float d = g->x[i] - potential->x[i];
+    return -phys_const->const_newton_G * potential->mass / fabsf(d);
+  }
 
   const float dx = g->x[0] - potential->x[0];
   const float dy = g->x[1] - potential->x[1];
@@ -177,6 +212,22 @@ static INLINE void potential_init_backend(
       parser_get_param_double(parameter_file, "PointMassPotential:mass");
   potential->timestep_mult = parser_get_opt_param_float(
       parameter_file, "PointMassPotential:timestep_mult", FLT_MAX);
+
+  /* Optionally only use the separation along one axis */
+  char axis[PARSER_MAX_LINE_SIZE];
+  parser_get_opt_param_string(parameter_file, "PointMassPotential:single_axis",
+                              axis, "none");
+  if (strcmp(axis, "none") == 0)
+    potential->single_axis = -1;
+  else if (strcmp(axis, "x") == 0)
+    potential->single_axis = 0;
+  else if (strcmp(axis, "y") == 0)
+    potential->single_axis = 1;
+  else if (strcmp(axis, "z") == 0)
+    potential->single_axis = 2;
+  else
+    error("PointMassPotential:single_axis must be none, x, y or z, not %s",
+          axis);
 }
 
 /**
@@ -189,9 +240,9 @@ static INLINE void potential_print_backend(
 
   message(
       "External potential is 'Point mass' with properties (x,y,z) = (%e, %e, "
-      "%e), M = %e timestep multiplier = %e.",
+      "%e), M = %e timestep multiplier = %e single axis = %d.",
       potential->x[0], potential->x[1], potential->x[2], potential->mass,
-      potential->timestep_mult);
+      potential->timestep_mult, potential->single_axis);
 }
 
 #endif /* SWIFT_POTENTIAL_POINT_MASS_H */

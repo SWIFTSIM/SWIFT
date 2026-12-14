@@ -78,6 +78,11 @@ The parameters of the model are:
       useabspos:                   1  # Use absolute positions (0 for relative to centre)
       mass:                 5.972e24  # Mass of the point (internal units)
       timestep_mult:             0.1  # (Optional) The dimensionless constant C in the time-step condition
+      single_axis:              none  # (Optional) none, x, y or z
+
+Setting ``single_axis`` to ``x``, ``y`` or ``z`` uses only that component of
+:math:`\vec{r}`, so the potential acts only along that axis and depends only on
+the separation along it, e.g. :math:`a_z = -G_{\rm N}m\,(z - p_z)/|z - p_z|^3`.
 	  
 4. Plummer potential (``point-mass-softened``)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

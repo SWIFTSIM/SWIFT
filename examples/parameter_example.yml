@@ -484,6 +484,7 @@ PointMassPotential:
   mass:            1e10                # mass of external point mass (internal units)
   timestep_mult:   0.03                # Dimensionless pre-factor for the time-step condition
   softening:       0.05                # For point-mass-softened option
+  single_axis:     none                # (Optional) none, x, y or z: only use the separation along this axis (point-mass option)
 
 # Isothermal potential parameters
 IsothermalPotential:
