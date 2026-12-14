@@ -53,7 +53,7 @@ for simulations that use a single, ideal gas EoS, setting all MaterialIDs to
 .. code-block:: yaml
 
   EoS:
-      planetary_use_idg_def:    1
+      planetary_use_idg_0:      1
 
 in the parameter file are the only EoS-related additions needed compared with
 other non-Planetary hydro schemes. Note also that since densities are evolved in

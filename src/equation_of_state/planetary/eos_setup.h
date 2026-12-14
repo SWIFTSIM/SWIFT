@@ -63,14 +63,6 @@ enum eos_planetary_type_id {
  */
 enum eos_planetary_unit_id {
 
-  /* Ideal gas */
-
-  /*! Default
-   * (adiabatic index set at configure time by --with-adiabatic-index, default
-   *  value is γ=5/3)
-   */
-  eos_unit_id_idg_def = 0,
-
   /* Tillotson */
 
   /*! Tillotson iron */
@@ -141,14 +133,6 @@ enum eos_planetary_unit_id {
  * @brief Material IDs (combined type and unit) for the planetary EoS.
  */
 enum eos_planetary_material_id {
-
-  /* Ideal gas */
-
-  /*! Default
-   * (adiabatic index set at configure time by --with-adiabatic-index, default
-   *  value is γ=5/3)
-   */
-  eos_mat_id_idg_def = eos_type_idg * eos_type_factor + eos_unit_id_idg_def,
 
   /* Tillotson */
 
@@ -374,7 +358,7 @@ struct strength_flaws {
  * @brief Count the number of materials of each EoS type.
  */
 enum eos_type_count {
-  eos_count_idg = 1,
+  eos_count_idg = 10,
   eos_count_Til = 5,
   eos_count_Til_custom = 10,
   eos_count_HM80 = 3,

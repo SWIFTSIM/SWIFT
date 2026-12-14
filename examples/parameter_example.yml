@@ -336,8 +336,10 @@ EoS:
   barotropic_core_density:       1e-13      # Core density (in internal units)
   external_pressure:             0.         # External pressure added to the continuous barotropic equation of state (in internal units)
   # Select which planetary EoS material(s) to enable for use.
-  planetary_use_idg_def:    0               # Default ideal gas, material ID 0
-  planetary_idg_def_gamma:  1.4             # (Optional) Adiabatic index of the default ideal gas (default: hydro_gamma, set by --with-adiabatic-index)
+  planetary_use_idg_0:      0               # Ideal gas, material IDs [0-9]
+  planetary_use_idg_1:      0
+  planetary_idg_0_gamma:    1.4             # (Optional) Adiabatic index of ideal gas i (default: hydro_gamma, set by --with-adiabatic-index)
+  planetary_idg_1_gamma:    1.29
   planetary_use_Til_iron:       1           # Tillotson iron, material ID 100
   planetary_use_Til_granite:    1           # Tillotson granite, material ID 101
   planetary_use_Til_water:      0           # Tillotson water, material ID 102
@@ -423,7 +425,7 @@ EoS:
   planetary_custom_8_table_file:    ./EoSTables/custom_8.txt
   planetary_custom_9_table_file:    ./EoSTables/custom_9.txt
   # Material parameter file paths, e.g. for strength or physical viscosity parameters.
-  idg_def_mat_params_file:      ./EoSTables/idg_def_mat_params.yml
+  idg_0_mat_params_file:        ./EoSTables/idg_0_mat_params.yml
   Til_iron_mat_params_file:     ./EoSTables/Til_iron_mat_params.yml
   Til_granite_mat_params_file:  ./EoSTables/Til_granite_mat_params.yml
   Til_water_mat_params_file:    ./EoSTables/Til_water_mat_params.yml

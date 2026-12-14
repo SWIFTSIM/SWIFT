@@ -44,9 +44,9 @@ struct idg_params {
 };
 
 // Parameter values for each material
-INLINE static void set_idg_def(struct idg_params *idg,
-                               enum eos_planetary_material_id mat_id,
-                               const float gamma) {
+INLINE static void set_idg(struct idg_params *idg,
+                           enum eos_planetary_material_id mat_id,
+                           const float gamma) {
   idg->mat_id = mat_id;
   if (gamma <= 1.f) error("Ideal gas gamma must be > 1, got %g", gamma);
   idg->gamma = gamma;

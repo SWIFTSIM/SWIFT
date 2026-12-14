@@ -135,7 +135,7 @@ static void add_parts(struct cell *c, const int count, const double (*x)[3],
     hydro_set_init_internal_energy(p, 1.f);
 #endif
 #if defined(PLANETARY_SPH) || defined(REMIX_SPH)
-    set_idg_def(&eos.all_idg[0], 0, hydro_gamma);
+    set_idg(&eos.all_idg[0], 0, hydro_gamma);
     p->mat_id = 0;
 #endif
     hydro_first_init_part(p, &c->hydro.xparts[i]);

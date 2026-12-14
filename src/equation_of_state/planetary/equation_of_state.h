@@ -881,16 +881,22 @@ __attribute__((always_inline)) INLINE static void eos_init(
   char param_name[PARSER_MAX_LINE_SIZE];
 
   // Ideal gas
-  if (parser_get_opt_param_int(params, "EoS:planetary_use_idg_def", 0)) {
-    const float idg_gamma = parser_get_opt_param_float(
-        params, "EoS:planetary_idg_def_gamma", hydro_gamma);
-    set_idg_def(&e->all_idg[eos_unit_id_idg_def], eos_mat_id_idg_def,
-                idg_gamma);
+  for (int i_idg = 0; i_idg < eos_count_idg; i_idg++) {
+    sprintf(param_name, "EoS:planetary_use_idg_%d", i_idg);
+    if (parser_get_opt_param_int(params, param_name, 0)) {
+      int mat_id = eos_type_idg * eos_type_factor + i_idg;
 
-    sprintf(param_name, "EoS:idg_def_mat_params_file");
-    parser_get_opt_param_string(params, param_name, mat_params_file, "NoFile");
-    set_material_params(e->all_mat_params, eos_mat_id_idg_def, mat_params_file,
-                        us);
+      sprintf(param_name, "EoS:planetary_idg_%d_gamma", i_idg);
+      const float gamma =
+          parser_get_opt_param_float(params, param_name, hydro_gamma);
+      set_idg(&e->all_idg[i_idg], (enum eos_planetary_material_id)mat_id,
+              gamma);
+
+      sprintf(param_name, "EoS:idg_%d_mat_params_file", i_idg);
+      parser_get_opt_param_string(params, param_name, mat_params_file,
+                                  "NoFile");
+      set_material_params(e->all_mat_params, mat_id, mat_params_file, us);
+    }
   }
 
   // Tillotson

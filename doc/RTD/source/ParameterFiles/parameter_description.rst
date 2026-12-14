@@ -1276,7 +1276,7 @@ parameter sets the thermal energy per unit mass.
      barotropic_vacuum_sound_speed: 2e4        # Vacuum sound speed in the case of the barotropic equation of state (in internal units).
      barotropic_core_density:       1e-13      # Core density in the case of the barotropic equation of state (in internal units).
      # Select which planetary EoS material(s) to enable for use.
-     planetary_use_idg_def:    0               # Default ideal gas, material ID 0
+     planetary_use_idg_0:      0               # Ideal gas, material ID 0
      planetary_use_Til_iron:       1           # Tillotson iron, material ID 100
      planetary_use_Til_granite:    1           # Tillotson granite, material ID 101
      planetary_use_Til_water:      0           # Tillotson water, material ID 102
