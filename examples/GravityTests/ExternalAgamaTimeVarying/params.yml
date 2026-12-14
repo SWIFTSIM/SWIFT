@@ -1,0 +1,54 @@
+# Single massless tracer particle orbiting in the time-dependent MW + LMC
+# AGAMA potential (see build_mw_lmc_potential.py and the README in this
+# directory). Internal units match AGAMA's own vendored example's
+# convention: Msun (not 1e10 Msun), kpc, km/s.
+InternalUnitSystem:
+  UnitMass_in_cgs:     1.98848e33   # 1 Msun
+  UnitLength_in_cgs:   3.08567758e21 # kpc
+  UnitVelocity_in_cgs: 1e5           # km/s
+  UnitCurrent_in_cgs:  1             # Amperes
+  UnitTemp_in_cgs:     1             # Kelvin
+
+# Parameters governing the time integration. "today" sits at t=0 (the AGAMA
+# ICs' present-day LMC phase space); time_end = T_FWD_GYR from
+# build_mw_lmc_potential.py (2.5 Gyr, expressed in internal units of
+# kpc/(km/s) -- see GYR_IN_TIMEUNIT in that script).
+TimeIntegration:
+  time_begin: 0.
+  time_end:   2.556760
+  dt_min:     1e-7
+  dt_max:     1e-2
+
+# Parameters governing the snapshots
+Snapshots:
+  subdir:              snap
+  basename:            snapshot
+  time_first:          0.
+  delta_time:          0.02556760   # ~100 snapshots over the run
+
+# Parameters governing the conserved quantities statistics
+Statistics:
+  delta_time:          1e-2
+
+# Parameters related to the initial conditions
+InitialConditions:
+  file_name:  test_particle.hdf5
+  periodic:   0
+  shift:      [0., 0., 0.]   # IC already includes the +300 kpc box-centre shift
+
+# External potential parameters -- see src/potential/agama/potential.h
+AGAMAPotential:
+  filename:            mw_lmc_potential.ini
+  position:            [300., 300., 300.]  # must match the IC's box-centre shift
+  timestep_mult:       0.01
+  timestep_mult_bg:    0.05   # background-variability time-step criterion pre-factor
+
+# Parameters for the self-gravity scheme (irrelevant here: the single
+# tracer particle has a negligible 1 Msun mass, so mutual self-gravity is
+# not actually exercised, but SWIFT's gravity pipeline still needs these)
+Gravity:
+  eta:                           0.01
+  MAC:                           geometric
+  epsilon_fmm:                   0.001
+  theta_cr:                      0.7
+  max_physical_DM_softening:     0.1
