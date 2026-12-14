@@ -1,0 +1,41 @@
+# Material parameters -- Tillotson granite, with the granite strength of Rajsic et al. (2024, Table S1) and the Melosh model of acoustic fluidisation
+
+# General properties
+Material:
+    state_type:      1          # Base phase state: fluid=0, solid=1, variable=2
+    shear_mod:       8.3e9      # Shear modulus (Pa): Poisson ratio 0.3 (Rajsic Table S1) with the Tillotson bulk modulus A = 1.8e10 Pa
+    bulk_mod:        0          # Bulk modulus (Pa)
+    T_melt_scheme:   1          # Melting temperature scheme: none=0, constant=1
+    T_melt_constant: 1673       # Melting temperature (K), Rajsic Table S1 (zero-pressure value; their Simon pressure dependence is not available here)
+    rho_0_scheme:    2          # Reference density scheme: none=0, constant=1, from_eos=2
+    rho_0_constant:  2680       # Reference density for the constant scheme (kg m^-3)
+    P_min_scheme:    1          # Minimum pressure scheme: none=0, constant=1, yield_envelope=2
+    P_min_constant:  -1.0e9
+
+# Specific material-strength schemes
+ArtificialStressBasisIndependent:
+    transition_factor: 5
+
+YieldStressCollins:
+    Y_0i:           1e7         # Intact cohesion (Pa)
+    Y_Mi:           2.5e9       # Intact limiting strength (Pa)
+    mu_i:           2.0         # Intact friction coefficient
+    Y_0d:           1e4         # Damaged cohesion (Pa)
+    Y_Md:           2.5e9       # Damaged limiting strength (Pa)
+    mu_d:           0.6         # Damaged friction coefficient
+
+YieldStressWeakeningThermalTanhMelt:
+    xi:             1.2
+
+DamageShearCollins:
+    brittle_to_ductile_pressure:    2.93e9   # Where Y_d = Y_i (Collins et al. 2004, App. A), for these strength values
+    brittle_to_plastic_pressure:    3.76e9   # Where p = 2 Y_i (Goetze criterion; Collins et al. 2004, App. A)
+    plastic_strain_at_failure:      [0.01, 0.05, 0.1, 0.6]   # As in iSALE (manual Eqs. 4.81-4.83), to match Rajsic et al.: at zero pressure, the two transition pressures, and twice the brittle--plastic pressure
+
+# Melosh model of acoustic fluidisation (Rajsic et al. 2024, Earth case)
+AcousticFluidisationMelosh:
+    lambda:         144.0       # Vibrational wavelength, 0.2 a (m)
+    Q:              50.0        # Dissipation quality factor
+    xi:             1.0e3       # Scattering diffusivity (m^2 s^-1)
+    e_s:            0.025       # Shear regeneration efficiency
+    psi:            10.0        # Dimensionless viscosity parameter

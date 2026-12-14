@@ -1,0 +1,57 @@
+# Define the system of units to use internally.
+InternalUnitSystem:
+  UnitMass_in_cgs:     1000   # Grams
+  UnitLength_in_cgs:   100    # Centimeters
+  UnitVelocity_in_cgs: 100    # Centimeters per second
+  UnitCurrent_in_cgs:  1      # Amperes
+  UnitTemp_in_cgs:     1      # Kelvin
+
+# Parameters governing the time integration
+TimeIntegration:
+  time_begin: 0.     # The starting time of the simulation (in internal units).
+  time_end:   300.   # The end time of the simulation (in internal units).
+  dt_min:     1e-8   # The minimal time-step size of the simulation (in internal units).
+  dt_max:     0.1    # The maximal time-step size of the simulation (in internal units).
+
+# Parameters governing the snapshots
+Snapshots:
+  basename:            impact           # Common part of the name of output files
+  time_first:          0.               # Time of the first output (in internal units)
+  delta_time:          2.               # Time difference between consecutive outputs (in internal units)
+  compression:         1
+
+# Parameters governing the conserved quantities statistics
+Statistics:
+  delta_time:          10.      # Time between statistics output
+
+# Parameters for the hydrodynamics scheme
+SPH:
+  resolution_eta:        1.487   # Target smoothing length in units of the mean inter-particle separation (1.2348 == 48Ngbs with the cubic spline kernel).
+  CFL_condition:         0.1     # Courant-Friedrich-Levy condition for time integration.
+  h_max:                 1e4     # Maximal allowed smoothing length (in internal units).
+
+# Parameters related to the initial conditions
+InitialConditions:
+  file_name:  ./impact.hdf5      # The file to read
+  periodic:   0
+  cleanup_smoothing_lengths: 1
+
+Scheduler:
+    max_top_level_cells:      50          # Maximal number of top-level cells in any dimension.
+
+EoS:
+    planetary_use_Til_granite:    1
+    Til_granite_mat_params_file: ./Til_granite_mat_params.yml
+
+BoundaryParticles:
+    boundary_particle_max_id:        0     # Set by run.sh from the initial conditions.
+    enable_fixed_position:           1     # Whether or not boundary particles are fixed in place.
+
+# Parameters related to material strength
+Strength:
+    damage_shear_timestep_factor:   0.1    # Maximum growth in shear damage per time-step (only used with shear damage).
+    acoustic_fluidisation_timestep_factor:   0.1    # Fraction of the dissipation and scattering times allowed per time-step (only used with acoustic fluidisation).
+
+# Surface gravity of the Earth
+ConstantPotential:
+    g_cgs:           [0., 0., -981.]       # Acceleration vector applied to all the particles (in cgs units, i.e. cm/s^2)
