@@ -80,8 +80,8 @@ runner_hii_candidate_outcome(const int deterministic, const double budget,
   if (cost <= budget) return hii_candidate_claimed;
   if (deterministic) return hii_candidate_claimed;
 
-  const float proba = budget / cost;
-  if (random_number <= proba) return hii_candidate_claimed;
+  const float probability = budget / cost;
+  if (random_number <= probability) return hii_candidate_claimed;
 
   return hii_candidate_front;
 }
