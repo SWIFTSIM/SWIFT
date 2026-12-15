@@ -742,6 +742,61 @@ static double radiation_table_conversion_factor(
 }
 
 /**
+ * @brief Read the "Integrated_<dataset name>" companion of a Data/Radiation
+ * dataset. The values stay in linear space.
+ *
+ * @param group_id Open HDF5 "Data/Radiation" group id.
+ * @param dataset_name Name of the raw dataset.
+ * @param count Number of values.
+ * @param conversion_factor Conversion of the raw dataset. "per Msun" is a fixed
+ * physical mass, so it applies unchanged.
+ * @param extra_scaling Extra scaling of the raw dataset.
+ * @param expected_units Units of the raw dataset.
+ * @return The values, to be freed by the caller.
+ */
+static float *radiation_read_integrated_array(hid_t group_id,
+                                              const char *dataset_name,
+                                              const hsize_t count,
+                                              const double conversion_factor,
+                                              const double extra_scaling,
+                                              const char *expected_units) {
+
+  char integrated_dataset_name[64];
+  int written =
+      snprintf(integrated_dataset_name, sizeof(integrated_dataset_name),
+               "Integrated_%s", dataset_name);
+  if (written < 0 || (size_t)written >= sizeof(integrated_dataset_name))
+    error("Dataset name 'Integrated_%s' does not fit in the buffer.",
+          dataset_name);
+
+  const htri_t integrated_exists =
+      H5Lexists(group_id, integrated_dataset_name, H5P_DEFAULT);
+  if (integrated_exists <= 0) {
+    error(
+        "This Data/Radiation group has no '%s' dataset. This table was "
+        "generated before pychem added the precomputed IMF-integrated "
+        "datasets and needs regenerating: run pychem's "
+        "pychem_generate_hdf5_parameters on this table's own chimieparam "
+        "file, then point GEARFeedback:yields_table (or "
+        "yields_table_first_stars, for the PopIII model) at the "
+        "regenerated file.",
+        integrated_dataset_name);
+  }
+
+  char integrated_expected_units[32];
+  written =
+      snprintf(integrated_expected_units, sizeof(integrated_expected_units),
+               "%s/Msun", expected_units);
+  if (written < 0 || (size_t)written >= sizeof(integrated_expected_units))
+    error("Units string '%s/Msun' does not fit in the buffer.", expected_units);
+
+  /* NULL: the integral stays in linear space. */
+  return radiation_read_cgs_array(group_id, integrated_dataset_name, count,
+                                  conversion_factor, extra_scaling,
+                                  integrated_expected_units, NULL);
+}
+
+/**
  * @brief Build the raw and IMF-integrated interpolation tables of one
  * Data/Radiation quantity, for a 1D or 2D table.
  *
@@ -842,40 +897,9 @@ static void radiation_build_tables(
     }
 
     /* integrated_2d is read from the precomputed integral, see above. */
-    char integrated_dataset_name[64];
-    int written =
-        snprintf(integrated_dataset_name, sizeof(integrated_dataset_name),
-                 "Integrated_%s", dataset_name);
-    if (written < 0 || (size_t)written >= sizeof(integrated_dataset_name))
-      error("Dataset name 'Integrated_%s' does not fit in the buffer.",
-            dataset_name);
-
-    const htri_t integrated_exists =
-        H5Lexists(group_id, integrated_dataset_name, H5P_DEFAULT);
-    if (integrated_exists <= 0) {
-      error(
-          "This Data/Radiation group has no '%s' dataset. This table was "
-          "generated before pychem added the precomputed IMF-integrated "
-          "datasets and needs regenerating: run pychem's "
-          "pychem_generate_hdf5_parameters on this table's own chimieparam "
-          "file, then point GEARFeedback:yields_table (or "
-          "yields_table_first_stars, for the PopIII model) at the "
-          "regenerated file.",
-          integrated_dataset_name);
-    }
-
-    char integrated_expected_units[32];
-    written =
-        snprintf(integrated_expected_units, sizeof(integrated_expected_units),
-                 "%s/Msun", expected_units);
-    if (written < 0 || (size_t)written >= sizeof(integrated_expected_units))
-      error("Units string '%s/Msun' does not fit in the buffer.",
-            expected_units);
-
-    /* NULL: the integral stays in linear space. */
-    float *integrated_data = radiation_read_cgs_array(
-        group_id, integrated_dataset_name, count, conversion_factor,
-        extra_scaling, integrated_expected_units, NULL);
+    float *integrated_data = radiation_read_integrated_array(
+        group_id, dataset_name, count, conversion_factor, extra_scaling,
+        expected_units);
 
     double *integrated_data_double = (double *)malloc(sizeof(double) * count);
     if (integrated_data_double == NULL)
@@ -915,41 +939,9 @@ static void radiation_build_tables(
   if (integrated_1d == NULL) return;
 
   /* integrated_1d is read from the precomputed integral, see above. */
-  char integrated_dataset_name[64];
-  int written =
-      snprintf(integrated_dataset_name, sizeof(integrated_dataset_name),
-               "Integrated_%s", dataset_name);
-  if (written < 0 || (size_t)written >= sizeof(integrated_dataset_name))
-    error("Dataset name 'Integrated_%s' does not fit in the buffer.",
-          dataset_name);
-
-  const htri_t integrated_exists =
-      H5Lexists(group_id, integrated_dataset_name, H5P_DEFAULT);
-  if (integrated_exists <= 0) {
-    error(
-        "This Data/Radiation group has no '%s' dataset. This table was "
-        "generated before pychem added the precomputed IMF-integrated "
-        "datasets and needs regenerating: run pychem's "
-        "pychem_generate_hdf5_parameters on this table's own chimieparam "
-        "file, then point GEARFeedback:yields_table (or "
-        "yields_table_first_stars, for the PopIII model) at the "
-        "regenerated file.",
-        integrated_dataset_name);
-  }
-
-  /* "per Msun" is a fixed physical mass, so the conversion of the raw
-     sibling applies unchanged. */
-  char integrated_expected_units[32];
-  written =
-      snprintf(integrated_expected_units, sizeof(integrated_expected_units),
-               "%s/Msun", expected_units);
-  if (written < 0 || (size_t)written >= sizeof(integrated_expected_units))
-    error("Units string '%s/Msun' does not fit in the buffer.", expected_units);
-
-  /* NULL: the integral stays in linear space. */
-  float *integrated_data = radiation_read_cgs_array(
-      group_id, integrated_dataset_name, (hsize_t)grid->n_mass,
-      conversion_factor, extra_scaling, integrated_expected_units, NULL);
+  float *integrated_data = radiation_read_integrated_array(
+      group_id, dataset_name, (hsize_t)grid->n_mass, conversion_factor,
+      extra_scaling, expected_units);
 
   interpolate_1d_init(integrated_1d, log_mass_min_out, log_mass_max_out,
                       interpolation_size_mass, grid->log_mass_min,
