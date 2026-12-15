@@ -263,10 +263,13 @@ The energy follows from the temperature through the mean molecular weight,
 $u_{\rm ion} = k_{\rm B}T_{\rm ion}/[(\gamma-1)\,\mu\,m_{\rm p}]$. With
 tracked species, $\mu$ is the particle's own. Grackle mode 0 tracks no
 species and derives $\mu$ from the energy, so a neutral particle would be
-priced at $\mu_{\rm neutral}=1.22$ and held at half the energy of ionized gas
+priced at $\mu_{\rm neutral}\approx1.23$ and held at half the energy of ionized gas
 at the same temperature. Mode 0 therefore uses the ionized value,
-$\mu_{\rm ionised}=4/(8-5(1-X_H))=0.588$ for $X_H=0.76$, for every tagged
-particle.
+$\mu_{\rm ionised}=4/(8-5(1-X_H))$ for every tagged particle, with $X_H$ the
+hydrogen mass fraction of the hydrodynamics (\code{SPH:H\_mass\_fraction},
+default 0.752), which gives 0.592. The band weight of mode 0 uses the
+\code{HydrogenFractionByMass} of the cooling instead, so two different values of
+the two keys leave a mismatch of order one per cent.
 
 \paragraph{Limit.} The temperature depends on $Z$ alone. Eq.~\ref{eq:ionizedgastemperature}
 does not follow the photon rate or the spectrum of the star, and it does not
@@ -331,7 +334,10 @@ supernova that heats gas directly raises $u_{\rm physical}$ itself; both
 cases release the tag. The ratio sits above the largest jump of $u_{\rm
 new}$ between two steps of held gas. A held particle always uses the
 ionized mean molecular weight in Grackle mode 0, so $u_{\rm new}$ does not
-jump with the energy of the particle.
+jump with the energy of the particle. In modes 1 to 3 the first held step is
+priced before the hydrogen is set ionized, with the neutral weight; the next
+step uses the weight of the species (about 0.65 with helium neutral). The jump
+is a factor of about 1.9, below 3.
 
 \paragraph{Limit: released gas.} A released particle is claimed again only
 once it is cold enough to be a candidate ($T \le 1.01\times10^4\,$K). Until
