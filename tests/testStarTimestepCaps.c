@@ -357,8 +357,8 @@ static float HII_cap(const double star_age, const double ionization_rate) {
   int with_winds;
   float dt_event, dt_HII;
   feedback_get_spart_timestep_limits(&sp, &fp, &phys_const, &cosmo, 1e-12,
-                                     star_age, &first_SN, &last_SN,
-                                     &with_winds, &dt_event, &dt_HII);
+                                     star_age, &first_SN, &last_SN, &with_winds,
+                                     &dt_event, &dt_HII);
   return dt_HII;
 }
 
