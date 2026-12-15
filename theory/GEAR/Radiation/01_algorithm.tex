@@ -259,6 +259,15 @@ rates.
 Neither Hu et al.\ nor Smith et al.\ have a metallicity-dependent floor
 at all: both simply clamp ionized gas to a flat $10^4\,$K.
 
+The energy follows from the temperature through the mean molecular weight,
+$u_{\rm ion} = k_{\rm B}T_{\rm ion}/[(\gamma-1)\,\mu\,m_{\rm p}]$. With
+tracked species, $\mu$ is the particle's own. Grackle mode 0 tracks no
+species and derives $\mu$ from the energy, so a neutral particle would be
+priced at $\mu_{\rm neutral}=1.22$ and held at half the energy of ionized gas
+at the same temperature. Mode 0 therefore uses the ionized value,
+$\mu_{\rm ionised}=4/(8-5(1-X_H))=0.588$ for $X_H=0.76$, for every tagged
+particle.
+
 \paragraph{Limit.} The temperature depends on $Z$ alone. Eq.~\ref{eq:ionizedgastemperature}
 does not follow the photon rate or the spectrum of the star, and it does not
 apply to gas denser than $10^6$ hydrogen atoms per cm$^3$.
@@ -320,9 +329,9 @@ energy of held gas is the forced $u_{\rm new}$ of the previous step, and the
 heating of a shock that reaches the gas this step is only in $du/dt$. A
 supernova that heats gas directly raises $u_{\rm physical}$ itself; both
 cases release the tag. The ratio sits above the largest jump of $u_{\rm
-new}$ between two steps of held gas: a factor 2.1 when the equilibrium mean
-molecular weight of Grackle mode 0 switches between 1.23 and 0.59 at the same
-$T_{\rm ion}$.
+new}$ between two steps of held gas. A held particle always uses the
+ionized mean molecular weight in Grackle mode 0, so $u_{\rm new}$ does not
+jump with the energy of the particle.
 
 \paragraph{Limit: released gas.} A released particle is claimed again only
 once it is cold enough to be a candidate ($T \le 1.01\times10^4\,$K). Until
