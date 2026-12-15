@@ -819,6 +819,29 @@ double radiation_get_part_isrf_habing(const struct phys_const *phys_const,
 }
 
 /**
+ * @brief H2 photodissociation rate of a dissociating specific energy:
+ * k_diss = (sigma_H2 / E_LW) * c * rho * u.
+ *
+ * @param phys_const Physical constants.
+ * @param us Unit system.
+ * @param rho Physical gas density.
+ * @param u_LW Dissociating specific energy.
+ * @return H2 photodissociation rate, internal 1/time, not clamped.
+ */
+static double radiation_LW_dissociation_rate_from_specific_energy(
+    const struct phys_const *phys_const, const struct unit_system *us,
+    const double rho, const double u_LW) {
+
+  const double flux_LW = phys_const->const_speed_light_c * rho * u_LW;
+  const double flux_LW_cgs =
+      flux_LW *
+      units_cgs_conversion_factor(us, UNIT_CONV_ENERGY_FLUX_PER_UNIT_SURFACE);
+
+  const double k_diss_cgs = RADIATION_SIGMA_H2_OVER_E_LW_CGS * flux_LW_cgs;
+  return k_diss_cgs / units_cgs_conversion_factor(us, UNIT_CONV_INV_TIME);
+}
+
+/**
  * @brief H2 Lyman-Werner photodissociation rate from this #part's LW-band
  * specific energy: k_diss = (sigma_H2 / E_LW) * energy flux.
  *
@@ -840,14 +863,8 @@ double radiation_get_part_LW_dissociation_rate_internal(
 
   const double rho = hydro_get_physical_density(p, cosmo);
   const double u_LW = radiation_get_band_u_nonnegative(p, ISRF_MOMENT_LW);
-  const double flux_LW = phys_const->const_speed_light_c * rho * u_LW;
-  const double flux_LW_cgs =
-      flux_LW *
-      units_cgs_conversion_factor(us, UNIT_CONV_ENERGY_FLUX_PER_UNIT_SURFACE);
-
-  const double k_diss_cgs = RADIATION_SIGMA_H2_OVER_E_LW_CGS * flux_LW_cgs;
-  const double k_diss =
-      k_diss_cgs / units_cgs_conversion_factor(us, UNIT_CONV_INV_TIME);
+  const double k_diss = radiation_LW_dissociation_rate_from_specific_energy(
+      phys_const, us, rho, u_LW);
 
   static volatile long long lw_dissociation_clamp_count = 0;
   static volatile double lw_dissociation_clamp_worst = 0.;
@@ -881,14 +898,8 @@ double radiation_get_part_LW_dissociation_rate_with_dissociating_internal(
   const double u_LW = radiation_clamp_nonnegative_for_grackle(
       "LW dissociating specific energy", p->feedback_data.LW_dissociating_u,
       &dissociating_clamp_count, &dissociating_clamp_worst);
-  const double flux_LW = phys_const->const_speed_light_c * rho * u_LW;
-  const double flux_LW_cgs =
-      flux_LW *
-      units_cgs_conversion_factor(us, UNIT_CONV_ENERGY_FLUX_PER_UNIT_SURFACE);
-
-  const double k_diss_cgs = RADIATION_SIGMA_H2_OVER_E_LW_CGS * flux_LW_cgs;
-  const double k_diss =
-      k_diss_cgs / units_cgs_conversion_factor(us, UNIT_CONV_INV_TIME);
+  const double k_diss = radiation_LW_dissociation_rate_from_specific_energy(
+      phys_const, us, rho, u_LW);
 
   static volatile long long lw_dissociation_clamp_count = 0;
   static volatile double lw_dissociation_clamp_worst = 0.;
