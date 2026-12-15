@@ -1112,6 +1112,7 @@ void space_collect_mean_masses(struct space *s, int verbose) {
  * @param cosmo The current cosmological model.
  * @param dim Spatial dimensions of the domain.
  * @param hydro_properties The properties of the hydro scheme.
+ * @param sink_properties The properties of the sink scheme.
  * @param parts Array of Gas particles.
  * @param gparts Array of Gravity particles.
  * @param sinks Array of sink particles.

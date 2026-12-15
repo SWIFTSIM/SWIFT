@@ -415,6 +415,8 @@ void feedback_struct_dump(const struct feedback_props *feedback, FILE *stream) {
  *
  * @param feedback the struct
  * @param stream the file stream
+ * @param us The internal system of units.
+ * @param phys_const The physical constants (in internal units).
  */
 void feedback_struct_restore(struct feedback_props *feedback, FILE *stream,
                              const struct unit_system *us,

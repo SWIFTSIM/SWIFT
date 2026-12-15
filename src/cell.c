@@ -1502,8 +1502,8 @@ void cell_set_super_hydro(struct cell *c, struct cell *super_hydro) {
  * hierarchy.
  *
  * @param c The top-level #cell to play with.
- * @param super_hydro Pointer to the deepest cell with tasks in this part of
- * the tree.
+ * @param super_radiation Pointer to the radiation level found so far above
+ * this cell, or NULL.
  */
 void cell_set_super_radiation_subgrid(struct cell *c,
                                       struct cell *super_radiation) {

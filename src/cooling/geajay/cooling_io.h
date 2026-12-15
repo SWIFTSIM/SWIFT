@@ -1237,6 +1237,7 @@ INLINE static void cooling_set_h2_shielding_length(
  * @param parameter_file The parser parameter file
  * @param cooling The cooling properties to initialize
  * @param phys_const The #phys_const.
+ * @param us The internal system of units.
  */
 __attribute__((always_inline)) INLINE static void cooling_read_parameters(
     struct swift_params *parameter_file, struct cooling_function_data *cooling,
