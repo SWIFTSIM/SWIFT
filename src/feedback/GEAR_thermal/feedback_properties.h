@@ -611,6 +611,18 @@ INLINE static void feedback_props_read_packet_light_speed(
         fp->ISRF_packet_light_speed_fraction_of_c);
 }
 
+__attribute__((always_inline)) INLINE static void feedback_props_init_isrf(
+    struct feedback_props *fp, const struct phys_const *phys_const,
+    const struct unit_system *us, struct swift_params *params,
+    const struct hydro_props *hydro_props,
+    const char with_interstellar_radiation_field);
+
+__attribute__((always_inline)) INLINE static void feedback_props_init_hii(
+    struct feedback_props *fp, const struct phys_const *phys_const,
+    const struct unit_system *us, struct swift_params *params,
+    const char with_photoionization, const double dt_limit_factor,
+    const double dt_min);
+
 /**
  * @brief Initialize the global properties of the feedback scheme.
  *
@@ -796,6 +808,40 @@ __attribute__((always_inline)) INLINE static void feedback_props_init(
   if (with_radiation_pressure) {
     fp->radiation_policy |= radiation_policy_radiation_pressure;
   }
+
+  feedback_props_init_isrf(fp, phys_const, us, params, hydro_props,
+                           with_interstellar_radiation_field);
+  feedback_props_init_hii(fp, phys_const, us, params, with_photoionization,
+                          dt_limit_factor, dt_min);
+
+  /* -------------------------------------------- */
+  /* Print the stellar properties */
+  feedback_props_print(fp);
+
+  /* Print a final message. */
+  if (engine_rank == 0) {
+    message("Stellar feedback initialized");
+  }
+}
+
+/**
+ * @brief Read the parameters of the interstellar radiation field and set up its
+ * packet constants. The constants are set with or without the field.
+ *
+ * @param fp The #feedback_props, with the stellar models already read.
+ * @param phys_const The physical constants in the internal unit system.
+ * @param us The internal unit system.
+ * @param params The parsed parameters.
+ * @param hydro_props The already read-in properties of the hydro scheme.
+ * @param with_interstellar_radiation_field Is the field switched on?
+ */
+__attribute__((always_inline)) INLINE static void feedback_props_init_isrf(
+    struct feedback_props *fp, const struct phys_const *phys_const,
+    const struct unit_system *us, struct swift_params *params,
+    const struct hydro_props *hydro_props,
+    const char with_interstellar_radiation_field) {
+
+  const double Myr_internal_units = 1e6 * phys_const->const_year;
 
   /* The magnitude keys are parsed only by the mechanism that reads them. */
   fp->ISRF_dust_extinction_path_in_kernel_radii = 0.f;
@@ -1092,6 +1138,26 @@ __attribute__((always_inline)) INLINE static void feedback_props_init(
           "run.");
     }
   }
+}
+
+/**
+ * @brief Read the parameters of the HII regions.
+ *
+ * @param fp The #feedback_props.
+ * @param phys_const The physical constants in the internal unit system.
+ * @param us The internal unit system.
+ * @param params The parsed parameters.
+ * @param with_photoionization Is photoionization switched on?
+ * @param dt_limit_factor Cosmology factor of the time-step limits.
+ * @param dt_min TimeIntegration:dt_min.
+ */
+__attribute__((always_inline)) INLINE static void feedback_props_init_hii(
+    struct feedback_props *fp, const struct phys_const *phys_const,
+    const struct unit_system *us, struct swift_params *params,
+    const char with_photoionization, const double dt_limit_factor,
+    const double dt_min) {
+
+  const double Myr_internal_units = 1e6 * phys_const->const_year;
 
   if (with_photoionization) {
     fp->radiation_policy |= radiation_policy_photoionization;
@@ -1184,15 +1250,6 @@ __attribute__((always_inline)) INLINE static void feedback_props_init(
           "(%e): such a star would stop the run.",
           fp->HII_rebuild_time, 0.75 * fp->HII_rebuild_time * dt_limit_factor,
           dt_min);
-  }
-
-  /* -------------------------------------------- */
-  /* Print the stellar properties */
-  feedback_props_print(fp);
-
-  /* Print a final message. */
-  if (engine_rank == 0) {
-    message("Stellar feedback initialized");
   }
 }
 
