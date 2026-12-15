@@ -50,7 +50,7 @@ implementation splits the work into two different kinds of task:
     runs (they are created afterward, once the hydro-attach flags
     their split criterion depends on are available), so a separate,
     dedicated pass, \code{scheduler\_splittasks\_radiation}
-    (\code{scheduler\_splittasks.c:1089-1093}), walks exactly the
+    (\code{scheduler\_splittasks.c:1084-1088}), walks exactly the
     newly-created \code{radiation\_in} tasks and hands each to
     \code{scheduler\_splittask\_radiation\_subgrid}.
   \item \textbf{\code{task\_type\_stars\_hii\_ionization\_feedback}}
@@ -87,7 +87,7 @@ search radius expands, \code{radiation\_level} can sit strictly
 several \code{hydro.super} subtrees at once. When $h_{\rm hii}$ is
 small this term is inert and
 \texttt{radiation\_level\allowbreak{} == hydro.super} for free. \code{cell\_set\_super\_radiation\_subgrid}
-(\code{cell.c:1508-1546}) walks the tree and stamps
+(\code{cell.c:1508-1536}) walks the tree and stamps
 \code{c->stars.radiation\_level} to the shallowest ancestor holding
 a \code{radiation\_in} link.
 
@@ -107,7 +107,7 @@ enumerating that side's facing progeny geometrically against the
 other, coarser side rather than forcing both to a shared depth, so
 each cell always settles at its \emph{own} \code{radiation\_level} and
 never leaves a link stranded above it. A \code{SWIFT\_DEBUG\_CHECKS}
-assertion (\code{cell.c:1517-1539}) is kept as a live regression tripwire
+assertion (\code{cell.c:1517-1529}) is kept as a live regression tripwire
 for this invariant.
 
 \subsection{Dependency wiring}
@@ -171,7 +171,7 @@ otherwise both sides would wire identical unlocks onto the same
 \subsection{Activation (unskip)}
 \label{sec:unskip}
 
-\code{cell\_unskip\_radiation\_tasks} (\code{cell\_unskip.c:2566-2777})
+\code{cell\_unskip\_radiation\_tasks} (\code{cell\_unskip.c:2565-2776})
 walks \code{c->stars.radiation\_in} and \code{radiation\_out}
 each timestep. For every active task it also activates
 drift/sync/\code{stars\_in} (or \code{stars\_out}) over
@@ -188,9 +188,9 @@ document); the ordinary \code{cell\_need\_rebuild\_for\_stars\_pair}
 is blind to $h_{\rm hii}$ growth and would under-trigger the tree
 rebuild.
 \code{c->stars.hii\_ionization\_feedback} itself is activated by
-\code{cell\_radiation\_activate\_hii} (\code{cell\_unskip.c:2532-2535}) together with
+\code{cell\_radiation\_activate\_hii} (\code{cell\_unskip.c:2531-2534}) together with
 the \code{radiation\_in} tasks that unlock it, and not by the cell's own star or
-gas activity (\code{cell\_unskip.c:3130-3134}). A starless region that a neighbour's
+gas activity (\code{cell\_unskip.c:3129-3133}). A starless region that a neighbour's
 active star searches into therefore still runs the task.
 
 \subsection{Locking}

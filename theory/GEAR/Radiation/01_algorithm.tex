@@ -311,9 +311,7 @@ hydrodynamic heating exceeds $f_{\rm rel}\,u_{\rm new}$:
   \label{eq:tag-release}
 \end{equation}
 (\code{RADIATION\_TAG\_RELEASE\_ENERGY\_RATIO}). The particle then goes,
-in the same cooling call, through the ordinary solve of the cooling library
-(Grackle's \code{local\_solve\_chemistry} or geajay's
-\code{geajay\_particle\_solve}),
+in the same cooling call, through the ordinary solve of the cooling library,
 which starts from the same $u_{\rm ad,\,before}$.
 Photoionization cannot hold gas at such energies, so setting it to $u_{\rm
 new}$ would remove the heat that a supernova or a shock gave it. The test
@@ -341,10 +339,8 @@ new}$ every step, so that heat is lost.
 \paragraph{Limit: debug build with a fixed neutral temperature.} With
 \code{IONIZATION\_FEEDBACK\_DEBUG\_FIXED\_NEUTRAL\_TEMPERATURE\_K}, every
 particle that is not held, a released hot particle included, is set to that
-temperature instead of going through the ordinary solve
-(\code{src/cooling/grackle/cooling.c:1155},
-\code{src/cooling/geajay/cooling.c:1634}). A supernova in held gas then
-loses its heat in that build.
+temperature instead of going through the ordinary solve. A supernova in held
+gas then loses its heat in that build.
 
 \paragraph{Limit: release by enrichment alone.} Eq.~\ref{eq:tag-release}
 compares with $u_{\rm new}$ at the particle's current metallicity, so a fall
@@ -376,7 +372,9 @@ The fit reaches $T_{\rm ion}=10^4\,$K, the reference temperature of
 skips Grackle's \code{local\_solve\_chemistry} on a tagged particle. The
 cooling step that applies Eq.~\ref{eq:cool-dudt} and records the radiated
 energy is \code{cooling\_cool\_part} (\code{src/cooling/grackle/cooling.c:1534-1646}).
-The fit of
+The fixed neutral temperature of the debug build is set at
+\code{src/cooling/grackle/cooling.c:1155} and
+\code{src/cooling/geajay/cooling.c:1634}. The fit of
 Eq.~\ref{eq:ionizedgastemperature} is \code{radiation\_get\_ionized\_gas\_temperature\_K}
 (\code{src/feedback/GEAR/radiation\_gas.c:163-178}), with its constants at
 lines 145-150 and the guard that returns $17\,255\,$K for $Z \le 0$ or a non-finite $Z$ at line 170, and the clamp at $2\,Z_\odot$ at lines 173-174.
