@@ -233,7 +233,7 @@ Compile-time options
 Memory
 ~~~~~~
 
-The transport adds 272 bytes per reception slot to every gas particle at the default of 8 near arrival bins. With ``--enable-isrf-debugging-checks`` off (the default), a gas particle is 3776 bytes with 12 slots and 2688 bytes with 8 slots (``sizeof(struct part)`` of a GEAR build with ``grackle_0``); with the option on, the ledger adds 96 bytes. The 16-slot build adds 1088 bytes to the 12-slot size. For example, :math:`10^7` gas particles need 38 GB for the particles alone with 12 slots and 27 GB with 8 slots, without the option. A snapshot can be large too, see :ref:`gear_output_isrf`.
+The transport adds 304 bytes per reception slot to every gas particle at the default of 8 near arrival bins. With ``--enable-isrf-debugging-checks`` off (the default), a gas particle is 4256 bytes with 12 slots and 3040 bytes with 8 slots (``sizeof(struct part)`` of a GEAR build with ``grackle_2``); with the option on, the ledger adds 96 bytes. The 16-slot build adds 1216 bytes to the 12-slot size. For example, :math:`10^7` gas particles need 43 GB for the particles alone with 12 slots and 30 GB with 8 slots, without the option. A snapshot can be large too, see :ref:`gear_output_isrf`.
 
 Restart and MPI
 ---------------
