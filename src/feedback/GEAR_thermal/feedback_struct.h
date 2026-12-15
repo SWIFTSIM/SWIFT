@@ -836,10 +836,9 @@ struct feedback_part_data {
 
   /* With 10 chemistry elements, #LW_line_H2_column,
      #ISRF_log_mean_transmission_input and the fields after them keep
-     sizeof(struct part) at 4256 B. Other builds can still reach 4096 B, where
-     a stride was measured to cost 7 per cent more CPU time without the
-     transported H2 column; the start-up refuses that with the column on
-     (#feedback_props_init). */
+     sizeof(struct part) at 4256 B. Other builds can still reach 4096 B, a
+     stride that costs CPU time. The start-up refuses it with the transported
+     H2 column on (#feedback_props_init). */
 #endif
 
 #ifdef GEAR_SUBGRID_RADIATION_SOBOLEV

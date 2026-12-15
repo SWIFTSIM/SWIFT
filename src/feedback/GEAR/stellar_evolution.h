@@ -57,8 +57,7 @@ enum stellar_evolution_mass_sup_scheme {
  * CFLAGS+="-DSTELLAR_EVOLUTION_CONTINUOUS_MASS_SUP_SCHEME=mass_sup_scheme_midpoint"
  * ./configure
  *
- * mass_sup_scheme_end_step is the default: it matches this branch's
- * validated behaviour. The other schemes are not yet used in production.
+ * mass_sup_scheme_end_step is the default.
  */
 #ifndef STELLAR_EVOLUTION_CONTINUOUS_MASS_SUP_SCHEME
 #define STELLAR_EVOLUTION_CONTINUOUS_MASS_SUP_SCHEME mass_sup_scheme_end_step

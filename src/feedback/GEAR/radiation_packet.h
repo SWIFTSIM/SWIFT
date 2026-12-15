@@ -1166,11 +1166,9 @@ radiation_packet_book_share_body(
  * Each value of the population factor switch has its own copy of the body
  * with the switch as a literal. Under -ffast-math the compiler then fuses the
  * float operations of the copy without the factor as in the code without it.
- * Measured for one build only (clang, fast maths, one thread): the runs with
- * the switch off were bitwise equal to the code without the factor, except
- * where a run differed by rounding alone. A later edit nearby can move the
- * fused operations again. #radiation_packet_line_hop still reads the switch
- * at run time.
+ * This is not guaranteed: an edit nearby can move the fused operations and
+ * change the rounding. #radiation_packet_line_hop still reads the switch at
+ * run time.
  *
  * @param dx Comoving vector from the sender to the receiver. It gives the
  * path and the arrival delay and selects the periodic image of the

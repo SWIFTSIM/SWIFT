@@ -1758,10 +1758,8 @@ __attribute__((always_inline)) INLINE static void cooling_read_parameters(
           cooling->max_substeps);
 
   /* Retries of a failed solve, each one halving the sub-step. Default 2:
-   * two retries give 4x the iteration budget, which covered every stiff
-   * cell measured (14670-25574 iterations against the 10000 default),
-   * so stiff cells keep being integrated instead of skipping their
-   * cooling. */
+   * two retries give 4x the iteration budget, so stiff cells keep being
+   * integrated instead of skipping their cooling. */
   cooling->subcycle_on_failure = parser_get_opt_param_int(
       parameter_file, "GeajayCooling:subcycle_on_failure", 2);
   if (cooling->subcycle_on_failure < 0 || cooling->subcycle_on_failure > 20)
