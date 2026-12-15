@@ -5843,9 +5843,6 @@ void engine_maketasks(struct engine *e) {
      * in the pool. */
     engine_make_extra_radiationloop_tasks_mapper(sched->tasks, sched->nr_tasks,
                                                  e);
-    /* threadpool_map(&e->threadpool,
-     * engine_make_extra_radiationloop_tasks_mapper, sched->tasks,
-     * sched->nr_tasks, sizeof(struct task), threadpool_auto_chunk_size, e); */
   }
 
   if (e->verbose)
