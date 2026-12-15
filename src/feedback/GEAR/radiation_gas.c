@@ -819,9 +819,9 @@ double radiation_get_part_isrf_habing(const struct phys_const *phys_const,
 }
 
 /**
- * @brief H2 photodissociation rate of a specific energy in the LW band or its
- * dissociating part:
- * k_diss = (sigma_H2 / E_LW) * c * rho * u.
+ * @brief H2 photodissociation rate from a Lyman-Werner specific energy:
+ * k_diss = (sigma_H2 / E_LW) * c * rho * u. The energy is the whole LW band or
+ * only its dissociating part.
  *
  * @param phys_const Physical constants.
  * @param us Unit system.

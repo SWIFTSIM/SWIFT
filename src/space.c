@@ -1129,7 +1129,7 @@ void space_collect_mean_masses(struct space *s, int verbose) {
  * @param remap_ids Are we remapping the IDs from 1 to N?
  * @param generate_gas_in_ics Are we generating gas particles from the gparts?
  * @param hydro flag whether we are doing hydro or not?
- * @param gravity flag whether we are doing gravity or not?
+ * @param self_gravity flag whether we are doing gravity or not?
  * @param star_formation flag whether we are doing star formation or not?
  * @param with_sink flag whether we are doing sink particles or not?
  * @param with_DM Are we running with some DM particles?

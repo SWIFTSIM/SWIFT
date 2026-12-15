@@ -2413,10 +2413,10 @@ int cell_unskip_gravity_tasks(struct cell *c, struct scheduler *s) {
  * Activating drift on the coarse cell itself would drift nothing (it has no
  * hydro.drift task) and dereferencing its NULL hydro.super would crash.
  *
- * Also requests a hydro sort at each covered super. This replaces the
- * cell_activate_subcell_stars_tasks() walk, which recurses via the
- * equal-size cell_split_pairs tables and is therefore wrong for asymmetric
- * radiation pairs. The gather's sorted dopair (runner_radiation_feedback.c)
+ * Also requests a hydro sort at each covered super. It does not use
+ * cell_activate_subcell_stars_tasks(), which recurses via the equal-size
+ * cell_split_pairs tables and is therefore wrong for asymmetric radiation
+ * pairs. The gather's sorted dopair (runner_radiation_feedback.c)
  * accepts a sort along ANY of the 13 sids as a conservative pre-filter, so
  * requesting one canonical direction here is enough to make the sorted path
  * available at every leaf beneath the super; the naive dopair remains correct
