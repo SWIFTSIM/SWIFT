@@ -838,7 +838,7 @@ struct feedback_part_data {
      #ISRF_log_mean_transmission_input and the fields after them keep
      sizeof(struct part) at 4256 B. Other builds can still reach 4096 B, a
      stride that costs CPU time. The start-up refuses it with the transported
-     H2 column on (#feedback_props_init). */
+     H2 column on (#feedback_props_init_isrf). */
 #endif
 
 #ifdef GEAR_SUBGRID_RADIATION_SOBOLEV

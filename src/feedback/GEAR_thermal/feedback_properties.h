@@ -199,7 +199,8 @@ struct feedback_props {
   float ISRF_dust_extinction_jeans_temperature_cap_K;
 
   /*! Margin `f_dt` of the step bound `f_dt a h_i / v` of the packet transport
-   * with the fixed light speed, see feedback_props_init() for its range. */
+   * with the fixed light speed, see feedback_props_init_isrf() for its range.
+   */
   float ISRF_packet_light_speed_time_step_margin;
 
   /*! Speed limit of the light of the packet transport, a
@@ -612,16 +613,16 @@ INLINE static void feedback_props_read_packet_light_speed(
 }
 
 __attribute__((always_inline)) INLINE static void feedback_props_init_isrf(
-    struct feedback_props *fp, const struct phys_const *phys_const,
-    const struct unit_system *us, struct swift_params *params,
-    const struct hydro_props *hydro_props,
-    const char with_interstellar_radiation_field);
+    struct feedback_props *fp, const struct unit_system *us,
+    struct swift_params *params, const struct hydro_props *hydro_props,
+    const char with_interstellar_radiation_field,
+    const double Myr_internal_units);
 
 __attribute__((always_inline)) INLINE static void feedback_props_init_hii(
     struct feedback_props *fp, const struct phys_const *phys_const,
     const struct unit_system *us, struct swift_params *params,
     const char with_photoionization, const double dt_limit_factor,
-    const double dt_min);
+    const double dt_min, const double Myr_internal_units);
 
 /**
  * @brief Initialize the global properties of the feedback scheme.
@@ -809,10 +810,11 @@ __attribute__((always_inline)) INLINE static void feedback_props_init(
     fp->radiation_policy |= radiation_policy_radiation_pressure;
   }
 
-  feedback_props_init_isrf(fp, phys_const, us, params, hydro_props,
-                           with_interstellar_radiation_field);
+  feedback_props_init_isrf(fp, us, params, hydro_props,
+                           with_interstellar_radiation_field,
+                           Myr_internal_units);
   feedback_props_init_hii(fp, phys_const, us, params, with_photoionization,
-                          dt_limit_factor, dt_min);
+                          dt_limit_factor, dt_min, Myr_internal_units);
 
   /* -------------------------------------------- */
   /* Print the stellar properties */
@@ -829,19 +831,17 @@ __attribute__((always_inline)) INLINE static void feedback_props_init(
  * packet constants. The constants are set with or without the field.
  *
  * @param fp The #feedback_props, with the stellar models already read.
- * @param phys_const The physical constants in the internal unit system.
  * @param us The internal unit system.
  * @param params The parsed parameters.
  * @param hydro_props The already read-in properties of the hydro scheme.
  * @param with_interstellar_radiation_field Is the field switched on?
+ * @param Myr_internal_units One Myr in internal time units.
  */
 __attribute__((always_inline)) INLINE static void feedback_props_init_isrf(
-    struct feedback_props *fp, const struct phys_const *phys_const,
-    const struct unit_system *us, struct swift_params *params,
-    const struct hydro_props *hydro_props,
-    const char with_interstellar_radiation_field) {
-
-  const double Myr_internal_units = 1e6 * phys_const->const_year;
+    struct feedback_props *fp, const struct unit_system *us,
+    struct swift_params *params, const struct hydro_props *hydro_props,
+    const char with_interstellar_radiation_field,
+    const double Myr_internal_units) {
 
   /* The magnitude keys are parsed only by the mechanism that reads them. */
   fp->ISRF_dust_extinction_path_in_kernel_radii = 0.f;
@@ -915,7 +915,7 @@ __attribute__((always_inline)) INLINE static void feedback_props_init_isrf(
     fp->ISRF_propagation = (char)parser_get_opt_param_int(
         params, "GEARFeedback:ISRF_propagation", 0);
 
-    /* The tables were read above. A model without the datasets keeps the
+    /* The tables are already read. A model without the datasets keeps the
        factor 1 for its stars. */
     const struct radiation *rad_main = &fp->stellar_model.rad;
     if (rad_main->has_l_lw_dissociating) {
@@ -1150,14 +1150,13 @@ __attribute__((always_inline)) INLINE static void feedback_props_init_isrf(
  * @param with_photoionization Is photoionization switched on?
  * @param dt_limit_factor Cosmology factor of the time-step limits.
  * @param dt_min TimeIntegration:dt_min.
+ * @param Myr_internal_units One Myr in internal time units.
  */
 __attribute__((always_inline)) INLINE static void feedback_props_init_hii(
     struct feedback_props *fp, const struct phys_const *phys_const,
     const struct unit_system *us, struct swift_params *params,
     const char with_photoionization, const double dt_limit_factor,
-    const double dt_min) {
-
-  const double Myr_internal_units = 1e6 * phys_const->const_year;
+    const double dt_min, const double Myr_internal_units) {
 
   if (with_photoionization) {
     fp->radiation_policy |= radiation_policy_photoionization;

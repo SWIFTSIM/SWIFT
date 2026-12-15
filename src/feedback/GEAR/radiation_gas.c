@@ -819,13 +819,14 @@ double radiation_get_part_isrf_habing(const struct phys_const *phys_const,
 }
 
 /**
- * @brief H2 photodissociation rate of a dissociating specific energy:
+ * @brief H2 photodissociation rate of a specific energy in the LW band or its
+ * dissociating part:
  * k_diss = (sigma_H2 / E_LW) * c * rho * u.
  *
  * @param phys_const Physical constants.
  * @param us Unit system.
  * @param rho Physical gas density.
- * @param u_LW Dissociating specific energy.
+ * @param u_LW Specific energy in the LW band or its dissociating part.
  * @return H2 photodissociation rate, internal 1/time, not clamped.
  */
 static double radiation_LW_dissociation_rate_from_specific_energy(

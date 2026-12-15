@@ -503,7 +503,8 @@ struct engine {
    * (engine_collect_end_of_step.c reduces
    * radiation_hii_merge_collision_count_local into this field every step).
    * Expected to be nonzero whenever two ranks' stars both reach the same
-   * boundary gas. Read this field, never the _local one. */
+   * boundary gas. A growing count with no physics regression is normal
+   * cross-rank contention. Read this field, never the _local one. */
   long long radiation_hii_merge_collision_count;
 
   /*! radiation_hii_merge_collision_count at the last per-step report. */

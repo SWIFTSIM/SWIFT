@@ -2535,7 +2535,7 @@ void engine_make_hierarchical_tasks_hydro(struct engine *e, struct cell *c,
 
 /**
  * @brief Generate the subgrid radiation hierarchical tasks for a hierarchy of
- * cells - i.e. all the O(Npart) tasks - subgrid radiation version
+ * cells, i.e. all the O(Npart) tasks, subgrid radiation version
  *
  * Tasks are only created here. The dependencies will be added later on.
  *

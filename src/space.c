@@ -1123,15 +1123,18 @@ void space_collect_mean_masses(struct space *s, int verbose) {
  * @param Nsink The number of sink particles in the space.
  * @param Nspart The number of stars particles in the space.
  * @param Nbpart The number of black hole particles in the space.
+ * @param Nnupart The number of neutrino particles in the space.
  * @param periodic flag whether the domain is periodic or not.
  * @param replicate How many replications along each direction do we want?
  * @param remap_ids Are we remapping the IDs from 1 to N?
  * @param generate_gas_in_ics Are we generating gas particles from the gparts?
  * @param hydro flag whether we are doing hydro or not?
- * @param self_gravity flag whether we are doing gravity or not?
+ * @param gravity flag whether we are doing gravity or not?
  * @param star_formation flag whether we are doing star formation or not?
  * @param with_sink flag whether we are doing sink particles or not?
- * @param DM_background Are we running with some DM background particles?
+ * @param with_DM Are we running with some DM particles?
+ * @param with_DM_background Are we running with some DM background particles?
+ * @param neutrinos Are we running with neutrino particles?
  * @param verbose Print messages to stdout or not.
  * @param dry_run If 1, just initialise stuff, don't do anything with the parts.
  * @param nr_nodes The number of MPI rank.

@@ -378,7 +378,8 @@ static void scheduler_splittask_radiation_subgrid(struct task *t,
          * set that flag identically on every progeny of a subtree that
          * shares a hydro attach point, so all siblings under a splitting
          * parent stop splitting together, by construction, and no separate
-         * synchronisation pass is needed. */
+         * synchronisation pass is needed. The SWIFT_DEBUG_CHECKS test in
+         * engine_make_extra_radiationloop_tasks_mapper() guards this. */
         redo = 1;
 
         int first_child = 0;
