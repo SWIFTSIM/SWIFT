@@ -2535,7 +2535,7 @@ void engine_make_hierarchical_tasks_hydro(struct engine *e, struct cell *c,
 
 /**
  * @brief Generate the subgrid radiation hierarchical tasks for a hierarchy of
- * cells - i.e. all the O(Npart) tasks -- subgrid radiation version
+ * cells - i.e. all the O(Npart) tasks - subgrid radiation version
  *
  * Tasks are only created here. The dependencies will be added later on.
  *
@@ -4206,14 +4206,14 @@ void engine_make_extra_hydroloop_tasks_mapper(void *map_data, int num_elements,
  * task to EVERY hydro.super cell beneath @p c.
  *
  * A radiation_in/out task lives at radiation_level, which may sit ABOVE
- * hydro.super (radiation coarsens independently of hydro -- see
+ * hydro.super (radiation coarsens independently of hydro, see
  * cell_can_split_pair_radiation_subgrid_task). Its single
  * hii_ionization_feedback task reads+writes gas across the whole subtree,
  * so it must depend on the drift/sorts/cooling_out/stars.drift/
  * feedback_ghost of every hydro.super it covers, and its radiation_out
  * must unlock every covered stars_out. This recurses down until it hits a
  * cell that is itself covered by a single hydro.super (c->hydro.super !=
- * NULL, i.e. c is at or below that super -- its whole subtree shares it),
+ * NULL, i.e. c is at or below that super and its whole subtree shares it),
  * or descends further when c is a strict ancestor of several supers
  * (c->hydro.super == NULL). Each super is visited exactly once (disjoint
  * subtrees), so no duplicate unlocks are produced.
@@ -4364,14 +4364,14 @@ void engine_make_extra_radiationloop_tasks_mapper(void *map_data,
 
 #ifdef SWIFT_DEBUG_CHECKS
       /* Invariant: a radiation_in PAIR must connect two DISTINCT
-       * radiation_level regions -- ci and cj may sit at DIFFERENT depths
+       * radiation_level regions. ci and cj may sit at DIFFERENT depths
        * (asymmetric pair, scheduler_splittask_radiation_subgrid()), the
        * check only requires the two cells themselves to differ. If ci and cj
        * share a radiation_level, both sides below wire the SAME
        * hii_ionization_feedback / drift tasks -> duplicate unlocks
        * (otherwise only caught cryptically, and late, in
        * scheduler_set_unlocks). This fires the moment a radiation pair is left
-       * below radiation_level -- e.g. an intra-cell sub-pair, or a neighbour
+       * below radiation_level, e.g. an intra-cell sub-pair, or a neighbour
        * pair split past where the self task stopped. */
       if (ci->stars.radiation_level == cj->stars.radiation_level)
         error(
@@ -4577,7 +4577,7 @@ void engine_make_hydroloop_tasks_mapper(void *map_data, int num_elements,
  * density self/pair task rests on directly.
  *
  * Runs after the hydro/gravity split (scheduler_splittasks()) but before
- * cell_set_super_hydro() -- hydro.super does not exist yet at this point in
+ * cell_set_super_hydro(). hydro.super does not exist yet at this point in
  * engine_maketasks(), so the radiation split gate (cell_can_split_pair/self_
  * radiation_subgrid_task(), cell.h) needs this ground-truth proxy instead:
  * it is stamped from exactly the same population (self/pair density tasks)
@@ -4714,7 +4714,7 @@ static void engine_radiation_check_hydro_attach_matches_super_mapper(
  * enumeration, scheduler_splittasks.c): a wrong enumeration silently drops a
  * stencil link, which neither cell.c's orphaned-link check nor the
  * shared-radiation_level check in
- * engine_make_extra_radiationloop_tasks_mapper() can see -- both only
+ * engine_make_extra_radiationloop_tasks_mapper() can see: both only
  * inspect links that DO exist. Box-pruning (cell_boxes_touch_under_shift())
  * keeps the walk to exactly the cells the split actually produced, rather
  * than an O(n^2) scan over every radiation_level cell in the run.
@@ -4784,7 +4784,7 @@ static void engine_radiation_check_pair_linked(struct cell *a, struct cell *b,
         if (b->progeny[k] != NULL)
           engine_radiation_check_pair_linked(a, b->progeny[k], shift);
     }
-    /* Else: both are leaves without a radiation task nearby -- nothing to
+    /* Else: both are leaves without a radiation task nearby. Nothing to
      * check (e.g. an empty or gasless/starless branch). */
     return;
   }
@@ -5679,7 +5679,7 @@ void engine_maketasks(struct engine *e) {
     tic2 = getticks();
 
     /* Stamp every cell that a density (hydro) self/pair task rests on
-     * directly -- this is the would-be hydro.super, computed from the
+     * directly. This is the would-be hydro.super, computed from the
      * now-final hydro split, before cell_set_super_hydro() has run. */
     threadpool_map(&e->threadpool, engine_radiation_stamp_hydro_attach_mapper,
                    sched->tasks, sched->nr_tasks, sizeof(struct task),
@@ -5800,7 +5800,7 @@ void engine_maketasks(struct engine *e) {
 
     /* Missing-link tripwire: every pair of geometrically
      * adjacent radiation_level cells must share a radiation_in link. Catches
-     * the failure mode neither of the two checks above can see -- a link
+     * the failure mode neither of the two checks above can see: a link
      * that should exist but does not. */
     threadpool_map(&e->threadpool, engine_radiation_check_missing_links_mapper,
                    NULL, s->nr_cells, 1, threadpool_auto_chunk_size, e);

@@ -61,7 +61,7 @@ static void scheduler_splittask_hydro(struct task *t, struct scheduler *s) {
 
   /* If the sink-formation gas-gas preparation loop is active, fold its
      fixed aperture radius into the split predicate below so that the
-     shared hydro decomposition -- and hence hydro.super -- never goes
+     shared hydro decomposition, and hence hydro.super, never goes
      finer than the aperture. 0.f is the neutral element: it leaves the
      predicate unchanged when the loop is not active. */
   const struct sink_props *sink_properties = s->space->e->sink_properties;
@@ -360,13 +360,13 @@ static void scheduler_splittask_radiation_subgrid(struct task *t,
       /* Is this cell even split and the task does not violate h ? */
       if (cell_can_split_self_radiation_subgrid_task(ci)) {
         /* Radiation splits PURELY on the geometric criterion down to
-         * radiation_level -- no size-based (space_subsize) gate. Descend by
+         * radiation_level, with no size-based (space_subsize) gate. Descend by
          * recycling this self task into sub-self tasks over the progeny,
          * AND create the intra-parent sibling pair tasks between them
          * (mirroring hydro/stars): once this self splits, each progeny's
          * own hii_ionization_feedback task only reaches gas within that
          * progeny's own subtree (doself) plus whatever pair tasks connect
-         * it to the rest of the 27-neighbour stencil -- without sibling
+         * it to the rest of the 27-neighbour stencil. Without sibling
          * pairs, siblings within the same parent would be searched by
          * neither a pair task nor doself, a permanent blind spot.
          *
@@ -377,11 +377,8 @@ static void scheduler_splittask_radiation_subgrid(struct task *t,
          * at split time. The stamp/propagate passes in engine_maketasks()
          * set that flag identically on every progeny of a subtree that
          * shares a hydro attach point, so all siblings under a splitting
-         * parent stop splitting together, by construction -- no separate
-         * synchronisation pass is needed. The SWIFT_DEBUG_CHECKS invariant
-         * in engine_make_extra_radiationloop_tasks_mapper
-         * (ci->stars.radiation_level == cj->stars.radiation_level) is kept
-         * as a regression tripwire for this. */
+         * parent stop splitting together, by construction, and no separate
+         * synchronisation pass is needed. */
         redo = 1;
 
         int first_child = 0;
@@ -448,13 +445,13 @@ static void scheduler_splittask_radiation_subgrid(struct task *t,
 
       /* Should this task be split-up? Radiation splits PURELY on the geometric
        * criterion (cell_can_split_pair_radiation_subgrid_task, identical to the
-       * self criterion), so every radiation_in task -- self and pair alike --
+       * self criterion), so every radiation_in task, self and pair alike,
        * comes to rest at exactly the same level: radiation_level.
        *
        * We deliberately do NOT apply the size-based (do_sub / space_subsize)
        * descent that hydro and stars use. The single hii_ionization_feedback
        * task per radiation_level already walks the whole neighbour search, so
-       * task granularity BELOW radiation_level buys no parallelism -- and, more
+       * task granularity BELOW radiation_level buys no parallelism. More
        * importantly, letting pairs descend below where the self task stops puts
        * ci and cj under a shared, coarser radiation_level, which makes both
        * sides wire the SAME hii_ionization_feedback / drift tasks -> duplicate
@@ -495,11 +492,11 @@ static void scheduler_splittask_radiation_subgrid(struct task *t,
 
         /* Exactly one side is still coarse enough to descend: the other has
          * already reached its own radiation_level and must not move. This is
-         * the case cell_split_pairs/space_getsid cannot handle -- both are
+         * the case cell_split_pairs/space_getsid cannot handle. Both are
          * equal-size-only machinery (the pid tables enumerate a fixed 2 or 4
          * progeny per sid, and space_getsid's corner-sign classification
-         * degrades a face into an "edge" once one side is finer -- either
-         * way silently dropping stencil links that no tripwire below this
+         * degrades a face into an "edge" once one side is finer, either
+         * way silently dropping stencil links that no check below this
          * would catch). Enumerate the splitting side's facing progeny
          * GEOMETRICALLY instead: exact for any size ratio, and the sid for
          * each new (progeny, fixed) pair is computed fresh from that pair's
@@ -513,7 +510,7 @@ static void scheduler_splittask_radiation_subgrid(struct task *t,
 #ifdef SWIFT_DEBUG_CHECKS
         int n_facing = 0; /* Geometrically facing, empty or not. */
 #endif
-        int n_created = 0; /* Facing AND non-empty -- these get a task. */
+        int n_created = 0; /* Facing AND non-empty: these get a task. */
 
         for (int k = 0; k < 8; k++) {
           struct cell *p = splitting->progeny[k];
@@ -535,7 +532,7 @@ static void scheduler_splittask_radiation_subgrid(struct task *t,
             continue;
 
           /* Compute the sid on the NEW pair's own cells, honouring
-           * whatever swap it performs -- the parent's sid/shift do not
+           * whatever swap it performs. The parent's sid/shift do not
            * carry over to an unequal-size child (see comment above). */
           struct cell *new_ci = p;
           struct cell *new_cj = fixed;

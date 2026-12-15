@@ -1285,7 +1285,7 @@ void space_init(struct space *s, struct swift_params *params,
      sink-formation preparation loop, the top-level cells must be at least as
      large as that aperture (with the same safety margin space_stretch gives
      the h_max-based terms elsewhere) so that the immediate-neighbour task
-     stencil is guaranteed complete -- independent of whether any sink
+     stencil is guaranteed complete, independent of whether any sink
      particle currently exists. This must be folded in here (once, before the
      first space_regrid() call below) rather than inside space_regrid()
      itself: the first regrid happens before the #engine (and hence
@@ -1296,7 +1296,7 @@ void space_init(struct space *s, struct swift_params *params,
                                sink_formation_gas_loop_r_cut(sink_properties)));
   }
 
-  /* Decide on the maximal top-level cell width -- the complement of the
+  /* Decide on the maximal top-level cell width: the complement of the
      above, bounding how coarse the grid is ever allowed to get regardless
      of what is driving the coarsening (ordinary hydro/star/black-hole/sink
      h_max, or a star's h_hii). space_regrid() clamps the effective cell
@@ -3021,7 +3021,7 @@ void space_write_cell(const struct space *s, FILE *f, const struct cell *c) {
   if (c->hydro.super != NULL)
     sprintf(hydro_superID, "%lld", c->hydro.super->cellID);
 
-  /* Get radiation level ID -- at or above (never below) hydro.super. */
+  /* Get radiation level ID, at or above (never below) hydro.super. */
   char radiation_levelID[100] = "";
   if (c->stars.radiation_level != NULL)
     sprintf(radiation_levelID, "%lld", c->stars.radiation_level->cellID);

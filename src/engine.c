@@ -2578,7 +2578,7 @@ void engine_init_particles(struct engine *e, int flag_entropy_ICs,
 #ifdef SWIFT_DEBUG_CHECKS_HYDRO_SINKS_FORMATION_COUNT_CHECKS
   /* Run the brute-force gas-gas formation neighbor count for some particles.
      Only meaningful when the fixed-aperture gas-gas preparation loop is
-     actually active -- otherwise there is no "optimised" count to compare
+     actually active. Otherwise there is no "optimised" count to compare
      against. */
   if ((e->policy & engine_policy_sinks) &&
       sink_formation_gas_loop_is_active(e->sink_properties))
@@ -3199,7 +3199,7 @@ int engine_step(struct engine *e) {
 #ifdef SWIFT_DEBUG_CHECKS_HYDRO_SINKS_FORMATION_COUNT_CHECKS
   /* Run the brute-force gas-gas formation neighbor count for some particles.
      Only meaningful when the fixed-aperture gas-gas preparation loop is
-     actually active -- otherwise there is no "optimised" count to compare
+     actually active. Otherwise there is no "optimised" count to compare
      against. */
   if ((e->policy & engine_policy_sinks) &&
       sink_formation_gas_loop_is_active(e->sink_properties))

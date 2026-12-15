@@ -1515,21 +1515,11 @@ void cell_set_super_radiation_subgrid(struct cell *c,
   c->stars.radiation_level = super_radiation;
 
 #ifdef SWIFT_DEBUG_CHECKS
-  /* The flat radiation_in walk in runner_dosub_stars_hii_ionization_feedback
-   * only ever reads radiation_level's OWN link list -- it never descends
-   * into radiation_level's children to pick up links attached deeper. So
-   * every cell that holds a radiation_in link must BE its own
-   * radiation_level; if some ANCESTOR of c was found first (has a link of
-   * its own, e.g. an unsplit pair with a neighbour whose hydro.super sits
-   * at a coarser depth than c's) while c ALSO holds a link (e.g. from c's
-   * own self-splitting or a matching-depth neighbour pair), that ancestor
-   * wins by the "topmost found, propagated down" rule above -- and c's link
-   * becomes permanently invisible to the flat walk. This is a silent,
-   * directional search-completeness bug, not a crash. Asymmetric radiation
-   * pairs (scheduler_splittask_radiation_subgrid()) are the actual fix: each
-   * side of a pair now rests at its OWN radiation_level instead of being
-   * forced to match a coarser neighbour, which removes the trigger for this
-   * mismatch by construction. Kept as a live regression tripwire. */
+  /* The radiation runner reads only the link list of radiation_level and
+   * never descends. A radiation_in link held below radiation_level is
+   * therefore never walked, and gas is silently left out of the search.
+   * Asymmetric radiation pairs (scheduler_splittask_radiation_subgrid())
+   * make each side rest at its own radiation_level. */
   if (c->stars.radiation_in != NULL && c->stars.radiation_level != c)
     error(
         "orphaned radiation_in link: cell %lld has its own radiation_in "

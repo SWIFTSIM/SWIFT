@@ -156,7 +156,7 @@ struct space {
   /*! The minimum top-level cell width allowed. */
   double cell_min;
 
-  /*! The maximum top-level cell width allowed -- the complement of
+  /*! The maximum top-level cell width allowed: the complement of
    * cell_min, derived from Scheduler:min_top_level_cells. Bounds how far
    * any single coarsening event (ordinary h_max growth, or h_hii) can
    * push the grid: once the effective cell width would exceed this, it
@@ -171,7 +171,7 @@ struct space {
 
   /*! High-water mark of h_max from ordinary hydro/black-hole/sink
    * smoothing lengths, plus a star's own smoothing length (stars.h_max,
-   * uncapped and unfactored, for cell_need_rebuild_for_stars_pair()) --
+   * uncapped and unfactored, for cell_need_rebuild_for_stars_pair()). It
    * excludes only h_hii and the separately capped/factored copy of
    * stars.h_max routed into the star radiation term (for
    * cell_need_rebuild_for_radiation_pair()). Used by space_regrid() to

@@ -33,8 +33,8 @@
  * The fixed-aperture gas-gas neighbour loop (task_subtype_sink_formation_gas)
  * only exists when the sink model uses a single, fixed, global aperture
  * radius (see sink_formation_gas_loop_is_active()). With a variable/h-based
- * cutoff there is no such loop, so this function -- running inside the
- * regular density self/pair tasks, using the adaptive smoothing length -- is
+ * cutoff there is no such loop, so this function (running inside the
+ * regular density self/pair tasks, using the adaptive smoothing length) is
  * the only source of sink-formation gas properties (M_tot, energies,
  * min_neighbour_potential, ...) for particles using an adaptive accretion
  * radius. It feeds the same accumulation function the aperture loop uses.

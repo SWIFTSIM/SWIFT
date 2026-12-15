@@ -871,7 +871,7 @@ int task_lock(struct task *t) {
        * task's "other" cell is itself a radiation_level cell, and locking
        * its hydro tree also blocks any task on its descendants or
        * ancestors (cell_locktree's hold-counter climb), so one lock per
-       * region is enough to cover its whole subtree -- no per-hydro.super
+       * region is enough to cover its whole subtree, with no per-hydro.super
        * enumeration needed. Lock order follows radiation_in's link order,
        * which is fixed per cell but not globally consistent across two
        * neighbouring regions locking each other in opposite order; that is

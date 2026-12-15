@@ -1092,7 +1092,7 @@ __attribute__((always_inline)) INLINE static double cell_min_dist2_with_max_dx(
  * The per-axis test is inclusive of touching (abutting) boundaries: an
  * overlap-or-abut result of true also covers exact face/edge/corner
  * adjacency, not just volume overlap. Erring towards "touching" is the safe
- * direction here -- a false positive costs one redundant pair task, a false
+ * direction here. A false positive costs one redundant pair task, a false
  * negative would be a silent stencil hole.
  *
  * @param a The first #cell (its own coordinates, unshifted).
@@ -1571,7 +1571,7 @@ cell_can_recurse_in_self_sinks_task(const struct cell *c) {
  * @param c The #cell.
  * @param r_cut The fixed aperture radius used by the sink-formation gas-gas
  * preparation loop (0.f if that loop is not active for this run). Folding it
- * in here makes the shared hydro decomposition -- and hence hydro.super --
+ * in here makes the shared hydro decomposition, and hence hydro.super,
  * respect the aperture, so the formation_gas tasks that piggyback these
  * leaves stay complete. See sink_formation_gas_loop_r_cut().
  */
@@ -1583,7 +1583,7 @@ __attribute__((always_inline)) INLINE static int cell_can_split_pair_hydro_task(
   /* the sub-cell sizes ? */
   /* Note that since tasks are create after a rebuild no need to take */
   /* into account any part motion (i.e. dx_max == 0 here) */
-  /* Note: hydro splitting is a PURE hydro concept -- h_hii_max is
+  /* Note: hydro splitting is a PURE hydro concept, so h_hii_max is
    * deliberately NOT here. Radiation decouples via its own criterion
    * (cell_can_split_pair_radiation_subgrid_task) so that radiation_level
    * may sit at or ABOVE hydro.super without coupling hydro's own task
@@ -1613,7 +1613,7 @@ __attribute__((always_inline)) INLINE static int cell_can_split_self_hydro_task(
   /* the sub-cell sizes ? */
   /* Note: No need for more checks here as all the sub-pairs and sub-self */
   /* tasks will be created. So no need to check for h_max */
-  /* Note: h_hii_max deliberately NOT here -- hydro splitting is pure
+  /* Note: h_hii_max deliberately NOT here. Hydro splitting is pure
    * hydro; radiation decouples (see cell_can_split_pair_hydro_task()). */
   return c->split &&
          (space_stretch * kernel_gamma * c->hydro.h_max < 0.5f * c->dmin) &&
@@ -1663,11 +1663,11 @@ cell_can_split_pair_radiation_subgrid_task(const struct cell *c) {
    * this predicate runs during task splitting, before cell_set_super_hydro()
    * has populated hydro.super for the rebuild. The flag is a ground-truth
    * proxy, stamped directly from the split density tasks (see the stamp/
-   * propagate passes in engine_maketasks()) -- it is exactly where
+   * propagate passes in engine_maketasks()). It is exactly where
    * hydro.super will end up, computed early. Once a cell IS (or lies below)
    * a hydro.super, every one of its progeny would end up sharing that same
    * hydro.super, so splitting further would only produce sibling radiation
-   * tasks that all wire dependencies to the identical hydro.super -- a
+   * tasks that all wire dependencies to the identical hydro.super, which is a
    * duplicate-unlock crash. Stopping AT the attach point keeps self/pair
    * radiation_in tasks landing on a common level by construction, and gives
    * radiation_level == hydro.super for free when h_hii is small; the h_hii
@@ -1678,7 +1678,7 @@ cell_can_split_pair_radiation_subgrid_task(const struct cell *c) {
    * anywhere in its subtree: such a branch never gets a hydro-attach stamp
    * (there is no density task to stamp from), so without this term the
    * geometric criterion alone would keep splitting all the way to a leaf for
-   * no benefit -- there is no gas at any depth to gain resolution on. This
+   * no benefit: there is no gas at any depth to gain resolution on. This
    * is a no-op wherever hydro.count > 0 (every non-degenerate branch), and
    * for a gasless one it stops splitting immediately, leaving the task
    * coarse (see engine_make_hierarchical_tasks_radiation_subgrid() for how
@@ -1708,7 +1708,7 @@ cell_can_split_pair_radiation_subgrid_task(const struct cell *c) {
 __attribute__((always_inline)) INLINE static int
 cell_can_split_self_radiation_subgrid_task(const struct cell *c) {
 
-  /* Radiation's own criterion -- see
+  /* Radiation's own criterion. See
    * cell_can_split_pair_radiation_subgrid_task() above (including the
    * hydro.count > 0 term guarding a gasless star-only branch). */
   return c->split && !cell_get_flag(c, cell_flag_at_or_below_hydro_attach) &&
@@ -1882,7 +1882,7 @@ cell_need_rebuild_for_radiation_pair(const struct cell *ci,
   /* Unlike the equal-size pairs elsewhere in this file, ci->dmin != cj->dmin
    * in general once radiation pairs can be asymmetric: one side may rest at
    * a finer radiation_level than the other. Scale against the SMALLER of
-   * the two -- the fine side's coverage margin is the one that binds, since
+   * the two. The fine side's coverage margin is the one that binds, since
    * it has less room to spare before drift or h_hii growth outruns its own
    * cell size. The runner searches out to radiation_search_radius_factor *
    * kernel_gamma * max(h_hii_max, h_max)

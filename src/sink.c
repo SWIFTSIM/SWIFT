@@ -373,7 +373,7 @@ void sink_exact_formation_count_compute_mapper(void *map_data, int nr_parts,
        * sink_init_part sets N_check_formation_exact = -2 as a sentinel.
        * If that sentinel is absent the particle's cell was not in the drift
        * task graph (e.g. it was woken by the limiter after the graph was
-       * built) so N_check_formation is stale — skip it. */
+       * built) so N_check_formation is stale: skip it. */
       if (pi->sink_data.N_check_formation_exact != -2) {
         counter++;
         continue;
@@ -502,7 +502,7 @@ void sink_exact_formation_count_check(struct space *s, const struct engine *e) {
       /* Skip particles with a negative N_check_formation_exact:
        *   -2  brute-force skipped this particle (sink_init_part didn't run)
        *   -1  limiter-woken sentinel (timestep_limit_part)
-       * In both cases N_check_formation is stale — skip the comparison. */
+       * In both cases N_check_formation is stale: skip the comparison. */
       if (N_formation_exact < 0) continue;
 
       if (N_formation != N_formation_exact) {

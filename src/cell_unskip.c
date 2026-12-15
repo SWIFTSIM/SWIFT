@@ -2416,7 +2416,7 @@ int cell_unskip_gravity_tasks(struct cell *c, struct scheduler *s) {
  * Also requests a hydro sort at each covered super. This replaces the old
  * cell_activate_subcell_stars_tasks() walk (which recursed via the
  * equal-size cell_split_pairs tables and is therefore wrong for asymmetric
- * radiation pairs -- see the removed calls in cell_unskip_radiation_tasks()):
+ * radiation pairs; see the removed calls in cell_unskip_radiation_tasks()):
  * the gather's sorted dopair (runner_radiation_feedback.c) accepts a sort
  * along ANY of the 13 sids as a conservative pre-filter, so requesting one
  * canonical direction here is enough to make the sorted path available at
@@ -2612,7 +2612,7 @@ int cell_unskip_radiation_tasks(struct cell *c, struct scheduler *s,
          * No subcell walk here: cell_activate_subcell_stars_tasks() recurses
          * via the equal-size cell_split_pairs tables and calls
          * cell_activate_drift_part() on the coarse cell, which walks UP to
-         * hydro.super -- below a coarse radiation cell that search finds
+         * hydro.super. Below a coarse radiation cell that search finds
          * nothing, silently skipping the drift. cell_radiation_activate_
          * supers_in() is depth-agnostic and covers the same ground. */
         cell_radiation_activate_supers_in(ci, s, with_timestep_sync);
@@ -2623,7 +2623,7 @@ int cell_unskip_radiation_tasks(struct cell *c, struct scheduler *s,
          * and cj. This covers the full search footprint (all progeny of
          * both cells) and is robust to radiation_level sitting above
          * hydro.super or ci/cj resting at different depths (asymmetric
-         * pairs) -- see the self-branch comment above for why the subcell
+         * pairs). See the self-branch comment above for why the subcell
          * walk it replaces cannot handle either case. */
         if (ci_nodeID == nodeID)
           cell_radiation_activate_supers_in(ci, s, with_timestep_sync);
@@ -2635,7 +2635,7 @@ int cell_unskip_radiation_tasks(struct cell *c, struct scheduler *s,
     /* h_hii-aware rebuild check, exempted per direction: cell_need_rebuild_
        for_radiation_pair(ci, cj) reads only ci's own reach, so it is skipped
        only when ci itself is pinned at its own top level and the top-level
-       grid is at the periodic floor of 3 cells/axis -- there ci is wired to
+       grid is at the periodic floor of 3 cells/axis. There ci is wired to
        every top-level neighbour's full subtree regardless of cj's depth, so
        ci's coverage is already complete and permanently unsplittable, and
        re-testing it would demand a rebuild no future rebuild can satisfy.

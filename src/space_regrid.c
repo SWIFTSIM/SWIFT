@@ -136,7 +136,7 @@ void space_radiation_set_neighbour_reach(struct space *s) {
  * ONLY h_max_radiation (for cell_need_rebuild_for_radiation_pair()); the
  * same raw h_max is separately and additionally folded into h_max_no_hii
  * by the caller (for cell_need_rebuild_for_stars_pair(), which bounds a
- * star's reach without this function's cap or factor) -- the two
+ * star's reach without this function's cap or factor). The two
  * accumulators serve two different criteria, so a star's h_max belongs in
  * both, not routed through only one of them.
  *
@@ -192,7 +192,7 @@ double space_regrid_search_radius_for(const float h_max_no_hii,
      rebuild criterion (cell_need_rebuild_for_radiation_pair()) and the split
      predicates (cell_can_split_{pair,self}_radiation_subgrid_task()) all
      size a star's radiation reach as radiation_search_radius_factor *
-     kernel_gamma * max(h_hii_max, h_max) -- the split predicates express
+     kernel_gamma * max(h_hii_max, h_max). The split predicates express
      this as two independent bounds on h_hii_max and h_max rather than a
      literal max(), but bounding both terms against the same threshold is
      equivalent to bounding their max. The top-level grid must be sized the
@@ -243,9 +243,9 @@ void space_regrid(struct space *s, int verbose) {
 
   /* Run through the cells and get the current h_max, tracked separately for
      ordinary hydro/black-hole/sink smoothing lengths (h_max_no_hii) and for
-     the star radiation term -- max(h_hii, h) per star, then maxed over
+     the star radiation term: max(h_hii, h) per star, then maxed over
      stars (h_max_radiation). They are combined further down via
-     space::h_max_no_hii_hwm's ratchet -- see the comment there for why the
+     space::h_max_no_hii_hwm's ratchet. See the comment there for why the
      star radiation term must stay independent of the ordinary quantities
      instead of folding into one combined running value.
 
@@ -258,15 +258,13 @@ void space_regrid(struct space *s, int verbose) {
      space_regrid_star_radiation_term_for(), because
      cell_need_rebuild_for_radiation_pair() separately bounds a star's
      reach by radiation_search_radius_factor * kernel_gamma *
-     max(h_hii_max, h_max), not h_hii_max alone -- a star resting at its
+     max(h_hii_max, h_max), not h_hii_max alone: a star resting at its
      own h with no active HII region is the same growing-search-radius
-     hazard h_hii was fixed for, in a sparse top-level cell where h binds.
+     hazard as h_hii, in a sparse top-level cell where h binds.
      Routing stars.h_max through only the capped/factored term (dropping it
      from h_max_no_hii) silently caps the grid's response to
      cell_need_rebuild_for_stars_pair's own uncapped, unexempted bound,
-     reproducing the "engine_unskip failed after a rebuild!" deadlock this
-     fix line exists to close, via a criterion it was never meant to
-     touch. */
+     which ends in "engine_unskip failed after a rebuild!". */
   // tic = getticks();
   const float h_max_floor = s->cell_min / kernel_gamma / space_stretch;
   float h_max_no_hii = h_max_floor;
@@ -289,7 +287,7 @@ void space_regrid(struct space *s, int verbose) {
      just never push cdim to the floor for a quantity that buys nothing once
      coverage is already total. Ordinary hydro/black-hole/sink h_max
      growth, and a star's own h_max as it separately feeds h_max_no_hii
-     below, is NOT capped -- that remains a genuine problem worth the "too
+     below, is NOT capped. That remains a genuine problem worth the "too
      few cells" error below. Only the copy of stars.h_max routed through
      space_regrid_star_radiation_term_for() into h_max_radiation is
      capped; the same value's other copy in h_max_no_hii is not. */
@@ -368,7 +366,7 @@ void space_regrid(struct space *s, int verbose) {
 
 /* If we are running in parallel, make sure everybody agrees on
    how large the largest cell should be. Reduce both quantities
-   independently -- max() distributes over independent reductions, so this
+   independently. max() distributes over independent reductions, so this
    gives the same global h_max_no_hii/h_max_radiation as reducing one
    combined value would, while keeping them separable for the ratchet
    below. */
@@ -384,14 +382,11 @@ void space_regrid(struct space *s, int verbose) {
   }
 #endif
 
-  /* space::h_max_no_hii_hwm is a one-way ratchet that exactly reproduces
-     this function's historical behaviour for ordinary hydro/black-hole/
-     sink/star smoothing lengths: once the grid has coarsened for one of
-     these (including a star's own h_max, folded into this accumulator
-     above alongside hydro/black_holes/sinks), it stays coarse even if
-     that h later shrinks (previously an implicit effect of the
-     cdim-can-only-shrink trigger below; now made explicit so it can be
-     kept separate from the star radiation term). This is what keeps
+  /* space::h_max_no_hii_hwm is a one-way ratchet for ordinary
+     hydro/black-hole/sink/star smoothing lengths: once the grid has
+     coarsened for one of these (including a star's own h_max, folded into
+     this accumulator above alongside hydro/black_holes/sinks), it stays
+     coarse even if that h later shrinks. This is what keeps
      cell_need_rebuild_for_stars_pair() correctly served: that criterion's
      own bound on stars.h_max is unfactored and unexempted, so the grid
      must never un-coarsen for it, same as for hydro/black_holes/sinks.
@@ -402,8 +397,8 @@ void space_regrid(struct space *s, int verbose) {
      (reset to 0 when a star dies or ages out of HII eligibility, see
      feedback_common.c) that should stop requiring a coarse grid the
      moment no star's search radius needs it any more, and
-     cell_need_rebuild_for_radiation_pair() -- the only criterion
-     h_max_radiation serves -- is itself exempted once
+     cell_need_rebuild_for_radiation_pair(), the only criterion
+     h_max_radiation serves, is itself exempted once
      space_radiation_top_stencil_covers_box() holds, so un-coarsening this
      term cannot reopen a demand that criterion still enforces. A star's
      own h_max is therefore ratcheted once (via h_max_no_hii, for
@@ -535,7 +530,7 @@ void space_regrid(struct space *s, int verbose) {
      triggers a regrid, not just a decrease: h_max_no_hii_hwm's ratchet
      (above) guarantees cdim can only come out larger (finer) than
      s->cdim because the star radiation term's own contribution shrank,
-     never because ordinary hydro/black-hole/sink h_max did -- so allowing
+     never because ordinary hydro/black-hole/sink h_max did, so allowing
      that direction here does not reopen the general one-way-coarsening
      behaviour those quantities still rely on. */
   // tic = getticks();

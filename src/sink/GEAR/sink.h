@@ -1352,7 +1352,7 @@ INLINE static void sink_prepare_part_sink_formation(
  * The caller is solely responsible for only invoking this function on pairs
  * already known to be within the applicable accretion radius (the fixed
  * aperture loop filters by r_cut before calling; the adaptive-h density loop
- * filters by kernel_gamma*max(hi,hj) before calling) -- this function does
+ * filters by kernel_gamma*max(hi,hj) before calling). This function does
  * not re-check the distance itself.
  *
  * @param with_self_gravity Whether self-gravity is enabled.

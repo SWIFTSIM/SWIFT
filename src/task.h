@@ -111,9 +111,9 @@ enum task_types {
   task_type_sink_ghost1,         /* Implicit */
   task_type_sink_ghost2,         /* Implicit */
   task_type_sink_out,            /* Implicit */
-  task_type_sink_prep_ghost_in,  /* Implicit — barrier before gas-gas formation
+  task_type_sink_prep_ghost_in,  /* Implicit, barrier before gas-gas formation
                                     loop */
-  task_type_sink_prep_ghost_out, /* Implicit — barrier after  gas-gas formation
+  task_type_sink_prep_ghost_out, /* Implicit, barrier after  gas-gas formation
                                     loop */
   task_type_sink_prep_ghost_in_sink,  /* Implicit, barrier before gas-vs-
                                           existing-sink overlap loop */
