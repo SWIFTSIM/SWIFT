@@ -341,7 +341,7 @@ void feedback_will_do_feedback(
  *
  * A newborn star rebuilds at its first step (see feedback_will_do_feedback()).
  * Later, all stars rebuild in the same steps: the ends of the steps of the
- * rebuild bin. A rebuild time <= 0 means "every step".
+ * rebuild bin, unless radiation_hii_rebuilds_every_step().
  *
  * @param sp The particle to act upon.
  * @param feedback_props The #feedback_props structure.
@@ -1139,11 +1139,11 @@ double feedback_get_star_HII_nominal_interval(
 
   const double floor_interval = (double)feedback_props->HII_rebuild_floor_time;
 
-  if (feedback_props->HII_rebuild_time > 0.f)
+  if (!radiation_hii_rebuilds_every_step(feedback_props->HII_rebuild_time))
     return (double)feedback_props->HII_rebuild_time;
 
-  /* Negative rebuild time means "every step", so the star's own timestep is
-     the cadence. */
+  /* A star that rebuilds at every step has its own time-step as the
+     cadence. */
   return max(dt_enrichment, floor_interval);
 }
 

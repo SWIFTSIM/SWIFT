@@ -19,6 +19,7 @@
 #ifndef SWIFT_GEAR_FEEDBACK_PROPERTIES_H
 #define SWIFT_GEAR_FEEDBACK_PROPERTIES_H
 
+#include "../GEAR/radiation_hii.h"
 #include "../GEAR/radiation_isrf.h"
 #include "../GEAR/radiation_selection.h"
 #include "../GEAR/stellar_evolution.h"
@@ -1205,7 +1206,8 @@ __attribute__((always_inline)) INLINE static void feedback_props_init_hii(
           "sets the interval a star's first HII pass issues ahead: <= 0 "
           "silently zeroes every star's first-pass budget.",
           rebuild_floor_Myr);
-    if (fp->HII_rebuild_time > 0.f && rebuild_floor_Myr > fp->HII_rebuild_time)
+    if (!radiation_hii_rebuilds_every_step(fp->HII_rebuild_time) &&
+        rebuild_floor_Myr > fp->HII_rebuild_time)
       error(
           "GEARFeedback:HII_rebuild_floor_Myr (%g) must not exceed "
           "GEARFeedback:HII_rebuild_time_Myr (%g): the first pass issues the "
@@ -1235,7 +1237,7 @@ __attribute__((always_inline)) INLINE static void feedback_props_init_hii(
 
     /* The floor is the time-step of a star with an HII region in this mode,
        otherwise the cap is at least 0.75 x the rebuild time. */
-    if (fp->HII_rebuild_time <= 0.f)
+    if (radiation_hii_rebuilds_every_step(fp->HII_rebuild_time))
       stars_check_timestep_limit("GEARFeedback:HII_rebuild_floor_Myr",
                                  fp->HII_rebuild_floor_time, dt_limit_factor,
                                  dt_min);
