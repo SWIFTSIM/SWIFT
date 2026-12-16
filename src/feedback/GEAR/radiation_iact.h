@@ -74,9 +74,11 @@ radiation_iact_nonsym_feedback_density(
   }
 
   const float mj = hydro_get_mass(pj);
-  /* Floor avoids a division by zero for a coincident pair (r2 == 0). */
-  const float r2_min = 1e-6f * hi * hi;
-  const float r = sqrtf(max(r2, r2_min));
+  /* A neighbour closer than its own spacing h_j / eta is not resolved, so the
+   * distance is floored there. This also bounds a new star placed on its
+   * parent gas particle (r2 == 0). */
+  const float r_min = hj / hydro_props->eta_neighbours;
+  const float r = fmaxf(sqrtf(r2), r_min);
 
   const float hi_inv = 1.0f / hi;
   const float ui = r * hi_inv;

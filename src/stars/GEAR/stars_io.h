@@ -290,7 +290,7 @@ INLINE static void stars_write_particles(const struct spart *sparts,
 
 #ifdef GEAR_SUBGRID_RADIATION_PRESSURE
   list[5] = io_make_output_field(
-      "GasColumnStar", FLOAT, 1, UNIT_CONV_NO_UNITS, 0.f, sparts,
+      "GasColumnStar", FLOAT, 1, UNIT_CONV_NO_UNITS, -2.f, sparts,
       feedback_data.gas_column_star,
       "Star's gas column, the sum of m / (4 pi r^2) over its gas neighbours "
       "(comoving, internal mass/area units), used by the radiation-pressure "
