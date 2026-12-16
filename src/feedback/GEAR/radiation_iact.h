@@ -80,15 +80,16 @@ radiation_iact_nonsym_feedback_density(
   const float r_min = hj / hydro_props->eta_neighbours;
   const float r = fmaxf(sqrtf(r2), r_min);
 
-  const float hi_inv = 1.0f / hi;
-  const float ui = r * hi_inv;
-  float wi;
-  kernel_eval(ui, &wi);
-
   /* Mean column of the point masses over all directions. */
   si->feedback_data.gas_column_star += mj / (4.0f * (float)M_PI * r * r);
 
-  /* Same weighting as enrichment_weight, so both share one normalization. */
+  /* True distance, as in enrichment_weight: the floored r would shrink the
+   * weight of a split star's parent. */
+  const float hi_inv = 1.0f / hi;
+  const float ui = sqrtf(r2) * hi_inv;
+  float wi;
+  kernel_eval(ui, &wi);
+
   si->feedback_data.Z_star +=
       chemistry_get_total_metal_mass_fraction_for_feedback(pj) * mj * wi;
 }
