@@ -89,9 +89,9 @@ float radiation_get_log_metallicity(float Z) {
  * top edge.
  *
  * The upper mass bound of an early-age population sits exactly on the top edge,
- * which #interpolate_2d treats as out of range. That branch also handles the
- * query correctly, but the nudge (#RADIATION_2D_EDGE_EPS of the mass span)
- * keeps results stable at the 1e-5 level.
+ * which #interpolate_2d treats as out of range. That branch handles the query
+ * correctly, so the nudge (#RADIATION_2D_EDGE_EPS of the mass span) is not
+ * needed. It is kept only so that results do not shift by about 1e-5.
  *
  * @param interp The 2D IMF-integrated table the caller is about to query.
  * @param log_m The mass-axis query, in log10.

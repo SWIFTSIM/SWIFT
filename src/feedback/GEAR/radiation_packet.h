@@ -757,7 +757,8 @@ radiation_packet_spread_past_window(const struct feedback_isrf_packet_data *pk,
  * 1e-38 flushes to zero under -ffast-math and would leave an energy without its
  * photon number. For the limit of the arrival time
  * (#radiation_packet_arrival_delay_receding), see
- * theory/GEAR/Radiation/04_isrf_packet_transport.tex.
+ * theory/GEAR/Radiation/04_isrf_packet_transport.tex (the paragraph on the
+ * arrival time, and the speed of the light and the time step).
  *
  * @param receiver The receiver.
  * @param constants The #radiation_packet_constants.
@@ -989,10 +990,12 @@ __attribute__((always_inline)) INLINE static void radiation_packet_deliver(
  * @brief Hop of the H2 lines: the line transmission and the velocity shift
  * of a share after it crosses the gas on its path.
  *
- * If the summed shift exceeds the limit of the receiver, the share starts again
- * from no column and a transmission of 1 (of its dissociation factor with the
- * population factor on) on the receiver's half of the path only. Otherwise the
- * first half holds the sender's gas and the second the receiver's. A receiver
+ * The column grows by the H2 on the path, the sender's gas on its first half
+ * and the receiver's on the second, and the transmission falls by the ratio of
+ * the shielding factors after and before, in the fit of the receiver. If the
+ * summed shift exceeds the receiver's limit, the share first starts again from
+ * no column and a transmission of 1 (its dissociation factor with the
+ * population factor on), and only the receiver's half counts. A receiver
  * without a line width counts the share as clear light in @p q_out.
  *
  * @param receiver The receiver.

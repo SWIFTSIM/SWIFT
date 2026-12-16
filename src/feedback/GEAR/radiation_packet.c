@@ -595,8 +595,9 @@ double radiation_packet_arrival_delay(
  * A receiver that moves away at speed `u` is reached by the front at `v - u`,
  * so the delay of #radiation_packet_arrival_delay grows by `v / (v - u)`. A
  * receiver that moves towards the sender is treated as at rest. The factor is
- * limited to #RADIATION_PACKET_RECEDING_MAX_FACTOR, in the gas frame: a faster
- * receiver gets the light earlier than the front would reach it.
+ * limited to #RADIATION_PACKET_RECEDING_MAX_FACTOR: a receiver faster than
+ * `(1 - 1 / factor) v` gets the light at that delay, earlier than the front
+ * reaches it in the frame of the origin. The limit applies in the gas frame.
  * #radiation_packet_step_diagnostics reports each such delivery.
  *
  * @param path_phys Physical length of the path.
@@ -2460,8 +2461,9 @@ static void radiation_packet_add_to_bin(
  * evenly. With a second piece the cell keeps one interval (the later first and
  * last times) if both are intervals inside it, else only the latest arrival
  * time. A piece carrying light below the photon cutoff keeps its own interval:
- * the carried light arrived earlier, so it never leaves before its arrival. For
- * the far cells see theory/GEAR/Radiation/04_isrf_packet_transport.tex.
+ * the carried light arrived earlier, so it never leaves before its arrival. See
+ * theory/GEAR/Radiation/04_isrf_packet_transport.tex (the paragraph on arrival
+ * bins and cells, and the limit on the far light at a slow speed).
  *
  * @param sl The slot.
  * @param c The cell.

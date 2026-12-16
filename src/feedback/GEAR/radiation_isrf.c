@@ -293,10 +293,12 @@ void radiation_snapshot_part_propagation(struct part *p, const struct xpart *xp,
  *
  * A packet makes one hop per own step, so its light is too slow unless the
  * step is short. With the `fixed` light speed the bound is `f_dt a h_i / v`,
- * with `f_dt` the time step margin and `v` the limit speed. Above `f_dt` of
- * about 0.8 the bulk of the light lags behind `v` while its front keeps the
- * speed. With the `cap` light speed the bound is `a h_i / v_min`, the minimum
- * hop speed, with no margin as the user asks for that speed.
+ * with `f_dt` #feedback_props.ISRF_packet_light_speed_time_step_margin and `v`
+ * #feedback_props.ISRF_packet_light_speed_fraction_of_c times c. Above `f_dt`
+ * of about 0.8 the bulk of the light lags behind `v` while its front keeps the
+ * speed. With the `cap` light speed the bound is `a h_i / v_min`, with `v_min`
+ * #feedback_props.ISRF_packet_minimum_hop_speed and no margin, as the user asks
+ * for that speed.
  *
  * @param p The #part to consider.
  * @param e The #engine.

@@ -939,7 +939,7 @@ __attribute__((always_inline)) INLINE int feedback_iact_HII_ionization(
      feedback_iact_HII_maintain_ionized_part, not here. */
   if (radiation_is_part_tagged_as_ionized(pj, xpj)) return hii_candidate_passed;
 
-  /* Cost: the remaining neutral hydrogen (part of it may already be ionized),
+  /* Cost: the hydrogen still neutral (the gas may be partly ionized already),
      plus a recombination reserve over the elapsed interval. The reserve makes
      the region growth implicit, dS = (Q-S)*dt/(t_rec+dt), which stays stable
      for dt >> t_rec. */
