@@ -1325,7 +1325,7 @@ transport and do not depend on how fast the light moves.
 \end{itemize}
 
 \textbf{In the code.} The delivery without transport is in
-\code{src/feedback/GEAR/radiation\_iact.h:280-300}.
+\code{src/feedback/GEAR/radiation\_iact.h:260-280}.
 
 A star books the light of its step at the end of the step. With a limited
 speed, the window in which the light arrives is set in
@@ -3813,7 +3813,7 @@ dataset.
 
 \paragraph{Without transport (Sec.~\ref{sec:isrf-problem}).} The local
 deposit with $e^{-\kappa_b\ell}$ is in \code{radiation\_iact.h}
-(\code{src/feedback/GEAR/radiation\_iact.h:284-333}), with the path
+(\code{src/feedback/GEAR/radiation\_iact.h:264-313}), with the path
 \code{radiation\_get\_comoving\_extinction\_path} and the factors
 \code{radiation\_get\_part\_ISRF\_extinction\_factors}
 (\code{src/feedback/GEAR/radiation\_isrf\_extinction.h:68-111}, :206-222). The switch
@@ -3987,7 +3987,7 @@ from \code{radiation\_packet\_star\_H2\_column\_per\_length}
 (\code{radiation\_packet.h:1399-1406}). The feedback loop
 calls \code{radiation\_packet\_star\_emit}, which selects
 \code{radiation\_packet\_star\_emit\_body} by the population factor
-(\code{radiation\_packet.h:1455-1531}, called at \code{src/feedback/GEAR/radiation\_iact.h:282}). Both loops take $c$,
+(\code{radiation\_packet.h:1455-1531}, called at \code{src/feedback/GEAR/radiation\_iact.h:262}). Both loops take $c$,
 $q$ and $w_j$ from \code{radiation\_packet\_star\_gas\_weight}
 (\code{radiation\_packet.c:1710-1731}). The cell is
 \code{radiation\_packet\_emission\_cone} (\code{radiation\_packet.c:1659-1690}).
@@ -4022,7 +4022,7 @@ Eqs.~\eqref{eq:packet-zeta}--\eqref{eq:packet-redshift-N} are
 The path is multiplied by $a$ by the callers (\code{radiation\_packet.h:1183}
 for a hop, :1525 for a star). $H$ comes from \code{runner\_iact\_isrf\_packet\_hop}
 (\code{radiation\_propagation\_iact.h:249-253}, :287-301) and from
-\code{radiation\_iact.h:282}.
+\code{radiation\_iact.h:262}.
 
 \paragraph{Dust absorption (Secs.~\ref{sec:packet-absorption}, \ref{sec:packet-absorb-summary}).} All of it is
 in \code{radiation\_packet\_deliver\_share} (\code{radiation\_packet.h:806-919}), with
