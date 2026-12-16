@@ -4353,7 +4353,9 @@ void engine_struct_dump(struct engine *e, FILE *stream) {
   forcing_terms_struct_dump(e->forcing_terms, stream);
   cooling_struct_dump(e->cooling_func, stream);
   starformation_struct_dump(e->star_formation, stream);
-  feedback_struct_dump(e->feedback_props, stream);
+  if (e->policy & engine_policy_feedback) {
+    feedback_struct_dump(e->feedback_props, stream);
+  }
   pressure_floor_struct_dump(e->pressure_floor_props, stream);
   rt_struct_dump(e->rt_props, stream);
   black_holes_struct_dump(e->black_holes_properties, stream);
@@ -4485,9 +4487,11 @@ void engine_struct_restore(struct engine *e, FILE *stream) {
   e->star_formation = star_formation;
 
   struct feedback_props *feedback_properties =
-      (struct feedback_props *)malloc(sizeof(struct feedback_props));
-  feedback_struct_restore(feedback_properties, stream, e->internal_units,
-                          e->physical_constants);
+      (struct feedback_props *)calloc(1, sizeof(struct feedback_props));
+  if (e->policy & engine_policy_feedback) {
+    feedback_struct_restore(feedback_properties, stream, e->internal_units,
+                            e->physical_constants);
+  }
   e->feedback_props = feedback_properties;
 
   struct pressure_floor_props *pressure_floor_properties =
