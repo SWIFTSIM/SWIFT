@@ -1614,6 +1614,8 @@ void feedback_first_init_spart(struct spart *sp,
  * yields table.
  *
  * @param feedback the #feedback_props.
+ *
+ * @return 1 for a struct that was never filled, 0 otherwise.
  */
 static int feedback_props_is_unset(const struct feedback_props *feedback) {
   return feedback->stellar_model.yields_table[0] == '\0';
