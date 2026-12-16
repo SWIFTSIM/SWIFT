@@ -1608,6 +1608,18 @@ void feedback_first_init_spart(struct spart *sp,
 }
 
 /**
+ * @brief Was this struct never filled by feedback_props_init()?
+ *
+ * A run without --feedback zeroes it, while the initialisation requires a
+ * yields table.
+ *
+ * @param feedback the #feedback_props.
+ */
+static int feedback_props_is_unset(const struct feedback_props *feedback) {
+  return feedback->stellar_model.yields_table[0] == '\0';
+}
+
+/**
  * @brief Write a feedback struct to the given FILE as a stream of bytes.
  *
  * @param feedback the struct
@@ -1628,6 +1640,9 @@ void feedback_struct_dump(const struct feedback_props *feedback, FILE *stream) {
 
   restart_write_blocks((void *)&feedback_copy, sizeof(struct feedback_props), 1,
                        stream, "feedback", "feedback function");
+
+  /* The restore stops after the block above for an unset struct. */
+  if (feedback_props_is_unset(feedback)) return;
 
   /* Now dump the stellar evolution */
   stellar_evolution_dump(&feedback->stellar_model, stream);
@@ -1653,6 +1668,8 @@ void feedback_struct_restore(struct feedback_props *feedback, FILE *stream,
 
   restart_read_blocks((void *)feedback, sizeof(struct feedback_props), 1,
                       stream, NULL, "feedback function");
+  if (feedback_props_is_unset(feedback)) return;
+
   if (feedback->radiation_absent_parts != radiation_selection_absent_mask())
     error(
         "The restart file comes from a build with absent radiation parts %d, "
