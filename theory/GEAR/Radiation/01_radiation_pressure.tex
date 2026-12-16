@@ -142,8 +142,8 @@ range, making a blackbody-weighted opacity indefensible for the actual
 spectral model in use. Implemented instead: a single fixed
 $\kappa_{\rm NUV}=1800\,{\rm cm^2\,g^{-1}}\,(Z/Z_\odot)$
 (Eq.~\ref{eq:rp-momentum-rate}), the value where \citet{Hopkins2012a}'s own
-single flux-mean UV opacity estimate (their \S2.1, using this same
-Sobolev column) and \citet{Hopkins2020}'s NUV sub-band agree, two
+single flux-mean UV opacity estimate (their \S2.1, using their Sobolev
+column) and \citet{Hopkins2020}'s NUV sub-band agree, two
 independent papers converging on the same number, a stronger
 justification than either alone. No band-by-band transport is
 implemented (a single effective opacity, not \citet{Hopkins2020}'s full
@@ -170,12 +170,11 @@ standard order-of-magnitude value for dust-processed IR opacity in this
 class of model. $Z$ here is \code{sp->feedback\_data.Z\_star}, the
 SPH-kernel-weighted gas metallicity at the star's own location. It is
 accumulated in the star density loop
-alongside $\nabla\rho_\star$ below, with the same kernel weight as the
-local density $\rho_\star$ and divided by it. $Z_\star$ is therefore the
-dimensionless kernel-weighted mean metallicity (only $\nabla\rho_\star$
-takes the $1/h^{d+1}$ factor; both are zero, not divided-by-zero,
-for a star with no gas neighbours this step, since
-\code{enrichment\_weight} being zero is checked before the divide).
+alongside the column of Section~\ref{sec:rp-sobolev}, with the same kernel
+weight as the local density $\rho_\star$ and divided by it. $Z_\star$ is
+therefore the dimensionless kernel-weighted mean metallicity. It is zero, not
+divided-by-zero, for a star with no gas neighbours this step, since
+\code{enrichment\_weight} being zero is checked before the divide.
 
 \paragraph{Implementation.} Equation~(\ref{eq:rp-momentum-rate}) is
 \code{radiation\_get\_star\_physical\_radiation\_pressure}
@@ -188,75 +187,52 @@ Equation~(\ref{eq:rp-tauIR}) is \code{radiation\_get\_physical\_optical\_depth}
 \code{feedback\_will\_do\_feedback} calls at the end of a step (:319) and for a
 star at its birth (:256), where $L_{\rm bol}$ is the value of age $0$. $Z_\star$ is
 accumulated in \code{radiation\_iact\_nonsym\_feedback\_density}
-(\code{src/feedback/GEAR/radiation\_iact.h:63-104}, lines 101-103) and normalized in
-\code{feedback\_prepare\_radiation\_feedback} (\code{radiation\_iact.h:161-186},
-lines 179-181, behind the \code{enrichment\_weight} test).
+(\code{src/feedback/GEAR/radiation\_iact.h:63-92}, lines 89-91) and normalized in
+\code{feedback\_prepare\_radiation\_feedback} (\code{radiation\_iact.h:149-166},
+lines 158-161, behind the \code{enrichment\_weight} test).
 
-\subsection{Gas column density: Sobolev approximation}
+\subsection{Gas column density: sum over the star's neighbours}
 \label{sec:rp-sobolev}
 
-$\Sigma_{\rm gas}$ in Eq.~\ref{eq:rp-tauIR} uses the Sobolev
-approximation, the same length-scale trick used for line-of-sight
-column densities in stellar-atmosphere and ISM radiative-transfer
-codes:
+$\Sigma_{\rm gas}$ in Eq.~\ref{eq:rp-tauIR} is the mean column of the gas
+inside the star's kernel, taken over all directions from the star:
 \begin{equation}
-  \Sigma_{\rm gas} = \rho_\star \times
-  \left(h_\star\,\gamma_k + \ell_{\rm Sobolev}\right), \qquad
-  \ell_{\rm Sobolev} = \min\!\left(\frac{\rho_\star}{|\nabla\rho_\star|},\,
-  h_\star\,\gamma_k\right),
-  \label{eq:rp-sobolev}
+  \Sigma_{\rm gas} = \sum_j \frac{m_j}{4\pi\,r_{j\star}^2},
+  \label{eq:rp-column}
 \end{equation}
-i.e.\
-the local gas density times an effective path length: the kernel
-support radius $h_\star\gamma_k$ (a floor: always included, not just
-a fallback) plus the Sobolev length $\rho/|\nabla\rho|$, the
-characteristic distance over which the density itself changes by a
-factor of $e$, itself capped at $h_\star\gamma_k$ (see below). $\rho_\star$ is
-\code{enrichment\_weight} (the star's
-own SPH-averaged local gas density, already computed by the regular
-enrichment density loop, reused here rather than a separate
-accumulator); $\nabla\rho_\star$ is
-\code{sp->feedback\_data.grad\_rho\_star}, an ordinary SPH kernel-gradient
-density estimate accumulated in the same density-loop pass as $Z_\star$
-above. \textbf{Degenerate case handled:} a locally uniform density
-field (zero gradient, e.g.\ unperturbed glass/grid initial
-conditions, or a star with too few neighbours to resolve a gradient)
-makes $\ell_{\rm Sobolev}$ formally undefined (0/0); the code checks
-$|\nabla\rho_\star|>0$ explicitly and returns $h_\star\gamma_k$ directly
-in that case, rather than propagating a NaN.
+with $m_j$ the mass of gas particle $j$ and $r_{j\star}$ its comoving distance
+to the star. The sum runs over the gas neighbours that the star visits in its
+density loop, that is the gas within the kernel support radius
+$h_\star\gamma_k$. For point masses, $m_j/(4\pi r_{j\star}^2)$ is the mass per
+unit area that $j$ adds to the sphere of radius $r_{j\star}$ about the star.
+The sum is therefore the mean column over all directions. It needs no new loop, no
+density gradient and no parameter, and the column is comoving like the
+other star-side sums (Eq.~\ref{eq:rp-tauIR} converts it to physical).
 
-\textbf{The primary source.}
-\citet{Hopkins2020} \S4.4 gives their own local column-density
-estimate as $\langle\Sigma\rangle \approx \rho\,[h + \rho/|\nabla\rho|]$,
-with $h=(m_i/\rho)^{1/3}$ the local resolution-element size,
-structurally identical to Eq.~\ref{eq:rp-sobolev}'s pre-cap form
-$\rho_\star(h_\star\gamma_k + \ell_{\rm Sobolev})$: same
-floor-plus-Sobolev-length sum, just a slightly different (arguably
-more physically motivated, since it is the actual SPH kernel support
-radius rather than a generic mass/density cube root) floor term.
-\textbf{Caveat:} FIRE is not confirmed to cap the $\rho/|\nabla\rho|$ term at the
-smoothing length; the formula as quoted in \citet{Hopkins2020} \S4.4
-is a plain sum, no $\min(\cdot)$: i.e.\ no cap is visible in this
-specific paper. This may be in \citet{Hopkins2018} (their ``Paper~I'',
-not yet checked) or a later code update; not resolved. So the cap in
-Eq.~\ref{eq:rp-sobolev} is a robustness \emph{improvement over} what
-\citet{Hopkins2020} documents, not a correction to match it, adopted
-because the uncapped Sobolev length diverges as
-$|\nabla\rho_\star|\to0$, so $\Sigma_{\rm gas}$ would grow without bound in
-nearly uniform gas. Setting $\ell_{\rm Sobolev}$ to exactly 0 below a
-noise-floor threshold on $|\nabla\rho_\star|$ would remove the divergence
-but create a jump from a large value to 0 at the threshold. A jump matters
-because the absorption factor (Section~\ref{sec:rp-momentum}) feeds
-$\tau_{\rm IR}/\tau_{\rm NUV}$ into an exponential. The $\min(\cdot)$ form in Eq.~\ref{eq:rp-sobolev} bounds
-the length by $h_\star\gamma_k$ and has no jump (the minimum of two continuous functions
-is itself continuous), and it needs no separate noise-floor constant.
+\textbf{Why not a density times a length.} A local density $\rho_\star$ times a path
+length, as in the Sobolev estimate $\rho_\star(h_\star\gamma_k+\rho_\star/|\nabla\rho_\star|)$
+of \citet{Hopkins2020} \S4.4, fails once radiation pressure has swept a cavity
+around the star. The kernel keeps a fixed weighted number of neighbours, so
+$\rho_\star$ scales as that number times the particle mass over the kernel
+volume. The column then scales as $m_{\rm gas}/(h_\star\gamma_k)^2$, not as
+the mass of the shell. With light particles the code then takes an opaque shell for transparent
+gas and the star injects too little momentum.
 
-\paragraph{Implementation.} Equation~(\ref{eq:rp-sobolev}) is
+\textbf{Limits.} The sum sees only gas inside the kernel support radius. A shell
+that leaves the kernel, or gas that is clumpy on that scale, is missed or
+mis-weighted. It averages over directions, so it overestimates the absorption of
+a porous shell. A neighbour very close to the star dominates the sum through
+$1/r^2$; the distance is floored at $10^{-3}h_\star$, which bounds a coincident pair. A star with no gas neighbours
+has a column of zero and exerts no pressure.
+
+\paragraph{Implementation.} Equation~(\ref{eq:rp-column}) is accumulated in
+\code{radiation\_iact\_nonsym\_feedback\_density}
+(\code{src/feedback/GEAR/radiation\_iact.h:87}) into
+\code{sp->feedback\_data.gas\_column\_star}, zeroed by
+\code{radiation\_reset\_star\_pressure\_inputs}
+(\code{src/feedback/GEAR/radiation.h:731-733}) and read by
 \code{radiation\_get\_comoving\_gas\_column\_density\_at\_star}
-(\code{src/feedback/GEAR/radiation\_pressure.c:43-60}); the zero-gradient branch and
-the cap are at \code{radiation\_pressure.c:52-57}. $\nabla\rho_\star$ is
-accumulated at \code{src/feedback/GEAR/radiation\_iact.h:97-99} and normalized at
-\code{radiation\_iact.h:173-175}.
+(\code{src/feedback/GEAR/radiation\_pressure.c:43-45}).
 
 \subsection{Distributing the kick to gas particles}
 \label{sec:rp-distribute}

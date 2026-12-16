@@ -722,16 +722,14 @@ radiation_is_part_kicked_by_pressure(const struct xpart *xp) {
 }
 
 /**
- * @brief Zero the gas density gradient and metallicity a star accumulates in
- * its density loop for the radiation pressure.
+ * @brief Zero the gas column and metallicity a star accumulates in its
+ * density loop for the radiation pressure.
  *
  * @param sp The #spart.
  */
 __attribute__((always_inline)) INLINE static void
 radiation_reset_star_pressure_inputs(struct spart *sp) {
-  sp->feedback_data.grad_rho_star[0] = 0.0;
-  sp->feedback_data.grad_rho_star[1] = 0.0;
-  sp->feedback_data.grad_rho_star[2] = 0.0;
+  sp->feedback_data.gas_column_star = 0.0;
   sp->feedback_data.Z_star = 0.0;
 }
 

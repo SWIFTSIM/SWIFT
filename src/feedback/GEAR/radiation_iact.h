@@ -74,29 +74,17 @@ radiation_iact_nonsym_feedback_density(
   }
 
   const float mj = hydro_get_mass(pj);
-  /* Floor avoids a NaN in dx_unit for a coincident pair (r2 == 0). */
+  /* Floor avoids a division by zero for a coincident pair (r2 == 0). */
   const float r2_min = 1e-6f * hi * hi;
   const float r = sqrtf(max(r2, r2_min));
 
   const float hi_inv = 1.0f / hi;
   const float ui = r * hi_inv;
-  float wi, wi_dx;
-  kernel_deval(ui, &wi, &wi_dx);
+  float wi;
+  kernel_eval(ui, &wi);
 
-  /* Unit vector pointing to pj */
-  float dx_unit[3];
-  for (int k = 0; k < 3; ++k) {
-    dx_unit[k] = dx[k] / r;
-  }
-
-  float gradW[3];
-  for (int k = 0; k < 3; ++k) {
-    gradW[k] = wi_dx * dx_unit[k];
-  }
-
-  for (int k = 0; k < 3; ++k) {
-    si->feedback_data.grad_rho_star[k] += mj * gradW[k];
-  }
+  /* Mean column of the point masses over all directions. */
+  si->feedback_data.gas_column_star += mj / (4.0f * (float)M_PI * r * r);
 
   /* Same weighting as enrichment_weight, so both share one normalization. */
   si->feedback_data.Z_star +=
@@ -165,18 +153,10 @@ feedback_prepare_radiation_feedback(
     const double dt, const double time, const integertime_t ti_begin,
     const int with_cosmology) {
 #ifdef GEAR_SUBGRID_RADIATION_PRESSURE
-  /* Add missing h factor */
-  const float hi_inv = 1.f / sp->h;
-  const float hi_inv_dim = pow_dimension(hi_inv);        /* 1/h^d */
-  const float hi_inv_dim_plus_one = hi_inv_dim * hi_inv; /* 1/h^(d+1) */
-
-  sp->feedback_data.grad_rho_star[0] *= hi_inv_dim_plus_one;
-  sp->feedback_data.grad_rho_star[1] *= hi_inv_dim_plus_one;
-  sp->feedback_data.grad_rho_star[2] *= hi_inv_dim_plus_one;
-
   /* enrichment_weight is 0 only when the Z_star sum is too, so skipping is
-     exact. Z_star needs 1/h^d, not the gradient's 1/h^(d+1). */
+     exact. Add the missing 1/h^d of the kernel weights. */
   if (sp->feedback_data.enrichment_weight > 0.0f) {
+    const float hi_inv_dim = pow_dimension(1.f / sp->h);
     sp->feedback_data.Z_star *=
         hi_inv_dim / sp->feedback_data.enrichment_weight;
   }

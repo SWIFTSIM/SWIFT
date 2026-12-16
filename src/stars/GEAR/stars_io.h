@@ -285,17 +285,16 @@ INLINE static void stars_write_particles(const struct spart *sparts,
       "EnrichmentWeight", FLOAT, 1, UNIT_CONV_DENSITY, 0.f, sparts,
       feedback_data.enrichment_weight,
       "Star's SPH-kernel-weighted local gas density, as used by the "
-      "radiation-pressure Sobolev column-density estimate "
-      "(radiation_get_comoving_gas_column_density_at_star). Debug-only "
+      "radiation-pressure metallicity normalisation. Debug-only "
       "diagnostic, not meant for physics analysis outside this build.");
 
 #ifdef GEAR_SUBGRID_RADIATION_PRESSURE
   list[5] = io_make_output_field(
-      "GradRhoStar", FLOAT, 3, UNIT_CONV_NO_UNITS, 0.f, sparts,
-      feedback_data.grad_rho_star,
-      "Star's SPH-kernel gas density gradient (internal density/length "
-      "units), feeding the Sobolev length in the radiation-pressure column "
-      "density. Debug-only diagnostic.");
+      "GasColumnStar", FLOAT, 1, UNIT_CONV_NO_UNITS, 0.f, sparts,
+      feedback_data.gas_column_star,
+      "Star's gas column, the sum of m / (4 pi r^2) over its gas neighbours "
+      "(comoving, internal mass/area units), used by the radiation-pressure "
+      "optical depths. Debug-only diagnostic.");
 
   list[6] = io_make_output_field(
       "ZStar", FLOAT, 1, UNIT_CONV_NO_UNITS, 0.f, sparts, feedback_data.Z_star,

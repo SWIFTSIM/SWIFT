@@ -18,7 +18,7 @@
  ******************************************************************************/
 /**
  * @file src/feedback/GEAR/radiation_pressure.c
- * @brief Star-side infrared radiation pressure for GEAR: the Sobolev gas
+ * @brief Star-side infrared radiation pressure for GEAR: the gas
  * column, the IR dust opacity and optical depth, and the resulting pressure.
  */
 
@@ -33,30 +33,15 @@
 #include <math.h>
 
 /**
- * @brief Compute the gas comoving column density at the star's location
- * using the Sobolev approximation.
+ * @brief Compute the gas comoving column density at the star's location:
+ * the mean column over all directions of the gas inside the star's kernel.
  *
  * @param sp The #spart.
  * @return Comoving gas column density at the star's location.
  */
 __attribute__((always_inline)) INLINE float
 radiation_get_comoving_gas_column_density_at_star(const struct spart *sp) {
-  /* enrichment_weight is the star's SPH-averaged local gas density. */
-  const float rho_gas = sp->feedback_data.enrichment_weight;
-  const float grad_rho[3] = {sp->feedback_data.grad_rho_star[0],
-                             sp->feedback_data.grad_rho_star[1],
-                             sp->feedback_data.grad_rho_star[2]};
-  const float norm_grad_rho =
-      sqrtf(grad_rho[0] * grad_rho[0] + grad_rho[1] * grad_rho[1] +
-            grad_rho[2] * grad_rho[2]);
-
-  /* Cap the Sobolev length rho/|grad rho| at the kernel support radius, so
-     a uniform density (zero gradient) does not make it diverge. */
-  const float h_gas = sp->h * kernel_gamma;
-  const float sobolev_length =
-      norm_grad_rho > 0.0f ? fminf(rho_gas / norm_grad_rho, h_gas) : h_gas;
-  const float length_gas = h_gas + sobolev_length;
-  return length_gas * rho_gas;
+  return sp->feedback_data.gas_column_star;
 }
 
 /**

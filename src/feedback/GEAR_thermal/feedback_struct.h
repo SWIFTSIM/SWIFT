@@ -1062,8 +1062,8 @@ struct feedback_spart_data {
   int num_ngbs;
 
 #ifdef GEAR_SUBGRID_RADIATION_PRESSURE
-  /*! Gas density gradient at the star location */
-  float grad_rho_star[3];
+  /*! Comoving gas column density around the star */
+  float gas_column_star;
 
   /*! Gas metallicity at the star location */
   float Z_star;
