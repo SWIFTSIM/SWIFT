@@ -525,11 +525,45 @@ __attribute__((always_inline)) INLINE static float radiation_packet_slot_weight(
 }
 
 /**
+ * @brief Gain in distance from the origin of a slot over one hop.
+ *
+ * It is `|dx + d n| - d`, with `d` the distance from the origin to the sender
+ * and `n` the direction. It tends to `dx . n` when `d` is much larger than
+ * the hop. It is evaluated as `(dx . dx + 2 d dx . n) / (|dx + d n| + d)`:
+ * the difference of two lengths loses its digits when `d` is much larger than
+ * `|dx|`.
+ *
+ * @param dx Comoving vector from the sender to the neighbour.
+ * @param direction Unit direction of the slot.
+ * @param origin_distance Comoving distance from the origin of the slot to the
+ * sender.
+ * @return The gain in distance, negative when the neighbour is closer to the
+ * origin than the sender.
+ */
+__attribute__((always_inline)) INLINE static float radiation_packet_hop_advance(
+    const float dx[3], const float direction[3], const float origin_distance) {
+
+  const double d = origin_distance;
+  double dx2 = 0.;
+  double dx_dot_n = 0.;
+  double far_side2 = 0.;
+  for (int k = 0; k < 3; k++) {
+    const double far_side = dx[k] + d * direction[k];
+    dx2 += (double)dx[k] * dx[k];
+    dx_dot_n += (double)dx[k] * direction[k];
+    far_side2 += far_side * far_side;
+  }
+
+  return (float)((dx2 + 2. * d * dx_dot_n) / (sqrt(far_side2) + d));
+}
+
+/**
  * @brief Gradient loop: add one downstream neighbour to the weight sum and the
- * forward advance of each non-empty slot of the sender.
+ * advance of each non-empty slot of the sender
+ * (#radiation_packet_hop_advance).
  *
  * @param dx Comoving vector from the sender to the neighbour. It gives the
- * forward advance and selects the periodic image of the transmission weight,
+ * advance and selects the periodic image of the transmission weight,
  * which is computed from the positions (#radiation_packet_weight_vector).
  * @param h_sender Comoving smoothing length of the sender.
  * @param h_receiver Comoving smoothing length of the neighbour.
@@ -567,9 +601,8 @@ radiation_packet_gradient_accumulate(
     sl->weight_sum = radiation_packet_add_stochastic(
         sl->weight_sum, w,
         radiation_packet_salt(receiver->id, pk->step_end_ti));
-    sl->forward_advance +=
-        w * (dx[0] * sl->direction[0] + dx[1] * sl->direction[1] +
-             dx[2] * sl->direction[2]);
+    sl->forward_advance += w * radiation_packet_hop_advance(
+                                   dx, sl->direction, sl->origin_distance);
   }
 }
 
@@ -1079,10 +1112,8 @@ radiation_packet_book_share_body(
     const float offset[3] = {-dx[0] - d_s * sl->direction[0],
                              -dx[1] - d_s * sl->direction[1],
                              -dx[2] - d_s * sl->direction[2]};
-    const float d_r = sqrtf(offset[0] * offset[0] + offset[1] * offset[1] +
-                            offset[2] * offset[2]);
 
-    float path = d_r - d_s;
+    float path = radiation_packet_hop_advance(dx, sl->direction, d_s);
     if (path < 0.f) path = 0.f;
 
     double energy[ISRF_OPERATOR_COUNT];
