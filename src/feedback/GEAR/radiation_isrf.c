@@ -178,6 +178,16 @@ static void radiation_cache_H2_transported_column(struct part *p,
 }
 
 /**
+ * @brief Has the particle an H2 self-shielding fit? Its line width stays 0
+ * until a fit at a positive gas temperature.
+ *
+ * @param p The #part.
+ */
+static int radiation_part_has_H2_fit(const struct part *p) {
+  return p->feedback_data.H2_line_width_km_s > 0.f;
+}
+
+/**
  * @brief Once per step, before the density loop: cache the absorption rates,
  * the comoving density and `dt_prev`, and merge the packet.
  *
@@ -224,7 +234,7 @@ void radiation_snapshot_part_propagation(struct part *p, const struct xpart *xp,
   const int with_transported_column =
       e->feedback_props->ISRF_H2_transported_column;
   const int first_fit =
-      with_transported_column && !(p->feedback_data.H2_line_width_km_s > 0.f);
+      with_transported_column && !radiation_part_has_H2_fit(p);
   if (with_transported_column)
     radiation_cache_H2_transported_column(p, xp, e, first_fit);
 
