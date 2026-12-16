@@ -1124,10 +1124,12 @@ struct feedback_spart_data {
     double N_ion_budget_pix[HII_MAX_ANGULAR_PIXELS];
 
     /*! Tree reach (cell_radiation_tree_reach()) of the last pass stopped
-        because the tree covered no more gas. Positive: its unspent photons
-        wait in N_ion_budget_pix for the next pass. Negative: they were
-        released or already spent. 0: no such stop. */
-    float HII_carry_tree_reach;
+        because the tree covered no more gas. 0: no such stop. */
+    float HII_coverage_stop_tree_reach;
+
+    /*! 1 if the unspent photons of that pass wait in N_ion_budget_pix for the
+        next pass. */
+    char HII_photons_carried;
 
     /*! Number of active angular pixels this star is currently using
         (1 = spherical/HEALPix disabled) */

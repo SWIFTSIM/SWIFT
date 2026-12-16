@@ -768,8 +768,7 @@ struct hii_star_pass {
   /*! Number of passes the star made before this one. */
   int64_t pass_index;
 
-  /*! feedback_get_star_HII_carry_tree_reach() before the budget opened:
-      the tree reach of the last coverage stop, signed. */
+  /*! Tree reach of the last coverage stop before the budget opened. */
   float last_tree_reach;
 };
 
@@ -855,7 +854,8 @@ static int runner_hii_open_star_pass(const struct engine *e,
   const double dt_ceiling = feedback_get_star_HII_budget_interval_ceiling(
       feedback_props, dt_enrichment);
   const double dt_back = min(dt_issued, dt_ceiling);
-  const float last_tree_reach = feedback_get_star_HII_carry_tree_reach(si);
+  const float last_tree_reach =
+      feedback_get_star_HII_coverage_stop_tree_reach(si);
   feedback_open_star_ionizing_photon_budget(si, dt_back);
 
 #ifdef SWIFT_DEBUG_CHECKS_VERBOSE
@@ -1151,8 +1151,8 @@ void feedback_radiation_hii_coverage_report(void) {
  * @param c The working-level #cell holding the star.
  * @param si The #spart.
  * @param feedback_props The #feedback_props.
- * @param last_tree_reach feedback_get_star_HII_carry_tree_reach() before the
- * budget of this pass opened.
+ * @param last_tree_reach feedback_get_star_HII_coverage_stop_tree_reach()
+ * before the budget of this pass opened.
  * @param stats (return) The coverage-stop counters of this rank.
  * @return The photons released (escaped), 0 if they are kept.
  */
@@ -1164,7 +1164,7 @@ double runner_hii_carry_at_coverage_stop(
   const double released = feedback_carry_star_HII_unspent_photons(
       si, feedback_props, cell_radiation_tree_reach(c), last_tree_reach);
 
-  const int carried = feedback_get_star_HII_carry_tree_reach(si) > 0.f;
+  const int carried = feedback_get_star_HII_photons_carried(si);
   if (carried) {
     atomic_add_d(&stats->carried_passes, 1.);
   } else {
@@ -1352,8 +1352,8 @@ static void runner_hii_claim_candidates(
  * (runner_hii_claim_start_radius()), before the cut to @p covered_radius.
  * @param covered_radius Radius inside which the pass visits every cell that
  * held gas at the last rebuild; the search never goes beyond it.
- * @param last_tree_reach feedback_get_star_HII_carry_tree_reach() before the
- * budget of this pass opened.
+ * @param last_tree_reach feedback_get_star_HII_coverage_stop_tree_reach()
+ * before the budget of this pass opened.
  * @param count_held Gas the star already held at the start of the pass.
  * @param held_radius Distance to the star of the farthest gas it holds, 0 if
  * it holds none.

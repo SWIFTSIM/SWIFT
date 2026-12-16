@@ -405,7 +405,8 @@ void feedback_will_do_HII_ionization(
   /* A star with no region can still hold a search request and a carry. */
   if (sp->feedback_data.is_dead || !is_HII_eligible) {
     sp->h_hii_request = 0.f;
-    sp->feedback_data.radiation.HII_carry_tree_reach = 0.f;
+    sp->feedback_data.radiation.HII_coverage_stop_tree_reach = 0.f;
+    sp->feedback_data.radiation.HII_photons_carried = 0;
   }
 }
 
@@ -1185,14 +1186,21 @@ void feedback_reset_star_HII_mass(struct spart *sp) {
 }
 
 /**
- * @brief Tree reach of the last coverage stop of this star: positive if its
- * photons are carried to the next pass, negative if they were released or
- * spent, 0 if none.
+ * @brief Tree reach of the last coverage stop of this star, 0 if none.
  *
  * @param sp The star.
  */
-float feedback_get_star_HII_carry_tree_reach(const struct spart *sp) {
-  return sp->feedback_data.radiation.HII_carry_tree_reach;
+float feedback_get_star_HII_coverage_stop_tree_reach(const struct spart *sp) {
+  return sp->feedback_data.radiation.HII_coverage_stop_tree_reach;
+}
+
+/**
+ * @brief Does this star hold unspent photons for its next HII pass?
+ *
+ * @param sp The star.
+ */
+int feedback_get_star_HII_photons_carried(const struct spart *sp) {
+  return sp->feedback_data.radiation.HII_photons_carried;
 }
 
 /**
@@ -1208,22 +1216,21 @@ float feedback_get_star_HII_carry_tree_reach(const struct spart *sp) {
  * @param sp The star.
  * @param feedback_props The #feedback_props.
  * @param tree_reach cell_radiation_tree_reach() of the cell of this pass.
- * @param last_tree_reach feedback_get_star_HII_carry_tree_reach() before the
- * budget of this pass opened.
+ * @param last_tree_reach feedback_get_star_HII_coverage_stop_tree_reach()
+ * before the budget of this pass opened.
  * @return The photons released (escaped), 0 if they are kept.
  */
 double feedback_carry_star_HII_unspent_photons(
     struct spart *sp, const struct feedback_props *feedback_props,
     const float tree_reach, const float last_tree_reach) {
 
-  if (feedback_props->HII_carry_photons_at_coverage_stop &&
-      tree_reach > fabsf(last_tree_reach)) {
-    sp->feedback_data.radiation.HII_carry_tree_reach = tree_reach;
-    return 0.;
-  }
+  const int carried = feedback_props->HII_carry_photons_at_coverage_stop &&
+                      tree_reach > last_tree_reach;
 
-  sp->feedback_data.radiation.HII_carry_tree_reach = -tree_reach;
-  return feedback_get_star_ionization_budget_total(sp);
+  sp->feedback_data.radiation.HII_coverage_stop_tree_reach = tree_reach;
+  sp->feedback_data.radiation.HII_photons_carried = carried;
+
+  return carried ? 0. : feedback_get_star_ionization_budget_total(sp);
 }
 
 /**
@@ -1446,7 +1453,8 @@ static INLINE void feedback_seed_star_HII_state(struct spart *sp,
   for (int p = 0; p < HII_MAX_ANGULAR_PIXELS; p++) {
     sp->feedback_data.radiation.N_ion_budget_pix[p] = 0.0;
   }
-  sp->feedback_data.radiation.HII_carry_tree_reach = 0.f;
+  sp->feedback_data.radiation.HII_coverage_stop_tree_reach = 0.f;
+  sp->feedback_data.radiation.HII_photons_carried = 0;
 
   /* No rate and no previous pass to average against yet; -1 is the sentinel
      radiation_open_ionizing_photon_budget() checks for. */
