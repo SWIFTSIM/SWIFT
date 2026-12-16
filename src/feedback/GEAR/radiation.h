@@ -78,7 +78,7 @@
 /*! Dust cross-section per hydrogen nucleon, cm^2: PE (6-11.2 eV) and
     Lyman-Werner (11.2-13.6 eV). The LW value is from Kim et al. 2023, Table 3.
     The origin of the PE value is not recorded: Table 3 gives 8.6e-22 (used in
-    src/cooling/geajay/cooling_io.h), 4.65 per cent below 9e-22. */
+    src/cooling/geajay/cooling_io.h), 4.4 per cent below 9e-22. */
 #define RADIATION_SIGMA_D_PE_CGS 9e-22
 #define RADIATION_SIGMA_D_LW_CGS 1.5e-21
 
