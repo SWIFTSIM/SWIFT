@@ -288,7 +288,7 @@ radiation_packet_random_rotation(const double u1, const double u2,
  *
  * The loops form `dx` from positions measured from a cell corner, up to `2 W`
  * away for the first particle and `W` for the second, plus the drift. The
- * rebuild criterion limits the two drifts to `W - R` (cell.h), so
+ * rebuild criterion limits the sum of the two drifts to `W - R` (cell.h), so
  * `|pi| + |pj|` of an axis is at most `4 W`. This needs a hydro pair task to
  * limit the drift: the rare gas cell with 26 empty neighbours has none
  * (engine_maketasks.c). See #radiation_packet_reach_guard for the resulting
@@ -593,7 +593,7 @@ double radiation_packet_arrival_delay(
  * @brief Light time of a path to a receiver that moves away from the sender.
  *
  * A receiver that moves away at speed `u` is reached by the front at `v - u`,
- * so the delay of #radiation_packet_arrival_delay grows by `v / (v - u)`. A
+ * so #radiation_packet_arrival_delay is multiplied by `v / (v - u)`. A
  * receiver that moves towards the sender is treated as at rest. The factor is
  * limited to #RADIATION_PACKET_RECEDING_MAX_FACTOR: a receiver faster than
  * `(1 - 1 / factor) v` gets the light at that delay, earlier than the front

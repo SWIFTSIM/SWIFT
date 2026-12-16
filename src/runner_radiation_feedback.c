@@ -1679,9 +1679,9 @@ void runner_do_stars_hii_ionization_feedback_branch(
     lock_lock(&cj->hydro.extra_sort_lock);
 
     /* The sorted window only pre-filters, the r2 test decides. A projection
-     * never exceeds the 3D distance, so any sid gives the same claimed set.
-     * If cj is not sorted along the carried sid, use any sorted one rather
-     * than the O(N) naive search. */
+     * never exceeds the 3D distance and the freshness gate (dx_max_sort_old)
+     * is per cell, so any sid gives the same claimed set. If cj is not sorted
+     * along the carried sid, use any sorted one, not the O(N) naive search. */
     int use_sid = -1;
     int use_flipped = flipped;
     if (cj->hydro.dx_max_sort_old <= space_maxreldx * cj->dmin) {

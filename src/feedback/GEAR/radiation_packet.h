@@ -994,8 +994,8 @@ __attribute__((always_inline)) INLINE static void radiation_packet_deliver(
  * and the receiver's on the second, and the transmission falls by the ratio of
  * the shielding factors after and before, in the fit of the receiver. If the
  * summed shift exceeds the receiver's limit, the share first starts again from
- * no column and a transmission of 1 (its dissociation factor with the
- * population factor on), and only the receiver's half counts. A receiver
+ * no column and a transmission of 1, or of its dissociation factor when the
+ * population factor is on, and only the receiver's half counts. A receiver
  * without a line width counts the share as clear light in @p q_out.
  *
  * @param receiver The receiver.
