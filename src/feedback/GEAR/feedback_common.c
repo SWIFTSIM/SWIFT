@@ -59,7 +59,7 @@ static int feedback_star_has_HII_region(
 /**
  * @brief Maximal time-step of a star from its HII region: one step of the
  * rebuild bin, so that the star is active at every rebuild time, or
- * HII_rebuild_floor_Myr for a rebuild at every step.
+ * the HII rebuild floor for a rebuild at every step.
  *
  * @param sp The #spart.
  * @param feedback_props The #feedback_props.
@@ -77,7 +77,7 @@ static float feedback_compute_spart_HII_timestep(
     return FLT_MAX;
 
   return radiation_hii_rebuild_dt_max(feedback_props->HII_rebuild_time,
-                                      feedback_props->HII_rebuild_floor_Myr,
+                                      feedback_props->HII_rebuild_floor_time,
                                       cosmo->time_step_factor, time_base);
 #else
   return FLT_MAX;
@@ -1137,7 +1137,7 @@ double feedback_get_star_HII_issue_until_age(const double issued_age,
 double feedback_get_star_HII_nominal_interval(
     const struct feedback_props *feedback_props, const double dt_enrichment) {
 
-  const double floor_interval = (double)feedback_props->HII_rebuild_floor_Myr;
+  const double floor_interval = (double)feedback_props->HII_rebuild_floor_time;
 
   if (feedback_props->HII_rebuild_time > 0.f)
     return (double)feedback_props->HII_rebuild_time;

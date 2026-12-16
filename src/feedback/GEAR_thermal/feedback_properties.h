@@ -254,7 +254,7 @@ struct feedback_props {
   int HII_cone_frame_redraw_period;
 
   /*! Floor on the interval the photon budget is integrated over. */
-  float HII_rebuild_floor_Myr;
+  float HII_rebuild_floor_time;
 
   /*! Keep the photons of a pass stopped at the tree coverage for the next
    * pass (1), or count them as escaped (0). */
@@ -406,7 +406,7 @@ __attribute__((always_inline)) INLINE static void feedback_props_print(
     message("HII rebuild time (internal units)                          = %g",
             feedback_props->HII_rebuild_time);
     message("HII rebuild floor (internal units)                         = %g",
-            feedback_props->HII_rebuild_floor_Myr);
+            feedback_props->HII_rebuild_floor_time);
     message("HII carry photons at the coverage stop                     = %s",
             feedback_props->HII_carry_photons_at_coverage_stop ? "on" : "off");
   }
@@ -1196,23 +1196,22 @@ __attribute__((always_inline)) INLINE static void feedback_props_init_hii(
       error("GEARFeedback:HII_cone_frame_redraw_period must be >= 0, got %d.",
             fp->HII_cone_frame_redraw_period);
 
-    fp->HII_rebuild_floor_Myr =
+    const float rebuild_floor_Myr =
         parser_get_opt_param_float(params, "GEARFeedback:HII_rebuild_floor_Myr",
                                    default_HII_rebuild_floor_Myr);
-    if (fp->HII_rebuild_floor_Myr <= 0.f)
+    if (rebuild_floor_Myr <= 0.f)
       error(
           "GEARFeedback:HII_rebuild_floor_Myr must be > 0 (got %g): it "
           "sets the interval a star's first HII pass issues ahead: <= 0 "
           "silently zeroes every star's first-pass budget.",
-          fp->HII_rebuild_floor_Myr);
-    if (fp->HII_rebuild_time > 0.f &&
-        fp->HII_rebuild_floor_Myr > fp->HII_rebuild_time)
+          rebuild_floor_Myr);
+    if (fp->HII_rebuild_time > 0.f && rebuild_floor_Myr > fp->HII_rebuild_time)
       error(
           "GEARFeedback:HII_rebuild_floor_Myr (%g) must not exceed "
           "GEARFeedback:HII_rebuild_time_Myr (%g): the first pass issues the "
           "floor interval ahead, so it must fit inside one rebuild interval "
           "(above twice the rebuild time, photons are lost).",
-          fp->HII_rebuild_floor_Myr, fp->HII_rebuild_time);
+          rebuild_floor_Myr, fp->HII_rebuild_time);
 
     const int carry_photons = parser_get_opt_param_int(
         params, "GEARFeedback:HII_carry_photons_at_coverage_stop",
@@ -1232,13 +1231,13 @@ __attribute__((always_inline)) INLINE static void feedback_props_init_hii(
 
     fp->HII_max_age *= Myr_internal_units;
     fp->HII_rebuild_time *= Myr_internal_units;
-    fp->HII_rebuild_floor_Myr *= Myr_internal_units;
+    fp->HII_rebuild_floor_time = rebuild_floor_Myr * Myr_internal_units;
 
     /* The floor is the time-step of a star with an HII region in this mode,
        otherwise the cap is at least 0.75 x the rebuild time. */
     if (fp->HII_rebuild_time <= 0.f)
       stars_check_timestep_limit("GEARFeedback:HII_rebuild_floor_Myr",
-                                 fp->HII_rebuild_floor_Myr, dt_limit_factor,
+                                 fp->HII_rebuild_floor_time, dt_limit_factor,
                                  dt_min);
     else if (stars_timestep_limit_below_dt_min(0.75 * fp->HII_rebuild_time,
                                                dt_limit_factor, dt_min))
@@ -1261,7 +1260,7 @@ __attribute__((always_inline)) INLINE static void feedback_props_init_hii(
  */
 __attribute__((always_inline)) INLINE static float
 feedback_get_HII_rebuild_floor(const struct feedback_props *feedback_props) {
-  return feedback_props->HII_rebuild_floor_Myr;
+  return feedback_props->HII_rebuild_floor_time;
 }
 
 #endif /* SWIFT_GEAR_FEEDBACK_PROPERTIES_H */

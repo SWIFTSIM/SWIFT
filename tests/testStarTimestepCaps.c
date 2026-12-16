@@ -338,7 +338,7 @@ static float HII_cap(const double star_age, const double ionization_rate) {
   fp.radiation_policy = radiation_policy_photoionization;
   fp.HII_max_age = 20.;
   fp.HII_rebuild_time = 0.1;
-  fp.HII_rebuild_floor_Myr = 0.01;
+  fp.HII_rebuild_floor_time = 0.01;
 
   struct spart sp;
   bzero(&sp, sizeof(sp));

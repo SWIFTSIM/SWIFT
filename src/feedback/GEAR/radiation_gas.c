@@ -546,7 +546,7 @@ float radiation_hii_claim_part_timestep(const struct part *p,
 
   /* The shortest tag the scheme intends, and a factor 2 above dt_min after
      the cosmology factor against rounding under -ffast-math. */
-  const double floor_tag = 2. * e->feedback_props->HII_rebuild_floor_Myr;
+  const double floor_tag = 2. * e->feedback_props->HII_rebuild_floor_time;
   const double floor_dt_min = 2. * e->dt_min / e->cosmology->time_step_factor;
   return (float)max3(remaining, floor_tag, floor_dt_min);
 }
