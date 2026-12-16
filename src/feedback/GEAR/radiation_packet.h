@@ -546,15 +546,15 @@ __attribute__((always_inline)) INLINE static float radiation_packet_hop_advance(
   const double d = origin_distance;
   double dx2 = 0.;
   double dx_dot_n = 0.;
-  double far_side2 = 0.;
+  double origin_to_neighbour2 = 0.;
   for (int k = 0; k < 3; k++) {
-    const double far_side = dx[k] + d * direction[k];
+    const double origin_to_neighbour = dx[k] + d * direction[k];
     dx2 += (double)dx[k] * dx[k];
     dx_dot_n += (double)dx[k] * direction[k];
-    far_side2 += far_side * far_side;
+    origin_to_neighbour2 += origin_to_neighbour * origin_to_neighbour;
   }
 
-  return (float)((dx2 + 2. * d * dx_dot_n) / (sqrt(far_side2) + d));
+  return (float)((dx2 + 2. * d * dx_dot_n) / (sqrt(origin_to_neighbour2) + d));
 }
 
 /**
