@@ -718,20 +718,15 @@ radiation_packet_add_saturated(const float sum, const double x) {
  * @brief Move the part of the light of a star step that has already arrived to
  * just after the last light.
  *
- * A star books the light of a step at the end of the step, so the part whose
- * arrival is by the end of the first arrival bin of the receiver would leave
- * at its next merge, all at once. A star step longer than the step of the gas
- * then makes the field pulse once per star step. The window of the light
- * `[first, last]` becomes `[E, E + (last - first)]`, with `E` the end of that
- * bin: the part in `[E, last]` keeps its times and the early part follows it at
- * the same rate. With a steady star the windows of successive steps then tile
- * with no gap and no overlap, and the light arrives at a steady rate, for a
- * star step up to 16 steps of the receiver and a fixed receiver step. From 32
- * steps the moved window reaches past the near bins and the two base far cells,
- * so the far cells widen again at each booking. A widened cell holds its light
- * until its end or a change of its lattice, so the field pulses once per star
- * step. Without a speed limit the reservoir releases the light over the next
- * step of the star instead.
+ * A star books the light of a step at the end of the step. The part due by the
+ * end `E` of the receiver's first arrival bin would leave at its next merge all
+ * at once, and the field would pulse once per star step. So the window
+ * `[first, last]` becomes `[E, E + (last - first)]`. For a steady star the
+ * windows of successive steps then tile with no gap and no overlap, up to a
+ * star step of 16 receiver steps at a fixed receiver step. From 32 steps the
+ * far cells widen at each booking and the field pulses again. Without a speed
+ * limit the reservoir releases the light over the next step of the star
+ * instead.
  *
  * Nothing changes for a receiver that has no step yet, nor when the light
  * arrives after `E` or all at once.
@@ -757,17 +752,12 @@ radiation_packet_spread_past_window(const struct feedback_isrf_packet_data *pk,
  * add it to the inbox (the reservoir, if the source has the coarser step) of
  * the slot that holds the direction from the share's origin.
  *
- * Energy and photons lose the same fraction to dust, so the mean photon energy
- * of a band is unchanged by it. In an expanding box the
- * share first redshifts over its path (#radiation_packet_redshift_share). It
- * is split in double: a float product near 1e-38 flushes to zero under
- * -ffast-math and would leave an energy without its photon number.
- *
- * The arrival time is fixed at the booking, from the delay of
- * #radiation_packet_arrival_delay_receding. Its limit holds in the frame of the
- * gas, not of the box: see theory/GEAR/Radiation/04_isrf_packet_transport.tex
- * (the paragraph on the arrival time, and the speed of the light and the time
- * step).
+ * Dust takes the same fraction of energy and photons, so the mean photon energy
+ * of a band is unchanged. The share is split in double: a float product near
+ * 1e-38 flushes to zero under -ffast-math and would leave an energy without its
+ * photon number. For the limit of the arrival time
+ * (#radiation_packet_arrival_delay_receding), see
+ * theory/GEAR/Radiation/04_isrf_packet_transport.tex.
  *
  * @param receiver The receiver.
  * @param constants The #radiation_packet_constants.
@@ -999,16 +989,11 @@ __attribute__((always_inline)) INLINE static void radiation_packet_deliver(
  * @brief Hop of the H2 lines: the line transmission and the velocity shift
  * of a share after it crosses the gas on its path.
  *
- * The share first gains the velocity shift of the hop. If the sum exceeds the
- * limit of the receiver, the share starts again from no column and a
- * transmission of 1, or of its dissociation factor with the population factor
- * on (#radiation_h2_shielding_shift_keep_factor). The column then grows by the
- * H2 on the path, and the transmission falls by the ratio of the shielding
- * factors of the column after and before it, in the fit of the receiver. The
- * first half of the path holds the gas of the sender and the second half that
- * of the receiver; a share that starts again keeps only the receiver's half. A
- * path without H2 leaves the share as it is; a receiver without a line width
- * also counts it as clear light in @p q_out.
+ * If the summed shift exceeds the limit of the receiver, the share starts again
+ * from no column and a transmission of 1 (of its dissociation factor with the
+ * population factor on) on the receiver's half of the path only. Otherwise the
+ * first half holds the sender's gas and the second the receiver's. A receiver
+ * without a line width counts the share as clear light in @p q_out.
  *
  * @param receiver The receiver.
  * @param constants The #radiation_packet_constants.

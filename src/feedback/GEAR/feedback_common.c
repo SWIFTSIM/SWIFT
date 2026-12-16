@@ -805,20 +805,14 @@ __attribute__((always_inline)) INLINE static void feedback_hii_claim_part(
  * @brief Charge an already-ionized gas particle's recombination losses and
  * renew its tag.
  *
- * Recombinations must be replaced continuously to hold gas ionized, so a
- * particle already held ionized costs photons every pass: charging only
- * newly-claimed ones is what let the ionized volume grow without bound as the
- * rebuild cadence was refined. There is no one-off N_H term here: those
- * electrons are already stripped.
+ * Recombinations must be replaced continuously, so held gas costs photons on
+ * every pass. Without this charge the ionized volume would grow with the number
+ * of passes.
  *
- * Renewal is budget-gated: once a pixel is spent, its remaining gas is not
- * renewed and cooling expires those tags at end_time. The last renewal of a
- * pixel can be paid only in part, and is then renewed with probability
- * paid / owed; a lost renewal ends the tag at once. The caller
- * (runner_dosub_stars_hii_ionization_feedback) invokes this in ascending
- * (r2, id) order over the star's whole held region, so a shortfall lapses
- * the outermost shell (largest r2, the recession front) first, rather than
- * a set determined by cell-traversal order.
+ * Once a pixel is spent, its remaining gas is not renewed and cooling expires
+ * those tags. A renewal paid in part succeeds with probability paid / owed. The
+ * caller goes in ascending (r2, id) order, so a shortfall drops the outermost
+ * gas first, whatever the order of the cell traversal.
  *
  * @param si The #spart (star) providing photons.
  * @param pj The #part (gas) being maintained.
@@ -945,15 +939,10 @@ __attribute__((always_inline)) INLINE int feedback_iact_HII_ionization(
      feedback_iact_HII_maintain_ionized_part, not here. */
   if (radiation_is_part_tagged_as_ionized(pj, xpj)) return hii_candidate_passed;
 
-  /* Cost: a one-off payment to strip the remaining NEUTRAL hydrogen, not all of
-     it (a reclaimed or UV-background pre-ionized particle is partly stripped
-     already, and re-paying full N_H would be a cadence-coupled photon sink),
-     plus a maintenance reserve over the *elapsed* interval (later
-     recombinations are charged by feedback_iact_HII_maintain_ionized_part).
-     The reserve makes region growth implicit (dS/dt = (Q-S)/t_rec integrates
-     as dS = (Q-S)*dt/(t_rec+dt)), hence unconditionally stable at the
-     dt >> t_rec of a long HII_rebuild_time_Myr. Without it this is explicit
-     Euler, which overshoots and churns. */
+  /* Cost: the remaining neutral hydrogen (part of it may already be ionized),
+     plus a recombination reserve over the elapsed interval. The reserve makes
+     the region growth implicit, dS = (Q-S)*dt/(t_rec+dt), which stays stable
+     for dt >> t_rec. */
   const struct radiation_gas_context gas = {phys_const, hydro_props, us, cosmo,
                                             cooling};
   const double N_HI =

@@ -137,15 +137,11 @@ enum hii_search_stop {
  * @brief Decide whether an HII pass whose search found no more candidates
  * grows its radius, and if not, which limit stops it.
  *
- * A star already holding an equilibrium region gets one empty probe past it
- * and no more: a pixel left with a sliver of budget never ends the pass, so
- * it would otherwise spend every expansion on ever larger empty volumes. A
- * probe that meets gas other stars hold is not empty: the front of the star
- * lies past their regions. A star holding nothing keeps its full configured
- * reach, the case the expansion exists for (a fresh star, or one in a cavity
- * whose nearest gas is several expansions away). The covered radius is tested
- * before the one probe: a walk at the covered radius cannot grow whatever gas
- * lies beyond, so the cell layout, not the empty probe, stops it.
+ * A star already holding a region gets one empty probe past it, since a pixel
+ * with a sliver of budget never ends the pass. A probe that meets gas held by
+ * other stars is not empty: the front lies past their regions. A star holding
+ * nothing (fresh, or in a cavity) keeps its full configured reach. The covered
+ * radius is tested before the probe count, as no walk can grow past it.
  *
  * @param radius The radius just searched.
  * @param max_search_radius Stars:HII_max_search_radius.

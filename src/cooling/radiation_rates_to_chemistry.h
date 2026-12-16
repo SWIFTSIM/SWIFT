@@ -76,21 +76,14 @@ INLINE static double rates_to_chemistry_get_LW_dissociation_rate(
  *        hydrodynamic heating, from which the ordinary cooling solve starts.
  * @param time The current simulation time.
  * @param u_out (return) The internal energy the particle is held at while
- *        ionized, only set if this returns 1. The caller must land this
- *        value through its own du/dt integration rather than writing it to
- *        the particle directly here: this function runs underneath
- *        #cooling_new_energy, whose caller (cooling_cool_part) always
- *        derives a du/dt from the returned energy and lets the kick apply
- *        it. Writing u_full here as well would double-apply the same
- *        energy change.
- * @return 1 if the particle was held at the subgrid-ionized floor this
- *         call, 0 otherwise. The caller uses this to skip Grackle's own
- *         chemistry/cooling solve for this step: otherwise Grackle's
- *         ODE integrator, unaware of the external forcing, pulls the
- *         energy back down within the same step it was just floored. A
- *         particle whose u_ad_before exceeds
- *         #RADIATION_TAG_RELEASE_ENERGY_RATIO times the floor loses its tag
- *         and returns 0.
+ *        ionized, only set if this returns 1. The caller must apply it through
+ *        du/dt, as cooling_cool_part does: writing it to the particle here
+ *        would apply the change twice.
+ * @return 1 if the particle is held at the subgrid-ionized floor, 0 otherwise.
+ *         The caller must then skip Grackle's solve, which would lower the
+ *         energy again within the same step. A particle whose u_ad_before
+ *         exceeds #RADIATION_TAG_RELEASE_ENERGY_RATIO times the floor loses
+ *         its tag and returns 0.
  */
 INLINE static int cooling_ionize_part_subgrid(
     const struct phys_const *phys_const, const struct unit_system *us,
@@ -104,16 +97,9 @@ INLINE static int cooling_ionize_part_subgrid(
 
 #if COOLING_NETWORK > 0
   if (cooling->HII_couple_ionization_rate) {
-    /* Rate-coupled path: cooling_copy_to_grackle() injects this particle's
-       Gamma_HI/RT_heating_rate and Grackle's own solver computes the
-       resulting state, so the energy is not forced here. The tag is not
-       reset here either: cooling_new_energy_or_keep_previous only expires
-       it once cooling_copy_from_grackle has read back a successful solve,
-       not merely after cooling_copy_to_grackle has consumed it as input.
-       A persistent failure (every retry FAILs) therefore leaves the tag
-       alive across steps. Return value means "did we force the energy,"
-       not "is this particle ionized": cooling_new_energy still runs the
-       solve. */
+    /* Rate-coupled path: Grackle solves with this particle's rates, so the
+       energy is not forced. The tag expires only after a successful solve
+       (cooling_new_energy_or_keep_previous), so it survives a failed one. */
     return 0;
   }
 #endif
@@ -137,16 +123,10 @@ INLINE static int cooling_ionize_part_subgrid(
   *u_out = u_new;
 
 #if COOLING_NETWORK > 0
-  /* With the non-equilibrium network we can also set the ionization state
-     directly and let Grackle solve from there. Hydrogen becomes fully ionized
-     at fixed hydrogen mass fraction: HI + HII must still sum to X_H, which is
-     what cooling_get_hydrogen_mass_fraction() returns at this mode and what
-     Grackle receives in the species array. e_frac is a mass fraction scaled by
-     the proton mass (Grackle's convention, see cooling_first_init_part), so the
-     freed electrons are added at the same value. Incrementing rather than
-     recomputing keeps the helium (and, mode >= 2, molecular) contributions
-     Grackle last solved for, and makes both updates idempotent. This is
-     required, since this runs every step for as long as the tag is held. */
+  /* Set the hydrogen fully ionized. e_frac is scaled by the proton mass
+     (Grackle's convention), so the freed electrons add the same value.
+     Incrementing keeps the helium and molecular electrons and makes the update
+     idempotent, as it runs on every step of the tag. */
   const float HI_frac_ionized = xp->cooling_data.HI_frac;
   xp->cooling_data.e_frac += HI_frac_ionized;
   xp->cooling_data.HII_frac += HI_frac_ionized;
@@ -205,12 +185,9 @@ INLINE static int cooling_update_part_subgrid(
 /**
  * @brief Debug-only: hold every non-ionized particle fixed at
  * IONIZATION_FEEDBACK_DEBUG_FIXED_NEUTRAL_TEMPERATURE_K, bypassing
- * Grackle's solve entirely. Combined with
+ * Grackle's solve. With
  * IONIZATION_FEEDBACK_DEBUG_FIXED_IONIZED_TEMPERATURE_K, this reproduces
- * STARBENCH's idealized two-fixed-state assumption, isolating the
- * ionization scheme's geometry/timing from real thermal physics. Recomputed
- * every step, not cached, mirroring #cooling_ionize_part_subgrid's own
- * re-flooring.
+ * STARBENCH's two-temperature setup.
  *
  * @param phys_const The physical constants in internal units.
  * @param us The internal system of units.
@@ -498,28 +475,14 @@ INLINE static double cooling_get_H2_mass_fraction_subgrid(
  * weight on the particle (struct part's feedback_data.T_eligibility and
  * mu_eligibility).
  *
- * WITH_MPI-only: a foreign copy carries no struct xpart, so
- * feedback_get_eligibility_temperature() and
- * radiation_get_part_mean_molecular_weight() fall back to these caches
- * instead of recomputing cooling_get_temperature() and
- * cooling_get_mean_molecular_weight() locally. Both are written here from
- * one state, so a reader that needs both gets a mutually consistent pair;
- * mu is stored rather than left to be recovered from T_eligibility and the
- * particle's internal energy, which reaches a foreign copy on a separate,
- * differently timed channel. Takes an explicit u
- * rather than reading it off @p p, so a caller can pass the target energy
- * of the subgrid-ionized floor (cooling_ionize_part_subgrid) before that
- * value has actually landed on the particle through the caller's own
- * du/dt integration. That same u also fixes mu at COOLING_NETWORK 0,
- * where mu is an equilibrium function of the gas energy alone
- * (cooling_get_equilibrium_mean_molecular_weight) rather than of tracked
- * species: taking it off @p p there would pair a temperature evaluated at
- * the target energy with a mu evaluated at the energy the particle still
- * holds, two states that straddle
- * hydro_props->hydrogen_ionization_temperature on the very step the
- * subgrid-ionized floor first applies. At modes >= 1 mu follows
- * xp->cooling_data's species fractions and carries no energy dependence of
- * its own, so both caches describe one single energy state at every mode.
+ * WITH_MPI only: a foreign copy has no struct xpart, so the temperature and
+ * mu getters read these caches. Both come from one energy state. mu is stored
+ * because the internal energy reaches a foreign copy at a different time, so
+ * it cannot be recovered there.
+ *
+ * @p u is explicit so that a caller can pass the energy of the subgrid-ionized
+ * floor before it is applied to the particle. At COOLING_NETWORK 0, mu depends
+ * on the energy and must be evaluated at the same @p u.
  *
  * @param phys_const Physical constants.
  * @param us Unit system.

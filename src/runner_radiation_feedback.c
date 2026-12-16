@@ -1386,19 +1386,11 @@ static void runner_hii_claim_and_retry(
   if (start_radius > covered_radius)
     atomic_add_d(&radiation_hii_coverage_local.start_radius_cuts, 1.);
 
-  /* A pass can leave photons unspent for two reasons, and each needs its own
-   * retry:
-   *
-   * 1. The buffer filled up: the nearest-max_ngbs cut may have bumped out
-   *    more candidates within the same radius. Retry at that radius
-   *    (Stars:HII_max_retry_full_buffer).
-   * 2. The buffer did not fill up: every candidate within the radius was
-   *    found, so the radius is the limit and a retry would find nothing
-   *    new. Expand it (Stars:HII_max_radius_expansion_tries).
-   *
-   * Without case 2 the radius would only grow at a later rebuild, through
-   * h_hii or the drift of h_max. Both retries stay inside the loop of the
-   * one star that needs them. */
+  /* Two ways to leave photons unspent, each with its own retry:
+   * 1. The buffer filled up, so candidates within the radius may be left out:
+   *    retry at that radius (Stars:HII_max_retry_full_buffer).
+   * 2. The buffer did not fill up, so the radius is the limit: expand it
+   *    (Stars:HII_max_radius_expansion_tries) without waiting for a rebuild. */
   float dynamic_search_radius = min(start_radius, covered_radius);
   int num_retry_full_buffer = 0;
   int num_radius_expansions = 0;
@@ -1686,13 +1678,10 @@ void runner_do_stars_hii_ionization_feedback_branch(
 
     lock_lock(&cj->hydro.extra_sort_lock);
 
-    /* The sorted window only pre-filters: the r2 test decides. A projection
-     * never exceeds the 3D distance, so the window is conservative along any
-     * of the 13 sids and the claimed set does not depend on the sid, only the
-     * speed does. Prefer the carried sid. If cj is not sorted along it, as for
-     * most progeny leaves, use any sid cj is sorted along rather than the O(N)
-     * naive search. The freshness gate (dx_max_sort_old) is per cell, so it
-     * holds for any sid. */
+    /* The sorted window only pre-filters, the r2 test decides. A projection
+     * never exceeds the 3D distance, so any sid gives the same claimed set.
+     * If cj is not sorted along the carried sid, use any sorted one rather
+     * than the O(N) naive search. */
     int use_sid = -1;
     int use_flipped = flipped;
     if (cj->hydro.dx_max_sort_old <= space_maxreldx * cj->dmin) {

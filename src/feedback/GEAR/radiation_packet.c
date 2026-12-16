@@ -286,18 +286,14 @@ radiation_packet_random_rotation(const double u1, const double u2,
 /**
  * @brief Give the reach margin the widest cell frame of the pair loops.
  *
- * The loops form `dx` from positions measured from the corner of a cell, up to
- * `2 W` away for the first particle and `W` for the second, plus the drift
- * since the last rebuild. The rebuild criterion limits the sum of the two
- * drifts to `W - R` (cell.h), so the sum `|pi| + |pj|` of an axis is at most
- * `4 W - R`, bounded here by `4 W`. The bound needs the drift of a cell to be
- * limited by a hydro pair task. A gas cell whose 26 neighbours are all empty
- * has no pair task (engine_maketasks.c), so no drift check bounds it there.
- * That case is rare. The relative rounding error of `r2` at the edge
- * `R = kernel_gamma h` is at most `sqrt(3) 2^-23 (|pi| + |pj|) / R`, see
- * #radiation_packet_reach_guard.
- * The cell width changes at every regrid: #radiation_packet_refresh_frame_width
- * is called at every rebuild.
+ * The loops form `dx` from positions measured from a cell corner, up to `2 W`
+ * away for the first particle and `W` for the second, plus the drift. The
+ * rebuild criterion limits the two drifts to `W - R` (cell.h), so
+ * `|pi| + |pj|` of an axis is at most `4 W`. This needs a hydro pair task to
+ * limit the drift: the rare gas cell with 26 empty neighbours has none
+ * (engine_maketasks.c). See #radiation_packet_reach_guard for the resulting
+ * rounding error of `r2`. The width changes at every regrid, so it is
+ * refreshed at every rebuild.
  *
  * @param width Largest width of a top-level cell, comoving. 0 or less
  * leaves the margin at #RADIATION_PACKET_REACH_GUARD.
@@ -596,16 +592,12 @@ double radiation_packet_arrival_delay(
 /**
  * @brief Light time of a path to a receiver that moves away from the sender.
  *
- * The offset to the origin and the arrival time are fixed at the delivery.
- * A receiver that moves away at the speed `u` along the path is reached by
- * the front at the speed `v - u`, so the delay is the one of
- * #radiation_packet_arrival_delay times `v / (v - u)`. A receiver that moves
- * towards the sender is treated as at rest. The factor is limited to
- * #RADIATION_PACKET_RECEDING_MAX_FACTOR: when the receiver moves away faster
- * than the fraction 1 - 1 / factor of `v`, the light is delivered at that
- * delay, which is earlier than the front reaches the receiver in the frame of
- * the origin. The limit applies in the gas frame. Each such delivery is
- * counted and reported by #radiation_packet_step_diagnostics.
+ * A receiver that moves away at speed `u` is reached by the front at `v - u`,
+ * so the delay of #radiation_packet_arrival_delay grows by `v / (v - u)`. A
+ * receiver that moves towards the sender is treated as at rest. The factor is
+ * limited to #RADIATION_PACKET_RECEDING_MAX_FACTOR, in the gas frame: a faster
+ * receiver gets the light earlier than the front would reach it.
+ * #radiation_packet_step_diagnostics reports each such delivery.
  *
  * @param path_phys Physical length of the path.
  * @param H Current Hubble rate. Read only in a cosmological run.
@@ -2464,24 +2456,12 @@ static void radiation_packet_add_to_bin(
 /**
  * @brief Add a piece of a share to a far arrival cell.
  *
- * The first piece in a cell keeps its interval: its light arrives evenly
- * between @p lo and @p hi. A second piece makes the cell hold several shares,
- * of which the cell keeps one uniform interval (the later first time, the
- * later last time) if both are intervals inside the cell, and otherwise only
- * the latest arrival time. A piece that carries light of earlier pieces (below
- * the photon cutoff) keeps the interval of its own light: the carried light
- * arrived before it, so it leaves no earlier than it has arrived.
- *
- * With a known step the cell keeps the shape of its light over
- * #RADIATION_PACKET_FAR_SUBSTEPS sub-steps (#radiation_packet_far_shape_add).
- * Light beyond the end of the last cell turns the cell into one pulse at its
- * latest arrival time (#radiation_packet_join_below_end), unless it is faint
- * (@p is_faint).
- *
- * The widening of the far cells, the faint-light rule and the limit of the far
- * light are in theory/GEAR/Radiation/04_isrf_packet_transport.tex (the
- * paragraph on arrival bins and cells, and the limit on the far light at a slow
- * speed).
+ * The first piece in a cell keeps its interval, over which its light arrives
+ * evenly. With a second piece the cell keeps one interval (the later first and
+ * last times) if both are intervals inside it, else only the latest arrival
+ * time. A piece carrying light below the photon cutoff keeps its own interval:
+ * the carried light arrived earlier, so it never leaves before its arrival. For
+ * the far cells see theory/GEAR/Radiation/04_isrf_packet_transport.tex.
  *
  * @param sl The slot.
  * @param c The cell.
@@ -3186,18 +3166,12 @@ static double radiation_packet_faint_energy(
  * @brief Move the waiting light of a particle to the lattices of its new step
  * and, when needed, to another far scale.
  *
- * Call it after the step of the packet changed (or, with @p extra_last, before
- * a share is placed whose light arrives beyond the far cells). The far scale
- * becomes the smallest at which all waiting light, and the share, fits the far
- * cells. With a known step it is at least #RADIATION_PACKET_FAR_SCALE, and
- * light below `FLT_EPSILON` of the energy that waits, and light that arrives
- * after the end of the time line, do not count, so that they cannot widen the
- * cells.
- * Light that waits in a near bin becomes a pulse at its latest arrival time,
- * light in a far cell that holds one share keeps its interval, and light in a
- * far cell that holds several shares, or that leaves at the end of the cell,
- * becomes a pulse at that time: it is never moved earlier. What the new
- * lattices cannot hold in the near bins goes to the far cells.
+ * Call it after the step of the packet changed, or before placing a share that
+ * arrives beyond the far cells (@p extra_last). The far scale becomes the
+ * smallest at which all waiting light and the share fit. With a known step it
+ * is at least #RADIATION_PACKET_FAR_SCALE, and faint light (below
+ * `FLT_EPSILON` of the waiting energy) or light past the time line cannot widen
+ * the cells. Waiting light is never moved earlier.
  *
  * @param pk The packet of the particle.
  * @param old The previous lattices.
@@ -3731,16 +3705,11 @@ void radiation_packet_line_refit(struct part *p, const float old_alpha,
  * @brief Start of an active step without a speed limit, for one slot: the
  * inbox and the due part of the reservoir become the held packet.
  *
- * The origin is the LW-weighted mean of the arriving origins and the
- * direction points from it to the particle. The reservoir releases the part due
- * since the last merge, `dt / t_rem`, with `dt` and `t_rem` measured from that
- * merge, and all of it once `t_rem <= dt`. A synchronisation or the time-step
- * limiter can cut the step of an inactive particle without a merge, so the last
- * merge can lie before the start of the time bin. A share with `n dt`
- * to run is met by `n` merges that release `1/n`, `1/(n-1)` of the rest, ...,
- * so each takes `1/n` of it. Same with proper-time steps.
- *
- * Without a speed limit every share arrives in bin 0, the inbox.
+ * The origin is the LW-weighted mean of the arriving origins. The reservoir
+ * releases `dt / t_rem`, measured from the last merge, which can lie before the
+ * start of the time bin after a cut step. A share with `n dt` to run thus gives
+ * `1/n` of itself to each of `n` merges. Without a speed limit every share
+ * arrives in bin 0, the inbox.
  *
  * @param sl The slot.
  * @param ti_current Time of the merge, the end of the particle's last step.
@@ -3970,16 +3939,10 @@ static double radiation_packet_waiting_weight(
  * bins that have ended and the part of the far cells that has arrived become
  * the held packet.
  *
- * A bin is released whole at the first merge at or after its end
- * (#radiation_packet_place). Times of the bins are integers and are compared
- * with the merge time as integers. The far cells are released as
- * #radiation_packet_release_far_cell says. The caller then moves what
- * waits to the lattices of the new step (#radiation_packet_regrid).
- *
- * The held packet leaves at the merge time, which is at or after the arrival
- * of everything it holds. A stamp taken from its content would let the light
- * of one source delay the light of another in the same slot. The origin of the
- * packet is the mean origin of everything that waited in the slot.
+ * A bin is released whole at the first merge at or after its end. The held
+ * packet leaves at the merge time: a stamp taken from its content would let the
+ * light of one source delay that of another in the same slot. Its origin is the
+ * mean origin of everything that waited in the slot.
  *
  * @param sl The slot.
  * @param ledger The ledger of the particle, per band.
