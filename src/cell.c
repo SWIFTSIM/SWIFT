@@ -55,7 +55,6 @@
 #include "tools.h"
 
 /* Global variables. */
-int cell_next_tag = 0;
 int cell_max_tag = cell_max_tag_default;
 
 /** List of cell pairs for sub-cell recursion. For any sid, the entries in

@@ -124,8 +124,10 @@ void proxy_addcell_in(struct proxy *p, struct cell *c, int type);
 void proxy_addcell_out(struct proxy *p, struct cell *c, int type);
 void proxy_cells_exchange(struct proxy *proxies, int num_proxies,
                           struct space *s, int with_gravity);
+#ifdef SWIFT_DEBUG_CHECKS
 void proxy_tags_exchange(struct proxy *proxies, int num_proxies,
                          struct space *s);
+#endif
 void proxy_grid_extra_exchange(struct proxy *proxies, int num_proxies,
                                struct space *s);
 void proxy_create_mpi_type(void);

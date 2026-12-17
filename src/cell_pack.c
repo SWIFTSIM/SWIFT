@@ -116,29 +116,30 @@ int cell_pack(struct cell *restrict c, struct pcell *restrict pc,
 #endif
 }
 
+#ifdef SWIFT_DEBUG_CHECKS
 /**
  * @brief Pack the tag of the given cell and all it's sub-cells.
  *
  * @param c The #cell.
+ * @param offset The offset of the top-level cell in the stream of cells sent
+ * to the receiving node.
  * @param tags Pointer to an array of packed tags.
  *
  * @return The number of packed tags.
  */
-int cell_pack_tags(const struct cell *c, int *tags) {
+int cell_pack_tags(const struct cell *c, const int offset, int *tags) {
 #ifdef WITH_MPI
 
   /* Start by packing the data of the current cell. */
-  tags[0] = c->mpi.tag;
+  tags[0] = offset + c->mpi.tag;
 
   /* Fill in the progeny, depth-first recursion. */
   int count = 1;
   for (int k = 0; k < 8; k++)
     if (c->progeny[k] != NULL)
-      count += cell_pack_tags(c->progeny[k], &tags[count]);
+      count += cell_pack_tags(c->progeny[k], offset, &tags[count]);
 
-#ifdef SWIFT_DEBUG_CHECKS
   if (c->mpi.pcell_size != count) error("Inconsistent tag and pcell count!");
-#endif  // SWIFT_DEBUG_CHECKS
 
   /* Return the number of packed tags used. */
   return count;
@@ -148,6 +149,7 @@ int cell_pack_tags(const struct cell *c, int *tags) {
   return 0;
 #endif
 }
+#endif /* SWIFT_DEBUG_CHECKS */
 
 /**
  * @brief Pack the extra grid info of the given cell and all it's sub-cells.
@@ -355,34 +357,37 @@ int cell_unpack(struct pcell *restrict pc, struct cell *restrict c,
 #endif
 }
 
+#ifdef SWIFT_DEBUG_CHECKS
 /**
- * @brief Unpack the tags of a given cell and its sub-cells.
+ * @brief Check the tags of a given cell and its sub-cells against the tags
+ * the sending node gave them.
  *
  * @param tags An array of tags.
- * @param c The #cell in which to unpack the tags.
+ * @param c The #cell whose tags we check.
  *
- * @return The number of tags created.
+ * @return The number of tags checked.
  */
-int cell_unpack_tags(const int *tags, struct cell *restrict c) {
+int cell_unpack_tags(const int *tags, const struct cell *restrict c) {
 #ifdef WITH_MPI
 
-  /* Unpack the current pcell. */
-  c->mpi.tag = tags[0];
+  /* Check the current pcell. */
+  if (c->mpi.tag != tags[0]) {
+    error("Cell tag mismatch with node %d (ours=%d, theirs=%d, depth=%d).",
+          c->nodeID, c->mpi.tag, tags[0], c->depth);
+  }
 
-  /* Number of new cells created. */
+  /* Number of cells checked. */
   int count = 1;
 
-  /* Fill the progeny recursively, depth-first. */
+  /* Check the progeny recursively, depth-first. */
   for (int k = 0; k < 8; k++)
     if (c->progeny[k] != NULL) {
       count += cell_unpack_tags(&tags[count], c->progeny[k]);
     }
 
-#ifdef SWIFT_DEBUG_CHECKS
   if (c->mpi.pcell_size != count) error("Inconsistent tag and pcell count!");
-#endif  // SWIFT_DEBUG_CHECKS
 
-  /* Return the total number of unpacked tags. */
+  /* Return the total number of checked tags. */
   return count;
 
 #else
@@ -390,6 +395,7 @@ int cell_unpack_tags(const int *tags, struct cell *restrict c) {
   return 0;
 #endif
 }
+#endif /* SWIFT_DEBUG_CHECKS */
 
 /**
  * @brief Unpack the extra grid info of a given cell and its sub-cells.

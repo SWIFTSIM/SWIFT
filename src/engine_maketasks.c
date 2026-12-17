@@ -4199,12 +4199,6 @@ void engine_maketasks(struct engine *e) {
 
   tic2 = getticks();
 
-  /* Re-set the tag counter. MPI tags are defined for top-level cells in
-   * cell_set_super_mapper. */
-#ifdef WITH_MPI
-  cell_next_tag = 0;
-#endif
-
   /* Now that the self/pair tasks are at the right level, set the super
    * pointers. */
   threadpool_map(&e->threadpool, cell_set_super_mapper, cells, nr_cells,
@@ -4297,6 +4291,11 @@ void engine_maketasks(struct engine *e) {
     if (e->verbose)
       message("Creating send tasks took %.3f %s.",
               clocks_from_ticks(getticks() - tic2), clocks_getunit());
+
+#ifdef SWIFT_DEBUG_CHECKS
+    /* Check the cell tags agree with the sending nodes. */
+    proxy_tags_exchange(e->proxies, e->nr_proxies, s);
+#endif
 
     tic2 = getticks();
 
