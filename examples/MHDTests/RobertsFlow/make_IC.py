@@ -42,8 +42,6 @@ def spectrum_powerlaw(k, n, kmin, kmax):
         mask = (k >= kmin) & (k <= kmax)
         P[mask] = 1.0
 
-    print(k, kmin, kmax)
-
     return P
 
 
@@ -359,7 +357,7 @@ def open_IAfile(path_to_file):
 
 
 def add_other_particle_properties(
-    pos, h, V0, kb, kv, Vz_factor, Lbox, L, field_type, Flow_kind
+    pos, h, V0, kb, kv, Vz_factor, Lbox, L, field_type, Flow_kind, seed=1234
 ):
     # One can start from any .hdf5 outputs of the simulation
     if field_type != "load_from_file":
@@ -452,15 +450,19 @@ def add_other_particle_properties(
             B, A = generate_random_magnetic_field_from_spectra(
                 positions=pos,
                 boxsize=np.array(Lbox),
-                Ngrid=(np.array(Lbox) * (N / V) ** (1 / 3) * oversampling).astype(int),
+                Ngrid=np.rint(np.array(Lbox) * (N / V) ** (1 / 3) * oversampling).astype(
+                    int
+                ),
                 Brms=B0,
                 spectrum=lambda k: spectrum_powerlaw(
                     k,
                     n=nB,
                     kmin=2.0 * np.pi / np.max(Lbox),
-                    kmax=np.pi / (2.5 * np.max(h)),
+                    # h is still in unit-glass units here (only pos was
+                    # rescaled by L), so convert it to physical units
+                    kmax=np.pi / (2.5 * np.max(h) * L),
                 ),
-                seed=1234,
+                seed=seed,
                 return_grid=False,
             )
 
@@ -524,7 +526,8 @@ def deform_boxes(pos, h, Lparmul, Lpermul):
     pos[:, 0] *= Lparmul
     pos[:, 1] *= Lparmul
     pos[:, 2] *= Lpermul
-    h[:] *= np.sqrt(2 * Lparmul**2 + Lpermul**2)
+    # h scales with the mean interparticle spacing, i.e. (volume per particle)^(1/3)
+    h[:] *= (Lparmul**2 * Lpermul) ** (1.0 / 3.0)
     return pos, h
 
 
@@ -620,6 +623,14 @@ if __name__ == "__main__":
     )
 
     parser.add_argument(
+        "-s",
+        "--seed",
+        help="random seed for the 'spectrum' field type; negative for a fresh random realisation",
+        default=1234,
+        type=int,
+    )
+
+    parser.add_argument(
         "-vtk",
         "--to_vtk",
         help="wether to save result to .vtk file, 1 or 0",
@@ -663,6 +674,7 @@ if __name__ == "__main__":
         L,
         args.field_type,
         args.flow_kind,
+        seed=args.seed if args.seed >= 0 else None,
     )
 
     # File
