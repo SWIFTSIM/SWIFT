@@ -39,12 +39,8 @@
 #include "error.h"
 #include "inline.h"
 #include "minmax.h"
-
-/* random.h needs the integertime_t of timeline.h. */
-/* clang-format off */
-#include "timeline.h"
 #include "random.h"
-/* clang-format on */
+#include "timeline.h"
 
 /**
  * @brief Result of offering one untagged candidate to a cone.

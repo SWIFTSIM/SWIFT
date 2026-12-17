@@ -31,6 +31,7 @@
 
 /* Local headers */
 #include "sincos.h"
+#include "timeline.h"
 
 /**
  * @brief The categories of random number generated.
