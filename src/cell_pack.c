@@ -100,6 +100,7 @@ int cell_pack(struct cell *restrict c, struct pcell *restrict pc,
   for (int k = 0; k < 8; k++)
     if (c->progeny[k] != NULL) {
       pc->progeny[k] = count;
+      c->progeny[k]->mpi.tag = c->mpi.tag + count;
       count += cell_pack(c->progeny[k], &pc[count], with_gravity);
     } else {
       pc->progeny[k] = -1;
@@ -338,6 +339,7 @@ int cell_unpack(struct pcell *restrict pc, struct cell *restrict c,
       temp->nodeID = c->nodeID;
       temp->parent = c;
       temp->top = c->top;
+      temp->mpi.tag = c->mpi.tag + pc->progeny[k];
       c->progeny[k] = temp;
       c->split = 1;
       count += cell_unpack(&pc[pc->progeny[k]], temp, s, with_gravity);

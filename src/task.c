@@ -47,6 +47,7 @@
 #include "inline.h"
 #include "lock.h"
 #include "mpiuse.h"
+#include "proxy.h"
 
 /* Task type names. */
 const char *taskID_names[task_type_count] = {
@@ -1283,17 +1284,19 @@ void task_create_mpi_comms(void) {
  *
  * The cell tags are offsets in the stream of cells exchanged between a pair
  * of ranks, so they can go beyond MPI_TAG_UB. When they do we spread them
- * over several communicators per subtype (see #scheduler_get_mpi_comm).
+ * over several communicators per subtype (see #scheduler_enqueue).
  * Creating communicators is collective so every rank must call this.
  *
  * @param e The #engine.
- * @param nr_tags The number of tags this rank needs (i.e. the size of its
- *        longest stream of exchanged cells).
  */
-void task_ensure_mpi_comms(const struct engine *e, const int nr_tags) {
+void task_ensure_mpi_comms(const struct engine *e) {
 
-  /* How many tags does the busiest rank need? */
-  int max_tags = nr_tags;
+  /* How many tags does the longest stream on any rank need? */
+  int max_tags = 0;
+  for (int k = 0; k < e->nr_proxies; k++) {
+    max_tags = max(max_tags, e->proxies[k].size_pcells_in);
+    max_tags = max(max_tags, e->proxies[k].size_pcells_out);
+  }
   if (MPI_Allreduce(MPI_IN_PLACE, &max_tags, 1, MPI_INT, MPI_MAX,
                     MPI_COMM_WORLD) != MPI_SUCCESS) {
     error("Failed to allreduce the number of cell tags.");

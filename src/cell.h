@@ -452,7 +452,8 @@ struct cell {
     /*! Size of the packed representation */
     int pcell_size;
 
-    /*! MPI tag associated with this cell */
+    /*! MPI tag associated with this cell (relative to its top-level cell's
+     * offset in the stream of cells sent to each node) */
     int tag;
 
   } mpi;

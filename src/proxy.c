@@ -683,6 +683,7 @@ void proxy_cells_pack_mapper(void *map_data, int num_elements,
     if (cells[k].mpi.sendto) {
       ptrdiff_t ind = &cells[k] - data->s->cells_top;
       cells[k].mpi.pcell = &data->pcells[data->offset[ind]];
+      cells[k].mpi.tag = 0;
       cell_pack(&cells[k], cells[k].mpi.pcell, data->with_gravity);
     }
   }
@@ -799,9 +800,11 @@ void proxy_cells_exchange(struct proxy *proxies, int num_proxies,
         pid == MPI_UNDEFINED)
       error("MPI_Waitany failed.");
     // message( "cell data from proxy %i has arrived." , pid );
-    for (int count = 0, j = 0; j < proxies[pid].nr_cells_in; j++)
+    for (int count = 0, j = 0; j < proxies[pid].nr_cells_in; j++) {
+      proxies[pid].cells_in[j]->mpi.tag = count;
       count += cell_unpack(&proxies[pid].pcells_in[count],
                            proxies[pid].cells_in[j], s, with_gravity);
+    }
   }
 
   if (s->e->verbose)
@@ -811,6 +814,9 @@ void proxy_cells_exchange(struct proxy *proxies, int num_proxies,
   /* Wait for all the sends to have finished too. */
   if (MPI_Waitall(num_proxies, reqs_out, MPI_STATUSES_IGNORE) != MPI_SUCCESS)
     error("MPI_Waitall on sends failed.");
+
+  /* Make sure we have enough communicators for the longest stream. */
+  task_ensure_mpi_comms(s->e);
 
   /* Clean up. */
   free(reqs);
