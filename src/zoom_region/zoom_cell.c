@@ -1184,6 +1184,9 @@ static void zoom_wanderer_to_background(struct space *s, struct gpart *gp,
   /* Increment the number of wanderers */
   atomic_inc(&s->zoom_props->nr_wanderers);
 
+  /* Count it so the engine can update the global background count */
+  atomic_inc(&s->zoom_props->bkg_converted_since_rebuild);
+
   warning(
       "%s %lld converted to background dark matter after leaving the zoom "
       "region.",

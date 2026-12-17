@@ -1757,6 +1757,18 @@ void engine_rebuild(struct engine *e, const int repartitioned,
   e->total_nr_sinks = num_particles[3];
   e->total_nr_bparts = num_particles[4];
 
+  /* When running a zoom, wanderers leaving the zoom region become background
+   * dark matter so we need to add them to the background count. */
+  if (e->s->with_zoom_region) {
+    struct zoom_region_properties *zoom_props = e->s->zoom_props;
+#ifdef WITH_MPI
+    MPI_Allreduce(MPI_IN_PLACE, &zoom_props->bkg_converted_since_rebuild, 1,
+                  MPI_LONG_LONG, MPI_SUM, MPI_COMM_WORLD);
+#endif
+    e->total_nr_DM_background_gparts += zoom_props->bkg_converted_since_rebuild;
+    zoom_props->bkg_converted_since_rebuild = 0;
+  }
+
 #ifdef WITH_MPI
   MPI_Allreduce(MPI_IN_PLACE, &e->s->min_a_grav, 1, MPI_FLOAT, MPI_MIN,
                 MPI_COMM_WORLD);

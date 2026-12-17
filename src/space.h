@@ -546,6 +546,10 @@ struct zoom_region_properties {
    * background dark matter */
   size_t nr_wanderers;
 
+  /*! Number of local particles converted to background dark matter since the
+   * last rebuild */
+  long long bkg_converted_since_rebuild;
+
   /*! Are we using wedges for the background decomp? */
   int use_bkg_wedges;
 
