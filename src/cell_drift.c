@@ -596,6 +596,10 @@ void cell_drift_gpart(struct cell *c, const struct engine *e, int force,
         }
       }
 
+      /* When running a zoom, we need to convert high resolution dark matter
+       * that has exited the zoom region to background dark matter. */
+      if (e->s->with_zoom_region) zoom_check_gpart_wanderer(e, gp);
+
       /* Init gravity force fields. */
       if (init_particles && gpart_is_active(gp, e)) {
         gpart_init(gp, e);

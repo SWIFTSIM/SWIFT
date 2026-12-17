@@ -542,8 +542,8 @@ struct zoom_region_properties {
   /*! The Maximum depth reached in the background cells. */
   int bkg_maxdepth;
 
-  /*! Number of baryonic particles that have left the zoom region and been
-   * converted to dark matter */
+  /*! Number of particles that have left the zoom region and been converted to
+   * background dark matter */
   size_t nr_wanderers;
 
   /*! Are we using wedges for the background decomp? */

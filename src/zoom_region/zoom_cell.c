@@ -1191,6 +1191,29 @@ static void zoom_wanderer_to_background(struct space *s, struct gpart *gp,
 }
 
 /**
+ * @brief Convert a high resolution dark matter #gpart to background dark
+ * matter if it has left the zoom region.
+ *
+ * Unlike the baryons there is nothing to convert, the particle just changes
+ * type. Only the thread drifting the particle's cell touches it so no lock is
+ * needed.
+ *
+ * @param e The #engine.
+ * @param gp The #gpart to check.
+ */
+void zoom_check_gpart_wanderer(const struct engine *e, struct gpart *gp) {
+
+  /* Only high resolution dark matter, baryon gparts are handled with their
+   * baryon. */
+  if (gp->type != swift_type_dark_matter) return;
+
+  /* Still in the zoom region? Then nothing to do. */
+  if (!zoom_is_wanderer(e->s, gp->x)) return;
+
+  zoom_wanderer_to_background(e->s, gp, "gpart");
+}
+
+/**
  * @brief Convert a #part to background dark matter if it has left the zoom
  * region.
  *

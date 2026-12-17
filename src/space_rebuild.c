@@ -1110,9 +1110,9 @@ void space_rebuild(struct space *s, int repartitioned, int verbose) {
       s->zoom_props->nr_bkg_cell_particles = bkg_cell_particles;
       s->zoom_props->nr_zoom_cell_particles = zoom_cell_particles;
 
-      /* Lets report how many wanderers (baryons leaving the zoom region) have
-       * been converted to dark matter. */
-      if (s->with_hydro && s->zoom_props->nr_wanderers > 0)
+      /* Lets report how many wanderers (particles leaving the zoom region)
+       * have been converted to dark matter. */
+      if (s->zoom_props->nr_wanderers > 0)
         message("Converted %zu wandering particles to dark matter thus far",
                 s->zoom_props->nr_wanderers);
 

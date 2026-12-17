@@ -51,6 +51,7 @@ struct io_props;
 struct partition;
 struct scheduler;
 struct part;
+struct gpart;
 struct xpart;
 struct spart;
 struct bpart;
@@ -103,7 +104,8 @@ void zoom_engine_make_hierarchical_void_tasks(struct engine *e);
 /* Update the void cell gravity timesteps. */
 void zoom_void_timestep_collect(struct engine *e);
 
-/* Wanderer (baryons leaving the zoom region) checks during the drift. */
+/* Wanderer (particles leaving the zoom region) checks during the drift. */
+void zoom_check_gpart_wanderer(const struct engine *e, struct gpart *gp);
 int zoom_check_part_wanderer(const struct engine *e, struct cell *c,
                              struct part *p, struct xpart *xp);
 int zoom_check_spart_wanderer(const struct engine *e, struct cell *c,
