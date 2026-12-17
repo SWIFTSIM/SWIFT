@@ -489,7 +489,7 @@ struct radiation_hii_coverage_stats {
 
 double runner_hii_carry_at_coverage_stop(
     const struct cell *c, struct spart *si,
-    const struct feedback_props *feedback_props, const float last_tree_reach,
+    const struct feedback_props *feedback_props,
     struct radiation_hii_coverage_stats *stats);
 #endif
 

@@ -767,9 +767,6 @@ struct hii_star_pass {
 
   /*! Number of passes the star made before this one. */
   int64_t pass_index;
-
-  /*! Tree reach of the last coverage stop before the budget opened. */
-  float last_tree_reach;
 };
 
 /**
@@ -854,8 +851,6 @@ static int runner_hii_open_star_pass(const struct engine *e,
   const double dt_ceiling = feedback_get_star_HII_budget_interval_ceiling(
       feedback_props, dt_enrichment);
   const double dt_back = min(dt_issued, dt_ceiling);
-  const float last_tree_reach =
-      feedback_get_star_HII_coverage_stop_tree_reach(si);
   feedback_open_star_ionizing_photon_budget(si, dt_back);
 
 #ifdef SWIFT_DEBUG_CHECKS_VERBOSE
@@ -879,7 +874,6 @@ static int runner_hii_open_star_pass(const struct engine *e,
       feedback_props, cosmo, time_base, dt_gap, dt_ceiling);
   pass->star_age_safe = star_age_safe;
   pass->pass_index = pass_index;
-  pass->last_tree_reach = last_tree_reach;
   return 1;
 }
 
@@ -1151,18 +1145,21 @@ void feedback_radiation_hii_coverage_report(void) {
  * @param c The working-level #cell holding the star.
  * @param si The #spart.
  * @param feedback_props The #feedback_props.
- * @param last_tree_reach feedback_get_star_HII_coverage_stop_tree_reach()
- * before the budget of this pass opened.
  * @param stats (return) The coverage-stop counters of this rank.
  * @return The photons released (escaped), 0 if they are kept.
  */
 double runner_hii_carry_at_coverage_stop(
     const struct cell *c, struct spart *si,
-    const struct feedback_props *feedback_props, const float last_tree_reach,
+    const struct feedback_props *feedback_props,
     struct radiation_hii_coverage_stats *stats) {
 
+#ifdef SWIFT_DEBUG_CHECKS_VERBOSE
+  const float last_tree_reach =
+      feedback_get_star_HII_coverage_stop_tree_reach(si);
+#endif
+
   const double released = feedback_carry_star_HII_unspent_photons(
-      si, feedback_props, cell_radiation_tree_reach(c), last_tree_reach);
+      si, feedback_props, cell_radiation_tree_reach(c));
 
   const int carried = feedback_get_star_HII_photons_carried(si);
   if (carried) {
@@ -1352,8 +1349,6 @@ static void runner_hii_claim_candidates(
  * (runner_hii_claim_start_radius()), before the cut to @p covered_radius.
  * @param covered_radius Radius inside which the pass visits every cell that
  * held gas at the last rebuild; the search never goes beyond it.
- * @param last_tree_reach feedback_get_star_HII_coverage_stop_tree_reach()
- * before the budget of this pass opened.
  * @param count_held Gas the star already held at the start of the pass.
  * @param held_radius Distance to the star of the farthest gas it holds, 0 if
  * it holds none.
@@ -1363,8 +1358,7 @@ static void runner_hii_claim_candidates(
 static void runner_hii_claim_and_retry(
     struct runner *r, struct cell *c, struct spart *si, const double *frame,
     const double dt_back, const double dt_tag, const float start_radius,
-    const float covered_radius, const float last_tree_reach,
-    const int count_held, const float held_radius,
+    const float covered_radius, const int count_held, const float held_radius,
     struct hii_pass_diagnostics *diag, struct hii_claim_summary *summary) {
 
   struct engine *e = r->e;
@@ -1470,7 +1464,6 @@ static void runner_hii_claim_and_retry(
             si->id, dynamic_search_radius, kernel_gamma * si->h_hii_request);
 #endif
         runner_hii_carry_at_coverage_stop(c, si, feedback_props,
-                                          last_tree_reach,
                                           &radiation_hii_coverage_local);
       }
       if (stop == hii_search_stop_one_probe)
@@ -1629,9 +1622,8 @@ void runner_dosub_stars_hii_ionization_feedback(struct runner *r,
     struct hii_pass_diagnostics diag;
     struct hii_claim_summary summary;
     runner_hii_claim_and_retry(r, c, si, frame, pass.dt_back, pass.dt_tag,
-                               start_radius, covered_radius,
-                               pass.last_tree_reach, count_held, held_radius,
-                               &diag, &summary);
+                               start_radius, covered_radius, count_held,
+                               held_radius, &diag, &summary);
 
     hii_pass_diagnostics_print(&diag, e, si, count_held);
     runner_hii_close_star_pass(c, si, pass.star_age_safe, &summary, &diag,

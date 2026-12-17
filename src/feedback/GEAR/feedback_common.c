@@ -1217,16 +1217,15 @@ int feedback_get_star_HII_photons_carried(const struct spart *sp) {
  * @param sp The star.
  * @param feedback_props The #feedback_props.
  * @param tree_reach cell_radiation_tree_reach() of the cell of this pass.
- * @param last_tree_reach feedback_get_star_HII_coverage_stop_tree_reach()
- * before the budget of this pass opened.
  * @return The photons released (escaped), 0 if they are kept.
  */
 double feedback_carry_star_HII_unspent_photons(
     struct spart *sp, const struct feedback_props *feedback_props,
-    const float tree_reach, const float last_tree_reach) {
+    const float tree_reach) {
 
-  const int carried = feedback_props->HII_carry_photons_at_coverage_stop &&
-                      tree_reach > last_tree_reach;
+  const int carried =
+      feedback_props->HII_carry_photons_at_coverage_stop &&
+      tree_reach > sp->feedback_data.radiation.HII_coverage_stop_tree_reach;
 
   sp->feedback_data.radiation.HII_coverage_stop_tree_reach = tree_reach;
   sp->feedback_data.radiation.HII_photons_carried = carried;
