@@ -1049,8 +1049,10 @@ void scheduler_enqueue(struct scheduler *s, struct task *t) {
           error("Unknown communication sub-type");
         }
 
-        err = MPI_Irecv(buff, count, type, t->ci->nodeID, t->flags,
-                        subtaskMPI_comms[t->subtype], &t->req);
+        err = MPI_Irecv(
+            buff, count, type, t->ci->nodeID, t->flags % (cell_max_tag + 1),
+            subtaskMPI_comms[t->subtype][t->flags / (cell_max_tag + 1)],
+            &t->req);
 
         if (err != MPI_SUCCESS) {
           mpi_error(err, "Failed to emit irecv for particle data.");
@@ -1170,11 +1172,15 @@ void scheduler_enqueue(struct scheduler *s, struct task *t) {
         }
 
         if (size > s->mpi_message_limit) {
-          err = MPI_Isend(buff, count, type, t->cj->nodeID, t->flags,
-                          subtaskMPI_comms[t->subtype], &t->req);
+          err = MPI_Isend(
+              buff, count, type, t->cj->nodeID, t->flags % (cell_max_tag + 1),
+              subtaskMPI_comms[t->subtype][t->flags / (cell_max_tag + 1)],
+              &t->req);
         } else {
-          err = MPI_Issend(buff, count, type, t->cj->nodeID, t->flags,
-                           subtaskMPI_comms[t->subtype], &t->req);
+          err = MPI_Issend(
+              buff, count, type, t->cj->nodeID, t->flags % (cell_max_tag + 1),
+              subtaskMPI_comms[t->subtype][t->flags / (cell_max_tag + 1)],
+              &t->req);
         }
 
         if (err != MPI_SUCCESS) {

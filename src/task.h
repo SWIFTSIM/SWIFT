@@ -226,7 +226,11 @@ extern const char *task_category_names[];
  *  @brief The MPI communicators for the different subtypes.
  */
 #ifdef WITH_MPI
-extern MPI_Comm subtaskMPI_comms[task_subtype_count];
+/*! The most communicators per subtype we allow for the cell tags. */
+#define task_max_mpi_comms_per_subtype 8
+
+extern MPI_Comm *subtaskMPI_comms[task_subtype_count];
+extern int subtaskMPI_nr_comms;
 #endif
 
 /**
@@ -325,6 +329,7 @@ enum task_categories task_get_category(const struct task *t);
 
 #ifdef WITH_MPI
 void task_create_mpi_comms(void);
+void task_ensure_mpi_comms(const struct engine *e, const int nr_tags);
 void task_free_mpi_comms(void);
 #endif
 #endif /* SWIFT_TASK_H */
