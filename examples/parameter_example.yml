@@ -1071,7 +1071,7 @@ GEARFeedback:
                                                     # needs a lower value. (Default: 1)
   HII_max_age_Myr:        20                        # Age (in Myr) at which stars stop doing HII ionization. This is particularly relevant for the SSP star particles. (Default: 20)
   HII_rebuild_time_Myr:   0.1                             # Upper bound (Myr) of the interval between HII region rebuilds, which all stars
-                                                          # do at the same times; also a star timestep limit. Negative: every step. A coarse value (0.5)
+                                                          # do at the same times; also a star timestep limit. Zero or negative: every step. A coarse value (0.5)
                                                           # under-fills the region between rebuilds and shrinks the
                                                           # front. (Default: 0.1)
   HII_angular_nside:             0                        # HEALPix nside of the angular budget split: 0 = spherical, N>=1 = 12*N^2 pixels. Needs --with-chealpix and --with-number-of-hii-angular-pixels. (Default: 0)
@@ -1081,7 +1081,7 @@ GEARFeedback:
                                                           # else it absorbs the rest of the budget (Hopkins et al. 2018, Appendix E); 1 = always ionize it. (Default: 0)
   HII_rebuild_floor_Myr:  1e-4                            # Photon-budget interval (Myr) issued ahead to a star younger
                                                           # than it: only stars of the ICs and, if HII_rebuild_time_Myr
-                                                          # is negative, every star (also its timestep). Must be > 0,
+                                                          # is zero or negative, every star (also its timestep). Must be > 0,
                                                           # and at most HII_rebuild_time_Myr if that is positive.
                                                           # (Default: 1e-4)
   HII_carry_photons_at_coverage_stop: 1                   # 1: a pass stopped where the tree covers no more gas keeps its unspent photons for the star's next pass if the tree reach grew
