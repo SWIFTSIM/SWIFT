@@ -182,6 +182,7 @@ static void radiation_cache_H2_transported_column(struct part *p,
  * until a fit at a positive gas temperature.
  *
  * @param p The #part.
+ * @return 1 if the particle has a fit, 0 otherwise.
  */
 static int radiation_part_has_H2_fit(const struct part *p) {
   return p->feedback_data.H2_line_width_km_s > 0.f;

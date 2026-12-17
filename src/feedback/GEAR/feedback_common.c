@@ -1198,6 +1198,7 @@ float feedback_get_star_HII_coverage_stop_tree_reach(const struct spart *sp) {
  * @brief Does this star hold unspent photons for its next HII pass?
  *
  * @param sp The star.
+ * @return 1 if the star holds unspent photons, 0 otherwise.
  */
 int feedback_get_star_HII_photons_carried(const struct spart *sp) {
   return sp->feedback_data.radiation.HII_photons_carried;

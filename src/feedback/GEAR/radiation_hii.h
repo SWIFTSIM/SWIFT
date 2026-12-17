@@ -231,6 +231,7 @@ __attribute__((always_inline)) INLINE static int runner_hii_get_pixel(
  * scheduled rebuild times?
  *
  * @param rebuild_time The HII rebuild time, in any unit.
+ * @return 1 if the rebuild time is zero or negative, 0 otherwise.
  */
 __attribute__((always_inline)) INLINE static int
 radiation_hii_rebuilds_every_step(const double rebuild_time) {
