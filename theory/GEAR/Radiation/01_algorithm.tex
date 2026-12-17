@@ -719,7 +719,7 @@ or at the end of the age window.
 (\code{src/feedback/GEAR/feedback\_common.c:1137-1148}). The issued
 interval, the skips and the tag gap are set in
 \code{runner\_hii\_open\_star\_pass}
-(\code{src/runner\_radiation\_feedback.c:785-883}).
+(\code{src/runner\_radiation\_feedback.c:782-877}).
 
 \subsubsection{Sequential Spend Within a Pass}
 
@@ -835,7 +835,7 @@ equally spaced in time, and this argument does not apply.
 \code{feedback\_hii\_tag\_end\_time}
 (\code{src/feedback/GEAR/feedback\_common.c:729-732}). The interval is
 \code{radiation\_hii\_tag\_interval}
-(\code{src/feedback/GEAR/radiation\_hii.h:319-323}). The expiry test is in
+(\code{src/feedback/GEAR/radiation\_hii.h:316-320}). The expiry test is in
 \code{cooling\_ionize\_part\_subgrid}
 (\code{src/cooling/radiation\_rates\_to\_chemistry.h:140}), or, for a
 rate-coupled tag, in \code{cooling\_expire\_rate\_coupled\_tag\_subgrid}
@@ -984,7 +984,7 @@ of each step, and start again from zero at a restart: they are not in the
 restart file.
 
 \paragraph{Implementation.} The gather is in \code{runner\_hii\_maintain\_held\_region}
-(\code{src/runner\_radiation\_feedback.c:927}), exempt from
+(\code{src/runner\_radiation\_feedback.c:921}), exempt from
 \code{feedback\_part\_can\_be\_ionized}
 (\code{src/feedback/GEAR/feedback\_common.c:641-675}). Its reach and
 Eq.~\eqref{eq:hii-claim-start} are \code{runner\_hii\_held\_search\_radius} and
@@ -997,17 +997,17 @@ counted in \code{runner\_hii\_count\_held\_by\_other\_star}
 \code{runner\_hii\_probe\_count\_met} (\code{src/runner\_radiation\_feedback.h:403}).
 The carry decision is
 \code{feedback\_carry\_star\_HII\_unspent\_photons}
-(\code{src/feedback/GEAR/feedback\_common.c:1223-1234}). The one-probe stops are
+(\code{src/feedback/GEAR/feedback\_common.c:1222-1234}). The one-probe stops are
 counted in \code{runner\_hii\_count\_one\_probe\_stop}
-(\code{src/runner\_radiation\_feedback.c:1202}), the tries and ceiling stops in
-\code{runner\_hii\_count\_growth\_limit\_stop} (\code{:1251}). The counters are summed in
+(\code{src/runner\_radiation\_feedback.c:1199}), the tries and ceiling stops in
+\code{runner\_hii\_count\_growth\_limit\_stop} (\code{:1248}). The counters are summed in
 \code{feedback\_radiation\_hii\_coverage\_reduce}, called at
 \code{src/engine\_collect\_end\_of\_step.c:273}, and printed by
 \code{feedback\_radiation\_hii\_coverage\_report}, called at
 \code{src/engine.c:2798}. The charge and renewal are
 \code{feedback\_iact\_HII\_maintain\_ionized\_part}
 (\code{feedback\_common.c:835-904}), called at
-\code{src/runner\_radiation\_feedback.c:1004}.
+\code{src/runner\_radiation\_feedback.c:998}.
 
 \subsubsection{Maintenance Order: A Receding Front Recedes from the
 Outside In}

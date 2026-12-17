@@ -224,7 +224,7 @@ would have done for an ordinary task, but at run time inside a single
 task. The recursion stops at the ``Working Level'', a cell no smaller than
 needed to contain the current interaction limit. It then hands off to
 \code{runner\_dosub\_stars\_hii\_ionization\_feedback}
-(\code{runner\_radiation\_feedback.c:1557}).
+(\code{runner\_radiation\_feedback.c:1550}).
 
 \begin{figure}[h]
   \centering
@@ -281,7 +281,7 @@ first search radius $r_0$ beyond that gas:
     empty (Section~\ref{sec:hii-claim-start} of the algorithm document). These
     two retry kinds are
     genuinely different failure modes and must not be conflated (see
-    the comment at \code{runner\_radiation\_feedback.c:1389-1393}); the
+    the comment at \code{runner\_radiation\_feedback.c:1383-1387}); the
     loop breaks once the budget is exhausted or the retry or expansion
     limit that applies is reached.
 \end{enumerate}

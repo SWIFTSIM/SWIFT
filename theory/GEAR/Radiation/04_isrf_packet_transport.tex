@@ -3965,7 +3965,7 @@ without a speed limit is \code{radiation\_packet\_merge\_slot\_unlimited}
 (\code{radiation\_packet.c:3724-3804}). It is called for every slot by
 \code{radiation\_packet\_merge} (:4085-4161), which
 \code{radiation\_snapshot\_part\_propagation} calls for active particles
-(\code{radiation\_isrf.c:201-299}, the call at :285).
+(\code{radiation\_isrf.c:202-300}, the call at :286).
 Eq.~\eqref{eq:packet-merge-E} is at \code{radiation\_packet.c:3771-3779}. The
 sums of Eq.~\eqref{eq:packet-merge-origin} are formed in
 \code{radiation\_packet\_deliver\_share} as \code{inbox\_origin\_offset}
@@ -4038,7 +4038,7 @@ exponential is \code{expm1}, in double. The photon cutoff is at :686
 (\code{RADIATION\_PACKET\_MIN\_PHOTONS}, :70), and the ledger at :696. The rate
 $\kappa_b$ is \code{isrf\_operator[b].kappa} of the receiver
 (\code{feedback\_struct.h:113-116}), set by
-\code{radiation\_snapshot\_part\_propagation} (\code{radiation\_isrf.c:223-230}).
+\code{radiation\_snapshot\_part\_propagation} (\code{radiation\_isrf.c:224-231}).
 That function runs at each drift of the particle, through
 \code{feedback\_reset\_part} (\code{src/feedback/GEAR\_thermal/feedback.c:427-433},
 called at \code{src/cell\_drift.c:381}).
@@ -4124,11 +4124,11 @@ The fit of a particle is cached by \code{radiation\_cache\_H2\_transported\_colu
 drift (:173). The fit is written only if \code{set\_fit} is true (:174-177).
 Only then is the cooling library asked for the temperature and the mean
 molecular weight (:150-157). The function
-\code{radiation\_snapshot\_part\_propagation} (:201-299) sets the fit before the merge only for a particle with no line width yet
-(\code{first\_fit}, :235-237). It then merges (:285). For an active particle
-that is not in its first fit, it sets the new fit (:293). If $\alpha$ or $b_5$
+\code{radiation\_snapshot\_part\_propagation} (:202-300) sets the fit before the merge only for a particle with no line width yet
+(\code{first\_fit}, :236-238). It then merges (:286). For an active particle
+that is not in its first fit, it sets the new fit (:294). If $\alpha$ or $b_5$
 changed, it moves the waiting sums with \code{radiation\_packet\_line\_refit}
-(:294-296).
+(:295-297).
 
 The hop of a share is \code{radiation\_packet\_line\_hop}
 (\code{radiation\_packet.h:1017-1042}). The value returned in \code{q\_out} is
@@ -4222,7 +4222,7 @@ a range check that the packet transport does not derive. The minimum hop speed
 $v_{\min}$ is \code{GEARFeedback:ISRF\_packet\_minimum\_hop\_speed\_km\_s},
 parsed at \code{src/feedback/GEAR\_thermal/feedback\_properties.h:1030-1044}.
 \code{radiation\_isrf\_part\_timestep}
-(\code{src/feedback/GEAR/radiation\_isrf.c:325-327}) applies the bound
+(\code{src/feedback/GEAR/radiation\_isrf.c:326-328}) applies the bound
 $a\,h/v_{\min}$. The cap 100 on
 $v/(v-u_j)$ is \code{RADIATION\_PACKET\_RECEDING\_MAX\_FACTOR}
 (\code{radiation\_packet.h:62}). The near bins and the two far cells are
@@ -4252,7 +4252,7 @@ The departure time is not stored: it is the end of the step of the sender minus 
 booked at :3865-3872. A stored stamp is capped at the end of its bin or cell
 by \code{radiation\_packet\_time\_below\_end} (:2659-2663). The time-step bound of
 Eq.~\eqref{eq:isrf-dt} is \code{radiation\_isrf\_part\_timestep}
-(\code{radiation\_isrf.c:317-335}).
+(\code{radiation\_isrf.c:318-336}).
 
 \paragraph{The demand of near bins and the far share (Sec.~\ref{sec:packet-lightspeed}).}
 The start-up demand is \code{radiation\_packet\_bin\_demand}
@@ -4270,7 +4270,7 @@ of the whole run is printed by \code{radiation\_packet\_far\_share\_final}
 Eq.~\eqref{eq:packet-field} is \code{radiation\_packet\_end\_gradient}
 (\code{radiation\_packet.c:4276-4357}, the sum over slots at :4305-4339, the
 factor at :4312). It is called from \code{radiation\_end\_gradient\_propagation}
-(\code{radiation\_isrf.c:361-374}, the call at :369), which passes the true
+(\code{radiation\_isrf.c:362-375}, the call at :370), which passes the true
 speed of light. Eq.~\eqref{eq:packet-runmean} is
 \code{radiation\_packet\_read\_mean} (\code{radiation\_packet.h:401-406}),
 applied at \code{radiation\_packet.c:4341-4345}; $\tau_{\rm m}$ is
@@ -4280,9 +4280,9 @@ Eq.~\eqref{eq:packet-kernelmean} are \code{radiation\_packet\_gather\_field}
 (\code{radiation\_packet.h:1250-1278}, called at
 \code{radiation\_propagation\_iact.h:254-255}, :288). The self term and the
 division are \code{radiation\_packet\_end\_force}
-(\code{radiation\_packet.c:4365-4397}), called at \code{radiation\_isrf.c:350}.
+(\code{radiation\_packet.c:4365-4397}), called at \code{radiation\_isrf.c:351}.
 The write into the band values is \code{radiation\_packet\_couple\_field}
-(\code{radiation\_packet.c:4451-4482}, called at \code{radiation\_isrf.c:351}).
+(\code{radiation\_packet.c:4451-4482}, called at \code{radiation\_isrf.c:352}).
 The kernel mean of the dissociating energy is capped at $f_{\rm max}$ times the
 kernel mean of the LW energy (\code{radiation\_packet.c:4472-4480}; $f_{\rm max}=1$
 without the population factor), so that a float LW sum flushed to 0 never lies
@@ -4301,7 +4301,7 @@ are \code{RADIATION\_PACKET\_LN\_TRANSMISSION\_CLIP} and \code{RADIATION\_PACKET
 \paragraph{The frame of the light (Sec.~\ref{sec:packet-frame}).} The merged
 origin is set in \code{radiation\_packet\_set\_origin}
 (\code{radiation\_packet.c:3430-3450}), called by the merge at the drift,
-\code{radiation\_snapshot\_part\_propagation} (\code{radiation\_isrf.c:201-299}).
+\code{radiation\_snapshot\_part\_propagation} (\code{radiation\_isrf.c:202-300}).
 The hop reads it in \code{radiation\_packet\_book\_share\_body}
 (\code{radiation\_packet.h:1104-1111}). An empty slot keeps its old origin
 (\code{radiation\_packet.c:3802}), but the gradient and the hop skip empty
