@@ -958,6 +958,14 @@ void scheduler_enqueue(struct scheduler *s, struct task *t) {
         MPI_Datatype type = MPI_BYTE; /* Type of the elements */
         void *buff = NULL;            /* Buffer to accept elements */
 
+#ifdef SWIFT_DEBUG_CHECKS
+        if (t->flags < 0 ||
+            t->flags / (cell_max_tag + 1) >= subtaskMPI_nr_comms) {
+          error("Cell tag %lld needs a communicator we don't have (nr=%d).",
+                (long long)t->flags, subtaskMPI_nr_comms);
+        }
+#endif
+
         if (t->subtype == task_subtype_tend) {
 
           count = size = t->ci->mpi.pcell_size * sizeof(struct pcell_step);
@@ -1075,6 +1083,14 @@ void scheduler_enqueue(struct scheduler *s, struct task *t) {
         size_t count = 0;             /* Number of elements to send */
         MPI_Datatype type = MPI_BYTE; /* Type of the elements */
         void *buff = NULL;            /* Buffer to send */
+
+#ifdef SWIFT_DEBUG_CHECKS
+        if (t->flags < 0 ||
+            t->flags / (cell_max_tag + 1) >= subtaskMPI_nr_comms) {
+          error("Cell tag %lld needs a communicator we don't have (nr=%d).",
+                (long long)t->flags, subtaskMPI_nr_comms);
+        }
+#endif
 
         if (t->subtype == task_subtype_tend) {
 

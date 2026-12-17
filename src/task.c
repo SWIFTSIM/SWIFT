@@ -1274,7 +1274,10 @@ void task_create_mpi_comms(void) {
     if (subtaskMPI_comms[i] == NULL) {
       error("Failed to allocate the subtask communicators.");
     }
-    MPI_Comm_dup(MPI_COMM_WORLD, &subtaskMPI_comms[i][0]);
+    if (MPI_Comm_dup(MPI_COMM_WORLD, &subtaskMPI_comms[i][0]) != MPI_SUCCESS) {
+      error("Failed to create communicator 0 for subtype %s.",
+            subtaskID_names[i]);
+    }
   }
   subtaskMPI_nr_comms = 1;
 }
