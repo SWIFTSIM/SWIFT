@@ -542,8 +542,8 @@ struct zoom_region_properties {
   /*! The Maximum depth reached in the background cells. */
   int bkg_maxdepth;
 
-  /*! Number of particles that have left the zoom region and been converted to
-   * background dark matter */
+  /*! Number of local particles that have left the zoom region and been
+   * converted to background dark matter */
   size_t nr_wanderers;
 
   /*! Number of local particles converted to background dark matter since the

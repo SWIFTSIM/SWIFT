@@ -1767,6 +1767,18 @@ void engine_rebuild(struct engine *e, const int repartitioned,
 #endif
     e->total_nr_DM_background_gparts += zoom_props->bkg_converted_since_rebuild;
     zoom_props->bkg_converted_since_rebuild = 0;
+
+    /* Report how many wanderers have been converted thus far across all
+     * ranks. */
+    size_t nr_wanderers = zoom_props->nr_wanderers;
+#ifdef WITH_MPI
+    MPI_Reduce(&zoom_props->nr_wanderers, &nr_wanderers, 1, MPI_UNSIGNED_LONG,
+               MPI_SUM, 0, MPI_COMM_WORLD);
+#endif
+    if (e->verbose && engine_rank == 0 && nr_wanderers > 0) {
+      message("Converted %zu wandering particles to dark matter thus far",
+              nr_wanderers);
+    }
   }
 
 #ifdef WITH_MPI
