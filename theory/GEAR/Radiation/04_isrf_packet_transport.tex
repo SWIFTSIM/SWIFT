@@ -319,7 +319,7 @@ channel when photoionisation is on.
 \code{stellar\_evolution\_compute\_radiation\_at\_birth}
 (\code{src/feedback/GEAR/stellar\_evolution.c:1823-1846}), called from the
 zero-length branch of \code{feedback\_will\_do\_feedback}
-(\code{src/feedback/GEAR/feedback\_common.c:256-269}).
+(\code{src/feedback/GEAR/feedback\_common.c:259-272}).
 
 \paragraph{The population value of the dissociation rate.}
 \label{sec:isrf-lw-population}
@@ -4328,10 +4328,10 @@ the inherited sum with the redshift budget at :1882-1885). It is reached from
 \code{feedback\_book\_removed\_gas\_to\_spart},
 \code{feedback\_book\_removed\_gas\_to\_sink} and
 \code{feedback\_book\_sink\_merger}
-(\code{src/feedback/GEAR/feedback\_common.c:1490-1515}). Gas that leaves a
+(\code{src/feedback/GEAR/feedback\_common.c:736-761}). Gas that leaves a
 non-periodic box is booked by \code{radiation\_packet\_book\_gas\_left\_box}
 (\code{radiation\_packet.c:1920-1922}) through
-\code{feedback\_book\_removed\_gas\_left\_box} (\code{feedback\_common.c:1523-1525},
+\code{feedback\_book\_removed\_gas\_left\_box} (\code{feedback\_common.c:769-771},
 called at \code{src/cell\_drift.c:340}). The sum over the ranks is
 \code{radiation\_packet\_reduce\_left\_box} (\code{radiation\_packet.c:1978-2002}),
 and \code{feedback\_write\_flavour}
