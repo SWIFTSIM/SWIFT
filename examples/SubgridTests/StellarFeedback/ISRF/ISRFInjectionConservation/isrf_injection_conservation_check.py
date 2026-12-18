@@ -454,11 +454,14 @@ def check_dusty(
     # (sigma_PE/sigma_LW sets the weights). 4 u32 that do not
     # scale with the signal (the two specific-energy stores and the two expf
     # calls, an expf relative error being an absolute error in the logarithm),
-    # plus 16.5 u32 for the scaled part: twelve from the three per-band
-    # roundings at weights 1.5 and 2.5, three shared at weight one, and 1.5 as
-    # the one allowance rather than a count, for the separation chain.
+    # plus the scaled part: three per-band roundings at weights
+    # ratio / (1 - ratio) and 1 / (1 - ratio), three shared at weight one, and
+    # 1.5 as the one allowance rather than a count, for the separation chain.
     signal = abs((1.0 - ratio) * float(np.max(tau_lw[lit])))
-    budget = 2.0 * FLOAT32_ULP + 2.0 * FLOAT32_ULP + 16.5 * FLOAT32_ULP * signal
+    scaled_weight = 3.0 * (1.0 + ratio) / (1.0 - ratio) + 3.0 + 1.5
+    budget = (
+        2.0 * FLOAT32_ULP + 2.0 * FLOAT32_ULP + scaled_weight * FLOAT32_ULP * signal
+    )
     print(f"  float32 budget of |R_j|: {budget:.2e}")
 
     if opt.dust_tol is None:
