@@ -1464,7 +1464,7 @@ static void radiation_open_data_group(const char *filename, hid_t *file_id,
 }
 
 /**
- * @brief Read the RAD yields from the table.
+ * @brief Read the radiation table yields.
  *
  * The tables are in internal units, except for a 2D table:
  * raw.main_sequence_lifetime_2d stays in Myr and
