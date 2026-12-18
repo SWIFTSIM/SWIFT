@@ -594,8 +594,12 @@ void stellar_evolution_compute_discrete_feedback_properties(
    SW + SN mass-loss is negative. No need to check for population types as both
    behave the same way in this case, i.e., expelling all the remaining mass. It
    is checked only if the stellar wind actually ejects mass. (In the case of
-   stellar winds without mass-loss) */
-  if (sp->feedback_data.winds.mass_ejected != 0.0) {
+   stellar winds without mass-loss). A single star is always checked: its
+   yields are looked up at the birth mass, while winds of earlier steps have
+   already lowered its mass. */
+  float ejected_mass_scale = 1.f;
+  if (sp->feedback_data.winds.mass_ejected != 0.0 ||
+      sp->star_type == single_star) {
     /* The `stellar_evolution_wind_apply_ejected_mass(...)` function has
        already been called at this stage, verrifying that
        `sp->feedback_data.winds.mass_ejected` is not bigger than `sp->mass`
@@ -605,6 +609,7 @@ void stellar_evolution_compute_discrete_feedback_properties(
           "[%lli]. The mass ejected during discrete SN : %e, is bigger than "
           "the remaining mass after the stellar winds mass-loss : %e",
           sp->id, sp->feedback_data.supernovae.mass_ejected, sp->mass);
+      ejected_mass_scale = sp->mass / sp->feedback_data.supernovae.mass_ejected;
       sp->feedback_data.supernovae.mass_ejected = sp->mass;
     }
   }
@@ -624,10 +629,11 @@ void stellar_evolution_compute_discrete_feedback_properties(
       supernovae_ii_get_ejected_mass_fraction_non_processed_from_raw(&sm->snii,
                                                                      log_m_avg);
 
-  /* Set the yields */
+  /* Set the yields. The yield fractions refer to the progenitor mass: when the
+     ejecta are limited to the remaining mass, the metals shrink alike. */
   chemistry_set_star_supernovae_ejected_yields(
-      sp, m_avg, non_processed, number_snii, number_snia, snii_yields,
-      snia_yields, phys_const);
+      sp, m_avg * ejected_mass_scale, non_processed, number_snii, number_snia,
+      snii_yields, snia_yields, phys_const);
 }
 
 /**
@@ -1088,10 +1094,10 @@ void stellar_evolution_compute_SN_feedback_individual_star(
                                  sp->feedback_data.enrichment_weight,
                                  with_cosmology, cosmo, time);
 
-  /* this is needed for  stellar_evolution_compute_discrete_feedback_properties
-   */
-  const float m_beg_step = sp->mass / phys_const->const_solar_mass;
-  const float m_end_step = sp->mass / phys_const->const_solar_mass;
+  /* The yields and energy tables are indexed by the progenitor mass, not by
+     the current mass that stellar winds have lowered. */
+  const float m_beg_step = birth_mass_Msun;
+  const float m_end_step = birth_mass_Msun;
   const float m_avg = 0.5 * (m_beg_step + m_end_step);
 
   /* Compute the yields */
