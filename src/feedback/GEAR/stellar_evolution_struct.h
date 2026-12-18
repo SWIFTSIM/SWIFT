@@ -317,20 +317,20 @@ struct radiation {
           and Q_LW with it, the table holds the 11.2-13.6 eV band
           midpoint (12.4 eV in erg) rather than a measured mean: a
           finite, in-band placeholder, not a stellar-atmosphere result. */
-      struct interpolation_1d mean_photon_energy_lw;
+      struct interpolation_1d mean_photon_energy_LW;
 
-      /*! #mean_photon_energy_lw, mass x metallicity variant. */
+      /*! #mean_photon_energy_LW, mass x metallicity variant. */
       struct interpolation_2d mean_photon_energy_lw_2d;
     };
 
     union {
       /*! Photon-number-weighted mean PE photon energy of a single star,
           L_PE/Q_PE over 6-11.2 eV, from the optional "MeanPhotonEnergyPE"
-          dataset (#has_mean_photon_energy_pe). In cgs erg, stored like
-          #mean_photon_energy_lw. */
-      struct interpolation_1d mean_photon_energy_pe;
+          dataset (#has_mean_photon_energy_PE). In cgs erg, stored like
+          #mean_photon_energy_LW. */
+      struct interpolation_1d mean_photon_energy_PE;
 
-      /*! #mean_photon_energy_pe, mass x metallicity variant. */
+      /*! #mean_photon_energy_PE, mass x metallicity variant. */
       struct interpolation_2d mean_photon_energy_pe_2d;
     };
 
@@ -440,7 +440,7 @@ struct radiation {
       /*! Photon-number-weighted mean Lyman-Werner photon energy of the
           whole population formed between the IMF's own mass_min and each
           tabulated mass, from pychem's "Integrated_MeanPhotonEnergyLW"
-          dataset. In cgs erg, like #raw.mean_photon_energy_lw.
+          dataset. In cgs erg, like #raw.mean_photon_energy_LW.
 
           Unlike the other "Integrated_*" datasets this is INTENSIVE, the
           ratio Integrated_L_LW/Integrated_Q_LW of two cumulative integrals:
@@ -448,18 +448,18 @@ struct radiation {
           the ratio over a mass window, and without Integrated_Q_LW (not
           exported) no window mean is recoverable. So it is read at a single
           mass and stored logged, unlike the linear "Integrated_*" above. */
-      struct interpolation_1d mean_photon_energy_lw;
+      struct interpolation_1d mean_photon_energy_LW;
 
-      /*! #mean_photon_energy_lw, mass x metallicity variant. */
+      /*! #mean_photon_energy_LW, mass x metallicity variant. */
       struct interpolation_2d mean_photon_energy_lw_2d;
     };
 
     union {
-      /*! PE counterpart of #mean_photon_energy_lw, from the optional
+      /*! PE counterpart of #mean_photon_energy_LW, from the optional
           "Integrated_MeanPhotonEnergyPE" dataset. */
-      struct interpolation_1d mean_photon_energy_pe;
+      struct interpolation_1d mean_photon_energy_PE;
 
-      /*! #mean_photon_energy_pe, mass x metallicity variant. */
+      /*! #mean_photon_energy_PE, mass x metallicity variant. */
       struct interpolation_2d mean_photon_energy_pe_2d;
     };
   } integrated;
@@ -517,7 +517,7 @@ struct radiation {
   /*! Does the table carry MeanPhotonEnergyPE and its integrated twin? Probed
       on every read like #has_effective_temperature. The ISRF packet transport
      needs them. */
-  char has_mean_photon_energy_pe;
+  char has_mean_photon_energy_PE;
 
   /*! Is GEARFeedback:ISRF_LW_population_dissociation on? Set in
       radiation_init() like #with_ISRF and kept across restart. */

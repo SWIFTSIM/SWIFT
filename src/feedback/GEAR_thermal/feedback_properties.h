@@ -184,9 +184,9 @@ struct feedback_props {
 
   /*! Band-edge weights lambda_E(PE), lambda_E(LW), lambda_N(LW). Never 0 or
    * 1. */
-  double band_edge_weight_pe;
-  double band_edge_weight_lw;
-  double band_edge_photon_weight_lw;
+  double band_edge_weight_PE;
+  double band_edge_weight_LW;
+  double band_edge_photon_weight_LW;
 
   /*! Active #isrf_dust_extinction_path_mechanism. */
   char ISRF_dust_extinction_path_mechanism;
@@ -1118,9 +1118,9 @@ __attribute__((always_inline)) INLINE static void feedback_props_init_isrf(
         error("GEARFeedback:ISRF_packet_cone_power must be >= 1 (got %g).",
               fp->ISRF_packet_constants.cone_power);
       /* Stars emit energy and photon number from one spectrum per band. */
-      if (!fp->stellar_model.rad.has_mean_photon_energy_pe ||
+      if (!fp->stellar_model.rad.has_mean_photon_energy_PE ||
           (fp->metallicity_max_first_stars != -1 &&
-           !fp->stellar_model_first_stars.rad.has_mean_photon_energy_pe))
+           !fp->stellar_model_first_stars.rad.has_mean_photon_energy_PE))
         error(
             "GEARFeedback:ISRF_propagation: 1 needs the datasets "
             "MeanPhotonEnergyPE and Integrated_MeanPhotonEnergyPE in the "

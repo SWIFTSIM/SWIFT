@@ -889,13 +889,13 @@ double radiation_get_mean_photon_energy_lw_from_raw(const struct radiation *rad,
                                                     float log_m);
 double radiation_get_mean_photon_energy_lw_from_raw_2d(
     const struct radiation *rad, float log_z, float log_m);
-double radiation_get_star_mean_photon_energy_lw(const struct radiation *rad,
+double radiation_get_star_mean_photon_energy_LW(const struct radiation *rad,
                                                 float log_m, float log_z);
-double radiation_get_star_mean_photon_energy_pe(const struct radiation *rad,
+double radiation_get_star_mean_photon_energy_PE(const struct radiation *rad,
                                                 float log_m, float log_z);
-double radiation_get_population_mean_photon_energy_pe(
+double radiation_get_population_mean_photon_energy_PE(
     const struct radiation *rad, float log_z, float log_m);
-double radiation_get_population_mean_photon_energy_lw(
+double radiation_get_population_mean_photon_energy_LW(
     const struct radiation *rad, float log_z, float log_m);
 float radiation_get_population_luminosity_PE(const struct radiation *rad,
                                              float log_z, float log_m1,

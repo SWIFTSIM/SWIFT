@@ -1690,8 +1690,8 @@ void feedback_struct_restore(struct feedback_props *feedback, FILE *stream,
     message(
         "Band-edge weights restored from the restart file: lambda_E(PE)=%.5g, "
         "lambda_E(LW)=%.5g, lambda_N(LW)=%.5g",
-        feedback->band_edge_weight_pe, feedback->band_edge_weight_lw,
-        feedback->band_edge_photon_weight_lw);
+        feedback->band_edge_weight_PE, feedback->band_edge_weight_LW,
+        feedback->band_edge_photon_weight_LW);
 
   if (feedback->metallicity_max_first_stars != -1) {
     stellar_evolution_restore(&feedback->stellar_model_first_stars, stream,

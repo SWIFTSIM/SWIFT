@@ -586,7 +586,7 @@ double radiation_get_star_mean_excess_photon_energy_HI(
  * given mass, from a 1D table. A diagnostic: no rate reads it.
  *
  * Below pychem's LW mass floor it returns the band midpoint, 12.4 eV in erg, a
- * placeholder (see #radiation.raw.mean_photon_energy_lw).
+ * placeholder (see #radiation.raw.mean_photon_energy_LW).
  *
  * @param rad The #radiation model.
  * @param log_m The mass in log.
@@ -595,7 +595,7 @@ double radiation_get_star_mean_excess_photon_energy_HI(
 double radiation_get_mean_photon_energy_lw_from_raw(const struct radiation *rad,
                                                     float log_m) {
   radiation_check_dimensionality(rad, /*expect_2d=*/0, __func__);
-  return exp10(interpolate_1d(&rad->raw.mean_photon_energy_lw, log_m));
+  return exp10(interpolate_1d(&rad->raw.mean_photon_energy_LW, log_m));
 }
 
 /**
@@ -628,7 +628,7 @@ double radiation_get_mean_photon_energy_lw_from_raw_2d(
  * used only if @p rad holds a 2D table.
  * @return Mean LW photon energy, cgs erg.
  */
-double radiation_get_star_mean_photon_energy_lw(const struct radiation *rad,
+double radiation_get_star_mean_photon_energy_LW(const struct radiation *rad,
                                                 float log_m, float log_z) {
   if (rad->is_2d) {
     return radiation_get_mean_photon_energy_lw_from_raw_2d(rad, log_z, log_m);
@@ -652,7 +652,7 @@ double radiation_get_star_mean_photon_energy_lw(const struct radiation *rad,
 double radiation_get_mean_photon_energy_lw_from_integral(
     const struct radiation *rad, float log_m) {
   radiation_check_dimensionality(rad, /*expect_2d=*/0, __func__);
-  return exp10(interpolate_1d(&rad->integrated.mean_photon_energy_lw, log_m));
+  return exp10(interpolate_1d(&rad->integrated.mean_photon_energy_LW, log_m));
 }
 
 /**
@@ -675,19 +675,19 @@ double radiation_get_mean_photon_energy_lw_from_integral_2d(
 
 /**
  * @brief Get a single star's photon-number-weighted mean PE photon energy,
- * dispatching on #rad->is_2d. Needs #radiation.has_mean_photon_energy_pe.
+ * dispatching on #rad->is_2d. Needs #radiation.has_mean_photon_energy_PE.
  *
  * @param rad The #radiation model.
  * @param log_m The mass in log.
  * @param log_z The metallicity in log10, used only by a 2D table.
  * @return Mean PE photon energy, cgs erg.
  */
-double radiation_get_star_mean_photon_energy_pe(const struct radiation *rad,
+double radiation_get_star_mean_photon_energy_PE(const struct radiation *rad,
                                                 float log_m, float log_z) {
   if (rad->is_2d)
     return exp10(
         interpolate_2d(&rad->raw.mean_photon_energy_pe_2d, log_z, log_m));
-  return exp10(interpolate_1d(&rad->raw.mean_photon_energy_pe, log_m));
+  return exp10(interpolate_1d(&rad->raw.mean_photon_energy_PE, log_m));
 }
 
 /**
@@ -699,12 +699,12 @@ double radiation_get_star_mean_photon_energy_pe(const struct radiation *rad,
  * @param log_m Upper mass bound of the population, in log.
  * @return Mean PE photon energy, cgs erg.
  */
-double radiation_get_population_mean_photon_energy_pe(
+double radiation_get_population_mean_photon_energy_PE(
     const struct radiation *rad, float log_z, float log_m) {
   if (rad->is_2d)
     return exp10(interpolate_2d(&rad->integrated.mean_photon_energy_pe_2d,
                                 log_z, log_m));
-  return exp10(interpolate_1d(&rad->integrated.mean_photon_energy_pe, log_m));
+  return exp10(interpolate_1d(&rad->integrated.mean_photon_energy_PE, log_m));
 }
 
 /**
@@ -1186,7 +1186,7 @@ float radiation_get_population_edge_photon_rate_LW(const struct radiation *rad,
  * @param log_m Upper mass bound of the population, in log.
  * @return Mean LW photon energy, cgs erg.
  */
-double radiation_get_population_mean_photon_energy_lw(
+double radiation_get_population_mean_photon_energy_LW(
     const struct radiation *rad, float log_z, float log_m) {
   if (rad->is_2d)
     return radiation_get_mean_photon_energy_lw_from_integral_2d(rad, log_z,

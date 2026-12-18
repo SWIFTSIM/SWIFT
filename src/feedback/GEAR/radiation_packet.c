@@ -172,7 +172,7 @@ static float radiation_packet_guard_scale = 0.f;
  */
 static double radiation_packet_speed_of_light = 0.0;
 static double radiation_packet_weight_energy[ISRF_OPERATOR_COUNT] = {1.0, 1.0};
-static double radiation_packet_weight_photon_lw = 0.0;
+static double radiation_packet_weight_photon_LW = 0.0;
 static int radiation_packet_redshift_is_set = 0;
 
 /**
@@ -310,18 +310,18 @@ void radiation_packet_set_frame_width(const double width) {
  * weights.
  *
  * @param speed_of_light The speed of light, internal units.
- * @param weight_pe #feedback_props.band_edge_weight_pe.
- * @param weight_lw #feedback_props.band_edge_weight_lw.
- * @param photon_weight_lw #feedback_props.band_edge_photon_weight_lw.
+ * @param weight_PE #feedback_props.band_edge_weight_PE.
+ * @param weight_LW #feedback_props.band_edge_weight_LW.
+ * @param photon_weight_LW #feedback_props.band_edge_photon_weight_LW.
  */
 void radiation_packet_set_redshift(const double speed_of_light,
-                                   const double weight_pe,
-                                   const double weight_lw,
-                                   const double photon_weight_lw) {
+                                   const double weight_PE,
+                                   const double weight_LW,
+                                   const double photon_weight_LW) {
   radiation_packet_speed_of_light = speed_of_light;
-  radiation_packet_weight_energy[ISRF_OPERATOR_PE] = weight_pe;
-  radiation_packet_weight_energy[ISRF_OPERATOR_LW] = weight_lw;
-  radiation_packet_weight_photon_lw = photon_weight_lw;
+  radiation_packet_weight_energy[ISRF_OPERATOR_PE] = weight_PE;
+  radiation_packet_weight_energy[ISRF_OPERATOR_LW] = weight_LW;
+  radiation_packet_weight_photon_LW = photon_weight_LW;
   radiation_packet_redshift_is_set = 1;
 }
 
@@ -1095,9 +1095,9 @@ void radiation_packet_startup(const struct engine *e) {
         e->time_base, e->policy & engine_policy_cosmology);
 
   radiation_packet_set_redshift(e->physical_constants->const_speed_light_c,
-                                e->feedback_props->band_edge_weight_pe,
-                                e->feedback_props->band_edge_weight_lw,
-                                e->feedback_props->band_edge_photon_weight_lw);
+                                e->feedback_props->band_edge_weight_PE,
+                                e->feedback_props->band_edge_weight_LW,
+                                e->feedback_props->band_edge_photon_weight_LW);
 }
 
 /**
@@ -1136,36 +1136,36 @@ void radiation_packet_redshift_share(const double H, const double path_phys,
   const double zeta = H * path_phys / radiation_packet_speed_of_light;
   if (!(zeta > 0.0)) return;
 
-  const double w_pe = radiation_packet_weight_energy[ISRF_OPERATOR_PE];
-  const double w_lw = radiation_packet_weight_energy[ISRF_OPERATOR_LW];
+  const double w_PE = radiation_packet_weight_energy[ISRF_OPERATOR_PE];
+  const double w_LW = radiation_packet_weight_energy[ISRF_OPERATOR_LW];
 
   /* The PE photon rate is fixed by the energy and photons before the step. */
   double loss_pe_photons = 0.0;
   if (energy[ISRF_OPERATOR_PE] > 0.0 && photons[ISRF_OPERATOR_PE] > 0.0) {
-    const double w_n_pe =
-        (w_pe - 1.0) * energy[ISRF_OPERATOR_PE] / photons[ISRF_OPERATOR_PE];
-    loss_pe_photons = -photons[ISRF_OPERATOR_PE] * expm1(-w_n_pe * zeta);
+    const double w_n_PE =
+        (w_PE - 1.0) * energy[ISRF_OPERATOR_PE] / photons[ISRF_OPERATOR_PE];
+    loss_pe_photons = -photons[ISRF_OPERATOR_PE] * expm1(-w_n_PE * zeta);
   }
 
-  const double loss_pe = -energy[ISRF_OPERATOR_PE] * expm1(-w_pe * zeta);
-  const double loss_lw = -energy[ISRF_OPERATOR_LW] * expm1(-w_lw * zeta);
+  const double loss_PE = -energy[ISRF_OPERATOR_PE] * expm1(-w_PE * zeta);
+  const double loss_LW = -energy[ISRF_OPERATOR_LW] * expm1(-w_LW * zeta);
   const double loss_lw_photons =
       -photons[ISRF_OPERATOR_LW] *
-      expm1(-radiation_packet_weight_photon_lw * zeta);
+      expm1(-radiation_packet_weight_photon_LW * zeta);
 
   /* Gain of the PE band: what the LW band loses through its lower edge. */
-  const double gain_pe = loss_lw * (w_lw - 1.0) / w_lw;
+  const double gain_PE = loss_LW * (w_LW - 1.0) / w_LW;
   const double gain_pe_photons =
       loss_lw_photons *
       (RADIATION_PE_BAND_LOWER_EDGE_CGS / RADIATION_LW_BAND_LOWER_EDGE_CGS);
 
-  energy[ISRF_OPERATOR_PE] += gain_pe - loss_pe;
-  energy[ISRF_OPERATOR_LW] -= loss_lw;
+  energy[ISRF_OPERATOR_PE] += gain_PE - loss_PE;
+  energy[ISRF_OPERATOR_LW] -= loss_LW;
   photons[ISRF_OPERATOR_PE] += gain_pe_photons - loss_pe_photons;
   photons[ISRF_OPERATOR_LW] -= loss_lw_photons;
 
-  lost_energy[ISRF_OPERATOR_PE] = loss_pe - gain_pe;
-  lost_energy[ISRF_OPERATOR_LW] = loss_lw;
+  lost_energy[ISRF_OPERATOR_PE] = loss_PE - gain_PE;
+  lost_energy[ISRF_OPERATOR_LW] = loss_LW;
   lost_photons[ISRF_OPERATOR_PE] = loss_pe_photons - gain_pe_photons;
   lost_photons[ISRF_OPERATOR_LW] = loss_lw_photons;
 }
@@ -4597,7 +4597,7 @@ void radiation_packet_check_star_cones(const struct spart *sp,
       star_gas_escape_fraction(sp->feedback_data.radiation.packet.cone_weight,
                                floor, RADIATION_PACKET_EMISSION_CONES);
 
-  const double E_pe = sp->feedback_data.radiation.L_band[ISRF_MOMENT_PE] *
+  const double E_PE = sp->feedback_data.radiation.L_band[ISRF_MOMENT_PE] *
                       (double)sp->feedback_data.radiation.Delta_t;
 
   message(
@@ -4608,7 +4608,7 @@ void radiation_packet_check_star_cones(const struct spart *sp,
       "one %e.",
       sp->id, ti_current, n_receivers, n_empty, n_edge_only, dS,
       sp->feedback_data.radiation.packet.h_density,
-      sp->feedback_data.radiation.packet.h_feedback, n_diff, id_diff, E_pe,
+      sp->feedback_data.radiation.packet.h_feedback, n_diff, id_diff, E_PE,
       accounted - 1.0);
 }
 #endif

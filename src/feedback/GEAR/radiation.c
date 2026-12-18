@@ -39,7 +39,7 @@
 #define RADIATION_BAND_EDGE_WEIGHT_MINUS_ONE_SANITY_MAX 250.0
 
 /**
- * @brief Set #feedback_props.band_edge_weight_pe/lw/photon_weight_lw from the
+ * @brief Set #feedback_props.band_edge_weight_PE/lw/photon_weight_LW from the
  * radiation table.
  *
  * These are the coefficients for photons redshifting through the 6/11.2/13.6
@@ -56,9 +56,9 @@ void radiation_set_band_edge_coefficients(struct feedback_props *fb_props,
                                           const struct radiation *rad,
                                           const struct stellar_model *sm) {
 
-  fb_props->band_edge_weight_pe = RADIATION_BAND_EDGE_WEIGHT_PE_DEFAULT;
-  fb_props->band_edge_weight_lw = RADIATION_BAND_EDGE_WEIGHT_LW_DEFAULT;
-  fb_props->band_edge_photon_weight_lw =
+  fb_props->band_edge_weight_PE = RADIATION_BAND_EDGE_WEIGHT_PE_DEFAULT;
+  fb_props->band_edge_weight_LW = RADIATION_BAND_EDGE_WEIGHT_LW_DEFAULT;
+  fb_props->band_edge_photon_weight_LW =
       RADIATION_BAND_EDGE_PHOTON_WEIGHT_LW_DEFAULT;
 
   if (!rad->is_active || !rad->with_ISRF) return;
@@ -79,7 +79,7 @@ void radiation_set_band_edge_coefficients(struct feedback_props *fb_props,
   const double luminosity_LW =
       radiation_get_population_luminosity_LW(rad, log_z, log_m1, log_m2);
   const double mean_e_lw_cgs =
-      radiation_get_population_mean_photon_energy_lw(rad, log_z, log_m2);
+      radiation_get_population_mean_photon_energy_LW(rad, log_z, log_m2);
 
   /* Denominator guard: an IMF entirely below the table's mass floor gives
    * L_PE = L_LW = 0. Exact comparison, so a legitimately zero numerator is
@@ -126,24 +126,24 @@ void radiation_set_band_edge_coefficients(struct feedback_props *fb_props,
         "genuine table value.",
         lambda_e_lw_minus_one, RADIATION_BAND_EDGE_WEIGHT_MINUS_ONE_FLOOR);
 
-  fb_props->band_edge_weight_pe = 1. + lambda_e_pe_minus_one;
-  fb_props->band_edge_weight_lw = 1. + lambda_e_lw_minus_one;
+  fb_props->band_edge_weight_PE = 1. + lambda_e_pe_minus_one;
+  fb_props->band_edge_weight_LW = 1. + lambda_e_lw_minus_one;
 
   /* Lambda_LW = (lambda_E(LW) - 1) * <E>_LW / E_lo(LW). */
   if (mean_e_lw_cgs > 0.)
-    fb_props->band_edge_photon_weight_lw = lambda_e_lw_minus_one *
+    fb_props->band_edge_photon_weight_LW = lambda_e_lw_minus_one *
                                            mean_e_lw_cgs /
                                            RADIATION_LW_BAND_LOWER_EDGE_CGS;
 
   /* No "+1" floor for lambda_N(LW), so the tripwire applies to the value. */
-  if (fb_props->band_edge_photon_weight_lw > 0. &&
-      fb_props->band_edge_photon_weight_lw <
+  if (fb_props->band_edge_photon_weight_LW > 0. &&
+      fb_props->band_edge_photon_weight_LW <
           RADIATION_BAND_EDGE_WEIGHT_MINUS_ONE_FLOOR)
     error(
         "lambda_N(LW) = %.6g is below the sanity floor %.3g: this looks "
         "like a units bug (e.g. E_lo^2 folded in twice), not a genuine "
         "table value.",
-        fb_props->band_edge_photon_weight_lw,
+        fb_props->band_edge_photon_weight_LW,
         RADIATION_BAND_EDGE_WEIGHT_MINUS_ONE_FLOOR);
 
   if (engine_rank == 0) {
@@ -152,8 +152,8 @@ void radiation_set_band_edge_coefficients(struct feedback_props *fb_props,
         "band edges), IMF-integrated over [%.4g, %.4g] Msun at Z=%.4g: "
         "lambda_E(PE)=%.5g, lambda_E(LW)=%.5g, lambda_N(LW)=%.5g",
         (double)sm->imf.mass_min, (double)sm->imf.mass_max,
-        (double)exp10(log_z), fb_props->band_edge_weight_pe,
-        fb_props->band_edge_weight_lw, fb_props->band_edge_photon_weight_lw);
+        (double)exp10(log_z), fb_props->band_edge_weight_PE,
+        fb_props->band_edge_weight_LW, fb_props->band_edge_photon_weight_LW);
     if (lambda_e_pe_minus_one > RADIATION_BAND_EDGE_WEIGHT_MINUS_ONE_SANITY_MAX)
       message(
           "WARNING: lambda_E(PE) - 1 = %.5g exceeds the observed grid "
@@ -168,13 +168,13 @@ void radiation_set_band_edge_coefficients(struct feedback_props *fb_props,
           "trusting this run's LW band-edge physics.",
           lambda_e_lw_minus_one,
           RADIATION_BAND_EDGE_WEIGHT_MINUS_ONE_SANITY_MAX);
-    if (fb_props->band_edge_photon_weight_lw >
+    if (fb_props->band_edge_photon_weight_LW >
         RADIATION_BAND_EDGE_WEIGHT_MINUS_ONE_SANITY_MAX)
       message(
           "WARNING: lambda_N(LW) = %.5g exceeds the observed grid maximum "
           "%.1f; check the table and its unit conversion before trusting "
           "this run's LW photon-number band-edge physics.",
-          fb_props->band_edge_photon_weight_lw,
+          fb_props->band_edge_photon_weight_LW,
           RADIATION_BAND_EDGE_WEIGHT_MINUS_ONE_SANITY_MAX);
   }
 }
@@ -204,7 +204,7 @@ void radiation_set_lw_photon_energy_cgs(const struct radiation *rad,
 
   /* Mean over the IMF from mass_min up to mass_max. */
   const float log_m = log10f(sm->imf.mass_max);
-  const double E_LW_cgs = radiation_get_population_mean_photon_energy_lw(
+  const double E_LW_cgs = radiation_get_population_mean_photon_energy_LW(
       rad,
       radiation_get_log_metallicity(
           RADIATION_LW_PHOTON_ENERGY_REFERENCE_METALLICITY),
@@ -389,8 +389,8 @@ void radiation_restore(struct radiation *rad, FILE *stream,
   X(luminosity_LW_dissociating)   \
   X(edge_photon_rate_PE)          \
   X(edge_photon_rate_LW)          \
-  X(mean_photon_energy_lw)        \
-  X(mean_photon_energy_pe)
+  X(mean_photon_energy_LW)        \
+  X(mean_photon_energy_PE)
 
 #define RADIATION_FREE_1D(name)        \
   interpolate_1d_free(&rad->raw.name); \
@@ -437,7 +437,7 @@ void radiation_zero_pointers(struct radiation *rad) {
   rad->age_max_myr = 0.f;
   rad->with_ISRF = 0;
   rad->has_effective_temperature = 0;
-  rad->has_mean_photon_energy_pe = 0;
+  rad->has_mean_photon_energy_PE = 0;
   rad->with_LW_population_dissociation = 0;
   rad->has_luminosity_LW_dissociating = 0;
   rad->lw_dissociating_factor_max = 1.f;

@@ -672,8 +672,8 @@ enum radiation_table_condition {
   radiation_table_if_ISRF,
 
   /*! Only if the group carries the PE photon energy datasets
-      (#radiation.has_mean_photon_energy_pe). */
-  radiation_table_if_mean_photon_energy_pe,
+      (#radiation.has_mean_photon_energy_PE). */
+  radiation_table_if_mean_photon_energy_PE,
 
   /*! Only with the population dissociation factor and its datasets
       (#radiation.has_luminosity_LW_dissociating). */
@@ -1093,19 +1093,19 @@ static const struct radiation_table_dataset radiation_table_datasets[] = {
         RADIATION_LW_BAND_LOWER_EDGE_EV, radiation_table_if_ISRF),
     RADIATION_TABLE_DATASET_RAW_ONLY(
         "MeanPhotonEnergyLW", radiation_conversion_none, "erg",
-        raw.mean_photon_energy_lw, RADIATION_NO_OFFSET, radiation_table_always),
+        raw.mean_photon_energy_LW, RADIATION_NO_OFFSET, radiation_table_always),
     RADIATION_TABLE_DATASET_RAW_ONLY(
         "Integrated_MeanPhotonEnergyLW", radiation_conversion_none, "erg",
-        integrated.mean_photon_energy_lw, RADIATION_NO_OFFSET,
+        integrated.mean_photon_energy_LW, RADIATION_NO_OFFSET,
         radiation_table_always),
     RADIATION_TABLE_DATASET_RAW_ONLY(
         "MeanPhotonEnergyPE", radiation_conversion_none, "erg",
-        raw.mean_photon_energy_pe, RADIATION_NO_OFFSET,
-        radiation_table_if_mean_photon_energy_pe),
+        raw.mean_photon_energy_PE, RADIATION_NO_OFFSET,
+        radiation_table_if_mean_photon_energy_PE),
     RADIATION_TABLE_DATASET_RAW_ONLY(
         "Integrated_MeanPhotonEnergyPE", radiation_conversion_none, "erg",
-        integrated.mean_photon_energy_pe, RADIATION_NO_OFFSET,
-        radiation_table_if_mean_photon_energy_pe),
+        integrated.mean_photon_energy_PE, RADIATION_NO_OFFSET,
+        radiation_table_if_mean_photon_energy_PE),
 };
 
 /**
@@ -1123,33 +1123,33 @@ static float radiation_compute_lw_dissociating_factor_max(
     const struct radiation *rad) {
 
   double f_max = 1.;
-  const float *raw_lw, *raw_diss, *int_lw, *int_diss;
+  const float *raw_LW, *raw_diss, *int_LW, *int_diss;
   int n_rows, n_mass;
   if (rad->is_2d) {
-    raw_lw = rad->raw.luminosity_LW_2d.data;
+    raw_LW = rad->raw.luminosity_LW_2d.data;
     raw_diss = rad->raw.luminosity_LW_dissociating_2d.data;
-    int_lw = rad->integrated.luminosity_LW_2d.data;
+    int_LW = rad->integrated.luminosity_LW_2d.data;
     int_diss = rad->integrated.luminosity_LW_dissociating_2d.data;
     n_rows = rad->integrated.luminosity_LW_2d.Nx;
     n_mass = rad->integrated.luminosity_LW_2d.Ny;
   } else {
-    raw_lw = rad->raw.luminosity_LW.data;
+    raw_LW = rad->raw.luminosity_LW.data;
     raw_diss = rad->raw.luminosity_LW_dissociating.data;
-    int_lw = rad->integrated.luminosity_LW.data;
+    int_LW = rad->integrated.luminosity_LW.data;
     int_diss = rad->integrated.luminosity_LW_dissociating.data;
     n_rows = 1;
     n_mass = rad->integrated.luminosity_LW.N;
   }
 
   for (int k = 0; k < n_rows * n_mass; k++)
-    f_max = fmax(f_max, exp10((double)raw_diss[k] - (double)raw_lw[k]));
+    f_max = fmax(f_max, exp10((double)raw_diss[k] - (double)raw_LW[k]));
 
   for (int i = 0; i < n_rows; i++) {
     for (int j = 0; j + 1 < n_mass; j++) {
       const int k = i * n_mass + j;
-      const double d_lw = (double)int_lw[k + 1] - (double)int_lw[k];
+      const double d_LW = (double)int_LW[k + 1] - (double)int_LW[k];
       const double d_diss = (double)int_diss[k + 1] - (double)int_diss[k];
-      if (d_lw > 0. && d_diss > 0.) f_max = fmax(f_max, d_diss / d_lw);
+      if (d_LW > 0. && d_diss > 0.) f_max = fmax(f_max, d_diss / d_LW);
     }
   }
   return (float)f_max;
@@ -1582,18 +1582,18 @@ void radiation_read_data(struct radiation *rad, struct swift_params *params,
 
   /* Required for every table. */
   {
-    const int has_mean_photon_energy_lw =
+    const int has_mean_photon_energy_LW =
         H5Lexists(group_id, "MeanPhotonEnergyLW", H5P_DEFAULT) > 0;
-    const int has_integrated_mean_photon_energy_lw =
+    const int has_integrated_mean_photon_energy_LW =
         H5Lexists(group_id, "Integrated_MeanPhotonEnergyLW", H5P_DEFAULT) > 0;
-    if (!(has_mean_photon_energy_lw && has_integrated_mean_photon_energy_lw)) {
+    if (!(has_mean_photon_energy_LW && has_integrated_mean_photon_energy_LW)) {
       error(
           "'%s': Data/Radiation group is missing%s%s. Regenerate the table "
           "with pychem's pychem_generate_hdf5_parameters on its own "
           "chimieparam file.",
           sm->yields_table,
-          has_mean_photon_energy_lw ? "" : " 'MeanPhotonEnergyLW'",
-          has_integrated_mean_photon_energy_lw
+          has_mean_photon_energy_LW ? "" : " 'MeanPhotonEnergyLW'",
+          has_integrated_mean_photon_energy_LW
               ? ""
               : " 'Integrated_MeanPhotonEnergyLW'");
     }
@@ -1655,7 +1655,7 @@ void radiation_read_data(struct radiation *rad, struct swift_params *params,
   }
 
   /* Optional: only the ISRF packet transport needs it, and checks for it. */
-  rad->has_mean_photon_energy_pe =
+  rad->has_mean_photon_energy_PE =
       (char)(H5Lexists(group_id, "MeanPhotonEnergyPE", H5P_DEFAULT) > 0 &&
              H5Lexists(group_id, "Integrated_MeanPhotonEnergyPE", H5P_DEFAULT) >
                  0);
@@ -1677,8 +1677,8 @@ void radiation_read_data(struct radiation *rad, struct swift_params *params,
       case radiation_table_if_ISRF:
         if (!rad->with_ISRF) continue;
         break;
-      case radiation_table_if_mean_photon_energy_pe:
-        if (!rad->has_mean_photon_energy_pe) continue;
+      case radiation_table_if_mean_photon_energy_PE:
+        if (!rad->has_mean_photon_energy_PE) continue;
         break;
       case radiation_table_if_lw_dissociating:
         if (!rad->has_luminosity_LW_dissociating) continue;
