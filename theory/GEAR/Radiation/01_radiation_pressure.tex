@@ -183,9 +183,9 @@ Equation~(\ref{eq:rp-tauIR}) is \code{radiation\_get\_physical\_optical\_depth}
 (\code{radiation\_pressure.c:79-88}) with \code{radiation\_get\_physical\_opacity}
 (\code{radiation\_pressure.c:57-66}). The efficiency scales $L_{\rm bol}$ in
 \code{feedback\_apply\_radiation\_pressure\_efficiency}
-(\code{src/feedback/GEAR/feedback\_common.c:167-179}), which
-\code{feedback\_will\_do\_feedback} calls at the end of a step (:319) and for a
-star at its birth (:256), where $L_{\rm bol}$ is the value of age $0$. $Z_\star$ is
+(\code{src/feedback/GEAR/feedback\_common.c:189-195}), which
+\code{feedback\_will\_do\_feedback} calls at the end of a step (:326) and for a
+star at its birth (:263), where $L_{\rm bol}$ is the value of age $0$. $Z_\star$ is
 accumulated in \code{radiation\_iact\_nonsym\_feedback\_density}
 (\code{src/feedback/GEAR/radiation\_iact.h:63-92}, lines 89-91) and normalized in
 \code{feedback\_prepare\_radiation\_feedback} (\code{radiation\_iact.h:149-166},
