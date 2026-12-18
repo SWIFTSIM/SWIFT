@@ -195,10 +195,10 @@ double space_regrid_search_radius_for(const float h_max_no_hii,
      kernel_gamma * max(h_hii_max, h_max). The split predicates express
      this as two independent bounds on h_hii_max and h_max rather than a
      literal max(), but bounding both terms against the same threshold is
-     equivalent to bounding their max. The top-level grid must be sized the
-     same way. Sizing it on the unfactored kernel_gamma * h_max_radiation
-     instead let cell_need_rebuild_for_radiation_pair() demand a coarsening
-     the regrid would not perform, which engine_rebuild() reports as
+     equivalent to bounding their max. In HII builds the top-level grid must
+     be sized the same way. Sizing it on the unfactored kernel_gamma *
+     h_max_radiation instead let cell_need_rebuild_for_radiation_pair() demand a
+     coarsening the regrid would not perform, which engine_rebuild() reports as
      "engine_unskip failed after a rebuild!". The factor applies ONLY to the
      star radiation term, and only for a star model that builds HII regions
      (stars_get_grid_radiation_factor()): hydro/black-hole/sink smoothing
