@@ -786,6 +786,162 @@ static float *radiation_read_integrated_array(hid_t group_id,
 }
 
 /**
+ * @brief What building the tables of one dataset needs, shared by the 1D and
+ * the 2D build.
+ */
+struct radiation_table_build_inputs {
+
+  /*! Open HDF5 "Data/Radiation" group id. */
+  hid_t group_id;
+
+  /*! The dataset to build. */
+  const struct radiation_table_dataset *dataset;
+
+  /*! The group's grid metadata. */
+  const struct radiation_grid_metadata *grid;
+
+  /*! Factor from the table's units to internal units. */
+  double conversion_factor;
+
+  /*! Number of points of the output mass grid. */
+  int interpolation_size;
+
+  /*! log10 of the output mass-grid bounds. */
+  float log_mass_min_out;
+  float log_mass_max_out;
+
+  /*! The raw table in the #radiation struct (1D or 2D, they share a union). */
+  void *raw;
+
+  /*! The integrated table, or NULL if the dataset has none. */
+  void *integrated;
+
+  /*! Mass-axis boundary condition of the raw table. */
+  enum interpolate_boundary_condition boundary_condition_mass;
+};
+
+/**
+ * @brief Build the raw and integrated tables of a 1D (mass only) dataset.
+ *
+ * @param inputs The #radiation_table_build_inputs.
+ */
+static void radiation_build_tables_1d(
+    const struct radiation_table_build_inputs *inputs) {
+
+  const struct radiation_grid_metadata *grid = inputs->grid;
+  const char *dataset_name = inputs->dataset->name;
+
+  float *log_data = (float *)malloc(sizeof(float) * grid->n_mass);
+  if (log_data == NULL)
+    error("Failed to allocate the radiation table log-value yields for %s.",
+          dataset_name);
+  float *data = radiation_read_cgs_array(
+      inputs->group_id, dataset_name, (hsize_t)grid->n_mass,
+      inputs->conversion_factor, inputs->dataset->extra_scaling,
+      inputs->dataset->units, log_data);
+
+  interpolate_1d_init(inputs->raw, inputs->log_mass_min_out,
+                      inputs->log_mass_max_out, inputs->interpolation_size,
+                      grid->log_mass_min, grid->mass_step, grid->n_mass,
+                      log_data, boundary_condition_const);
+  free(data);
+  free(log_data);
+
+  if (inputs->integrated == NULL) return;
+
+  /* The integrated table is read from the precomputed integral, see
+     radiation_build_tables(). */
+  float *integrated_data = radiation_read_integrated_array(
+      inputs->group_id, dataset_name, (hsize_t)grid->n_mass,
+      inputs->conversion_factor, inputs->dataset->extra_scaling,
+      inputs->dataset->units);
+
+  interpolate_1d_init(inputs->integrated, inputs->log_mass_min_out,
+                      inputs->log_mass_max_out, inputs->interpolation_size,
+                      grid->log_mass_min, grid->mass_step, grid->n_mass,
+                      integrated_data, boundary_condition_const);
+
+  free(integrated_data);
+}
+
+/**
+ * @brief Build the raw and integrated tables of a 2D (mass and metallicity)
+ * dataset.
+ *
+ * @param inputs The #radiation_table_build_inputs.
+ */
+static void radiation_build_tables_2d(
+    const struct radiation_table_build_inputs *inputs) {
+
+  const struct radiation_grid_metadata *grid = inputs->grid;
+  const char *dataset_name = inputs->dataset->name;
+
+  const hsize_t count = (hsize_t)grid->n_mass * (hsize_t)grid->n_metallicity;
+  float *log_data = (float *)malloc(sizeof(float) * count);
+  if (log_data == NULL)
+    error("Failed to allocate the radiation table 2D log-value yields for %s.",
+          dataset_name);
+  float *data = radiation_read_cgs_array(
+      inputs->group_id, dataset_name, count, inputs->conversion_factor,
+      inputs->dataset->extra_scaling, inputs->dataset->units, log_data);
+
+  float *log_z_nodes = (float *)malloc(sizeof(float) * grid->n_metallicity);
+  if (log_z_nodes == NULL)
+    error("Failed to allocate the radiation table 2D log10(Z) axis for %s.",
+          dataset_name);
+  for (int i = 0; i < grid->n_metallicity; i++)
+    log_z_nodes[i] = log10f(grid->metallicity[i]);
+
+  /* interpolate_2d_init() takes a double source array. */
+  double *log_data_double = (double *)malloc(sizeof(double) * count);
+  if (log_data_double == NULL)
+    error("Failed to allocate the radiation table 2D log-value yields for %s.",
+          dataset_name);
+  for (hsize_t i = 0; i < count; i++) log_data_double[i] = (double)log_data[i];
+
+  interpolate_2d_init(
+      inputs->raw, log_z_nodes, grid->n_metallicity, log_z_nodes,
+      grid->n_metallicity, inputs->log_mass_min_out, inputs->log_mass_max_out,
+      inputs->interpolation_size, grid->log_mass_min, grid->mass_step,
+      grid->n_mass, log_data_double, boundary_condition_const,
+      inputs->boundary_condition_mass);
+
+  free(log_data_double);
+  free(log_data);
+  free(data);
+
+  if (inputs->integrated == NULL) {
+    free(log_z_nodes);
+    return;
+  }
+
+  /* The integrated table is read from the precomputed integral, see
+     radiation_build_tables(). */
+  float *integrated_data = radiation_read_integrated_array(
+      inputs->group_id, dataset_name, count, inputs->conversion_factor,
+      inputs->dataset->extra_scaling, inputs->dataset->units);
+
+  double *integrated_data_double = (double *)malloc(sizeof(double) * count);
+  if (integrated_data_double == NULL)
+    error("Failed to allocate the radiation table 2D integrated yields for %s.",
+          dataset_name);
+  for (hsize_t i = 0; i < count; i++)
+    integrated_data_double[i] = (double)integrated_data[i];
+
+  /* Both axes clamp. */
+  interpolate_2d_init(inputs->integrated, log_z_nodes, grid->n_metallicity,
+                      log_z_nodes, grid->n_metallicity,
+                      inputs->log_mass_min_out, inputs->log_mass_max_out,
+                      inputs->interpolation_size, grid->log_mass_min,
+                      grid->mass_step, grid->n_mass, integrated_data_double,
+                      boundary_condition_const, boundary_condition_const);
+
+  free(integrated_data_double);
+  free(integrated_data);
+  free(log_z_nodes);
+}
+
+/**
  * @brief Build the raw and IMF-integrated interpolation tables of one
  * Data/Radiation quantity, for a 1D or 2D table.
  *
@@ -814,134 +970,33 @@ static void radiation_build_tables(
     const struct radiation_grid_metadata *grid, const struct stellar_model *sm,
     const struct unit_system *us, struct radiation *rad) {
 
-  const char *dataset_name = dataset->name;
-  const double conversion_factor =
-      radiation_table_conversion_factor(dataset->conversion, us);
-  const double extra_scaling = dataset->extra_scaling;
-  const char *expected_units = dataset->units;
-  const int interpolation_size_mass = rad->interpolation_size;
+  char *integrated_slot = dataset->integrated_offset == RADIATION_NO_OFFSET
+                              ? NULL
+                              : (char *)rad + dataset->integrated_offset;
 
-  /* The 1D and 2D tables of a quantity share a union, so one offset serves
-     both. */
-  char *raw = (char *)rad + dataset->raw_offset;
-  char *integrated = dataset->integrated_offset == RADIATION_NO_OFFSET
-                         ? NULL
-                         : (char *)rad + dataset->integrated_offset;
-  struct interpolation_1d *raw_1d =
-      grid->is_2d ? NULL : (struct interpolation_1d *)raw;
-  struct interpolation_1d *integrated_1d =
-      grid->is_2d ? NULL : (struct interpolation_1d *)integrated;
-  struct interpolation_2d *raw_2d =
-      grid->is_2d ? (struct interpolation_2d *)raw : NULL;
-  struct interpolation_2d *integrated_2d =
-      grid->is_2d ? (struct interpolation_2d *)integrated : NULL;
-  const enum interpolate_boundary_condition boundary_condition_mass =
-      dataset->edge_policy_offset == RADIATION_NO_OFFSET
-          ? boundary_condition_const
-          : *(const enum interpolate_boundary_condition
-                  *)((const char *)grid + dataset->edge_policy_offset);
+  const struct radiation_table_build_inputs inputs = {
+      .group_id = group_id,
+      .dataset = dataset,
+      .grid = grid,
+      .conversion_factor =
+          radiation_table_conversion_factor(dataset->conversion, us),
+      .interpolation_size = rad->interpolation_size,
+      .log_mass_min_out = log10f(sm->imf.mass_min),
+      .log_mass_max_out = log10f(sm->imf.mass_max),
+      /* The 1D and 2D tables of a quantity share a union, so one offset
+         serves both. */
+      .raw = (char *)rad + dataset->raw_offset,
+      .integrated = integrated_slot,
+      .boundary_condition_mass =
+          dataset->edge_policy_offset == RADIATION_NO_OFFSET
+              ? boundary_condition_const
+              : *(const enum interpolate_boundary_condition
+                      *)((const char *)grid + dataset->edge_policy_offset)};
 
-  const float log_mass_min_out = log10f(sm->imf.mass_min);
-  const float log_mass_max_out = log10f(sm->imf.mass_max);
-
-  if (grid->is_2d) {
-
-    const hsize_t count = (hsize_t)grid->n_mass * (hsize_t)grid->n_metallicity;
-    float *log_data = (float *)malloc(sizeof(float) * count);
-    if (log_data == NULL)
-      error(
-          "Failed to allocate the radiation table 2D log-value yields for %s.",
-          dataset_name);
-    float *data = radiation_read_cgs_array(group_id, dataset_name, count,
-                                           conversion_factor, extra_scaling,
-                                           expected_units, log_data);
-
-    float *log_z_nodes = (float *)malloc(sizeof(float) * grid->n_metallicity);
-    if (log_z_nodes == NULL)
-      error("Failed to allocate the radiation table 2D log10(Z) axis for %s.",
-            dataset_name);
-    for (int i = 0; i < grid->n_metallicity; i++)
-      log_z_nodes[i] = log10f(grid->metallicity[i]);
-
-    /* interpolate_2d_init() takes a double source array. */
-    double *log_data_double = (double *)malloc(sizeof(double) * count);
-    if (log_data_double == NULL)
-      error(
-          "Failed to allocate the radiation table 2D log-value yields for %s.",
-          dataset_name);
-    for (hsize_t i = 0; i < count; i++)
-      log_data_double[i] = (double)log_data[i];
-
-    interpolate_2d_init(raw_2d, log_z_nodes, grid->n_metallicity, log_z_nodes,
-                        grid->n_metallicity, log_mass_min_out, log_mass_max_out,
-                        interpolation_size_mass, grid->log_mass_min,
-                        grid->mass_step, grid->n_mass, log_data_double,
-                        boundary_condition_const, boundary_condition_mass);
-
-    free(log_data_double);
-    free(log_data);
-    free(data);
-
-    if (integrated_2d == NULL) {
-      free(log_z_nodes);
-      return;
-    }
-
-    /* integrated_2d is read from the precomputed integral, see above. */
-    float *integrated_data = radiation_read_integrated_array(
-        group_id, dataset_name, count, conversion_factor, extra_scaling,
-        expected_units);
-
-    double *integrated_data_double = (double *)malloc(sizeof(double) * count);
-    if (integrated_data_double == NULL)
-      error(
-          "Failed to allocate the radiation table 2D integrated yields for %s.",
-          dataset_name);
-    for (hsize_t i = 0; i < count; i++)
-      integrated_data_double[i] = (double)integrated_data[i];
-
-    /* Both axes clamp. */
-    interpolate_2d_init(integrated_2d, log_z_nodes, grid->n_metallicity,
-                        log_z_nodes, grid->n_metallicity, log_mass_min_out,
-                        log_mass_max_out, interpolation_size_mass,
-                        grid->log_mass_min, grid->mass_step, grid->n_mass,
-                        integrated_data_double, boundary_condition_const,
-                        boundary_condition_const);
-
-    free(integrated_data_double);
-    free(integrated_data);
-    free(log_z_nodes);
-    return;
-  }
-
-  float *log_data = (float *)malloc(sizeof(float) * grid->n_mass);
-  if (log_data == NULL)
-    error("Failed to allocate the radiation table log-value yields for %s.",
-          dataset_name);
-  float *data = radiation_read_cgs_array(
-      group_id, dataset_name, (hsize_t)grid->n_mass, conversion_factor,
-      extra_scaling, expected_units, log_data);
-
-  interpolate_1d_init(raw_1d, log_mass_min_out, log_mass_max_out,
-                      interpolation_size_mass, grid->log_mass_min,
-                      grid->mass_step, grid->n_mass, log_data,
-                      boundary_condition_const);
-  free(data);
-  free(log_data);
-
-  if (integrated_1d == NULL) return;
-
-  /* integrated_1d is read from the precomputed integral, see above. */
-  float *integrated_data = radiation_read_integrated_array(
-      group_id, dataset_name, (hsize_t)grid->n_mass, conversion_factor,
-      extra_scaling, expected_units);
-
-  interpolate_1d_init(integrated_1d, log_mass_min_out, log_mass_max_out,
-                      interpolation_size_mass, grid->log_mass_min,
-                      grid->mass_step, grid->n_mass, integrated_data,
-                      boundary_condition_const);
-
-  free(integrated_data);
+  if (grid->is_2d)
+    radiation_build_tables_2d(&inputs);
+  else
+    radiation_build_tables_1d(&inputs);
 }
 
 /**
