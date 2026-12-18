@@ -1599,6 +1599,7 @@ void proxy_clean(struct proxy *p) {
   swift_free("cells_out_type", p->cells_out_type);
   swift_free("pcells_in", p->pcells_in);
   swift_free("pcells_out", p->pcells_out);
+  swift_free("proxy_tag_offsets", p->tag_offsets);
   swift_free("parts_out", p->parts_out);
   swift_free("xparts_out", p->xparts_out);
   swift_free("gparts_out", p->gparts_out);

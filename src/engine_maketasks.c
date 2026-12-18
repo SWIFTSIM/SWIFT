@@ -67,8 +67,6 @@ extern int engine_max_parts_per_cooling;
  * @param e The #engine.
  * @param ci The sending #cell.
  * @param cj Dummy cell containing the nodeID of the receiving node.
- * @param tag_offset The offset of the top-level cell in the stream of cells
- * sent to the receiving node.
  * @param t_grav_counts The send_grav_counts #task, if it has already been
  * created.
  * @param t_grav The send_grav #task, if it has already been created.
@@ -81,8 +79,7 @@ extern int engine_max_parts_per_cooling;
  * @param with_star_formation_sink Are we running with star formation sink?
  */
 void engine_addtasks_send_gravity(struct engine *e, struct cell *ci,
-                                  struct cell *cj, const int tag_offset,
-                                  struct task *t_grav_counts,
+                                  struct cell *cj, struct task *t_grav_counts,
                                   struct task *t_grav, struct task *t_pack_grav,
                                   struct task *t_fof, struct task *t_pack_fof,
                                   const int with_fof, const int with_sinks,
@@ -99,7 +96,9 @@ void engine_addtasks_send_gravity(struct engine *e, struct cell *ci,
   struct scheduler *s = &e->sched;
   const int nodeID = cj->nodeID;
 
-  const int tag = tag_offset + ci->mpi.tag;
+  const int cid = ci->top - e->s->cells_top;
+  const struct proxy *p = &e->proxies[e->proxy_ind[nodeID]];
+  const int tag = p->tag_offsets[cid] + ci->mpi.tag;
 
   /* Early abort (are we below the level where tasks are)? */
   if (!cell_get_flag(ci, cell_flag_has_tasks)) return;
@@ -178,10 +177,10 @@ void engine_addtasks_send_gravity(struct engine *e, struct cell *ci,
   if (ci->split)
     for (int k = 0; k < 8; k++)
       if (ci->progeny[k] != NULL)
-        engine_addtasks_send_gravity(
-            e, ci->progeny[k], cj, tag_offset, t_grav_counts, t_grav,
-            t_pack_grav, t_fof, t_pack_fof, with_fof, with_sinks,
-            with_star_formation, with_star_formation_sink);
+        engine_addtasks_send_gravity(e, ci->progeny[k], cj, t_grav_counts,
+                                     t_grav, t_pack_grav, t_fof, t_pack_fof,
+                                     with_fof, with_sinks, with_star_formation,
+                                     with_star_formation_sink);
 
 #else
   error("SWIFT was not compiled with MPI support.");
@@ -194,8 +193,6 @@ void engine_addtasks_send_gravity(struct engine *e, struct cell *ci,
  * @param e The #engine.
  * @param ci The sending #cell.
  * @param cj Dummy cell containing the nodeID of the receiving node.
- * @param tag_offset The offset of the top-level cell in the stream of cells
- * sent to the receiving node.
  * @param t_xv The send_xv #task, if it has already been created.
  * @param t_rho The send_rho #task, if it has already been created.
  * @param t_gradient The send_gradient #task, if already created.
@@ -209,20 +206,24 @@ void engine_addtasks_send_gravity(struct engine *e, struct cell *ci,
  * @param with_sync Are we running with time-step synchronization?
  * @param with_rt Are we running with radiative transfer?
  */
-void engine_addtasks_send_hydro(
-    struct engine *e, struct cell *ci, struct cell *cj, const int tag_offset,
-    struct task *t_xv, struct task *t_rho, struct task *t_gradient,
-    struct task *t_prep1, struct task *t_limiter, struct task *t_pack_limiter,
-    struct task *t_rt_gradient, struct task *t_rt_transport,
-    const int with_feedback, const int with_limiter, const int with_sync,
-    const int with_rt) {
+void engine_addtasks_send_hydro(struct engine *e, struct cell *ci,
+                                struct cell *cj, struct task *t_xv,
+                                struct task *t_rho, struct task *t_gradient,
+                                struct task *t_prep1, struct task *t_limiter,
+                                struct task *t_pack_limiter,
+                                struct task *t_rt_gradient,
+                                struct task *t_rt_transport,
+                                const int with_feedback, const int with_limiter,
+                                const int with_sync, const int with_rt) {
 
 #ifdef WITH_MPI
   struct link *l = NULL;
   struct scheduler *s = &e->sched;
   const int nodeID = cj->nodeID;
 
-  const int tag = tag_offset + ci->mpi.tag;
+  const int cid = ci->top - e->s->cells_top;
+  const struct proxy *p = &e->proxies[e->proxy_ind[nodeID]];
+  const int tag = p->tag_offsets[cid] + ci->mpi.tag;
 
   /* Early abort (are we below the level where tasks are)? */
   if (!cell_get_flag(ci, cell_flag_has_tasks)) return;
@@ -380,9 +381,9 @@ void engine_addtasks_send_hydro(
     for (int k = 0; k < 8; k++)
       if (ci->progeny[k] != NULL)
         engine_addtasks_send_hydro(
-            e, ci->progeny[k], cj, tag_offset, t_xv, t_rho, t_gradient, t_prep1,
-            t_limiter, t_pack_limiter, t_rt_gradient, t_rt_transport,
-            with_feedback, with_limiter, with_sync, with_rt);
+            e, ci->progeny[k], cj, t_xv, t_rho, t_gradient, t_prep1, t_limiter,
+            t_pack_limiter, t_rt_gradient, t_rt_transport, with_feedback,
+            with_limiter, with_sync, with_rt);
 
 #else
   error("SWIFT was not compiled with MPI support.");
@@ -395,8 +396,6 @@ void engine_addtasks_send_hydro(
  * @param e The #engine.
  * @param ci The sending #cell.
  * @param cj Dummy cell containing the nodeID of the receiving node.
- * @param tag_offset The offset of the top-level cell in the stream of cells
- * sent to the receiving node.
  * @param t_density The send_density #task, if it has already been created.
  * @param t_prep2 The send_prep2 #task, if it has already been created.
  * @param t_sf_counts The send_sf_counts, if it has been created.
@@ -404,9 +403,8 @@ void engine_addtasks_send_hydro(
  * @param with_star_formation_sink Are we running with star formation sink?
  */
 void engine_addtasks_send_stars(struct engine *e, struct cell *ci,
-                                struct cell *cj, const int tag_offset,
-                                struct task *t_density, struct task *t_prep2,
-                                struct task *t_sf_counts,
+                                struct cell *cj, struct task *t_density,
+                                struct task *t_prep2, struct task *t_sf_counts,
                                 const int with_star_formation,
                                 const int with_star_formation_sink) {
 #ifdef WITH_MPI
@@ -420,7 +418,9 @@ void engine_addtasks_send_stars(struct engine *e, struct cell *ci,
   struct scheduler *s = &e->sched;
   const int nodeID = cj->nodeID;
 
-  const int tag = tag_offset + ci->mpi.tag;
+  const int cid = ci->top - e->s->cells_top;
+  const struct proxy *p = &e->proxies[e->proxy_ind[nodeID]];
+  const int tag = p->tag_offsets[cid] + ci->mpi.tag;
 
   /* Early abort (are we below the level where tasks are)? */
   if (!cell_get_flag(ci, cell_flag_has_tasks)) return;
@@ -502,8 +502,8 @@ void engine_addtasks_send_stars(struct engine *e, struct cell *ci,
   if (ci->split)
     for (int k = 0; k < 8; k++)
       if (ci->progeny[k] != NULL)
-        engine_addtasks_send_stars(e, ci->progeny[k], cj, tag_offset, t_density,
-                                   t_prep2, t_sf_counts, with_star_formation,
+        engine_addtasks_send_stars(e, ci->progeny[k], cj, t_density, t_prep2,
+                                   t_sf_counts, with_star_formation,
                                    with_star_formation_sink);
 
 #else
@@ -517,8 +517,6 @@ void engine_addtasks_send_stars(struct engine *e, struct cell *ci,
  * @param e The #engine.
  * @param ci The sending #cell.
  * @param cj Dummy cell containing the nodeID of the receiving node.
- * @param tag_offset The offset of the top-level cell in the stream of cells
- * sent to the receiving node.
  * @param t_rho The density comm. task, if it has already been created.
  * @param t_bh_merger The BH swallow comm. task, if it has already been created.
  * @param t_gas_swallow The gas swallow comm. task, if it has already been
@@ -526,8 +524,7 @@ void engine_addtasks_send_stars(struct engine *e, struct cell *ci,
  * @param t_feedback The send_feed #task, if it has already been created.
  */
 void engine_addtasks_send_black_holes(struct engine *e, struct cell *ci,
-                                      struct cell *cj, const int tag_offset,
-                                      struct task *t_rho,
+                                      struct cell *cj, struct task *t_rho,
                                       struct task *t_bh_merger,
                                       struct task *t_gas_swallow,
                                       struct task *t_feedback) {
@@ -538,7 +535,9 @@ void engine_addtasks_send_black_holes(struct engine *e, struct cell *ci,
   struct scheduler *s = &e->sched;
   const int nodeID = cj->nodeID;
 
-  const int tag = tag_offset + ci->mpi.tag;
+  const int cid = ci->top - e->s->cells_top;
+  const struct proxy *p = &e->proxies[e->proxy_ind[nodeID]];
+  const int tag = p->tag_offsets[cid] + ci->mpi.tag;
 
   /* Early abort (are we below the level where tasks are)? */
   if (!cell_get_flag(ci, cell_flag_has_tasks)) return;
@@ -602,8 +601,8 @@ void engine_addtasks_send_black_holes(struct engine *e, struct cell *ci,
   if (ci->split)
     for (int k = 0; k < 8; k++)
       if (ci->progeny[k] != NULL)
-        engine_addtasks_send_black_holes(e, ci->progeny[k], cj, tag_offset,
-                                         t_rho, t_bh_merger, t_gas_swallow,
+        engine_addtasks_send_black_holes(e, ci->progeny[k], cj, t_rho,
+                                         t_bh_merger, t_gas_swallow,
                                          t_feedback);
 
 #else
@@ -3703,7 +3702,6 @@ void engine_make_hydroloop_tasks_mapper(void *map_data, int num_elements,
 struct cell_type_pair {
   struct cell *ci, *cj;
   int type;
-  int tag_offset;
 };
 
 /**
@@ -3782,15 +3780,16 @@ void engine_addtasks_send_mapper(void *map_data, int num_elements,
     struct cell *ci = cell_type_pairs[k].ci;
     struct cell *cj = cell_type_pairs[k].cj;
     const int type = cell_type_pairs[k].type;
-    const int tag_offset = cell_type_pairs[k].tag_offset;
 
 #ifdef WITH_MPI
 
     if (!cell_is_empty(ci)) {
       /* Add the timestep exchange task */
+      const int cid = ci->top - e->s->cells_top;
+      const struct proxy *p = &e->proxies[e->proxy_ind[cj->nodeID]];
       struct task *tend =
           scheduler_addtask(&e->sched, task_type_send, task_subtype_tend,
-                            tag_offset + ci->mpi.tag, 0, ci, cj);
+                            p->tag_offsets[cid] + ci->mpi.tag, 0, ci, cj);
       scheduler_addunlock(&e->sched, ci->timestep_collect, tend);
       engine_addlink(e, &ci->mpi.send, tend);
 
@@ -3802,7 +3801,7 @@ void engine_addtasks_send_mapper(void *map_data, int num_elements,
     /* Add the send tasks for the cells in the proxy that have a hydro
      * connection. */
     if ((e->policy & engine_policy_hydro) && (type & proxy_cell_type_hydro))
-      engine_addtasks_send_hydro(e, ci, cj, tag_offset, /*t_xv=*/NULL,
+      engine_addtasks_send_hydro(e, ci, cj, /*t_xv=*/NULL,
                                  /*t_rho=*/NULL, /*t_gradient=*/NULL,
                                  /*t_prep1=*/NULL,
                                  /*t_limiter=*/NULL, /*t_pack_limiter=*/NULL,
@@ -3813,7 +3812,7 @@ void engine_addtasks_send_mapper(void *map_data, int num_elements,
     /* Add the send tasks for the cells in the proxy that have a stars
      * connection. */
     if ((e->policy & engine_policy_feedback) && (type & proxy_cell_type_hydro))
-      engine_addtasks_send_stars(e, ci, cj, tag_offset, /*t_density=*/NULL,
+      engine_addtasks_send_stars(e, ci, cj, /*t_density=*/NULL,
                                  /*t_prep2=*/NULL,
                                  /*t_sf_counts=*/NULL, with_star_formation,
                                  with_star_formation_sink);
@@ -3822,7 +3821,7 @@ void engine_addtasks_send_mapper(void *map_data, int num_elements,
      * connection. */
     if ((e->policy & engine_policy_black_holes) &&
         (type & proxy_cell_type_hydro))
-      engine_addtasks_send_black_holes(e, ci, cj, tag_offset, /*t_rho=*/NULL,
+      engine_addtasks_send_black_holes(e, ci, cj, /*t_rho=*/NULL,
                                        /*t_swallow=*/NULL,
                                        /*t_gas_swallow=*/NULL,
                                        /*t_feedback=*/NULL);
@@ -3839,7 +3838,7 @@ void engine_addtasks_send_mapper(void *map_data, int num_elements,
      * connection. */
     if ((e->policy & engine_policy_self_gravity) &&
         (type & proxy_cell_type_gravity))
-      engine_addtasks_send_gravity(e, ci, cj, tag_offset, /*t_grav_count=*/NULL,
+      engine_addtasks_send_gravity(e, ci, cj, /*t_grav_count=*/NULL,
                                    /*t_grav=*/NULL, /*t_pack_grav=*/NULL,
                                    /*t_fof=*/NULL, /*t_pack_fof=*/NULL,
                                    with_fof, with_sinks, with_star_formation,
@@ -4271,13 +4270,21 @@ void engine_maketasks(struct engine *e) {
       /* Get a handle on the proxy. */
       struct proxy *p = &e->proxies[pid];
 
+      /* Record where each cell's tree starts in the stream sent to this
+       * node, the send tasks use it to set their tags. */
+      p->tag_offsets = (int *)swift_realloc("proxy_tag_offsets", p->tag_offsets,
+                                            s->nr_cells * sizeof(int));
+      if (p->tag_offsets == NULL) error("Failed to allocate tag offsets.");
+
       int tag_offset = 0;
       for (int k = 0; k < p->nr_cells_out; k++) {
+        const int cid = p->cells_out[k] - s->cells_top;
+        p->tag_offsets[cid] = tag_offset;
+        tag_offset += p->cells_out[k]->mpi.pcell_size;
+
         send_cell_type_pairs[num_send_cells].ci = p->cells_out[k];
         send_cell_type_pairs[num_send_cells].cj = p->cells_in[0];
-        send_cell_type_pairs[num_send_cells].tag_offset = tag_offset;
         send_cell_type_pairs[num_send_cells++].type = p->cells_out_type[k];
-        tag_offset += p->cells_out[k]->mpi.pcell_size;
       }
     }
 

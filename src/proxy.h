@@ -72,6 +72,10 @@ struct proxy {
   struct pcell *pcells_out;
   int nr_cells_out, size_cells_out, size_pcells_out;
 
+  /* Offset of each top-level cell's tree in the stream of outgoing cells,
+   * indexed by top-level cell ID. */
+  int *tag_offsets;
+
   /* The parts and xparts buffers for input and output. */
   struct part *parts_in, *parts_out;
   struct xpart *xparts_in, *xparts_out;
