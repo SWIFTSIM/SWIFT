@@ -45,6 +45,27 @@
 #define RADIATION_NEGATIVE_CLAMP_WARN_LIMIT 10
 #define RADIATION_NEGATIVE_CLAMP_SUMMARY_INTERVAL 10000
 
+#if defined(GEAR_SUBGRID_RADIATION_HII) || defined(GEAR_SUBGRID_RADIATION_ISRF)
+
+/**
+ * @brief Check that a stored double is finite (not NaN or +/-Inf).
+ *
+ * Reads the bit pattern because -ffast-math lets the compiler assume isnan()
+ * is false. The test on the exponent bits is an integer test, so the compiler
+ * cannot fold it to true.
+ *
+ * @param x Pointer to the value.
+ * @return 1 if *x is finite, 0 otherwise.
+ */
+__attribute__((noinline)) static int radiation_double_is_finite(
+    const double *x) {
+  uint64_t bits;
+  memcpy(&bits, x, sizeof(bits));
+  return ((bits >> 52) & 0x7FFULL) != 0x7FFULL;
+}
+
+#endif /* HII || ISRF */
+
 #ifdef GEAR_SUBGRID_RADIATION_HII
 
 /**
@@ -120,23 +141,6 @@ double radiation_get_part_number_neutral_hydrogen_atoms(
   const double N_H = radiation_get_part_number_hydrogen_atoms(gas, p, xp);
 
   return min(N_HI, N_H);
-}
-
-/**
- * @brief Check that a stored double is finite (not NaN or +/-Inf).
- *
- * Reads the bit pattern because -ffast-math lets the compiler assume isnan()
- * is false. The test on the exponent bits is an integer test, so the compiler
- * cannot fold it to true.
- *
- * @param x Pointer to the value.
- * @return 1 if *x is finite, 0 otherwise.
- */
-__attribute__((noinline)) static int radiation_double_is_finite(
-    const double *x) {
-  uint64_t bits;
-  memcpy(&bits, x, sizeof(bits));
-  return ((bits >> 52) & 0x7FFULL) != 0x7FFULL;
 }
 
 /* Fit of the mean temperature of ionised gas to Cloudy models,
