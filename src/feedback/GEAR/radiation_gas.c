@@ -753,7 +753,7 @@ __attribute__((always_inline)) INLINE void radiation_zero_spart_output(
     radiation_set_star_band_luminosity(sp, (enum radiation_isrf_moment)moment,
                                        0.);
 
-  radiation_set_star_teff(sp, 0.f);
+  radiation_set_star_effective_temperature(sp, 0.f);
   radiation_set_ionizing_photon_rate(sp, 0.0, 1);
 }
 

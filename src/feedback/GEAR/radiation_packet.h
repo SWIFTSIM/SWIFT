@@ -206,9 +206,9 @@ void radiation_packet_refresh_frame_width(const struct engine *e);
 double radiation_packet_origin_delivery_weight(
     const float transmitted_energy[ISRF_OPERATOR_COUNT]);
 void radiation_packet_set_redshift(const double speed_of_light,
-                                   const double weight_pe,
-                                   const double weight_lw,
-                                   const double photon_weight_lw);
+                                   const double weight_PE,
+                                   const double weight_LW,
+                                   const double photon_weight_LW);
 void radiation_packet_set_light_speed(const double limit_speed,
                                       const double time_base,
                                       const int cosmological);

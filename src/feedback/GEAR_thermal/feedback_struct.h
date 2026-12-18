@@ -1237,7 +1237,7 @@ struct feedback_spart_data {
     /*! Photospheric effective temperature (internal units), a diagnostic no
         feedback channel uses. For a population particle, the hottest
         surviving star. 0 without a "Teff" table dataset. */
-    float teff;
+    float effective_temperature;
 
     /*! This star's feedback timestep (proper time, internal units), cached once
         per step by feedback_prepare_radiation_feedback. */

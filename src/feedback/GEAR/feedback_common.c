@@ -17,6 +17,10 @@
  *
  ******************************************************************************/
 
+/* The thin feedback_get_*() and feedback_*_star_*() wrappers forward to the
+   radiation code so that callers compiled with any feedback model (stars
+   I/O, star formation, sink) can use them, and every model provides them. */
+
 /* Include header */
 #include "feedback_common.h"
 
@@ -983,10 +987,6 @@ __attribute__((always_inline)) INLINE int feedback_iact_HII_ionization(
  * @brief Number of active angular pixels this star's ionizing photon budget
  * is currently split across (1 = spherical, HEALPix disabled).
  *
- * Exists so callers outside this feedback model (e.g. the generic
- * runner_radiation_feedback.c) never need to reach directly into
- * sp->feedback_data.radiation, a GEAR-specific struct.
- *
  * @param sp The #spart to query.
  * @return Number of active angular pixels for this star.
  */
@@ -1148,9 +1148,8 @@ double feedback_get_star_HII_nominal_interval(
 }
 
 /**
- * @brief Dispatch wrapper exposing radiation_open_ionizing_photon_budget()
- * (radiation.c) to runner_radiation_feedback.c, same reasoning as
- * #feedback_get_star_HII_pixel_count.
+ * @brief Open the ionizing photon budget of a star, see
+ * radiation_open_ionizing_photon_budget().
  *
  * @param sp The star.
  * @param dt_back Interval whose photons this pass issues.
@@ -1161,10 +1160,8 @@ void feedback_open_star_ionizing_photon_budget(struct spart *sp,
 }
 
 /**
- * @brief Dispatch wrapper exposing
- * radiation_resync_ionizing_photon_rate_cache() (radiation.c) to
- * runner_radiation_feedback.c, same reasoning as
- * #feedback_get_star_HII_pixel_count.
+ * @brief Resynchronise the ionizing photon rate cache of a star, see
+ * radiation_resync_ionizing_photon_rate_cache().
  *
  * @param sp The star.
  */
@@ -1270,13 +1267,7 @@ double feedback_get_star_HII_tag_interval(
 /**
  * @brief Is this gas particle currently tagged as HII-ionized?
  *
- * Thin dispatch wrapper so callers outside this feedback model (e.g.
- * star_formation/GEAR, sink/GEAR, both of which are selectable
- * independently of the feedback model) can query ionization state without
- * depending on this model being the one actually compiled in: every
- * feedback model provides this function, matching #radiation_is_part_
- * tagged_as_ionized() here for GEAR and unconditionally returning false
- * everywhere else.
+ * Returns false in every feedback model except GEAR.
  *
  * @param p The #part to query.
  * @param xp The #part's extended data.
@@ -1290,9 +1281,7 @@ char feedback_is_part_tagged_as_ionized(const struct part *p,
 /**
  * @brief Id of the star that tagged this gas particle as HII-ionized.
  *
- * Thin dispatch wrapper, same reasoning as
- * #feedback_is_part_tagged_as_ionized. Only meaningful while that function
- * returns true.
+ * Only meaningful while #feedback_is_part_tagged_as_ionized returns true.
  *
  * @param p The #part to query.
  * @param xp The #part's extended data.
@@ -1307,9 +1296,8 @@ long long feedback_get_part_ionized_star_id(const struct part *p,
 
 /**
  * @brief Local specific PE-band radiation field, see
- * #feedback_part_data.isrf_moment[ISRF_MOMENT_PE].u. Thin dispatch wrapper,
- * same reasoning as #feedback_is_part_tagged_as_ionized: every feedback model
- * provides this function, returning 0 everywhere except here for GEAR.
+ * #feedback_part_data.isrf_moment[ISRF_MOMENT_PE].u. It is 0 in every
+ * feedback model except GEAR.
  *
  * @param p The #part to query.
  * @return Local specific PE-band radiation field.
@@ -1336,7 +1324,7 @@ double feedback_get_part_u_LW(const struct part *p) {
  * @param p The #part to query.
  * @return Local Lyman-Werner-band photon-number moment.
  */
-double feedback_get_part_u_LW_PHOTON(const struct part *p) {
+double feedback_get_part_u_LW_photon(const struct part *p) {
   return p->feedback_data.isrf_moment[ISRF_MOMENT_LW_PHOTON].u;
 }
 
@@ -1371,11 +1359,6 @@ double feedback_get_part_LW_line_transmission(const struct part *p) {
 /**
  * @brief Current ionized mass of this star's HII region.
  *
- * Dispatch wrapper so callers outside this feedback model (e.g. the GEAR
- * stars I/O converter, which is compiled whenever stars=GEAR regardless of
- * the feedback model) can read this without depending on GEAR feedback
- * being the one actually compiled in.
- *
  * @param sp The #spart to query.
  * @return Current ionized mass of this star's HII region.
  */
@@ -1390,39 +1373,34 @@ float feedback_get_star_HII_mass(const struct spart *sp) {
 /**
  * @brief Star's current non-ionizing PE-band luminosity.
  *
- * Dispatch wrapper so callers outside this feedback model (e.g. the GEAR
- * stars I/O converter, which is compiled whenever stars=GEAR regardless of
- * the feedback model) can read this without depending on GEAR feedback
- * being the one actually compiled in.
- *
  * @param sp The #spart to query.
  * @return Star's current non-ionizing PE-band luminosity.
  */
-double feedback_get_star_L_PE(const struct spart *sp) {
+double feedback_get_star_luminosity_PE(const struct spart *sp) {
   return radiation_get_star_band_luminosity(sp, ISRF_MOMENT_PE);
 }
 
 /**
  * @brief Star's current Lyman-Werner-band luminosity, see
- * #feedback_get_star_L_PE.
+ * #feedback_get_star_luminosity_PE.
  *
  * @param sp The #spart to query.
  * @return Star's current Lyman-Werner-band luminosity.
  */
-double feedback_get_star_L_LW(const struct spart *sp) {
+double feedback_get_star_luminosity_LW(const struct spart *sp) {
   return radiation_get_star_band_luminosity(sp, ISRF_MOMENT_LW);
 }
 
 /**
  * @brief Star's photospheric effective temperature, see
- * #feedback_get_star_L_PE.
+ * #feedback_get_star_luminosity_PE.
  *
  * @param sp The #spart to query.
  * @return Star's photospheric effective temperature.
  */
-float feedback_get_star_teff(const struct spart *sp) {
+float feedback_get_star_effective_temperature(const struct spart *sp) {
 #ifdef GEAR_SUBGRID_RADIATION
-  return sp->feedback_data.radiation.teff;
+  return sp->feedback_data.radiation.effective_temperature;
 #else
   return 0.f;
 #endif
@@ -1698,7 +1676,7 @@ void feedback_struct_restore(struct feedback_props *feedback, FILE *stream,
   /* The mean LW photon energy is a run-level diagnostic derived from the
      table, not part of the dumped struct, so it is reported again here
      exactly as feedback_props_init() does. */
-  radiation_set_lw_photon_energy_cgs(&feedback->stellar_model.rad,
+  radiation_set_LW_photon_energy_cgs(&feedback->stellar_model.rad,
                                      &feedback->stellar_model);
 
   /* The band-edge weights are plain fields of *feedback, restored by the flat
@@ -1708,8 +1686,8 @@ void feedback_struct_restore(struct feedback_props *feedback, FILE *stream,
     message(
         "Band-edge weights restored from the restart file: lambda_E(PE)=%.5g, "
         "lambda_E(LW)=%.5g, lambda_N(LW)=%.5g",
-        feedback->band_edge_weight_pe, feedback->band_edge_weight_lw,
-        feedback->band_edge_photon_weight_lw);
+        feedback->band_edge_weight_PE, feedback->band_edge_weight_LW,
+        feedback->band_edge_photon_weight_LW);
 
   if (feedback->metallicity_max_first_stars != -1) {
     stellar_evolution_restore(&feedback->stellar_model_first_stars, stream,

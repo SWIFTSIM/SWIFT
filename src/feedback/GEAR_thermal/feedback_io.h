@@ -344,11 +344,11 @@ INLINE static void convert_part_u_LW(const struct engine *e,
  * @brief Snapshot converter for #LWPhotonSpecificEnergies, see
  * #feedback_write_particles.
  */
-INLINE static void convert_part_u_LW_PHOTON(const struct engine *e,
+INLINE static void convert_part_u_LW_photon(const struct engine *e,
                                             const struct part *p,
                                             const struct xpart *xp,
                                             double *ret) {
-  ret[0] = feedback_get_part_u_LW_PHOTON(p);
+  ret[0] = feedback_get_part_u_LW_photon(p);
 }
 
 /**
@@ -505,7 +505,7 @@ __attribute__((always_inline)) INLINE static int feedback_write_particles(
 
   list[num++] = io_make_output_field_convert_part(
       "LWPhotonSpecificEnergies", DOUBLE, 1, UNIT_CONV_ENERGY_PER_UNIT_MASS,
-      0.f, parts, xparts, convert_part_u_LW_PHOTON,
+      0.f, parts, xparts, convert_part_u_LW_photon,
       "Lyman-Werner-band photon-number moment, energy-equivalent at a fixed "
       "reference photon energy: see LWSpecificEnergies. Distinct from the "
       "RT schemes' PhotonEnergies, which are raw per-group energies, not "

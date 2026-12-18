@@ -170,13 +170,13 @@ char feedback_is_part_tagged_as_ionized(const struct part *p,
 long long feedback_get_part_ionized_star_id(const struct part *p,
                                             const struct xpart *xp);
 float feedback_get_star_HII_mass(const struct spart *sp);
-double feedback_get_star_L_PE(const struct spart *sp);
-double feedback_get_star_L_LW(const struct spart *sp);
-float feedback_get_star_teff(const struct spart *sp);
+double feedback_get_star_luminosity_PE(const struct spart *sp);
+double feedback_get_star_luminosity_LW(const struct spart *sp);
+float feedback_get_star_effective_temperature(const struct spart *sp);
 #ifdef GEAR_SUBGRID_RADIATION_ISRF
 double feedback_get_part_u_PE(const struct part *p);
 double feedback_get_part_u_LW(const struct part *p);
-double feedback_get_part_u_LW_PHOTON(const struct part *p);
+double feedback_get_part_u_LW_photon(const struct part *p);
 double feedback_get_part_u_LW_dissociating(const struct part *p);
 double feedback_get_part_LW_line_transmission(const struct part *p);
 #endif /* GEAR_SUBGRID_RADIATION_ISRF */
