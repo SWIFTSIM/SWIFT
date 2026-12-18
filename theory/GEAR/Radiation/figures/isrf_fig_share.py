@@ -63,10 +63,10 @@ def main() -> None:
     for a, b in zip(xs[:-1], xs[1:]):
         arrow(ax, (a + w / 2 + 0.03, y), (b - (w if b < 10 else 2.35) / 2 - 0.03, y))
 
-    # Ledgers fed on the way.
+    # Budgets fed on the way.
     ly = 0.95
-    box(ax, xs[2], ly, 1.9, 0.62, "ledger $Y$", st.GREY)
-    box(ax, xs[3], ly, 1.9, 0.62, "ledger $A$\n(and cutoffs)", st.GREY)
+    box(ax, xs[2], ly, 1.9, 0.62, "budget $Y$", st.GREY)
+    box(ax, xs[3], ly, 1.9, 0.62, "budget $A$\n(and cutoffs)", st.GREY)
     arrow(ax, (xs[2], y - h / 2 - 0.03), (xs[2], ly + 0.34), st.GREY, "--")
     arrow(ax, (xs[3], y - h / 2 - 0.03), (xs[3], ly + 0.34), st.GREY, "--")
 
@@ -101,7 +101,7 @@ def main() -> None:
     ax.text(
         xs[4] + 1.18,
         3.95,
-        "waits: inbox, reservoir,\nnear bin or far cell",
+        "waits: arrived store, reservoir,\nnear bin or far cell",
         fontsize=8,
         color=st.GREY,
         ha="right",

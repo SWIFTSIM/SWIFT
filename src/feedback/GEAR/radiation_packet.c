@@ -89,9 +89,9 @@ enum radiation_packet_placing {
 /*! Largest number of threads that place packet light. */
 #define RADIATION_PACKET_MAX_THREADS 1024
 
-/*! Number of particles per chunk of the far stock sum. Fixed, so that the
+/*! Number of particles per chunk of the far energy total. Fixed, so that the
  * partial sums and their order do not depend on the number of threads. */
-#define RADIATION_PACKET_FAR_STOCK_CHUNK 8192
+#define RADIATION_PACKET_FAR_ENERGY_CHUNK 8192
 
 /*! Equal sub-steps over which a far cell of a particle with a known step keeps
     the arrival of its light. */
@@ -918,17 +918,17 @@ void radiation_packet_far_share_final(const struct engine *e) {
       1. - 1. / RADIATION_PACKET_RECEDING_MAX_FACTOR);
 }
 
-/*! Partial far stock of one chunk of particles. */
-struct far_stock_chunk {
-  double stock[2];
+/*! Partial far energy total of one chunk of particles. */
+struct far_energy_chunk {
+  double far_energy_total[2];
   long long holders[2];
 };
 
-/*! Extra data of #radiation_packet_far_stock_mapper. */
-struct far_stock_data {
+/*! Extra data of #radiation_packet_far_energy_total_mapper. */
+struct far_energy_data {
   const struct part *parts;
   size_t nr_parts;
-  struct far_stock_chunk *chunks;
+  struct far_energy_chunk *chunks;
 };
 
 /**
@@ -938,21 +938,22 @@ struct far_stock_data {
  * Each chunk sums only its own particles, so it has one writer and the caller
  * can add the chunks in a fixed order.
  *
- * @param map_data The first #far_stock_chunk of the range.
+ * @param map_data The first #far_energy_chunk of the range.
  * @param num_elements The number of chunks in the range.
- * @param extra_data The #far_stock_data.
+ * @param extra_data The #far_energy_data.
  */
-static void radiation_packet_far_stock_mapper(void *map_data, int num_elements,
-                                              void *extra_data) {
-  struct far_stock_data *data = (struct far_stock_data *)extra_data;
-  struct far_stock_chunk *first = (struct far_stock_chunk *)map_data;
+static void radiation_packet_far_energy_total_mapper(void *map_data,
+                                                     int num_elements,
+                                                     void *extra_data) {
+  struct far_energy_data *data = (struct far_energy_data *)extra_data;
+  struct far_energy_chunk *first = (struct far_energy_chunk *)map_data;
 
   const size_t first_chunk = first - data->chunks;
 
   for (int j = 0; j < num_elements; j++) {
-    struct far_stock_chunk *out = &first[j];
-    const size_t begin = (first_chunk + j) * RADIATION_PACKET_FAR_STOCK_CHUNK;
-    size_t end = begin + RADIATION_PACKET_FAR_STOCK_CHUNK;
+    struct far_energy_chunk *out = &first[j];
+    const size_t begin = (first_chunk + j) * RADIATION_PACKET_FAR_ENERGY_CHUNK;
+    size_t end = begin + RADIATION_PACKET_FAR_ENERGY_CHUNK;
     if (end > data->nr_parts) end = data->nr_parts;
 
     for (size_t i = begin; i < end; i++) {
@@ -970,11 +971,11 @@ static void radiation_packet_far_stock_mapper(void *map_data, int num_elements,
             held += (double)pk->slot[k].band[b].far_energy[c];
 
       if (held == 0.) continue;
-      out->stock[0] += held;
+      out->far_energy_total[0] += held;
       out->holders[0]++;
 
       if (pk->step_ti == 0) {
-        out->stock[1] += held;
+        out->far_energy_total[1] += held;
         out->holders[1]++;
       }
     }
@@ -990,35 +991,38 @@ static void radiation_packet_far_stock_mapper(void *map_data, int num_elements,
  * @param tp The #threadpool.
  * @param parts The #part array.
  * @param nr_parts The number of #part.
- * @param stock (out) The energy in all holders and in those without a known
- * step.
+ * @param far_energy_total (out) The energy in all holders and in those without
+ * a known step.
  * @param holders (out) The number of those holders.
  */
-void radiation_packet_far_stock_sum(struct threadpool *tp,
-                                    const struct part *parts, size_t nr_parts,
-                                    double stock[2], long long holders[2]) {
+void radiation_packet_far_energy_total(struct threadpool *tp,
+                                       const struct part *parts,
+                                       size_t nr_parts,
+                                       double far_energy_total[2],
+                                       long long holders[2]) {
 
-  stock[0] = 0.;
-  stock[1] = 0.;
+  far_energy_total[0] = 0.;
+  far_energy_total[1] = 0.;
   holders[0] = 0;
   holders[1] = 0;
   if (nr_parts == 0) return;
 
-  const size_t n_chunks = (nr_parts + RADIATION_PACKET_FAR_STOCK_CHUNK - 1) /
-                          RADIATION_PACKET_FAR_STOCK_CHUNK;
-  struct far_stock_chunk *chunks =
-      (struct far_stock_chunk *)calloc(n_chunks, sizeof(*chunks));
-  if (chunks == NULL) error("Failed to allocate the far stock partial sums.");
+  const size_t n_chunks = (nr_parts + RADIATION_PACKET_FAR_ENERGY_CHUNK - 1) /
+                          RADIATION_PACKET_FAR_ENERGY_CHUNK;
+  struct far_energy_chunk *chunks =
+      (struct far_energy_chunk *)calloc(n_chunks, sizeof(*chunks));
+  if (chunks == NULL)
+    error("Failed to allocate the partial sums of the far energy total.");
 
-  struct far_stock_data data = {parts, nr_parts, chunks};
+  struct far_energy_data data = {parts, nr_parts, chunks};
 
-  threadpool_map(tp, radiation_packet_far_stock_mapper, chunks, n_chunks,
-                 sizeof(struct far_stock_chunk), threadpool_auto_chunk_size,
+  threadpool_map(tp, radiation_packet_far_energy_total_mapper, chunks, n_chunks,
+                 sizeof(struct far_energy_chunk), threadpool_auto_chunk_size,
                  &data);
 
   for (size_t c = 0; c < n_chunks; c++) {
     for (int k = 0; k < 2; k++) {
-      stock[k] += chunks[c].stock[k];
+      far_energy_total[k] += chunks[c].far_energy_total[k];
       holders[k] += chunks[c].holders[k];
     }
   }
@@ -1030,10 +1034,10 @@ void radiation_packet_far_stock_sum(struct threadpool *tp,
  * @brief Print the far light of the packet transport at the statistics
  * cadence: the far share of the new light in the window since the last call
  * and over this run segment, the share placed in receivers without a known
- * step, the stock of light that waits in the far cells now, and the counters
- * of the far cells.
+ * step, the total energy of light that waits in the far cells now, and the
+ * counters of the far cells.
  *
- * The stock is the sum of the far cell energy over the local gas: it holds the
+ * The total is the sum of the far cell energy over the local gas: it holds the
  * light parked in receivers that have not merged since it arrived, which
  * neither the placement counters nor #radiation_packet_far_share_report see.
  * The placed light is that of the steps before the current one. Collective:
@@ -1051,24 +1055,25 @@ void radiation_packet_far_diagnostics(const struct engine *e) {
   last_step = e->step;
 
   const struct space *s = e->s;
-  double stock[2] = {0., 0.};
+  double far_energy_total[2] = {0., 0.};
   long long holders[2] = {0, 0};
 
-  radiation_packet_far_stock_sum(&s->e->threadpool, s->parts, s->nr_parts,
-                                 stock, holders);
+  radiation_packet_far_energy_total(&s->e->threadpool, s->parts, s->nr_parts,
+                                    far_energy_total, holders);
 
   long long counts[radiation_packet_event_count];
   memcpy(counts, radiation_packet_event_totals, sizeof(counts));
 
 #ifdef WITH_MPI
-  double stock_sum[2];
+  double far_energy_total_sum[2];
   long long holders_sum[2];
-  MPI_Reduce(stock, stock_sum, 2, MPI_DOUBLE, MPI_SUM, 0, MPI_COMM_WORLD);
+  MPI_Reduce(far_energy_total, far_energy_total_sum, 2, MPI_DOUBLE, MPI_SUM, 0,
+             MPI_COMM_WORLD);
   MPI_Reduce(holders, holders_sum, 2, MPI_LONG_LONG, MPI_SUM, 0,
              MPI_COMM_WORLD);
   if (e->nodeID == 0) {
     for (int k = 0; k < 2; k++) {
-      stock[k] = stock_sum[k];
+      far_energy_total[k] = far_energy_total_sum[k];
       holders[k] = holders_sum[k];
     }
   }
@@ -1111,8 +1116,9 @@ void radiation_packet_far_diagnostics(const struct engine *e) {
                       : 0.,
       run_all > 0. ? t[radiation_packet_placed_sum_unknown_all] / run_all : 0.,
       w[radiation_packet_placed_sum_unknown_placements],
-      t[radiation_packet_placed_sum_unknown_placements], stock[0], holders[0],
-      run_all > 0. ? stock[0] / run_all : 0., stock[1], holders[1],
+      t[radiation_packet_placed_sum_unknown_placements], far_energy_total[0],
+      holders[0], run_all > 0. ? far_energy_total[0] / run_all : 0.,
+      far_energy_total[1], holders[1],
       counts[radiation_packet_event_coarsening],
       counts[radiation_packet_event_overflow],
       counts[radiation_packet_event_clamp]);
@@ -1631,7 +1637,7 @@ int radiation_packet_read_test_beams(
     message(
         "ISRF packet test beam %d is ACTIVE: energy %g (PE) and %g (LW) per "
         "particle in the box, injected once at each particle's first merge, "
-        "in no ledger.",
+        "in no budget.",
         i + 1, energy_PE, energy_LW);
   }
 
@@ -1641,11 +1647,11 @@ int radiation_packet_read_test_beams(
 /**
  * @brief Give the particles inside a test beam box their beam pulse, once.
  *
- * The pulse goes into the inbox of the slot of the beam direction, as a share
- * whose origin lies @a origin_distance_h smoothing lengths behind the particle.
- * Its photon number is its energy (mean photon energy at the band lower edge).
- * The energy is in no ledger: a test adds it up from the parameters. Called
- * before the first merge of the particle.
+ * The pulse goes into the arrived light of the slot of the beam direction, as a
+ * share whose origin lies @a origin_distance_h smoothing lengths behind the
+ * particle. Its photon number is its energy (mean photon energy at the band
+ * lower edge). The energy is in no budget: a test adds it up from the
+ * parameters. Called before the first merge of the particle.
  *
  * @param p The particle.
  * @param beams The beams, see #radiation_packet_read_test_beams.
@@ -1789,9 +1795,9 @@ void radiation_packet_bin_counters(long long *widened, long long *beyond,
   *clamped = radiation_packet_event_totals[radiation_packet_event_clamp];
 }
 
-/*! Packet ledger of the gas that left a non-periodic box on this rank, since
+/*! Packet budget of the gas that left a non-periodic box on this rank, since
     the start: the light in flight at the exit, which escapes, and the
-    absorbed, escaped and redshifted ledgers of the gas. Written under
+    absorbed, escaped and redshifted budgets of the gas. Written under
     `e->s->lock`. */
 static struct feedback_isrf_packet_removed_data radiation_packet_left_box;
 
@@ -1801,7 +1807,7 @@ static struct feedback_isrf_packet_removed_data radiation_packet_left_box;
 static struct feedback_isrf_packet_removed_data radiation_packet_left_box_sum;
 static double radiation_packet_left_box_to_snapshot = 1.0;
 
-/*! Box ledger of the stars and sinks that left a non-periodic box and of the
+/*! Box budget of the stars and sinks that left a non-periodic box and of the
     gas swallowed by black holes on this rank, since the start. Written under
     `e->s->lock`. */
 static struct feedback_isrf_packet_box_data radiation_packet_box;
@@ -1817,22 +1823,22 @@ static struct feedback_isrf_packet_box_data radiation_packet_box_sum;
 
 _Static_assert(sizeof(struct feedback_isrf_packet_removed_data) ==
                    RADIATION_PACKET_LEFT_BOX_DOUBLES * sizeof(double),
-               "The left-box ledger is reduced as an array of doubles.");
+               "The left-box budget is reduced as an array of doubles.");
 _Static_assert(sizeof(struct feedback_isrf_packet_box_data) ==
                    RADIATION_PACKET_BOX_DOUBLES * sizeof(double),
-               "The box ledger is reduced as an array of doubles.");
+               "The box budget is reduced as an array of doubles.");
 
 /**
  * @brief Book the packet of a gas particle that leaves the gas, converted
  * into or swallowed by another particle or removed at the edge of a
- * non-periodic box, into that particle's ledger or the box ledger.
+ * non-periodic box, into that particle's budget or the box budget.
  *
- * The light in flight (held, inbox and reservoir, in every slot) is booked as
- * removed. The absorbed, escaped and redshifted ledgers of the gas are carried
+ * The light in flight (held, arrived and reservoir, in every slot) is booked as
+ * removed. The absorbed, escaped and redshifted budgets of the gas are carried
  * over.
  *
  * @param p The gas particle.
- * @param l The ledger of the star, the sink or the box.
+ * @param l The budget of the star, the sink or the box.
  */
 static void radiation_packet_book_removed_gas(
     const struct part *p, struct feedback_isrf_packet_removed_data *l) {
@@ -1901,7 +1907,7 @@ void radiation_packet_book_removed_gas_to_sink(const struct part *p,
 
 /**
  * @brief A gas particle leaves a non-periodic box: book its packet to the
- * ledger of the gas that left the box. Called with `e->s->lock` held.
+ * budget of the gas that left the box. Called with `e->s->lock` held.
  *
  * @param p The gas particle.
  */
@@ -1911,12 +1917,12 @@ void radiation_packet_book_gas_left_box(const struct part *p) {
 
 /**
  * @brief A star leaves a non-periodic box: add its emitted, escaped and
- * inherited ledgers to the box ledger. Called with `e->s->lock` held.
+ * inherited budgets to the box budget. Called with `e->s->lock` held.
  *
  * @param sp The star particle.
  */
 void radiation_packet_book_star_left_box(const struct spart *sp) {
-  struct feedback_isrf_packet_star_ledger_data *l =
+  struct feedback_isrf_packet_star_budget_data *l =
       &radiation_packet_box.stars_left_box;
   const struct feedback_isrf_packet_removed_data *removed =
       &sp->feedback_data.radiation.packet.removed;
@@ -1936,7 +1942,7 @@ void radiation_packet_book_star_left_box(const struct spart *sp) {
 }
 
 /**
- * @brief A sink leaves a non-periodic box: add its ledger to the box ledger.
+ * @brief A sink leaves a non-periodic box: add its budget to the box budget.
  * Called with `e->s->lock` held.
  *
  * @param sink The sink particle.
@@ -1948,7 +1954,7 @@ void radiation_packet_book_sink_left_box(const struct sink *sink) {
 
 /**
  * @brief A black hole swallows a gas particle: book the gas's packet to the
- * box ledger, on the rank of the gas. Called with `e->s->lock` held.
+ * box budget, on the rank of the gas. Called with `e->s->lock` held.
  *
  * @param p The gas particle.
  */
@@ -1958,7 +1964,7 @@ void radiation_packet_book_gas_swallowed_by_black_hole(const struct part *p) {
 }
 
 /**
- * @brief Sum the ledger of the gas that left the box and the box ledger over
+ * @brief Sum the budget of the gas that left the box and the box budget over
  * the ranks. Collective.
  *
  * @param e The #engine.
@@ -1990,10 +1996,10 @@ void radiation_packet_reduce_left_box(const struct engine *e) {
 }
 
 /**
- * @brief Ledger of the gas that left the box, summed over the ranks at the
+ * @brief Budget of the gas that left the box, summed over the ranks at the
  * last #radiation_packet_reduce_left_box, in internal units.
  *
- * @param l (return) The ledger.
+ * @param l (return) The budget.
  * @param to_snapshot_units (return) Factor from internal to snapshot energy
  * units.
  */
@@ -2004,52 +2010,52 @@ void radiation_packet_left_box_total(
 }
 
 /**
- * @brief Box ledger of the stars and sinks that left the box and of the gas
+ * @brief Box budget of the stars and sinks that left the box and of the gas
  * swallowed by black holes, summed over the ranks at the last
  * #radiation_packet_reduce_left_box, in internal units. The factor to snapshot
  * units is the one of #radiation_packet_left_box_total.
  *
- * @param l (return) The ledger.
+ * @param l (return) The budget.
  */
 void radiation_packet_box_total(struct feedback_isrf_packet_box_data *l) {
   *l = radiation_packet_box_sum;
 }
 
 /**
- * @brief Write this rank's ledger of the gas that left the box and its box
- * ledger to a restart file.
+ * @brief Write this rank's budget of the gas that left the box and its box
+ * budget to a restart file.
  *
  * @param stream The restart file.
  */
 void radiation_packet_left_box_dump(FILE *stream) {
   restart_write_blocks(&radiation_packet_left_box,
                        sizeof(radiation_packet_left_box), 1, stream,
-                       "isrf_left_box", "ISRF ledger of the gas that left");
+                       "isrf_left_box", "ISRF budget of the gas that left");
   restart_write_blocks(&radiation_packet_box, sizeof(radiation_packet_box), 1,
-                       stream, "isrf_box", "ISRF box ledger");
+                       stream, "isrf_box", "ISRF box budget");
 }
 
 /**
- * @brief Read this rank's ledger of the gas that left the box and its box
- * ledger from a restart file.
+ * @brief Read this rank's budget of the gas that left the box and its box
+ * budget from a restart file.
  *
  * @param stream The restart file.
  */
 void radiation_packet_left_box_restore(FILE *stream) {
   restart_read_blocks(&radiation_packet_left_box,
                       sizeof(radiation_packet_left_box), 1, stream, NULL,
-                      "ISRF ledger of the gas that left");
+                      "ISRF budget of the gas that left");
   restart_read_blocks(&radiation_packet_box, sizeof(radiation_packet_box), 1,
-                      stream, NULL, "ISRF box ledger");
+                      stream, NULL, "ISRF box budget");
 }
 
 /**
- * @brief Print the ledger of the gas that left the box and the box ledger,
+ * @brief Print the budget of the gas that left the box and the box budget,
  * when they changed. Collective.
  *
  * @param e The #engine.
  */
-static void radiation_packet_print_left_box_ledgers(const struct engine *e) {
+static void radiation_packet_print_left_box_budgets(const struct engine *e) {
   static struct feedback_isrf_packet_removed_data printed;
   radiation_packet_reduce_left_box(e);
 
@@ -2058,7 +2064,7 @@ static void radiation_packet_print_left_box_ledgers(const struct engine *e) {
   if (e->nodeID == 0 && memcmp(l, &printed, sizeof(printed)) != 0)
     message(
         "ISRF packet light of the gas that left the box, step %d: in flight at "
-        "the exit (escaped) %.9e %.9e, inherited ledgers %.9e %.9e (energy, PE "
+        "the exit (escaped) %.9e %.9e, inherited budgets %.9e %.9e (energy, PE "
         "then LW, internal units).",
         e->step, l->removed_energy[0], l->removed_energy[1],
         l->inherited_energy[0], l->inherited_energy[1]);
@@ -2069,7 +2075,7 @@ static void radiation_packet_print_left_box_ledgers(const struct engine *e) {
   const struct feedback_isrf_packet_box_data *x = &radiation_packet_box_sum;
   if (e->nodeID == 0 && memcmp(x, &printed_box, sizeof(printed_box)) != 0)
     message(
-        "ISRF packet light of the box ledger, step %d: stars that left emitted "
+        "ISRF packet light of the box budget, step %d: stars that left emitted "
         "%.9e %.9e; sinks that left %.9e %.9e; gas swallowed by black holes "
         "%.9e %.9e (energy, PE then LW, internal units; sinks and black holes: "
         "in flight plus inherited).",
@@ -2164,14 +2170,14 @@ static void radiation_packet_print_diagnostic_table(const struct engine *e) {
  * widen, how many pieces of light were beyond the widest far cells and how
  * many deliveries went to a receiver that moved away faster than the clamp of
  * the delay allows since the last step, summed over the ranks. Prints nothing
- * if all are zero. Also prints the ledger of the gas that
- * left the box and the box ledger when they changed. Collective: called by
+ * if all are zero. Also prints the budget of the gas that
+ * left the box and the box budget when they changed. Collective: called by
  * every rank from engine_step().
  *
  * @param e The #engine.
  */
 void radiation_packet_step_diagnostics(const struct engine *e) {
-  radiation_packet_print_left_box_ledgers(e);
+  radiation_packet_print_left_box_budgets(e);
 
   if (!radiation_packet_engine_light_speed_limited(e)) return;
 
@@ -2203,12 +2209,12 @@ static float radiation_packet_round_down(const double x) {
  * A part whose energy is below the float rounding of the other part
  * (`FLT_EPSILON` of it) takes the time of the other part, so the time at which
  * the light leaves is set by its bulk, not by light near the photon cutoff.
- * That faint part may leave before it arrives. Otherwise the later time is
+ * That negligible part may leave before it arrives. Otherwise the later time is
  * kept.
  *
  * The energies are sums over both bands. The result depends on the order in
- * which the pieces arrive: faint pieces that come before the bulk can set the
- * time, so the bulk then leaves late, never early.
+ * which the pieces arrive: negligible pieces that come before the bulk can set
+ * the time, so the bulk then leaves late, never early.
  *
  * @param held Energy in the bin or cell before the piece.
  * @param held_below Its time, as a distance below the end.
@@ -2396,7 +2402,8 @@ struct radiation_packet_cell {
  * and rounded down, so that no band leaves before it has arrived, up to the
  * float rounding of the weights. The shape is shared by the bands, so light of
  * one band that arrives late holds back the light of the other bands of the
- * cell. A piece beyond the end (faint overflow) counts in the last sub-step.
+ * cell. A piece beyond the end (negligible overflow) counts in the last
+ * sub-step.
  *
  * @param sl The slot.
  * @param c The cell.
@@ -2524,14 +2531,14 @@ static void radiation_packet_add_to_bin(
  * @param cell The end and the width of the cell.
  * @param salt Salt of the share (#radiation_packet_share_salt).
  * @param known_step Does the particle have a known step?
- * @param is_faint Is the light beyond the end of the cell faint
- * (#radiation_packet_faint_energy)?
+ * @param is_negligible Is the light beyond the end of the cell negligible
+ * (#radiation_packet_negligible_energy)?
  */
 static void radiation_packet_add_to_far(
     struct feedback_isrf_packet_slot_data *sl, const int c,
     const struct radiation_packet_record *incoming,
     const struct radiation_packet_cell *cell, const uint32_t salt,
-    const int known_step, const int is_faint) {
+    const int known_step, const int is_negligible) {
   const float *energy = incoming->energy;
   const float *photons = incoming->photons;
   const double lo = incoming->first;
@@ -2555,7 +2562,7 @@ static void radiation_packet_add_to_far(
         sl->band[b].far_photons[c], photons[b], salt);
   }
 
-  const float last_below = (hi <= end || is_faint) && known_step
+  const float last_below = (hi <= end || is_negligible) && known_step
                                ? 0.f
                                : radiation_packet_round_down(end - hi);
 
@@ -3055,15 +3062,15 @@ INLINE static void radiation_packet_diagnostic_placed(
  * @param salt Salt of the share (#radiation_packet_share_salt).
  * @param known_step Does the receiver have a known step
  * (#radiation_packet_add_to_far)?
- * @param faint Energy below which light is faint
- * (#radiation_packet_faint_energy).
+ * @param negligible_energy Energy below which light is negligible
+ * (#radiation_packet_negligible_energy).
  * @param placing What is placed, see #radiation_packet_placing.
  */
 static void radiation_packet_place(
     struct feedback_isrf_packet_slot_data *sl,
     const double ub[RADIATION_PACKET_PIECES], const double far_width,
     const struct radiation_packet_record *light, const uint32_t salt,
-    const int known_step, const double faint,
+    const int known_step, const double negligible_energy,
     const enum radiation_packet_placing placing) {
 
   const int n = RADIATION_PACKET_PIECES;
@@ -3072,14 +3079,14 @@ static void radiation_packet_place(
   const double first = light->first;
   const double last = light->last;
 
-  /* With a known step, faint light does not widen the far cells
+  /* With a known step, negligible light does not widen the far cells
      (#radiation_packet_regrid), so its overflow must not move the time of the
      light in the last cell either. Light after the end of the time line does
      not widen them either, but it never arrives and keeps its time. */
   double share_energy = 0.;
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++)
     share_energy += fabs((double)energy[b]);
-  const int is_faint = known_step && share_energy < faint;
+  const int is_negligible = known_step && share_energy < negligible_energy;
 
   /* Cumulative fraction of the share in the pieces 0..j, and beyond (j = n). */
   double cum[RADIATION_PACKET_PIECES + 1];
@@ -3154,7 +3161,7 @@ static void radiation_packet_place(
       piece.last = last;
       cell.end = ub[n - 1];
       radiation_packet_add_to_far(sl, RADIATION_PACKET_FAR_CELLS - 1, &piece,
-                                  &cell, piece_salt, known_step, is_faint);
+                                  &cell, piece_salt, known_step, is_negligible);
       radiation_packet_count_overflow();
     }
   }
@@ -3201,9 +3208,10 @@ static struct radiation_packet_lattice radiation_packet_lattice_save(
 }
 
 /**
- * @brief Energy below which light of a particle with a known step is faint.
+ * @brief Energy below which light of a particle with a known step is
+ * negligible.
  *
- * Faint light is below `FLT_EPSILON` of all the light that waits in the
+ * Negligible light is below `FLT_EPSILON` of all the light that waits in the
  * particle, summed over the slots, the bins, the cells and the bands, and of
  * the share about to be placed. It does not widen the far cells
  * (#radiation_packet_regrid), and when it lands beyond the last far cell it
@@ -3212,7 +3220,7 @@ static struct radiation_packet_lattice radiation_packet_lattice_save(
  * @param pk The packet of the particle.
  * @param extra_energy Energy of a share about to be placed, or 0.
  */
-static double radiation_packet_faint_energy(
+static double radiation_packet_negligible_energy(
     const struct feedback_isrf_packet_data *pk, const double extra_energy) {
   double bulk = extra_energy;
   for (int s = 0; s < RADIATION_PACKET_SLOTS; s++) {
@@ -3235,7 +3243,7 @@ static double radiation_packet_faint_energy(
  * Call it after the step of the packet changed, or before placing a share that
  * arrives beyond the far cells (@p extra_last). The far scale becomes the
  * smallest at which all waiting light and the share fit. With a known step it
- * is at least #RADIATION_PACKET_FAR_SCALE, and faint light (below
+ * is at least #RADIATION_PACKET_FAR_SCALE, and negligible light (below
  * `FLT_EPSILON` of the waiting energy) or light past the time line cannot widen
  * the cells. Waiting light is never moved earlier.
  *
@@ -3258,12 +3266,12 @@ static void radiation_packet_regrid(struct feedback_isrf_packet_data *pk,
   const int known_step = pk->step_ti > 0;
   const int limit = radiation_packet_far_scale_limit(w);
 
-  /* Faint light does not set the width of the cells of a known step. */
-  const double faint =
-      known_step ? radiation_packet_faint_energy(pk, extra_energy) : 0.;
+  /* Negligible light does not set the width of the cells of a known step. */
+  const double negligible_energy =
+      known_step ? radiation_packet_negligible_energy(pk, extra_energy) : 0.;
 
   /* The latest arrival time of everything that waits. */
-  double need = extra_energy < faint ? -1. : extra_last;
+  double need = extra_energy < negligible_energy ? -1. : extra_last;
   int pending = extra_last >= 0.;
   for (int s = 0; s < RADIATION_PACKET_SLOTS; s++) {
     const struct feedback_isrf_packet_slot_data *sl = &pk->slot[s];
@@ -3277,7 +3285,7 @@ static void radiation_packet_regrid(struct feedback_isrf_packet_data *pk,
              fabsf(sl->band[b].bin_photons[j]);
         ee += fabsf(sl->band[b].bin_energy[j]);
       }
-      if (e != 0.f && (double)ee >= faint)
+      if (e != 0.f && (double)ee >= negligible_energy)
         need = fmax(need, (double)(old->first + (integertime_t)j * old->width) -
                               (double)sl->bin_stamp_below_end[j]);
     }
@@ -3295,7 +3303,7 @@ static void radiation_packet_regrid(struct feedback_isrf_packet_data *pk,
                             (double)radiation_packet_far_last_below(sl, c);
 
       /* Light that arrives after the end of the time line never arrives. */
-      if (e != 0.f && (double)ee >= faint &&
+      if (e != 0.f && (double)ee >= negligible_energy &&
           !(known_step && latest >= (double)max_nr_timesteps))
         need = fmax(need, latest);
     }
@@ -3360,7 +3368,8 @@ static void radiation_packet_regrid(struct feedback_isrf_packet_data *pk,
     for (int i = 0; i < count; i++)
       radiation_packet_place(sl, ub, far_width, &rec[i],
                              radiation_packet_salt_index(salt, (uint32_t)i),
-                             known_step, faint, radiation_packet_placing_again);
+                             known_step, negligible_energy,
+                             radiation_packet_placing_again);
     radiation_packet_diagnostic_set_again(0);
   }
 }
@@ -3371,11 +3380,11 @@ static void radiation_packet_regrid(struct feedback_isrf_packet_data *pk,
  * If the last light of the share is beyond the last far cell, the far cells
  * become wider until it fits (#radiation_packet_regrid), up to a limit. The
  * near bins never widen. The placing is #radiation_packet_place. Light does
- * not leave before it has arrived, except faint light
- * (#radiation_packet_faint_energy).
+ * not leave before it has arrived, except negligible light
+ * (#radiation_packet_negligible_energy).
  *
- * The widening of the far cells, the faint-light rule and the limit of the far
- * light are in theory/GEAR/Radiation/04_isrf_packet_transport.tex (the
+ * The widening of the far cells, the negligible-light rule and the limit of the
+ * far light are in theory/GEAR/Radiation/04_isrf_packet_transport.tex (the
  * paragraph on arrival bins and cells, and the limit on the far light at a slow
  * speed).
  *
@@ -3414,9 +3423,10 @@ void radiation_packet_deposit(struct feedback_isrf_packet_data *pk,
     radiation_packet_piece_ends(pk, ub);
   }
 
-  const double faint = known_step && last > ub[RADIATION_PACKET_PIECES - 1]
-                           ? radiation_packet_faint_energy(pk, energy_sum)
-                           : 0.;
+  const double negligible_energy =
+      known_step && last > ub[RADIATION_PACKET_PIECES - 1]
+          ? radiation_packet_negligible_energy(pk, energy_sum)
+          : 0.;
   const double far_width =
       (double)(radiation_packet_step_width(pk) << pk->far_scale);
 
@@ -3428,7 +3438,8 @@ void radiation_packet_deposit(struct feedback_isrf_packet_data *pk,
   share.first = first;
   share.last = last;
 
-  radiation_packet_place(sl, ub, far_width, &share, salt, known_step, faint,
+  radiation_packet_place(sl, ub, far_width, &share, salt, known_step,
+                         negligible_energy,
                          known_step ? radiation_packet_placing_known_step
                                     : radiation_packet_placing_unknown_step);
 }
@@ -3439,15 +3450,15 @@ void radiation_packet_deposit(struct feedback_isrf_packet_data *pk,
  *
  * @param energy (in/out) Energy of the bucket in a band.
  * @param photons (in/out) Photon number of the bucket in a band.
- * @param ledger The ledger of the band.
+ * @param budget The budget of the band.
  */
 static void radiation_packet_absorb_below_cutoff(
     float *energy, float *photons,
-    struct feedback_isrf_packet_band_data *ledger) {
+    struct feedback_isrf_packet_band_data *budget) {
   /* A negative value cannot be released either. */
   if ((*photons != 0.f || *energy != 0.f) &&
       *photons < RADIATION_PACKET_MIN_PHOTONS) {
-    radiation_packet_ledger_absorbed(ledger, (double)*energy, (double)*photons);
+    radiation_packet_budget_absorbed(budget, (double)*energy, (double)*photons);
     *energy = 0.f;
     *photons = 0.f;
   }
@@ -3770,13 +3781,13 @@ void radiation_packet_line_refit(struct part *p, const float old_alpha,
 
 /**
  * @brief Start of an active step without a speed limit, for one slot: the
- * inbox and the due part of the reservoir become the held packet.
+ * the arrived light and the due part of the reservoir become the held packet.
  *
  * The origin is the LW-weighted mean of the arriving origins. The reservoir
  * releases `dt / t_rem`, measured from the last merge, which can lie before the
  * start of the time bin after a cut step. A share with `n dt` to run thus gives
  * `1/n` of itself to each of `n` merges. Without a speed limit every share
- * arrives in bin 0, the inbox.
+ * arrives in bin 0, the arrived light.
  *
  * @param sl The slot.
  * @param ti_current Time of the merge, the end of the particle's last step.
@@ -3860,8 +3871,8 @@ static void radiation_packet_merge_slot_unlimited(
       sl->reservoir_origin_offset[k] = 0.0;
     }
 
-    offset[k] = sl->inbox_origin_offset[k] + res_offset;
-    sl->inbox_origin_offset[k] = 0.0;
+    offset[k] = sl->arrived_origin_offset[k] + res_offset;
+    sl->arrived_origin_offset[k] = 0.0;
   }
 
   if (!(released_weight > 0.0)) return;
@@ -3878,7 +3889,7 @@ static void radiation_packet_merge_slot_unlimited(
  * its stored latest time (#radiation_packet_add_to_far).
  *
  * @param sl The slot.
- * @param ledger The ledger of the particle, per band.
+ * @param budget The budget of the particle, per band.
  * @param c The far cell.
  * @param far_end End of the far cell on the previous lattice.
  * @param old_width Width of the near bins of the previous step.
@@ -3889,7 +3900,7 @@ static void radiation_packet_merge_slot_unlimited(
  */
 static void radiation_packet_release_far_cell(
     struct feedback_isrf_packet_slot_data *sl,
-    struct feedback_isrf_packet_band_data ledger[ISRF_OPERATOR_COUNT],
+    struct feedback_isrf_packet_band_data budget[ISRF_OPERATOR_COUNT],
     const int c, const integertime_t far_end, const integertime_t old_width,
     const double now, const uint32_t salt, double *released_weight) {
 
@@ -3929,8 +3940,8 @@ static void radiation_packet_release_far_cell(
         fb = 0.;
       else if (cell_photons * (1. - fb) <
                (double)RADIATION_PACKET_MIN_PHOTONS) {
-        radiation_packet_ledger_absorbed(
-            &ledger[b], (double)band->far_energy[c] * (1. - fb),
+        radiation_packet_budget_absorbed(
+            &budget[b], (double)band->far_energy[c] * (1. - fb),
             cell_photons * (1. - fb));
         fb = 1.;
         band->far_energy[c] =
@@ -4013,21 +4024,21 @@ static double radiation_packet_waiting_weight(
  * mean origin of everything that waited in the slot.
  *
  * @param sl The slot.
- * @param ledger The ledger of the particle, per band.
+ * @param budget The budget of the particle, per band.
  * @param old The lattices of the previous step.
  * @param ti_current Time of the merge, the end of the particle's last step.
  * @param salt Salt of the roundings of the slot (#radiation_packet_salt).
  */
 static void radiation_packet_merge_slot_limited(
     struct feedback_isrf_packet_slot_data *sl,
-    struct feedback_isrf_packet_band_data ledger[ISRF_OPERATOR_COUNT],
+    struct feedback_isrf_packet_band_data budget[ISRF_OPERATOR_COUNT],
     const struct radiation_packet_lattice *old, const integertime_t ti_current,
     const uint32_t salt) {
 
   const int n = RADIATION_PACKET_BINS;
   const double now = (double)ti_current;
 
-  /* The inbox origin sum holds the weight of all the light that waits, so the
+  /* The arrived origin sum holds the weight of all the light that waits, so the
      weight is counted before any of it is absorbed. A band whose whole bin or
      cell is below the cutoff is absorbed before anything else. */
   const double pending_weight = radiation_packet_waiting_weight(sl);
@@ -4035,10 +4046,10 @@ static void radiation_packet_merge_slot_limited(
     struct feedback_isrf_packet_slot_band_data *band = &sl->band[b];
     for (int j = 0; j < n; j++)
       radiation_packet_absorb_below_cutoff(&band->bin_energy[j],
-                                           &band->bin_photons[j], &ledger[b]);
+                                           &band->bin_photons[j], &budget[b]);
     for (int c = 0; c < RADIATION_PACKET_FAR_CELLS; c++)
       radiation_packet_absorb_below_cutoff(&band->far_energy[c],
-                                           &band->far_photons[c], &ledger[b]);
+                                           &band->far_photons[c], &budget[b]);
   }
 
   double released_weight = 0.0;
@@ -4067,7 +4078,7 @@ static void radiation_packet_merge_slot_limited(
 
   /* The far cells. */
   for (int c = 0; c < RADIATION_PACKET_FAR_CELLS; c++)
-    radiation_packet_release_far_cell(sl, ledger, c, old->far_end[c],
+    radiation_packet_release_far_cell(sl, budget, c, old->far_end[c],
                                       old->width, now, salt, &released_weight);
 
   const double left_weight = radiation_packet_waiting_weight(sl);
@@ -4080,13 +4091,13 @@ static void radiation_packet_merge_slot_limited(
     const double released_fraction = fmin(1., released_weight / pending_weight);
     const double kept_fraction = left_weight / pending_weight;
     for (int k = 0; k < 3; k++) {
-      offset[k] = sl->inbox_origin_offset[k] * released_fraction;
-      sl->inbox_origin_offset[k] *= kept_fraction;
+      offset[k] = sl->arrived_origin_offset[k] * released_fraction;
+      sl->arrived_origin_offset[k] *= kept_fraction;
     }
   }
 
   if (!(left_weight > 0.))
-    for (int k = 0; k < 3; k++) sl->inbox_origin_offset[k] = 0.0;
+    for (int k = 0; k < 3; k++) sl->arrived_origin_offset[k] = 0.0;
 
   if (!(released_weight > 0.0)) return;
   radiation_packet_set_origin(sl, offset, released_weight);
@@ -4327,7 +4338,7 @@ __attribute__((noinline)) void radiation_packet_gather_ln_transmission(
 /**
  * @brief End of the gradient loop: normalise the forward advance of each slot
  * and read the own field off the held packets, or let a slot with no
- * downstream neighbour escape into the ledger.
+ * downstream neighbour escape into the budget.
  *
  * The held packet of a slot is the light that crosses the particle in one
  * step, over the forward advance of the slot, so its specific energy density is
@@ -4399,7 +4410,7 @@ void radiation_packet_end_gradient(
     sl->forward_advance = 0.f;
     for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
       struct feedback_isrf_packet_slot_band_data *band = &sl->band[b];
-      radiation_packet_ledger_escaped(&pk->band[b], (double)band->energy,
+      radiation_packet_budget_escaped(&pk->band[b], (double)band->energy,
                                       (double)band->photons);
       band->energy = 0.f;
       band->photons = 0.f;
@@ -4555,7 +4566,7 @@ void radiation_packet_couple_field(
 /**
  * @brief Book the emission of a star for this feedback step, and as escaped the
  * light that its receivers do not take, once per step on the rank of the star.
- * Only the ledger is booked, so this does nothing without
+ * Only the budget is booked, so this does nothing without
  * SWIFT_DEBUG_CHECKS_ISRF.
  *
  * An empty cone loses all of its share.

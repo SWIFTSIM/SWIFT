@@ -1504,7 +1504,7 @@ void feedback_book_removed_gas_to_sink(const struct part *p, struct sink *s) {
 }
 
 /**
- * @brief A sink swallows another: the survivor takes the feedback ledger of
+ * @brief A sink swallows another: the survivor takes the feedback budget of
  * the swallowed sink.
  *
  * @param si The surviving #sink.

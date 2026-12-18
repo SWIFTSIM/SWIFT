@@ -119,15 +119,15 @@
 #define RADIATION_PACKET_HASH_SALT 0x85ebca77u
 
 /**
- * @brief Add to the cumulative absorbed ledger of a band. Does nothing without
+ * @brief Add to the cumulative absorbed budget of a band. Does nothing without
  * SWIFT_DEBUG_CHECKS_ISRF.
  *
- * @param l The band of the particle's ledger.
+ * @param l The band of the particle's budget.
  * @param energy Absorbed energy.
  * @param photons Absorbed photon number, as `N E_lo`.
  */
 __attribute__((always_inline)) INLINE static void
-radiation_packet_ledger_absorbed(struct feedback_isrf_packet_band_data *l,
+radiation_packet_budget_absorbed(struct feedback_isrf_packet_band_data *l,
                                  const double energy, const double photons) {
 #ifdef SWIFT_DEBUG_CHECKS_ISRF
   l->absorbed_energy += energy;
@@ -136,15 +136,15 @@ radiation_packet_ledger_absorbed(struct feedback_isrf_packet_band_data *l,
 }
 
 /**
- * @brief Add to the cumulative escaped ledger of a band, see
- * #radiation_packet_ledger_absorbed.
+ * @brief Add to the cumulative escaped budget of a band, see
+ * #radiation_packet_budget_absorbed.
  *
- * @param l The band of the particle's ledger.
+ * @param l The band of the particle's budget.
  * @param energy Escaped energy.
  * @param photons Escaped photon number, as `N E_lo`.
  */
 __attribute__((always_inline)) INLINE static void
-radiation_packet_ledger_escaped(struct feedback_isrf_packet_band_data *l,
+radiation_packet_budget_escaped(struct feedback_isrf_packet_band_data *l,
                                 const double energy, const double photons) {
 #ifdef SWIFT_DEBUG_CHECKS_ISRF
   l->escaped_energy += energy;
@@ -153,15 +153,15 @@ radiation_packet_ledger_escaped(struct feedback_isrf_packet_band_data *l,
 }
 
 /**
- * @brief Add to the cumulative redshifted ledger of a band, see
- * #radiation_packet_ledger_absorbed.
+ * @brief Add to the cumulative redshifted budget of a band, see
+ * #radiation_packet_budget_absorbed.
  *
- * @param l The band of the particle's ledger.
+ * @param l The band of the particle's budget.
  * @param energy Energy removed by the expansion.
  * @param photons Photon number removed by the expansion, as `N E_lo`.
  */
 __attribute__((always_inline)) INLINE static void
-radiation_packet_ledger_redshifted(struct feedback_isrf_packet_band_data *l,
+radiation_packet_budget_redshifted(struct feedback_isrf_packet_band_data *l,
                                    const double energy, const double photons) {
 #ifdef SWIFT_DEBUG_CHECKS_ISRF
   l->redshifted_energy += energy;
@@ -225,9 +225,11 @@ integertime_t radiation_packet_far_end(
 int radiation_packet_bin_demand(const double reach, const double q,
                                 const int step_ratio);
 struct threadpool;
-void radiation_packet_far_stock_sum(struct threadpool *tp,
-                                    const struct part *parts, size_t nr_parts,
-                                    double stock[2], long long holders[2]);
+void radiation_packet_far_energy_total(struct threadpool *tp,
+                                       const struct part *parts,
+                                       size_t nr_parts,
+                                       double far_energy_total[2],
+                                       long long holders[2]);
 #ifdef SWIFT_DEBUG_CHECKS_ISRF
 void radiation_packet_step_diagnostics(const struct engine *e);
 void radiation_packet_bin_counters(long long *widened, long long *beyond,
@@ -289,10 +291,10 @@ void radiation_packet_inject_test_beams(
  *
  * A float running sum rounded to the nearest drops the terms below half a
  * step of the sum. The transmission weights and the shares have a long tail
- * of such terms, so both the weight sum and the inbox would come out low and
- * create or lose a fixed fraction of the light in flight per step. Here the
- * exact sum is formed in double and a hash of the bits of the two operands and
- * of a salt is added to the 29 bits that the float cannot hold before they
+ * of such terms, so both the weight sum and the arrived light would come out
+ * low and create or lose a fixed fraction of the light in flight per step. Here
+ * the exact sum is formed in double and a hash of the bits of the two operands
+ * and of a salt is added to the 29 bits that the float cannot hold before they
  * are cut. The hash keeps no state. The salt must change from one add to the
  * next: equal terms into a sum that does not move would otherwise round the
  * same way each time. A sum that a float holds is returned exactly.
@@ -646,7 +648,7 @@ radiation_packet_check_deliver(const struct part *restrict receiver,
 
 /**
  * @brief Absorb a share in the dust of the receiver over its path, band by
- * band, and book the absorbed part in the ledger.
+ * band, and book the absorbed part in the budget.
  *
  * A transmitted photon number below #RADIATION_PACKET_MIN_PHOTONS is
  * absorbed with its energy.
@@ -671,7 +673,7 @@ radiation_packet_absorb_in_dust(
   float delivered_energy = 0.f;
 
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
-    struct feedback_isrf_packet_band_data *ledger = &receiver_packet->band[b];
+    struct feedback_isrf_packet_band_data *budget = &receiver_packet->band[b];
 
     const float tau =
         receiver->feedback_data.isrf_operator[b].kappa * path_phys;
@@ -693,7 +695,7 @@ radiation_packet_absorb_in_dust(
     transmitted_energy_b[b] = transmitted_energy;
     transmitted_photons_b[b] = transmitted_photons;
 
-    radiation_packet_ledger_absorbed(ledger, absorbed_energy, absorbed_photons);
+    radiation_packet_budget_absorbed(budget, absorbed_energy, absorbed_photons);
     delivered_energy += transmitted_energy;
   }
 
@@ -749,8 +751,8 @@ radiation_packet_spread_past_window(const struct feedback_isrf_packet_data *pk,
 
 /**
  * @brief Deliver one share to a receiver: absorb it in dust over the path, then
- * add it to the inbox (the reservoir, if the source has the coarser step) of
- * the slot that holds the direction from the share's origin.
+ * add it to the arrived light (the reservoir, if the source has the coarser
+ * step) of the slot that holds the direction from the share's origin.
  *
  * Dust takes the same fraction of energy and photons, so the mean photon energy
  * of a band is unchanged. The share is split in double: a float product near
@@ -839,7 +841,7 @@ radiation_packet_deliver_share(
     share_photons = expanded_photons;
 
     for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
-      radiation_packet_ledger_redshifted(&receiver_packet->band[b],
+      radiation_packet_budget_redshifted(&receiver_packet->band[b],
                                          lost_energy[b], lost_photons[b]);
     }
   }
@@ -878,7 +880,7 @@ radiation_packet_deliver_share(
                                transmitted_photons_b, first, last, salt);
 
     for (int k = 0; k < 3; k++)
-      sl->inbox_origin_offset[k] += origin_weight * offset[k];
+      sl->arrived_origin_offset[k] += origin_weight * offset[k];
   } else if (to_reservoir) {
     for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
       sl->band[b].reservoir_energy = radiation_packet_add_stochastic(
@@ -901,7 +903,7 @@ radiation_packet_deliver_share(
     }
 
     for (int k = 0; k < 3; k++)
-      sl->inbox_origin_offset[k] += origin_weight * offset[k];
+      sl->arrived_origin_offset[k] += origin_weight * offset[k];
   }
 
 #ifdef SWIFT_DEBUG_CHECKS
@@ -1278,7 +1280,7 @@ __attribute__((always_inline)) INLINE static void radiation_packet_gather_field(
 }
 
 /**
- * @brief Zero a star's packet emission state and escape ledger, once at the
+ * @brief Zero a star's packet emission state and escape budget, once at the
  * star's creation.
  *
  * @param sp The #spart.
@@ -1577,10 +1579,10 @@ void radiation_packet_book_removed_gas_to_sink(const struct part *p,
                                                struct sink *sink);
 
 /**
- * @brief Add the ledger of a swallowed sink to the sink that swallows it.
+ * @brief Add the budget of a swallowed sink to the sink that swallows it.
  *
- * @param l The ledger of the surviving sink.
- * @param l_swallowed The ledger of the swallowed sink.
+ * @param l The budget of the surviving sink.
+ * @param l_swallowed The budget of the swallowed sink.
  */
 __attribute__((always_inline)) INLINE static void radiation_packet_add_removed(
     struct feedback_isrf_packet_removed_data *l,
@@ -1594,7 +1596,7 @@ __attribute__((always_inline)) INLINE static void radiation_packet_add_removed(
 }
 
 /**
- * @brief A sink swallows another: the survivor takes its ledger.
+ * @brief A sink swallows another: the survivor takes its budget.
  *
  * @param si The surviving sink.
  * @param sj The swallowed sink.
@@ -1606,7 +1608,7 @@ __attribute__((always_inline)) INLINE static void radiation_packet_sink_merger(
 }
 
 /**
- * @brief Zero a sink's ledger, at its creation or first initialisation.
+ * @brief Zero a sink's budget, at its creation or first initialisation.
  *
  * @param sink The sink.
  */
