@@ -1444,6 +1444,72 @@ static void radiation_open_data_group(const char *filename, hid_t *file_id,
 }
 
 /**
+ * @brief Stop the run, naming the missing ones, if a required dataset is
+ * absent from the Data/Radiation group.
+ *
+ * @param group_id Open HDF5 "Data/Radiation" group id.
+ * @param yields_table The yields table filename, for the message.
+ * @param subject What is incomplete, e.g. "Data/Radiation", for the message.
+ * @param dataset_names The names of the required datasets.
+ * @param n_names The number of names.
+ */
+static void radiation_require_datasets(hid_t group_id, const char *yields_table,
+                                       const char *subject,
+                                       const char *const *dataset_names,
+                                       const int n_names) {
+
+  char missing[256] = "";
+  for (int i = 0; i < n_names; i++) {
+    if (H5Lexists(group_id, dataset_names[i], H5P_DEFAULT) > 0) continue;
+    strncat(missing, " '", sizeof(missing) - strlen(missing) - 1);
+    strncat(missing, dataset_names[i], sizeof(missing) - strlen(missing) - 1);
+    strncat(missing, "'", sizeof(missing) - strlen(missing) - 1);
+  }
+
+  if (missing[0] != '\0')
+    error(
+        "'%s': %s group is missing%s. Regenerate the table with pychem's "
+        "pychem_generate_hdf5_parameters on its own chimieparam file.",
+        yields_table, subject, missing);
+}
+
+/**
+ * @brief Check the datasets the run needs: the ISRF ones only if the ISRF is
+ * on.
+ *
+ * @param group_id Open HDF5 "Data/Radiation" group id.
+ * @param rad The #radiation model, with #with_ISRF set.
+ * @param yields_table The yields table filename, for the messages.
+ */
+static void radiation_check_required_datasets(hid_t group_id,
+                                              const struct radiation *rad,
+                                              const char *yields_table) {
+
+  if (rad->with_ISRF) {
+    const char *isrf_subject =
+        "GEARFeedback:with_interstellar_radiation_field is on but this "
+        "Data/Radiation";
+
+    const char *const luminosity_datasets[] = {
+        "L_PE", "L_LW", "Integrated_L_PE", "Integrated_L_LW"};
+    radiation_require_datasets(group_id, yields_table, isrf_subject,
+                               luminosity_datasets, 4);
+
+    const char *const edge_photon_rate_datasets[] = {
+        "SpectralPhotonRateAtPEEdge", "SpectralPhotonRateAtLWEdge",
+        "Integrated_SpectralPhotonRateAtPEEdge",
+        "Integrated_SpectralPhotonRateAtLWEdge"};
+    radiation_require_datasets(group_id, yields_table, isrf_subject,
+                               edge_photon_rate_datasets, 4);
+  }
+
+  const char *const mean_photon_energy_datasets[] = {
+      "MeanPhotonEnergyLW", "Integrated_MeanPhotonEnergyLW"};
+  radiation_require_datasets(group_id, yields_table, "Data/Radiation",
+                             mean_photon_energy_datasets, 2);
+}
+
+/**
  * @brief Read the radiation table yields.
  *
  * The tables are in internal units, except for a 2D table:
@@ -1506,78 +1572,7 @@ void radiation_read_data(struct radiation *rad, struct swift_params *params,
 
   radiation_read_table_identity(rad, group_id, &grid);
 
-  /* The ISRF needs L_PE, L_LW and their integrated datasets. */
-  if (rad->with_ISRF) {
-    const int has_luminosity_PE = H5Lexists(group_id, "L_PE", H5P_DEFAULT) > 0;
-    const int has_luminosity_LW = H5Lexists(group_id, "L_LW", H5P_DEFAULT) > 0;
-    const int has_integrated_luminosity_PE =
-        H5Lexists(group_id, "Integrated_L_PE", H5P_DEFAULT) > 0;
-    const int has_integrated_luminosity_LW =
-        H5Lexists(group_id, "Integrated_L_LW", H5P_DEFAULT) > 0;
-    if (!(has_luminosity_PE && has_luminosity_LW &&
-          has_integrated_luminosity_PE && has_integrated_luminosity_LW)) {
-      error(
-          "'%s': GEARFeedback:with_interstellar_radiation_field is on but this "
-          "Data/Radiation group is missing%s%s%s%s. Regenerate the table "
-          "with pychem's pychem_generate_hdf5_parameters on its own "
-          "chimieparam file.",
-          sm->yields_table, has_luminosity_PE ? "" : " 'L_PE'",
-          has_luminosity_LW ? "" : " 'L_LW'",
-          has_integrated_luminosity_PE ? "" : " 'Integrated_L_PE'",
-          has_integrated_luminosity_LW ? "" : " 'Integrated_L_LW'");
-    }
-  }
-
-  /* The band-edge datasets are required, like the datasets above. */
-  if (rad->with_ISRF) {
-    const int has_edge_photon_rate_PE =
-        H5Lexists(group_id, "SpectralPhotonRateAtPEEdge", H5P_DEFAULT) > 0;
-    const int has_edge_photon_rate_LW =
-        H5Lexists(group_id, "SpectralPhotonRateAtLWEdge", H5P_DEFAULT) > 0;
-    const int has_integrated_edge_photon_rate_PE =
-        H5Lexists(group_id, "Integrated_SpectralPhotonRateAtPEEdge",
-                  H5P_DEFAULT) > 0;
-    const int has_integrated_edge_photon_rate_LW =
-        H5Lexists(group_id, "Integrated_SpectralPhotonRateAtLWEdge",
-                  H5P_DEFAULT) > 0;
-    if (!(has_edge_photon_rate_PE && has_edge_photon_rate_LW &&
-          has_integrated_edge_photon_rate_PE &&
-          has_integrated_edge_photon_rate_LW)) {
-      error(
-          "'%s': GEARFeedback:with_interstellar_radiation_field is on but "
-          "this Data/Radiation group is missing%s%s%s%s. Regenerate the "
-          "table with pychem's pychem_generate_hdf5_parameters on its own "
-          "chimieparam file.",
-          sm->yields_table,
-          has_edge_photon_rate_PE ? "" : " 'SpectralPhotonRateAtPEEdge'",
-          has_edge_photon_rate_LW ? "" : " 'SpectralPhotonRateAtLWEdge'",
-          has_integrated_edge_photon_rate_PE
-              ? ""
-              : " 'Integrated_SpectralPhotonRateAtPEEdge'",
-          has_integrated_edge_photon_rate_LW
-              ? ""
-              : " 'Integrated_SpectralPhotonRateAtLWEdge'");
-    }
-  }
-
-  /* Required for every table. */
-  {
-    const int has_mean_photon_energy_LW =
-        H5Lexists(group_id, "MeanPhotonEnergyLW", H5P_DEFAULT) > 0;
-    const int has_integrated_mean_photon_energy_LW =
-        H5Lexists(group_id, "Integrated_MeanPhotonEnergyLW", H5P_DEFAULT) > 0;
-    if (!(has_mean_photon_energy_LW && has_integrated_mean_photon_energy_LW)) {
-      error(
-          "'%s': Data/Radiation group is missing%s%s. Regenerate the table "
-          "with pychem's pychem_generate_hdf5_parameters on its own "
-          "chimieparam file.",
-          sm->yields_table,
-          has_mean_photon_energy_LW ? "" : " 'MeanPhotonEnergyLW'",
-          has_integrated_mean_photon_energy_LW
-              ? ""
-              : " 'Integrated_MeanPhotonEnergyLW'");
-    }
-  }
+  radiation_check_required_datasets(group_id, rad, sm->yields_table);
 
   /* A no-op on a table without precomputed IMF-integrated datasets. */
   radiation_check_imf_consistency(group_id, sm);
