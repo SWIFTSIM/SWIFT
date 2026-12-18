@@ -65,22 +65,26 @@
     light placed in all, the light placed in the far cells and the number of
     placements; then the same three for the receivers without one. */
 enum radiation_packet_placed_sum {
-  rpp_all,
-  rpp_far,
-  rpp_placements,
-  rpp_unknown_all,
-  rpp_unknown_far,
-  rpp_unknown_placements,
-  rpp_sums
+  radiation_packet_placed_sum_all,
+  radiation_packet_placed_sum_far,
+  radiation_packet_placed_sum_placements,
+  radiation_packet_placed_sum_unknown_all,
+  radiation_packet_placed_sum_unknown_far,
+  radiation_packet_placed_sum_unknown_placements,
+  radiation_packet_placed_sum_count
 };
-#define RADIATION_PACKET_PLACED_SUMS rpp_sums
+#define RADIATION_PACKET_PLACED_SUMS radiation_packet_placed_sum_count
 
 /*! What a placement places. A new share of a receiver with a known step, on a
     lattice that is final, counts in the far share
     (#radiation_packet_far_share_report). A new share of a receiver without a
     known step is placed again when its step is set: it counts apart. Light that
     waited and is placed again after a change of the lattice does not count. */
-enum radiation_packet_placing { rpl_again, rpl_known_step, rpl_unknown_step };
+enum radiation_packet_placing {
+  radiation_packet_placing_again,
+  radiation_packet_placing_known_step,
+  radiation_packet_placing_unknown_step
+};
 
 /*! Largest number of threads that place packet light. */
 #define RADIATION_PACKET_MAX_THREADS 1024
@@ -198,12 +202,13 @@ static int radiation_packet_ticks_are_ln_a = 0;
     light fell beyond the widest far cells, a delivery went to a receiver that
     moves away faster than the clamp allows. One atomic operation each. */
 enum radiation_packet_event {
-  rpe_coarsening,
-  rpe_overflow,
-  rpe_clamp,
-  rpe_count
+  radiation_packet_event_coarsening,
+  radiation_packet_event_overflow,
+  radiation_packet_event_clamp,
+  radiation_packet_event_count
 };
-static long long radiation_packet_event_count[rpe_count] = {0, 0, 0};
+static long long radiation_packet_event_totals[radiation_packet_event_count] = {
+    0, 0, 0};
 
 /**
  * @brief Give the star emission the box, to wrap star-gas vectors.
@@ -343,18 +348,21 @@ double radiation_packet_origin_delivery_weight(
 
 /*! Count one widening of the far cells of a particle. */
 static void radiation_packet_count_coarsening(void) {
-  __sync_fetch_and_add(&radiation_packet_event_count[rpe_coarsening], 1);
+  __sync_fetch_and_add(
+      &radiation_packet_event_totals[radiation_packet_event_coarsening], 1);
 }
 
 /*! Count one piece of light that fell beyond the widest far cells. */
 static void radiation_packet_count_overflow(void) {
-  __sync_fetch_and_add(&radiation_packet_event_count[rpe_overflow], 1);
+  __sync_fetch_and_add(
+      &radiation_packet_event_totals[radiation_packet_event_overflow], 1);
 }
 
 /*! Count one delivery to a receiver that moves away faster than the clamp
     allows. */
 static void radiation_packet_count_clamp(void) {
-  __sync_fetch_and_add(&radiation_packet_event_count[rpe_clamp], 1);
+  __sync_fetch_and_add(
+      &radiation_packet_event_totals[radiation_packet_event_clamp], 1);
 }
 
 /**
@@ -365,14 +373,14 @@ static void radiation_packet_count_clamp(void) {
  * @param counts (in, out) The counts of this rank, indexed by
  * #radiation_packet_event.
  */
-static void radiation_packet_reduce_event_counts(const struct engine *e,
-                                                 long long counts[rpe_count]) {
+static void radiation_packet_reduce_event_counts(
+    const struct engine *e, long long counts[radiation_packet_event_count]) {
 #ifdef WITH_MPI
-  long long total[rpe_count];
-  MPI_Reduce(counts, total, rpe_count, MPI_LONG_LONG, MPI_SUM, 0,
-             MPI_COMM_WORLD);
+  long long total[radiation_packet_event_count];
+  MPI_Reduce(counts, total, radiation_packet_event_count, MPI_LONG_LONG,
+             MPI_SUM, 0, MPI_COMM_WORLD);
   if (e->nodeID == 0)
-    for (int k = 0; k < rpe_count; k++) counts[k] = total[k];
+    for (int k = 0; k < radiation_packet_event_count; k++) counts[k] = total[k];
 #endif
 }
 
@@ -423,42 +431,53 @@ static struct radiation_packet_placed *radiation_packet_placed_record(void) {
 
 /*! Counters of the arrival containers, per step and since the start of this
     run segment. */
-enum radiation_packet_diag {
-  rpd_placed_new,
-  rpd_placed_again,
-  rpd_overflow_inside_new,
-  rpd_overflow_inside_again,
-  rpd_overflow_after_end_new,
-  rpd_overflow_after_end_again,
-  rpd_overflow_before_end_new,
-  rpd_overflow_before_end_again,
-  rpd_past_end_taken,
-  rpd_past_end_due,
-  rpd_overflow_released,
-  rpd_scale_at_limit,
-  rpd_overflow_waiting,
-  rpd_far_waiting,
-  rpd_near_waiting,
-  rpd_emitted,
-  rpd_count
+enum radiation_packet_diagnostic {
+  radiation_packet_diagnostic_placed_new,
+  radiation_packet_diagnostic_placed_again,
+  radiation_packet_diagnostic_overflow_inside_new,
+  radiation_packet_diagnostic_overflow_inside_again,
+  radiation_packet_diagnostic_overflow_after_end_new,
+  radiation_packet_diagnostic_overflow_after_end_again,
+  radiation_packet_diagnostic_overflow_before_end_new,
+  radiation_packet_diagnostic_overflow_before_end_again,
+  radiation_packet_diagnostic_past_end_taken,
+  radiation_packet_diagnostic_past_end_due,
+  radiation_packet_diagnostic_overflow_released,
+  radiation_packet_diagnostic_scale_at_limit,
+  radiation_packet_diagnostic_overflow_waiting,
+  radiation_packet_diagnostic_far_waiting,
+  radiation_packet_diagnostic_near_waiting,
+  radiation_packet_diagnostic_emitted,
+  radiation_packet_diagnostic_count
 };
 
 #ifdef SWIFT_DEBUG_CHECKS_ISRF
-static const char *radiation_packet_diag_name[rpd_count] = {
-    "placed_new",         "placed_again",
-    "ovf_inside_new",     "ovf_inside_again",
-    "ovf_after_end_new",  "ovf_after_end_again",
-    "ovf_before_end_new", "ovf_before_end_again",
-    "past_end_taken",     "past_end_due",
-    "ovf_released",       "scale_at_limit",
-    "ovf_waiting",        "far_waiting",
-    "near_waiting",       "emitted"};
-static long long radiation_packet_diag_n[2][rpd_count];
-static double radiation_packet_diag_e[2][rpd_count];
-static double radiation_packet_diag_delay[2];
+static const char
+    *radiation_packet_diagnostic_name[radiation_packet_diagnostic_count] = {
+        "placed_new",
+        "placed_again",
+        "overflow_inside_new",
+        "overflow_inside_again",
+        "overflow_after_end_new",
+        "overflow_after_end_again",
+        "overflow_before_end_new",
+        "overflow_before_end_again",
+        "past_end_taken",
+        "past_end_due",
+        "overflow_released",
+        "scale_at_limit",
+        "overflow_waiting",
+        "far_waiting",
+        "near_waiting",
+        "emitted"};
+static long long
+    radiation_packet_diagnostic_n[2][radiation_packet_diagnostic_count];
+static double radiation_packet_diagnostic_e[2]
+                                           [radiation_packet_diagnostic_count];
+static double radiation_packet_diagnostic_delay[2];
 
 /*! Is the current placing a re-placement of waiting light? */
-static _Thread_local int radiation_packet_diag_again = 0;
+static _Thread_local int radiation_packet_diagnostic_again = 0;
 
 /**
  * @brief Say whether the placing of this thread is a re-placement of waiting
@@ -466,8 +485,8 @@ static _Thread_local int radiation_packet_diag_again = 0;
  *
  * @param again Is it?
  */
-static void radiation_packet_diag_set_again(const int again) {
-  radiation_packet_diag_again = again;
+static void radiation_packet_diagnostic_set_again(const int again) {
+  radiation_packet_diagnostic_again = again;
 }
 
 /**
@@ -476,7 +495,7 @@ static void radiation_packet_diag_set_again(const int again) {
  * @param x The sum.
  * @param v The term.
  */
-static void radiation_packet_diag_add_double(double *x, const double v) {
+static void radiation_packet_diagnostic_add_double(double *x, const double v) {
   double old;
   double sum;
   __atomic_load(x, &old, __ATOMIC_RELAXED);
@@ -491,7 +510,8 @@ static void radiation_packet_diag_add_double(double *x, const double v) {
  *
  * @param e The energy of each band.
  */
-static double radiation_packet_diag_sum(const float e[ISRF_OPERATOR_COUNT]) {
+static double radiation_packet_diagnostic_sum(
+    const float e[ISRF_OPERATOR_COUNT]) {
   double sum = 0.;
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) sum += (double)e[b];
   return sum;
@@ -503,10 +523,11 @@ static double radiation_packet_diag_sum(const float e[ISRF_OPERATOR_COUNT]) {
  * @param k The kind of event.
  * @param energy The energy of the event.
  */
-static void radiation_packet_diag(const enum radiation_packet_diag k,
-                                  const double energy) {
-  __sync_fetch_and_add(&radiation_packet_diag_n[0][k], 1);
-  radiation_packet_diag_add_double(&radiation_packet_diag_e[0][k], energy);
+static void radiation_packet_diagnostic(
+    const enum radiation_packet_diagnostic k, const double energy) {
+  __sync_fetch_and_add(&radiation_packet_diagnostic_n[0][k], 1);
+  radiation_packet_diagnostic_add_double(&radiation_packet_diagnostic_e[0][k],
+                                         energy);
 }
 
 /**
@@ -517,25 +538,27 @@ static void radiation_packet_diag(const enum radiation_packet_diag k,
  * @param end End of the cell.
  * @param old_width Width of the near bins of the previous step.
  */
-static void radiation_packet_diag_released(const double energy,
-                                           const double now, const double end,
-                                           const integertime_t old_width) {
-  radiation_packet_diag(rpd_overflow_released, energy);
-  radiation_packet_diag_add_double(&radiation_packet_diag_delay[0],
-                                   energy * (now - end) / (double)old_width);
+static void radiation_packet_diagnostic_released(
+    const double energy, const double now, const double end,
+    const integertime_t old_width) {
+  radiation_packet_diagnostic(radiation_packet_diagnostic_overflow_released,
+                              energy);
+  radiation_packet_diagnostic_add_double(
+      &radiation_packet_diagnostic_delay[0],
+      energy * (now - end) / (double)old_width);
 }
 #else
-INLINE static void radiation_packet_diag_set_again(const int again) {}
+INLINE static void radiation_packet_diagnostic_set_again(const int again) {}
 
-INLINE static double radiation_packet_diag_sum(
+INLINE static double radiation_packet_diagnostic_sum(
     const float e[ISRF_OPERATOR_COUNT]) {
   return 0.;
 }
 
-INLINE static void radiation_packet_diag(const enum radiation_packet_diag k,
-                                         const double energy) {}
+INLINE static void radiation_packet_diagnostic(
+    const enum radiation_packet_diagnostic k, const double energy) {}
 
-INLINE static void radiation_packet_diag_released(
+INLINE static void radiation_packet_diagnostic_released(
     const double energy, const double now, const double end,
     const integertime_t old_width) {}
 #endif
@@ -758,12 +781,12 @@ static void radiation_packet_placed_collect(
   const int n = radiation_packet_placed_registered;
   for (int k = 0; k < n; k++) {
     struct radiation_packet_placed *t = &radiation_packet_placed_threads[k];
-    step[rpp_all] += t->all;
-    step[rpp_far] += t->far;
-    step[rpp_placements] += t->count;
-    step[rpp_unknown_all] += t->unknown_all;
-    step[rpp_unknown_far] += t->unknown_far;
-    step[rpp_unknown_placements] += t->unknown_count;
+    step[radiation_packet_placed_sum_all] += t->all;
+    step[radiation_packet_placed_sum_far] += t->far;
+    step[radiation_packet_placed_sum_placements] += t->count;
+    step[radiation_packet_placed_sum_unknown_all] += t->unknown_all;
+    step[radiation_packet_placed_sum_unknown_far] += t->unknown_far;
+    step[radiation_packet_placed_sum_unknown_placements] += t->unknown_count;
     t->all = 0.;
     t->far = 0.;
     t->count = 0.;
@@ -820,8 +843,11 @@ void radiation_packet_far_share_report(const struct engine *e) {
 
   const double *t = radiation_packet_placed_total;
   if (!radiation_packet_far_share_warned &&
-      t[rpp_placements] >= RADIATION_PACKET_FAR_SHARE_MIN_PLACEMENTS &&
-      t[rpp_far] > RADIATION_PACKET_FAR_SHARE_LIMIT * t[rpp_all]) {
+      t[radiation_packet_placed_sum_placements] >=
+          RADIATION_PACKET_FAR_SHARE_MIN_PLACEMENTS &&
+      t[radiation_packet_placed_sum_far] >
+          RADIATION_PACKET_FAR_SHARE_LIMIT *
+              t[radiation_packet_placed_sum_all]) {
     radiation_packet_far_share_warned = 1;
     message(
         "WARNING: after step %d, %.3g of the new ISRF packet light since the "
@@ -829,7 +855,9 @@ void radiation_packet_far_share_report(const struct engine *e) {
         "That light leaves late and slows the light. Raise "
         "RADIATION_PACKET_BINS (now %d) or read the start-up demand of the "
         "near bins.",
-        e->step, t[rpp_far] / t[rpp_all], t[rpp_placements],
+        e->step,
+        t[radiation_packet_placed_sum_far] / t[radiation_packet_placed_sum_all],
+        t[radiation_packet_placed_sum_placements],
         RADIATION_PACKET_FAR_SHARE_LIMIT, RADIATION_PACKET_BINS);
   }
 }
@@ -849,8 +877,8 @@ void radiation_packet_far_share_final(const struct engine *e) {
   double step[RADIATION_PACKET_PLACED_SUMS];
   radiation_packet_placed_collect(e, step);
 
-  long long counts[rpe_count];
-  memcpy(counts, radiation_packet_event_count, sizeof(counts));
+  long long counts[radiation_packet_event_count];
+  memcpy(counts, radiation_packet_event_totals, sizeof(counts));
   radiation_packet_reduce_event_counts(e, counts);
 
   if (e->nodeID != 0) return;
@@ -860,26 +888,33 @@ void radiation_packet_far_share_final(const struct engine *e) {
 
   const double *t = radiation_packet_placed_total;
 
-  if (t[rpp_all] > 0.)
+  if (t[radiation_packet_placed_sum_all] > 0.)
     message(
         "ISRF packet light in the far arrival cells over the run: %.3g of the "
         "new light (%.0f placements), limit %.3g.",
-        t[rpp_far] / t[rpp_all], t[rpp_placements],
+        t[radiation_packet_placed_sum_far] / t[radiation_packet_placed_sum_all],
+        t[radiation_packet_placed_sum_placements],
         RADIATION_PACKET_FAR_SHARE_LIMIT);
 
-  if (t[rpp_unknown_all] > 0.)
+  if (t[radiation_packet_placed_sum_unknown_all] > 0.)
     message(
         "ISRF packet light placed in receivers without a known step over the "
         "run: %.3g of the new light (%.0f placements), %.3g of it in the far "
         "arrival cells.",
-        t[rpp_unknown_all] / (t[rpp_all] + t[rpp_unknown_all]),
-        t[rpp_unknown_placements], t[rpp_unknown_far] / t[rpp_unknown_all]);
+        t[radiation_packet_placed_sum_unknown_all] /
+            (t[radiation_packet_placed_sum_all] +
+             t[radiation_packet_placed_sum_unknown_all]),
+        t[radiation_packet_placed_sum_unknown_placements],
+        t[radiation_packet_placed_sum_unknown_far] /
+            t[radiation_packet_placed_sum_unknown_all]);
 
   message(
       "ISRF packet arrival cells over the run: far cells widened %lld times, "
       "%lld pieces of light beyond the widest far cells, %lld deliveries to a "
       "receiver that moves away faster than %g of the limit speed.",
-      counts[rpe_coarsening], counts[rpe_overflow], counts[rpe_clamp],
+      counts[radiation_packet_event_coarsening],
+      counts[radiation_packet_event_overflow],
+      counts[radiation_packet_event_clamp],
       1. - 1. / RADIATION_PACKET_RECEDING_MAX_FACTOR);
 }
 
@@ -1022,8 +1057,8 @@ void radiation_packet_far_diagnostics(const struct engine *e) {
   radiation_packet_far_stock_sum(&s->e->threadpool, s->parts, s->nr_parts,
                                  stock, holders);
 
-  long long counts[rpe_count];
-  memcpy(counts, radiation_packet_event_count, sizeof(counts));
+  long long counts[radiation_packet_event_count];
+  memcpy(counts, radiation_packet_event_totals, sizeof(counts));
 
 #ifdef WITH_MPI
   double stock_sum[2];
@@ -1044,8 +1079,10 @@ void radiation_packet_far_diagnostics(const struct engine *e) {
 
   const double *w = radiation_packet_placed_window;
   const double *t = radiation_packet_placed_total;
-  const double window_all = w[rpp_all] + w[rpp_unknown_all];
-  const double run_all = t[rpp_all] + t[rpp_unknown_all];
+  const double window_all = w[radiation_packet_placed_sum_all] +
+                            w[radiation_packet_placed_sum_unknown_all];
+  const double run_all = t[radiation_packet_placed_sum_all] +
+                         t[radiation_packet_placed_sum_unknown_all];
 
   message(
       "ISRF packet far light, step %d: in the far arrival cells %.3g of the "
@@ -1058,15 +1095,27 @@ void radiation_packet_far_diagnostics(const struct engine *e) {
       "cells widened %lld times, %lld pieces beyond the widest far cells, "
       "%lld clamped deliveries over the run.",
       e->step,
-      window_all > 0. ? (w[rpp_far] + w[rpp_unknown_far]) / window_all : 0.,
-      w[rpp_placements] + w[rpp_unknown_placements],
-      run_all > 0. ? (t[rpp_far] + t[rpp_unknown_far]) / run_all : 0.,
-      t[rpp_placements] + t[rpp_unknown_placements],
-      window_all > 0. ? w[rpp_unknown_all] / window_all : 0.,
-      run_all > 0. ? t[rpp_unknown_all] / run_all : 0.,
-      w[rpp_unknown_placements], t[rpp_unknown_placements], stock[0],
-      holders[0], run_all > 0. ? stock[0] / run_all : 0., stock[1], holders[1],
-      counts[rpe_coarsening], counts[rpe_overflow], counts[rpe_clamp]);
+      window_all > 0. ? (w[radiation_packet_placed_sum_far] +
+                         w[radiation_packet_placed_sum_unknown_far]) /
+                            window_all
+                      : 0.,
+      w[radiation_packet_placed_sum_placements] +
+          w[radiation_packet_placed_sum_unknown_placements],
+      run_all > 0. ? (t[radiation_packet_placed_sum_far] +
+                      t[radiation_packet_placed_sum_unknown_far]) /
+                         run_all
+                   : 0.,
+      t[radiation_packet_placed_sum_placements] +
+          t[radiation_packet_placed_sum_unknown_placements],
+      window_all > 0. ? w[radiation_packet_placed_sum_unknown_all] / window_all
+                      : 0.,
+      run_all > 0. ? t[radiation_packet_placed_sum_unknown_all] / run_all : 0.,
+      w[radiation_packet_placed_sum_unknown_placements],
+      t[radiation_packet_placed_sum_unknown_placements], stock[0], holders[0],
+      run_all > 0. ? stock[0] / run_all : 0., stock[1], holders[1],
+      counts[radiation_packet_event_coarsening],
+      counts[radiation_packet_event_overflow],
+      counts[radiation_packet_event_clamp]);
 
   for (int k = 0; k < RADIATION_PACKET_PLACED_SUMS; k++)
     radiation_packet_placed_window[k] = 0.;
@@ -1735,9 +1784,9 @@ __attribute__((noinline)) int radiation_packet_star_gas_weight(
  */
 void radiation_packet_bin_counters(long long *widened, long long *beyond,
                                    long long *clamped) {
-  *widened = radiation_packet_event_count[rpe_coarsening];
-  *beyond = radiation_packet_event_count[rpe_overflow];
-  *clamped = radiation_packet_event_count[rpe_clamp];
+  *widened = radiation_packet_event_totals[radiation_packet_event_coarsening];
+  *beyond = radiation_packet_event_totals[radiation_packet_event_overflow];
+  *clamped = radiation_packet_event_totals[radiation_packet_event_clamp];
 }
 
 /*! Packet ledger of the gas that left a non-periodic box on this rank, since
@@ -2045,24 +2094,27 @@ static void radiation_packet_print_left_box_ledgers(const struct engine *e) {
  * @param e The #engine.
  */
 static void radiation_packet_print_event_counts(const struct engine *e) {
-  static long long counted[rpe_count];
-  long long counts[rpe_count];
-  for (int k = 0; k < rpe_count; k++) {
-    counts[k] = radiation_packet_event_count[k] - counted[k];
-    counted[k] = radiation_packet_event_count[k];
+  static long long counted[radiation_packet_event_count];
+  long long counts[radiation_packet_event_count];
+  for (int k = 0; k < radiation_packet_event_count; k++) {
+    counts[k] = radiation_packet_event_totals[k] - counted[k];
+    counted[k] = radiation_packet_event_totals[k];
   }
 
   radiation_packet_reduce_event_counts(e, counts);
 
-  if (e->nodeID == 0 && (counts[rpe_coarsening] > 0 ||
-                         counts[rpe_overflow] > 0 || counts[rpe_clamp] > 0))
+  if (e->nodeID == 0 && (counts[radiation_packet_event_coarsening] > 0 ||
+                         counts[radiation_packet_event_overflow] > 0 ||
+                         counts[radiation_packet_event_clamp] > 0))
     message(
         "ISRF packet arrival, step %d: far cells widened %lld times, %lld "
         "pieces of light beyond the widest far cells, %lld deliveries to a "
         "receiver that moves away faster than %g of the limit speed (the "
         "light is delivered early).",
-        e->step, counts[rpe_coarsening], counts[rpe_overflow],
-        counts[rpe_clamp], 1. - 1. / RADIATION_PACKET_RECEDING_MAX_FACTOR);
+        e->step, counts[radiation_packet_event_coarsening],
+        counts[radiation_packet_event_overflow],
+        counts[radiation_packet_event_clamp],
+        1. - 1. / RADIATION_PACKET_RECEDING_MAX_FACTOR);
 }
 
 /**
@@ -2071,39 +2123,40 @@ static void radiation_packet_print_event_counts(const struct engine *e) {
  *
  * @param e The #engine.
  */
-static void radiation_packet_print_diag_table(const struct engine *e) {
+static void radiation_packet_print_diagnostic_table(const struct engine *e) {
   /* Per rank, the step before e->step. */
-  for (int k = 0; k < rpd_count; k++) {
-    radiation_packet_diag_n[1][k] += radiation_packet_diag_n[0][k];
-    radiation_packet_diag_e[1][k] += radiation_packet_diag_e[0][k];
+  for (int k = 0; k < radiation_packet_diagnostic_count; k++) {
+    radiation_packet_diagnostic_n[1][k] += radiation_packet_diagnostic_n[0][k];
+    radiation_packet_diagnostic_e[1][k] += radiation_packet_diagnostic_e[0][k];
   }
 
-  radiation_packet_diag_delay[1] += radiation_packet_diag_delay[0];
+  radiation_packet_diagnostic_delay[1] += radiation_packet_diagnostic_delay[0];
 
   for (int t = 0; t < 2; t++) {
     char line[2048];
     int len =
-        snprintf(line, sizeof(line), "rpd %s rank %d step %d time %.9e",
+        snprintf(line, sizeof(line), "diagnostic %s rank %d step %d time %.9e",
                  t == 0 ? "step" : "total", e->nodeID, e->step - 1, e->time);
 
-    for (int k = 0; k < rpd_count && len < (int)sizeof(line); k++)
-      len +=
-          snprintf(line + len, sizeof(line) - len, " %s %lld %.6e",
-                   radiation_packet_diag_name[k], radiation_packet_diag_n[t][k],
-                   radiation_packet_diag_e[t][k]);
+    for (int k = 0;
+         k < radiation_packet_diagnostic_count && len < (int)sizeof(line); k++)
+      len += snprintf(line + len, sizeof(line) - len, " %s %lld %.6e",
+                      radiation_packet_diagnostic_name[k],
+                      radiation_packet_diagnostic_n[t][k],
+                      radiation_packet_diagnostic_e[t][k]);
 
     if (len < (int)sizeof(line))
-      snprintf(line + len, sizeof(line) - len, " ovf_delay_e_steps %.6e",
-               radiation_packet_diag_delay[t]);
+      snprintf(line + len, sizeof(line) - len, " overflow_delay_e_steps %.6e",
+               radiation_packet_diagnostic_delay[t]);
     message("%s", line);
   }
 
-  for (int k = 0; k < rpd_count; k++) {
-    radiation_packet_diag_n[0][k] = 0;
-    radiation_packet_diag_e[0][k] = 0.;
+  for (int k = 0; k < radiation_packet_diagnostic_count; k++) {
+    radiation_packet_diagnostic_n[0][k] = 0;
+    radiation_packet_diagnostic_e[0][k] = 0.;
   }
 
-  radiation_packet_diag_delay[0] = 0.;
+  radiation_packet_diagnostic_delay[0] = 0.;
 }
 
 /**
@@ -2123,7 +2176,7 @@ void radiation_packet_step_diagnostics(const struct engine *e) {
   if (!radiation_packet_engine_light_speed_limited(e)) return;
 
   radiation_packet_print_event_counts(e);
-  radiation_packet_print_diag_table(e);
+  radiation_packet_print_diagnostic_table(e);
 }
 #endif /* SWIFT_DEBUG_CHECKS_ISRF */
 
@@ -2708,8 +2761,8 @@ static int radiation_packet_take_bin(struct feedback_isrf_packet_slot_data *sl,
   rec->first = rec->last;
 
   if (occupied && sl->bin_stamp_below_end[j] >= 0.f && rec->last > (double)end)
-    radiation_packet_diag(rpd_past_end_taken,
-                          radiation_packet_diag_sum(rec->energy));
+    radiation_packet_diagnostic(radiation_packet_diagnostic_past_end_taken,
+                                radiation_packet_diagnostic_sum(rec->energy));
 
   sl->bin_stamp_below_end[j] = 0.f;
   return occupied;
@@ -2925,8 +2978,8 @@ static int radiation_packet_take_far(struct feedback_isrf_packet_slot_data *sl,
           : rec->last;
 
   if (occupied && sl->far_last_below[c] >= 0.f && rec->last > (double)end)
-    radiation_packet_diag(rpd_past_end_taken,
-                          radiation_packet_diag_sum(rec->energy));
+    radiation_packet_diagnostic(radiation_packet_diagnostic_past_end_taken,
+                                radiation_packet_diagnostic_sum(rec->energy));
 
   sl->far_first_below[c] = 0.f;
   sl->far_last_below[c] = 0.f;
@@ -2943,31 +2996,37 @@ static int radiation_packet_take_far(struct feedback_isrf_packet_slot_data *sl,
  * @param last Last arrival time of the share.
  * @param ub End of each arrival container.
  */
-static void radiation_packet_diag_placed(
+static void radiation_packet_diagnostic_placed(
     const float piece_energy[ISRF_OPERATOR_COUNT], const int j,
     const double last, const double ub[RADIATION_PACKET_PIECES]) {
   const int n = RADIATION_PACKET_PIECES;
   double piece = 0.;
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++)
     piece += (double)piece_energy[b];
-  const int again = radiation_packet_diag_again;
-  radiation_packet_diag(again ? rpd_placed_again : rpd_placed_new, piece);
+  const int again = radiation_packet_diagnostic_again;
+  radiation_packet_diagnostic(again ? radiation_packet_diagnostic_placed_again
+                                    : radiation_packet_diagnostic_placed_new,
+                              piece);
   if (j == n) {
     if (last <= ub[n - 1])
-      radiation_packet_diag(
-          again ? rpd_overflow_inside_again : rpd_overflow_inside_new, piece);
+      radiation_packet_diagnostic(
+          again ? radiation_packet_diagnostic_overflow_inside_again
+                : radiation_packet_diagnostic_overflow_inside_new,
+          piece);
     else if (last >= (double)max_nr_timesteps)
-      radiation_packet_diag(
-          again ? rpd_overflow_after_end_again : rpd_overflow_after_end_new,
+      radiation_packet_diagnostic(
+          again ? radiation_packet_diagnostic_overflow_after_end_again
+                : radiation_packet_diagnostic_overflow_after_end_new,
           piece);
     else
-      radiation_packet_diag(
-          again ? rpd_overflow_before_end_again : rpd_overflow_before_end_new,
+      radiation_packet_diagnostic(
+          again ? radiation_packet_diagnostic_overflow_before_end_again
+                : radiation_packet_diagnostic_overflow_before_end_new,
           piece);
   }
 }
 #else
-INLINE static void radiation_packet_diag_placed(
+INLINE static void radiation_packet_diagnostic_placed(
     const float piece_energy[ISRF_OPERATOR_COUNT], const int j,
     const double last, const double ub[RADIATION_PACKET_PIECES]) {}
 #endif
@@ -3066,7 +3125,7 @@ static void radiation_packet_place(
         placed_far += fabs((double)piece_energy[b]);
     }
 
-    radiation_packet_diag_placed(piece_energy, j, last, ub);
+    radiation_packet_diagnostic_placed(piece_energy, j, last, ub);
 
     const uint32_t piece_salt =
         salt ^ ((uint32_t)j * RADIATION_PACKET_HASH_MIX_2);
@@ -3100,9 +3159,9 @@ static void radiation_packet_place(
     }
   }
 
-  if (placing != rpl_again && placed > 0.) {
+  if (placing != radiation_packet_placing_again && placed > 0.) {
     struct radiation_packet_placed *mine = radiation_packet_placed_record();
-    if (placing == rpl_known_step) {
+    if (placing == radiation_packet_placing_known_step) {
       mine->all += placed;
       mine->far += placed_far;
       mine->count += 1.;
@@ -3296,13 +3355,13 @@ static void radiation_packet_regrid(struct feedback_isrf_packet_data *pk,
                                              old_far_width, &rec[count]);
       }
 
-    radiation_packet_diag_set_again(1);
+    radiation_packet_diagnostic_set_again(1);
 
     for (int i = 0; i < count; i++)
       radiation_packet_place(sl, ub, far_width, &rec[i],
                              radiation_packet_salt_index(salt, (uint32_t)i),
-                             known_step, faint, rpl_again);
-    radiation_packet_diag_set_again(0);
+                             known_step, faint, radiation_packet_placing_again);
+    radiation_packet_diagnostic_set_again(0);
   }
 }
 
@@ -3370,7 +3429,8 @@ void radiation_packet_deposit(struct feedback_isrf_packet_data *pk,
   share.last = last;
 
   radiation_packet_place(sl, ub, far_width, &share, salt, known_step, faint,
-                         known_step ? rpl_known_step : rpl_unknown_step);
+                         known_step ? radiation_packet_placing_known_step
+                                    : radiation_packet_placing_unknown_step);
 }
 
 /**
@@ -3846,7 +3906,8 @@ static void radiation_packet_release_far_cell(
       single ? radiation_packet_time_below_end(end, sl->far_first_below[c])
              : last;
   if (last_below >= 0.f && now >= end && now < last)
-    radiation_packet_diag(rpd_past_end_due, (double)cell_total);
+    radiation_packet_diagnostic(radiation_packet_diagnostic_past_end_due,
+                                (double)cell_total);
 
   double f = 0.;
   if (now >= last)
@@ -3908,7 +3969,7 @@ static void radiation_packet_release_far_cell(
   if (cell_weight > 0.0) {
     *released_weight += cell_weight;
     if (last_below < 0.f)
-      radiation_packet_diag_released(cell_energy, now, end, old_width);
+      radiation_packet_diagnostic_released(cell_energy, now, end, old_width);
   }
 
   if (all) {
@@ -4040,12 +4101,12 @@ static void radiation_packet_merge_slot_limited(
  * @param old_width Width of the near bins before the merge.
  * @param old_scale Far scale before the merge.
  */
-static void radiation_packet_diag_waiting(
+static void radiation_packet_diagnostic_waiting(
     const struct feedback_isrf_packet_data *pk, const integertime_t old_width,
     const int old_scale) {
   double far = 0.;
   double near = 0.;
-  double ovf = 0.;
+  double overflow_energy = 0.;
   for (int s = 0; s < RADIATION_PACKET_SLOTS; s++)
     for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
       for (int j = 0; j < RADIATION_PACKET_BINS; j++)
@@ -4053,17 +4114,22 @@ static void radiation_packet_diag_waiting(
       for (int c = 0; c < RADIATION_PACKET_FAR_CELLS; c++) {
         far += (double)pk->slot[s].band[b].far_energy[c];
         if (radiation_packet_far_last_below(&pk->slot[s], c) < 0.f)
-          ovf += (double)pk->slot[s].band[b].far_energy[c];
+          overflow_energy += (double)pk->slot[s].band[b].far_energy[c];
       }
     }
-  if (near > 0.) radiation_packet_diag(rpd_near_waiting, near);
-  if (far > 0.) radiation_packet_diag(rpd_far_waiting, far);
-  if (ovf > 0.) radiation_packet_diag(rpd_overflow_waiting, ovf);
+  if (near > 0.)
+    radiation_packet_diagnostic(radiation_packet_diagnostic_near_waiting, near);
+  if (far > 0.)
+    radiation_packet_diagnostic(radiation_packet_diagnostic_far_waiting, far);
+  if (overflow_energy > 0.)
+    radiation_packet_diagnostic(radiation_packet_diagnostic_overflow_waiting,
+                                overflow_energy);
   if (far > 0. && old_scale >= radiation_packet_far_scale_limit(old_width))
-    radiation_packet_diag(rpd_scale_at_limit, far);
+    radiation_packet_diagnostic(radiation_packet_diagnostic_scale_at_limit,
+                                far);
 }
 #else
-INLINE static void radiation_packet_diag_waiting(
+INLINE static void radiation_packet_diagnostic_waiting(
     const struct feedback_isrf_packet_data *pk, const integertime_t old_width,
     const int old_scale) {}
 #endif
@@ -4139,7 +4205,7 @@ void radiation_packet_merge(
 
   const struct radiation_packet_lattice old = radiation_packet_lattice_save(pk);
 
-  radiation_packet_diag_waiting(pk, old.width, old.scale);
+  radiation_packet_diagnostic_waiting(pk, old.width, old.scale);
 
   for (int s = 0; s < RADIATION_PACKET_SLOTS; s++) {
     struct radiation_packet_line_state line;
@@ -4510,7 +4576,7 @@ void radiation_packet_star_book_emission(struct spart *sp,
     sp->feedback_data.radiation.packet.emitted_energy[b] += E;
     sp->feedback_data.radiation.packet.emitted_photons[b] +=
         E * sp->feedback_data.radiation.packet.photon_fraction[b];
-    radiation_packet_diag(rpd_emitted, E);
+    radiation_packet_diagnostic(radiation_packet_diagnostic_emitted, E);
   }
 
   const double floor = radiation_packet_cone_floor(sp);
