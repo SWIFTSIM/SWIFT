@@ -170,8 +170,8 @@ float feedback_get_eligibility_temperature(
  * @param e The #engine.
  * @return Is the particle ionized?
  */
-char feedback_part_can_be_ionized(const struct part *p, const struct xpart *xp,
-                                  const struct engine *e) {
+__attribute__((always_inline)) INLINE char feedback_part_can_be_ionized(
+    const struct part *p, const struct xpart *xp, const struct engine *e) {
 
 #ifdef WITH_MPI
   /* The owner has not yet cooled this foreign copy: its caches hold the
