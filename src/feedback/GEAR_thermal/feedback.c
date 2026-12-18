@@ -55,12 +55,12 @@ void feedback_update_part(struct part *p, struct xpart *xp,
 
   /* Did the particle receive an event? delta_mass is tested on its own:
      ejecta can arrive with no hit flag set, and the mass must still be
-     applied. */
-  /* TODO: Remove the ionization part from here and move it to cooling */
+     applied. Ionised gas is not an event: the cooling heats it through the
+     kicks, and copying the kicked energy into the drifted one here would make
+     the latter depend on how often the cell is drifted. */
   if (!xp->feedback_data.hit_by_SN && !xp->feedback_data.hit_by_winds &&
       !radiation_is_part_kicked_by_pressure(xp) &&
-      xp->feedback_data.delta_mass == 0.f &&
-      !radiation_is_part_tagged_as_ionized(p, xp))
+      xp->feedback_data.delta_mass == 0.f)
     return;
 
   const struct cosmology *cosmo = e->cosmology;
