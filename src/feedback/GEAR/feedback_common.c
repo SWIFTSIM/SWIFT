@@ -1398,24 +1398,24 @@ float feedback_get_star_HII_mass(const struct spart *sp) {
  * @param sp The #spart to query.
  * @return Star's current non-ionizing PE-band luminosity.
  */
-double feedback_get_star_L_PE(const struct spart *sp) {
+double feedback_get_star_luminosity_PE(const struct spart *sp) {
   return radiation_get_star_band_luminosity(sp, ISRF_MOMENT_PE);
 }
 
 /**
  * @brief Star's current Lyman-Werner-band luminosity, see
- * #feedback_get_star_L_PE.
+ * #feedback_get_star_luminosity_PE.
  *
  * @param sp The #spart to query.
  * @return Star's current Lyman-Werner-band luminosity.
  */
-double feedback_get_star_L_LW(const struct spart *sp) {
+double feedback_get_star_luminosity_LW(const struct spart *sp) {
   return radiation_get_star_band_luminosity(sp, ISRF_MOMENT_LW);
 }
 
 /**
  * @brief Star's photospheric effective temperature, see
- * #feedback_get_star_L_PE.
+ * #feedback_get_star_luminosity_PE.
  *
  * @param sp The #spart to query.
  * @return Star's photospheric effective temperature.

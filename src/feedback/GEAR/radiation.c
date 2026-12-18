@@ -72,24 +72,24 @@ void radiation_set_band_edge_coefficients(struct feedback_props *fb_props,
 
   const double edge_photon_rate_PE =
       radiation_get_population_edge_photon_rate_PE(rad, log_z, log_m1, log_m2);
-  const double l_pe =
-      radiation_get_population_luminosity_pe(rad, log_z, log_m1, log_m2);
+  const double luminosity_PE =
+      radiation_get_population_luminosity_PE(rad, log_z, log_m1, log_m2);
   const double edge_photon_rate_LW =
       radiation_get_population_edge_photon_rate_LW(rad, log_z, log_m1, log_m2);
-  const double l_lw =
-      radiation_get_population_luminosity_lw(rad, log_z, log_m1, log_m2);
+  const double luminosity_LW =
+      radiation_get_population_luminosity_LW(rad, log_z, log_m1, log_m2);
   const double mean_e_lw_cgs =
       radiation_get_population_mean_photon_energy_lw(rad, log_z, log_m2);
 
   /* Denominator guard: an IMF entirely below the table's mass floor gives
    * L_PE = L_LW = 0. Exact comparison, so a legitimately zero numerator is
    * still reported below. */
-  if (l_pe <= 0. || l_lw <= 0.) return;
+  if (luminosity_PE <= 0. || luminosity_LW <= 0.) return;
 
   /* E_lo^2 is already folded into edge_photon_rate_PE/lw at read time: do not
    * reapply it. */
-  const double lambda_e_pe_minus_one = edge_photon_rate_PE / l_pe;
-  const double lambda_e_lw_minus_one = edge_photon_rate_LW / l_lw;
+  const double lambda_e_pe_minus_one = edge_photon_rate_PE / luminosity_PE;
+  const double lambda_e_lw_minus_one = edge_photon_rate_LW / luminosity_LW;
 
   /* Numerator guard: a nonzero L_b with a zero edge term means the spectral
    * library does not reach the band edge. The ratio is then grey, which is
@@ -384,9 +384,9 @@ void radiation_restore(struct radiation *rad, FILE *stream,
   X(luminosities)                 \
   X(dot_N_ion)                    \
   X(dot_E_excess)                 \
-  X(l_pe)                         \
-  X(l_lw)                         \
-  X(l_lw_dissociating)            \
+  X(luminosity_PE)                \
+  X(luminosity_LW)                \
+  X(luminosity_LW_dissociating)   \
   X(edge_photon_rate_PE)          \
   X(edge_photon_rate_LW)          \
   X(mean_photon_energy_lw)        \
@@ -439,7 +439,7 @@ void radiation_zero_pointers(struct radiation *rad) {
   rad->has_teff = 0;
   rad->has_mean_photon_energy_pe = 0;
   rad->with_LW_population_dissociation = 0;
-  rad->has_l_lw_dissociating = 0;
+  rad->has_luminosity_LW_dissociating = 0;
   rad->lw_dissociating_factor_max = 1.f;
   for (int i = 0; i < RADIATION_TABLE_SOURCE_COUNT; i++)
     rad->table_source[i][0] = '\0';

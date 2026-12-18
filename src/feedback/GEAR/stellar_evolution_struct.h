@@ -253,37 +253,37 @@ struct radiation {
       /*! Non-ionizing PE band (6-11.2 eV) emission rate, read directly
           from pychem's "L_PE" dataset (required whenever #with_ISRF is
           on). Same log-log storage as #luminosities. */
-      struct interpolation_1d l_pe;
+      struct interpolation_1d luminosity_PE;
 
-      /*! #l_pe, mass x metallicity variant. */
-      struct interpolation_2d l_pe_2d;
+      /*! #luminosity_PE, mass x metallicity variant. */
+      struct interpolation_2d luminosity_PE_2d;
     };
 
     union {
       /*! Lyman-Werner band (11.2-13.6 eV) emission rate, read directly
-          from pychem's "L_LW" dataset when present. See #l_pe. */
-      struct interpolation_1d l_lw;
+          from pychem's "L_LW" dataset when present. See #luminosity_PE. */
+      struct interpolation_1d luminosity_LW;
 
-      /*! #l_lw, mass x metallicity variant. */
-      struct interpolation_2d l_lw_2d;
+      /*! #luminosity_LW, mass x metallicity variant. */
+      struct interpolation_2d luminosity_LW_2d;
     };
 
     union {
       /*! LW energy rate that, times RADIATION_SIGMA_H2_OVER_E_LW_CGS, gives
           the H2 dissociation rate of the star's own spectrum, from the
-          optional "L_LW_dissociating" dataset (#has_l_lw_dissociating).
-          Stored like #l_lw. */
-      struct interpolation_1d l_lw_dissociating;
+          optional "L_LW_dissociating" dataset
+         (#has_luminosity_LW_dissociating). Stored like #luminosity_LW. */
+      struct interpolation_1d luminosity_LW_dissociating;
 
-      /*! #l_lw_dissociating, mass x metallicity variant. */
-      struct interpolation_2d l_lw_dissociating_2d;
+      /*! #luminosity_LW_dissociating, mass x metallicity variant. */
+      struct interpolation_2d luminosity_LW_dissociating_2d;
     };
 
     union {
       /*! PE band lower-edge (6 eV) spectral photon rate dQ/dE, PRE-MULTIPLIED
           by #RADIATION_PE_BAND_LOWER_EDGE_CGS^2 and unit-converted the same
-          way #l_pe is (see radiation_table_conversion_factor()), so it is
-          directly comparable to #l_pe: their ratio (after the same
+          way #luminosity_PE is (see radiation_table_conversion_factor()), so it
+         is directly comparable to #luminosity_PE: their ratio (after the same
           Mmin-to-m difference both are read with) is lambda_E(PE) - 1.
           Read from pychem's "SpectralPhotonRateAtPEEdge" dataset (required
           whenever #with_ISRF is on). */
@@ -296,8 +296,8 @@ struct radiation {
     union {
       /*! LW band lower-edge (11.2 eV) spectral photon rate dQ/dE, PRE-
           MULTIPLIED by #RADIATION_LW_BAND_LOWER_EDGE_CGS^2 and unit-
-          converted like #l_lw. See #edge_photon_rate_PE; read from pychem's
-          "SpectralPhotonRateAtLWEdge" dataset. */
+          converted like #luminosity_LW. See #edge_photon_rate_PE; read from
+         pychem's "SpectralPhotonRateAtLWEdge" dataset. */
       struct interpolation_1d edge_photon_rate_LW;
 
       /*! #edge_photon_rate_LW, mass x metallicity variant. */
@@ -387,36 +387,39 @@ struct radiation {
           pychem's "Integrated_L_PE" dataset (required whenever
           #with_ISRF is on). Linear (un-logged), unlike #raw's log10
           storage. */
-      struct interpolation_1d l_pe;
+      struct interpolation_1d luminosity_PE;
 
-      /*! #l_pe, mass x metallicity variant. */
-      struct interpolation_2d l_pe_2d;
+      /*! #luminosity_PE, mass x metallicity variant. */
+      struct interpolation_2d luminosity_PE_2d;
     };
 
     union {
       /*! IMF-integrated Lyman-Werner emission rate per Msun of stars
-          formed, from pychem's "Integrated_L_LW" dataset. See #l_pe. */
-      struct interpolation_1d l_lw;
+          formed, from pychem's "Integrated_L_LW" dataset. See #luminosity_PE.
+       */
+      struct interpolation_1d luminosity_LW;
 
-      /*! #l_lw, mass x metallicity variant. */
-      struct interpolation_2d l_lw_2d;
+      /*! #luminosity_LW, mass x metallicity variant. */
+      struct interpolation_2d luminosity_LW_2d;
     };
 
     union {
-      /*! IMF-integrated twin of #raw.l_lw_dissociating, from the
-          "Integrated_L_LW_dissociating" dataset. Linear, like #l_lw. */
-      struct interpolation_1d l_lw_dissociating;
+      /*! IMF-integrated twin of #raw.luminosity_LW_dissociating, from the
+          "Integrated_L_LW_dissociating" dataset. Linear, like #luminosity_LW.
+       */
+      struct interpolation_1d luminosity_LW_dissociating;
 
-      /*! #l_lw_dissociating, mass x metallicity variant. */
-      struct interpolation_2d l_lw_dissociating_2d;
+      /*! #luminosity_LW_dissociating, mass x metallicity variant. */
+      struct interpolation_2d luminosity_LW_dissociating_2d;
     };
 
     union {
       /*! IMF-integrated PE band lower-edge spectral photon rate, from
           pychem's "Integrated_SpectralPhotonRateAtPEEdge" dataset,
           pre-multiplied/unit-converted like #raw.edge_photon_rate_PE. Linear
-          (un-logged), like #l_pe above: zero at Mmin by construction, so a
-          consumer reads any window as a difference, exactly like #l_pe. */
+          (un-logged), like #luminosity_PE above: zero at Mmin by construction,
+         so a consumer reads any window as a difference, exactly like
+         #luminosity_PE. */
       struct interpolation_1d edge_photon_rate_PE;
 
       /*! #edge_photon_rate_PE, mass x metallicity variant. */
@@ -523,11 +526,11 @@ struct radiation {
       #with_ISRF and #with_LW_population_dissociation are on and the table
       carries L_LW_dissociating and its integrated twin. Re-probed on every
       read. Without it every star has the factor 1. */
-  char has_l_lw_dissociating;
+  char has_luminosity_LW_dissociating;
 
   /*! Upper bound of the factor L_LW_dissociating / L_LW over every single star
       and every population window of this table, at least 1. Exactly 1 without
-      #has_l_lw_dissociating. */
+      #has_luminosity_LW_dissociating. */
   float lw_dissociating_factor_max;
 
   /*! The radiation table's own provenance attributes, one entry per key in

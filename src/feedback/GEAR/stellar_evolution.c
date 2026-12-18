@@ -1356,10 +1356,10 @@ static void stellar_evolution_compute_radiation_individual_star(
     if (sm->rad.with_ISRF) {
       radiation_set_star_band_luminosity(
           sp, ISRF_MOMENT_PE,
-          radiation_get_star_luminosity_pe(&sm->rad, log_m, log_z));
+          radiation_get_star_luminosity_PE(&sm->rad, log_m, log_z));
       radiation_set_star_band_luminosity(
           sp, ISRF_MOMENT_LW,
-          radiation_get_star_luminosity_lw(&sm->rad, log_m, log_z));
+          radiation_get_star_luminosity_LW(&sm->rad, log_m, log_z));
       radiation_set_star_LW_dissociating_factor(
           sp, radiation_get_single_star_LW_dissociating_factor(&sm->rad, log_m,
                                                                log_z));
@@ -1596,17 +1596,17 @@ static void stellar_evolution_compute_radiation_spart(
        when with_ISRF is on. Bounded by m_sup_capped like dot_N_ion above: a
        star past its main-sequence lifetime emits nothing. */
     if (sm->rad.with_ISRF) {
-      float L_PE_per_msun, L_LW_per_msun;
+      float luminosity_PE_per_msun, luminosity_LW_per_msun;
       const float log_z = radiation_get_log_metallicity(metallicity);
       if (sm->rad.is_2d) {
-        L_PE_per_msun = radiation_get_luminosity_pe_from_integral_2d(
+        luminosity_PE_per_msun = radiation_get_luminosity_PE_from_integral_2d(
             &sm->rad, log_z, log10f(m_min), log10f(m_sup_capped));
-        L_LW_per_msun = radiation_get_luminosity_lw_from_integral_2d(
+        luminosity_LW_per_msun = radiation_get_luminosity_LW_from_integral_2d(
             &sm->rad, log_z, log10f(m_min), log10f(m_sup_capped));
       } else {
-        L_PE_per_msun = radiation_get_luminosity_pe_from_integral(
+        luminosity_PE_per_msun = radiation_get_luminosity_PE_from_integral(
             &sm->rad, log10f(m_min), log10f(m_sup_capped));
-        L_LW_per_msun = radiation_get_luminosity_lw_from_integral(
+        luminosity_LW_per_msun = radiation_get_luminosity_LW_from_integral(
             &sm->rad, log10f(m_min), log10f(m_sup_capped));
       }
       /* Convert per-Msun-of-stars-formed to total, exactly like L_bol/
@@ -1615,14 +1615,15 @@ static void stellar_evolution_compute_radiation_spart(
          would still run to completion with finite, positive,
          plausible-looking numbers). */
       radiation_set_star_band_luminosity(sp, ISRF_MOMENT_PE,
-                                         L_PE_per_msun * m_init);
+                                         luminosity_PE_per_msun * m_init);
       radiation_set_star_band_luminosity(sp, ISRF_MOMENT_LW,
-                                         L_LW_per_msun * m_init);
+                                         luminosity_LW_per_msun * m_init);
       radiation_set_star_LW_dissociating_factor(
           sp, radiation_get_population_LW_dissociating_factor(
                   &sm->rad, log_z, log10f(m_min), log10f(m_sup_capped)));
       /* Direct assignment from the just-set LW entry, not a recomputed
-         L_LW_per_msun * m_init: same reasoning as the discrete path above. */
+         luminosity_LW_per_msun * m_init: same reasoning as the discrete path
+         above. */
       radiation_set_star_band_luminosity(
           sp, ISRF_MOMENT_LW_PHOTON,
           radiation_get_star_band_luminosity(sp, ISRF_MOMENT_LW));

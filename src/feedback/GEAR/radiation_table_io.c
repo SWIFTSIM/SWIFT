@@ -377,26 +377,30 @@ void radiation_read_grid_metadata(hid_t group_id,
 
     /* L_PE/L_LW are optional, see #with_ISRF: guard on the dataset so an old
        table still loads. */
-    grid->edge_policy_l_pe = boundary_condition_error;
+    grid->edge_policy_luminosity_PE = boundary_condition_error;
     if (H5Lexists(group_id, "L_PE", H5P_DEFAULT) > 0) {
-      char l_pe_below[16], l_pe_above[16];
+      char luminosity_PE_below[16], luminosity_PE_above[16];
       radiation_read_string_attribute(group_id, "edge_policy_l_pe_below",
-                                      l_pe_below, sizeof(l_pe_below));
+                                      luminosity_PE_below,
+                                      sizeof(luminosity_PE_below));
       radiation_read_string_attribute(group_id, "edge_policy_l_pe_above",
-                                      l_pe_above, sizeof(l_pe_above));
-      grid->edge_policy_l_pe =
-          radiation_parse_edge_policy(l_pe_below, l_pe_above, "l_pe");
+                                      luminosity_PE_above,
+                                      sizeof(luminosity_PE_above));
+      grid->edge_policy_luminosity_PE = radiation_parse_edge_policy(
+          luminosity_PE_below, luminosity_PE_above, "l_pe");
     }
 
-    grid->edge_policy_l_lw = boundary_condition_error;
+    grid->edge_policy_luminosity_LW = boundary_condition_error;
     if (H5Lexists(group_id, "L_LW", H5P_DEFAULT) > 0) {
-      char l_lw_below[16], l_lw_above[16];
+      char luminosity_LW_below[16], luminosity_LW_above[16];
       radiation_read_string_attribute(group_id, "edge_policy_l_lw_below",
-                                      l_lw_below, sizeof(l_lw_below));
+                                      luminosity_LW_below,
+                                      sizeof(luminosity_LW_below));
       radiation_read_string_attribute(group_id, "edge_policy_l_lw_above",
-                                      l_lw_above, sizeof(l_lw_above));
-      grid->edge_policy_l_lw =
-          radiation_parse_edge_policy(l_lw_below, l_lw_above, "l_lw");
+                                      luminosity_LW_above,
+                                      sizeof(luminosity_LW_above));
+      grid->edge_policy_luminosity_LW = radiation_parse_edge_policy(
+          luminosity_LW_below, luminosity_LW_above, "l_lw");
     }
   } else if (strcmp(grid->dimensionality, "M") == 0) {
     grid->is_2d = 0;
@@ -404,8 +408,8 @@ void radiation_read_grid_metadata(hid_t group_id,
     grid->edge_policy_q_h = boundary_condition_error;
     grid->edge_policy_dot_e_excess = boundary_condition_error;
     grid->edge_policy_teff = boundary_condition_error;
-    grid->edge_policy_l_pe = boundary_condition_error;
-    grid->edge_policy_l_lw = boundary_condition_error;
+    grid->edge_policy_luminosity_PE = boundary_condition_error;
+    grid->edge_policy_luminosity_LW = boundary_condition_error;
   } else {
     error(
         "Data/Radiation has an unrecognised 'dimensionality' attribute "
@@ -667,7 +671,7 @@ enum radiation_table_condition {
   radiation_table_if_mean_photon_energy_pe,
 
   /*! Only with the population dissociation factor and its datasets
-      (#radiation.has_l_lw_dissociating). */
+      (#radiation.has_luminosity_LW_dissociating). */
   radiation_table_if_lw_dissociating,
 };
 
@@ -1059,21 +1063,22 @@ static const struct radiation_table_dataset radiation_table_datasets[] = {
         offsetof(struct radiation_grid_metadata, edge_policy_teff),
         radiation_table_if_teff),
     RADIATION_TABLE_DATASET("L_PE", radiation_conversion_power, 1., "erg/s",
-                            l_pe, edge_policy_l_pe, 0.,
+                            luminosity_PE, edge_policy_luminosity_PE, 0.,
                             radiation_table_if_ISRF),
     RADIATION_TABLE_DATASET("L_LW", radiation_conversion_power, 1., "erg/s",
-                            l_lw, edge_policy_l_lw, 0.,
+                            luminosity_LW, edge_policy_luminosity_LW, 0.,
                             radiation_table_if_ISRF),
     RADIATION_TABLE_DATASET("L_LW_dissociating", radiation_conversion_power, 1.,
-                            "erg/s", l_lw_dissociating, edge_policy_l_lw, 0.,
+                            "erg/s", luminosity_LW_dissociating,
+                            edge_policy_luminosity_LW, 0.,
                             radiation_table_if_lw_dissociating),
     RADIATION_TABLE_DATASET(
         "SpectralPhotonRateAtPEEdge", radiation_conversion_power_pe_edge, 1.,
-        "1/s/erg", edge_photon_rate_PE, edge_policy_l_pe,
+        "1/s/erg", edge_photon_rate_PE, edge_policy_luminosity_PE,
         RADIATION_PE_BAND_LOWER_EDGE_EV, radiation_table_if_ISRF),
     RADIATION_TABLE_DATASET(
         "SpectralPhotonRateAtLWEdge", radiation_conversion_power_lw_edge, 1.,
-        "1/s/erg", edge_photon_rate_LW, edge_policy_l_lw,
+        "1/s/erg", edge_photon_rate_LW, edge_policy_luminosity_LW,
         RADIATION_LW_BAND_LOWER_EDGE_EV, radiation_table_if_ISRF),
     RADIATION_TABLE_DATASET_RAW_ONLY(
         "MeanPhotonEnergyLW", radiation_conversion_none, "erg",
@@ -1110,19 +1115,19 @@ static float radiation_compute_lw_dissociating_factor_max(
   const float *raw_lw, *raw_diss, *int_lw, *int_diss;
   int n_rows, n_mass;
   if (rad->is_2d) {
-    raw_lw = rad->raw.l_lw_2d.data;
-    raw_diss = rad->raw.l_lw_dissociating_2d.data;
-    int_lw = rad->integrated.l_lw_2d.data;
-    int_diss = rad->integrated.l_lw_dissociating_2d.data;
-    n_rows = rad->integrated.l_lw_2d.Nx;
-    n_mass = rad->integrated.l_lw_2d.Ny;
+    raw_lw = rad->raw.luminosity_LW_2d.data;
+    raw_diss = rad->raw.luminosity_LW_dissociating_2d.data;
+    int_lw = rad->integrated.luminosity_LW_2d.data;
+    int_diss = rad->integrated.luminosity_LW_dissociating_2d.data;
+    n_rows = rad->integrated.luminosity_LW_2d.Nx;
+    n_mass = rad->integrated.luminosity_LW_2d.Ny;
   } else {
-    raw_lw = rad->raw.l_lw.data;
-    raw_diss = rad->raw.l_lw_dissociating.data;
-    int_lw = rad->integrated.l_lw.data;
-    int_diss = rad->integrated.l_lw_dissociating.data;
+    raw_lw = rad->raw.luminosity_LW.data;
+    raw_diss = rad->raw.luminosity_LW_dissociating.data;
+    int_lw = rad->integrated.luminosity_LW.data;
+    int_diss = rad->integrated.luminosity_LW_dissociating.data;
     n_rows = 1;
-    n_mass = rad->integrated.l_lw.N;
+    n_mass = rad->integrated.luminosity_LW.N;
   }
 
   for (int k = 0; k < n_rows * n_mass; k++)
@@ -1483,7 +1488,8 @@ void radiation_read_data(struct radiation *rad, struct swift_params *params,
   const char with_LW_population_dissociation_before =
       rad->with_LW_population_dissociation;
   /* On restart, the values of the dumped run, which #feedback_props keeps. */
-  const char has_l_lw_dissociating_before = rad->has_l_lw_dissociating;
+  const char has_luminosity_LW_dissociating_before =
+      rad->has_luminosity_LW_dissociating;
   const float lw_dissociating_factor_max_before =
       rad->lw_dissociating_factor_max;
 
@@ -1507,22 +1513,23 @@ void radiation_read_data(struct radiation *rad, struct swift_params *params,
 
   /* The ISRF needs L_PE, L_LW and their integrated datasets. */
   if (rad->with_ISRF) {
-    const int has_l_pe = H5Lexists(group_id, "L_PE", H5P_DEFAULT) > 0;
-    const int has_l_lw = H5Lexists(group_id, "L_LW", H5P_DEFAULT) > 0;
-    const int has_integrated_l_pe =
+    const int has_luminosity_PE = H5Lexists(group_id, "L_PE", H5P_DEFAULT) > 0;
+    const int has_luminosity_LW = H5Lexists(group_id, "L_LW", H5P_DEFAULT) > 0;
+    const int has_integrated_luminosity_PE =
         H5Lexists(group_id, "Integrated_L_PE", H5P_DEFAULT) > 0;
-    const int has_integrated_l_lw =
+    const int has_integrated_luminosity_LW =
         H5Lexists(group_id, "Integrated_L_LW", H5P_DEFAULT) > 0;
-    if (!(has_l_pe && has_l_lw && has_integrated_l_pe && has_integrated_l_lw)) {
+    if (!(has_luminosity_PE && has_luminosity_LW &&
+          has_integrated_luminosity_PE && has_integrated_luminosity_LW)) {
       error(
           "'%s': GEARFeedback:with_interstellar_radiation_field is on but this "
           "Data/Radiation group is missing%s%s%s%s. Regenerate the table "
           "with pychem's pychem_generate_hdf5_parameters on its own "
           "chimieparam file.",
-          sm->yields_table, has_l_pe ? "" : " 'L_PE'",
-          has_l_lw ? "" : " 'L_LW'",
-          has_integrated_l_pe ? "" : " 'Integrated_L_PE'",
-          has_integrated_l_lw ? "" : " 'Integrated_L_LW'");
+          sm->yields_table, has_luminosity_PE ? "" : " 'L_PE'",
+          has_luminosity_LW ? "" : " 'L_LW'",
+          has_integrated_luminosity_PE ? "" : " 'Integrated_L_PE'",
+          has_integrated_luminosity_LW ? "" : " 'Integrated_L_LW'");
     }
   }
 
@@ -1616,11 +1623,11 @@ void radiation_read_data(struct radiation *rad, struct swift_params *params,
 
   /* Optional: without it every star keeps the factor 1. */
   if (rad->with_ISRF && rad->with_LW_population_dissociation) {
-    rad->has_l_lw_dissociating =
+    rad->has_luminosity_LW_dissociating =
         (char)(H5Lexists(group_id, "L_LW_dissociating", H5P_DEFAULT) > 0 &&
                H5Lexists(group_id, "Integrated_L_LW_dissociating",
                          H5P_DEFAULT) > 0);
-    if (rad->has_l_lw_dissociating)
+    if (rad->has_luminosity_LW_dissociating)
       radiation_check_lw_dissociating_reference(group_id, sm);
     else if (engine_rank == 0)
       warning(
@@ -1658,7 +1665,7 @@ void radiation_read_data(struct radiation *rad, struct swift_params *params,
         if (!rad->has_mean_photon_energy_pe) continue;
         break;
       case radiation_table_if_lw_dissociating:
-        if (!rad->has_l_lw_dissociating) continue;
+        if (!rad->has_luminosity_LW_dissociating) continue;
         break;
     }
 
@@ -1669,18 +1676,19 @@ void radiation_read_data(struct radiation *rad, struct swift_params *params,
     radiation_build_tables(group_id, dataset, &grid, sm, us, rad);
   }
 
-  if (rad->has_l_lw_dissociating)
+  if (rad->has_luminosity_LW_dissociating)
     radiation_set_lw_dissociating_factor_max(rad, sm);
 
   if (restart &&
-      (rad->has_l_lw_dissociating != has_l_lw_dissociating_before ||
+      (rad->has_luminosity_LW_dissociating !=
+           has_luminosity_LW_dissociating_before ||
        rad->lw_dissociating_factor_max != lw_dissociating_factor_max_before))
     error(
         "'%s' changed since the restart files were written: "
         "L_LW_dissociating present %d -> %d, dissociation factor bound %.9g "
         "-> %.9g. Restart with the same table, or rerun from the ICs.",
-        sm->yields_table, (int)has_l_lw_dissociating_before,
-        (int)rad->has_l_lw_dissociating,
+        sm->yields_table, (int)has_luminosity_LW_dissociating_before,
+        (int)rad->has_luminosity_LW_dissociating,
         (double)lw_dissociating_factor_max_before,
         (double)rad->lw_dissociating_factor_max);
 

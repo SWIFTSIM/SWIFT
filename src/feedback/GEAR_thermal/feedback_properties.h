@@ -919,14 +919,14 @@ __attribute__((always_inline)) INLINE static void feedback_props_init_isrf(
     /* The tables are already read. A model without the datasets keeps the
        factor 1 for its stars. */
     const struct radiation *rad_main = &fp->stellar_model.rad;
-    if (rad_main->has_l_lw_dissociating) {
+    if (rad_main->has_luminosity_LW_dissociating) {
       packet_constants->LW_population_track = 1;
       packet_constants->LW_dissociating_factor_max =
           rad_main->lw_dissociating_factor_max;
     }
     if (fp->metallicity_max_first_stars != -1) {
       const struct radiation *rad_first = &fp->stellar_model_first_stars.rad;
-      if (rad_first->has_l_lw_dissociating) {
+      if (rad_first->has_luminosity_LW_dissociating) {
         packet_constants->LW_population_track = 1;
         packet_constants->LW_dissociating_factor_max =
             max(packet_constants->LW_dissociating_factor_max,

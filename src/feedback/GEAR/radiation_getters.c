@@ -763,10 +763,10 @@ float radiation_get_star_teff(const struct radiation *rad, float log_m,
  * @param log_m The mass in log.
  * @return PE band emission rate, internal units.
  */
-float radiation_get_luminosity_pe_from_raw(const struct radiation *rad,
+float radiation_get_luminosity_PE_from_raw(const struct radiation *rad,
                                            float log_m) {
   radiation_check_dimensionality(rad, /*expect_2d=*/0, __func__);
-  return (float)exp10(interpolate_1d(&rad->raw.l_pe, log_m));
+  return (float)exp10(interpolate_1d(&rad->raw.luminosity_PE, log_m));
 }
 
 /**
@@ -779,10 +779,10 @@ float radiation_get_luminosity_pe_from_raw(const struct radiation *rad,
  * @param log_m The mass in log.
  * @return PE band emission rate, internal units.
  */
-float radiation_get_luminosity_pe_from_raw_2d(const struct radiation *rad,
+float radiation_get_luminosity_PE_from_raw_2d(const struct radiation *rad,
                                               float log_z, float log_m) {
   radiation_check_dimensionality(rad, /*expect_2d=*/1, __func__);
-  return (float)exp10(interpolate_2d(&rad->raw.l_pe_2d, log_z, log_m));
+  return (float)exp10(interpolate_2d(&rad->raw.luminosity_PE_2d, log_z, log_m));
 }
 
 /**
@@ -797,46 +797,46 @@ float radiation_get_luminosity_pe_from_raw_2d(const struct radiation *rad,
  * table.
  * @return PE band emission rate, internal units.
  */
-float radiation_get_star_luminosity_pe(const struct radiation *rad, float log_m,
+float radiation_get_star_luminosity_PE(const struct radiation *rad, float log_m,
                                        float log_z) {
   if (rad->is_2d) {
-    return radiation_get_luminosity_pe_from_raw_2d(rad, log_z, log_m);
+    return radiation_get_luminosity_PE_from_raw_2d(rad, log_z, log_m);
   }
-  return radiation_get_luminosity_pe_from_raw(rad, log_m);
+  return radiation_get_luminosity_PE_from_raw(rad, log_m);
 }
 
 /**
  * @brief Get the non-IMF-integrated LW band emission rate at a given mass, from
- * a 1D table. See #radiation_get_luminosity_pe_from_raw.
+ * a 1D table. See #radiation_get_luminosity_PE_from_raw.
  *
  * @param rad The #radiation model.
  * @param log_m The mass in log.
  * @return Lyman-Werner band emission rate, internal units.
  */
-float radiation_get_luminosity_lw_from_raw(const struct radiation *rad,
+float radiation_get_luminosity_LW_from_raw(const struct radiation *rad,
                                            float log_m) {
   radiation_check_dimensionality(rad, /*expect_2d=*/0, __func__);
-  return (float)exp10(interpolate_1d(&rad->raw.l_lw, log_m));
+  return (float)exp10(interpolate_1d(&rad->raw.luminosity_LW, log_m));
 }
 
 /**
  * @brief Get the non-IMF-integrated LW band emission rate at a given mass and
- * metallicity, from a 2D table. See #radiation_get_luminosity_pe_from_raw_2d.
+ * metallicity, from a 2D table. See #radiation_get_luminosity_PE_from_raw_2d.
  *
  * @param rad The #radiation model.
  * @param log_z The metallicity in log10 (see #radiation_get_log_metallicity).
  * @param log_m The mass in log.
  * @return Lyman-Werner band emission rate, internal units.
  */
-float radiation_get_luminosity_lw_from_raw_2d(const struct radiation *rad,
+float radiation_get_luminosity_LW_from_raw_2d(const struct radiation *rad,
                                               float log_z, float log_m) {
   radiation_check_dimensionality(rad, /*expect_2d=*/1, __func__);
-  return (float)exp10(interpolate_2d(&rad->raw.l_lw_2d, log_z, log_m));
+  return (float)exp10(interpolate_2d(&rad->raw.luminosity_LW_2d, log_z, log_m));
 }
 
 /**
  * @brief Get a single star's LW band emission rate at a given mass. See
- * #radiation_get_star_luminosity_pe.
+ * #radiation_get_star_luminosity_PE.
  *
  * @param rad The #radiation model.
  * @param log_m The mass in log.
@@ -844,12 +844,12 @@ float radiation_get_luminosity_lw_from_raw_2d(const struct radiation *rad,
  * table.
  * @return Lyman-Werner band emission rate, internal units.
  */
-float radiation_get_star_luminosity_lw(const struct radiation *rad, float log_m,
+float radiation_get_star_luminosity_LW(const struct radiation *rad, float log_m,
                                        float log_z) {
   if (rad->is_2d) {
-    return radiation_get_luminosity_lw_from_raw_2d(rad, log_z, log_m);
+    return radiation_get_luminosity_LW_from_raw_2d(rad, log_z, log_m);
   }
-  return radiation_get_luminosity_lw_from_raw(rad, log_m);
+  return radiation_get_luminosity_LW_from_raw(rad, log_m);
 }
 
 /**
@@ -861,10 +861,11 @@ float radiation_get_star_luminosity_lw(const struct radiation *rad, float log_m,
  * @param log_m2 The upper mass in log.
  * @return PE band emission rate per Msun of stars formed, internal units.
  */
-float radiation_get_luminosity_pe_from_integral(const struct radiation *rad,
+float radiation_get_luminosity_PE_from_integral(const struct radiation *rad,
                                                 float log_m1, float log_m2) {
   radiation_check_dimensionality(rad, /*expect_2d=*/0, __func__);
-  return radiation_integral_window_1d(&rad->integrated.l_pe, log_m1, log_m2);
+  return radiation_integral_window_1d(&rad->integrated.luminosity_PE, log_m1,
+                                      log_m2);
 }
 
 /**
@@ -879,17 +880,17 @@ float radiation_get_luminosity_pe_from_integral(const struct radiation *rad,
  * @param log_m2 The upper mass in log.
  * @return PE band emission rate per Msun of stars formed, internal units.
  */
-float radiation_get_luminosity_pe_from_integral_2d(const struct radiation *rad,
+float radiation_get_luminosity_PE_from_integral_2d(const struct radiation *rad,
                                                    float log_z, float log_m1,
                                                    float log_m2) {
   radiation_check_dimensionality(rad, /*expect_2d=*/1, __func__);
-  return radiation_integral_window_2d(&rad->integrated.l_pe_2d, log_z, log_m1,
-                                      log_m2);
+  return radiation_integral_window_2d(&rad->integrated.luminosity_PE_2d, log_z,
+                                      log_m1, log_m2);
 }
 
 /**
  * @brief Get the IMF-averaged LW band emission rate per mass, from a 1D table.
- * See #radiation_get_luminosity_pe_from_integral.
+ * See #radiation_get_luminosity_PE_from_integral.
  *
  * @param rad The #radiation model.
  * @param log_m1 The lower mass in log.
@@ -897,17 +898,18 @@ float radiation_get_luminosity_pe_from_integral_2d(const struct radiation *rad,
  * @return Lyman-Werner band emission rate per Msun of stars formed,
  * internal units.
  */
-float radiation_get_luminosity_lw_from_integral(const struct radiation *rad,
+float radiation_get_luminosity_LW_from_integral(const struct radiation *rad,
                                                 float log_m1, float log_m2) {
   radiation_check_dimensionality(rad, /*expect_2d=*/0, __func__);
-  return radiation_integral_window_1d(&rad->integrated.l_lw, log_m1, log_m2);
+  return radiation_integral_window_1d(&rad->integrated.luminosity_LW, log_m1,
+                                      log_m2);
 }
 
 /**
  * @brief Get the IMF-averaged LW band emission rate per mass at a given
  * metallicity, from a 2D table.
  *
- * See #radiation_get_luminosity_pe_from_integral_2d.
+ * See #radiation_get_luminosity_PE_from_integral_2d.
  *
  * @param rad The #radiation model.
  * @param log_z The metallicity in log10 (see #radiation_get_log_metallicity).
@@ -916,28 +918,29 @@ float radiation_get_luminosity_lw_from_integral(const struct radiation *rad,
  * @return Lyman-Werner band emission rate per Msun of stars formed,
  * internal units.
  */
-float radiation_get_luminosity_lw_from_integral_2d(const struct radiation *rad,
+float radiation_get_luminosity_LW_from_integral_2d(const struct radiation *rad,
                                                    float log_z, float log_m1,
                                                    float log_m2) {
   radiation_check_dimensionality(rad, /*expect_2d=*/1, __func__);
-  return radiation_integral_window_2d(&rad->integrated.l_lw_2d, log_z, log_m1,
-                                      log_m2);
+  return radiation_integral_window_2d(&rad->integrated.luminosity_LW_2d, log_z,
+                                      log_m1, log_m2);
 }
 
 /**
  * @brief Factor of the H2 dissociation rate per unit LW energy of a source
  * over the constant RADIATION_SIGMA_H2_OVER_E_LW_CGS, from its two energies.
  *
- * @param l_dissociating The H2-dissociating LW energy (rate).
- * @param l_lw The LW energy (rate).
+ * @param luminosity_LW_dissociating The H2-dissociating LW energy (rate).
+ * @param luminosity_LW The LW energy (rate).
  * @param f_max The bound of the factor, #radiation.lw_dissociating_factor_max.
- * @return The factor in (0, f_max], 1 if @p l_lw or the ratio is not positive.
+ * @return The factor in (0, f_max], 1 if @p luminosity_LW or the ratio is not
+ * positive.
  */
-float radiation_get_LW_dissociating_factor(const double l_dissociating,
-                                           const double l_lw,
-                                           const float f_max) {
-  if (!(l_lw > 0.)) return 1.f;
-  const double f = l_dissociating / l_lw;
+float radiation_get_LW_dissociating_factor(
+    const double luminosity_LW_dissociating, const double luminosity_LW,
+    const float f_max) {
+  if (!(luminosity_LW > 0.)) return 1.f;
+  const double f = luminosity_LW_dissociating / luminosity_LW;
   if (!(f > 0.)) return 1.f;
   if (f > (double)f_max) return f_max;
   return (float)f;
@@ -946,7 +949,7 @@ float radiation_get_LW_dissociating_factor(const double l_dissociating,
 /**
  * @brief Dissociating factor of a single star at a given mass, see
  * #radiation_get_LW_dissociating_factor. Exactly 1 without
- * #radiation.has_l_lw_dissociating.
+ * #radiation.has_luminosity_LW_dissociating.
  *
  * @param rad The #radiation model.
  * @param log_m The mass in log.
@@ -955,18 +958,20 @@ float radiation_get_LW_dissociating_factor(const double l_dissociating,
  */
 float radiation_get_single_star_LW_dissociating_factor(
     const struct radiation *rad, float log_m, float log_z) {
-  if (!rad->has_l_lw_dissociating) return 1.f;
-  double log_l_lw, log_l_dissociating;
+  if (!rad->has_luminosity_LW_dissociating) return 1.f;
+  double log_luminosity_LW, log_luminosity_LW_dissociating;
   if (rad->is_2d) {
-    log_l_lw = interpolate_2d(&rad->raw.l_lw_2d, log_z, log_m);
-    log_l_dissociating =
-        interpolate_2d(&rad->raw.l_lw_dissociating_2d, log_z, log_m);
+    log_luminosity_LW =
+        interpolate_2d(&rad->raw.luminosity_LW_2d, log_z, log_m);
+    log_luminosity_LW_dissociating =
+        interpolate_2d(&rad->raw.luminosity_LW_dissociating_2d, log_z, log_m);
   } else {
-    log_l_lw = interpolate_1d(&rad->raw.l_lw, log_m);
-    log_l_dissociating = interpolate_1d(&rad->raw.l_lw_dissociating, log_m);
+    log_luminosity_LW = interpolate_1d(&rad->raw.luminosity_LW, log_m);
+    log_luminosity_LW_dissociating =
+        interpolate_1d(&rad->raw.luminosity_LW_dissociating, log_m);
   }
   return radiation_get_LW_dissociating_factor(
-      exp10(log_l_dissociating - log_l_lw), 1.,
+      exp10(log_luminosity_LW_dissociating - log_luminosity_LW), 1.,
       rad->lw_dissociating_factor_max);
 }
 
@@ -974,7 +979,7 @@ float radiation_get_single_star_LW_dissociating_factor(
  * @brief Dissociating factor of a population over the mass window
  * [m1, m2], the ratio of the windows of the two cumulative tables. See
  * #radiation_get_LW_dissociating_factor. Exactly 1 without
- * #radiation.has_l_lw_dissociating.
+ * #radiation.has_luminosity_LW_dissociating.
  *
  * @param rad The #radiation model.
  * @param log_z The metallicity in log10, used only for a 2D table.
@@ -984,36 +989,38 @@ float radiation_get_single_star_LW_dissociating_factor(
  */
 float radiation_get_population_LW_dissociating_factor(
     const struct radiation *rad, float log_z, float log_m1, float log_m2) {
-  if (!rad->has_l_lw_dissociating) return 1.f;
-  double l_lw, l_dissociating;
+  if (!rad->has_luminosity_LW_dissociating) return 1.f;
+  double luminosity_LW, luminosity_LW_dissociating;
   if (rad->is_2d) {
-    l_lw = radiation_get_luminosity_lw_from_integral_2d(rad, log_z, log_m1,
-                                                        log_m2);
+    luminosity_LW = radiation_get_luminosity_LW_from_integral_2d(
+        rad, log_z, log_m1, log_m2);
     const struct interpolation_2d *interp =
-        &rad->integrated.l_lw_dissociating_2d;
+        &rad->integrated.luminosity_LW_dissociating_2d;
     const float l_1 = interpolate_2d(
         interp, log_z, radiation_nudge_mass_edge_2d(interp, log_m1));
     const float l_2 = interpolate_2d(
         interp, log_z, radiation_nudge_mass_edge_2d(interp, log_m2));
-    l_dissociating = (double)(l_2 - l_1);
+    luminosity_LW_dissociating = (double)(l_2 - l_1);
   } else {
-    l_lw = radiation_get_luminosity_lw_from_integral(rad, log_m1, log_m2);
+    luminosity_LW =
+        radiation_get_luminosity_LW_from_integral(rad, log_m1, log_m2);
     const float l_1 =
-        interpolate_1d(&rad->integrated.l_lw_dissociating, log_m1);
+        interpolate_1d(&rad->integrated.luminosity_LW_dissociating, log_m1);
     const float l_2 =
-        interpolate_1d(&rad->integrated.l_lw_dissociating, log_m2);
-    l_dissociating = (double)(l_2 - l_1);
+        interpolate_1d(&rad->integrated.luminosity_LW_dissociating, log_m2);
+    luminosity_LW_dissociating = (double)(l_2 - l_1);
   }
-  return radiation_get_LW_dissociating_factor(l_dissociating, l_lw,
+  return radiation_get_LW_dissociating_factor(luminosity_LW_dissociating,
+                                              luminosity_LW,
                                               rad->lw_dissociating_factor_max);
 }
 
 /**
  * @brief Get the IMF-averaged PE band lower-edge spectral photon rate (scaled
- * by E_lo^2 and unit-converted like #l_pe), from a 1D table.
+ * by E_lo^2 and unit-converted like #luminosity_PE), from a 1D table.
  *
  * It uses the same difference pattern as
- * #radiation_get_luminosity_pe_from_integral, so lambda_E(PE) - 1 never mixes
+ * #radiation_get_luminosity_PE_from_integral, so lambda_E(PE) - 1 never mixes
  * a windowed numerator with a whole-population denominator.
  *
  * @param rad The #radiation model.
@@ -1033,7 +1040,7 @@ float radiation_get_edge_photon_rate_PE_from_integral(
  * @brief Get the IMF-averaged PE band lower-edge spectral photon rate, at a
  * given metallicity, from a 2D table.
  *
- * See #radiation_get_luminosity_pe_from_integral_2d.
+ * See #radiation_get_luminosity_PE_from_integral_2d.
  *
  * @param rad The #radiation model.
  * @param log_z The metallicity in log10 (see #radiation_get_log_metallicity).
@@ -1088,7 +1095,7 @@ float radiation_get_edge_photon_rate_LW_from_integral_2d(
 
 /**
  * @brief Get the IMF-averaged PE band emission rate per mass, dispatching on
- * #rad->is_2d. See #radiation_get_luminosity_pe_from_integral.
+ * #rad->is_2d. See #radiation_get_luminosity_PE_from_integral.
  *
  * @param rad The #radiation model.
  * @param log_z The metallicity in log10, used only by a 2D table.
@@ -1096,18 +1103,18 @@ float radiation_get_edge_photon_rate_LW_from_integral_2d(
  * @param log_m2 The upper mass in log.
  * @return PE band emission rate per Msun of stars formed, internal units.
  */
-float radiation_get_population_luminosity_pe(const struct radiation *rad,
+float radiation_get_population_luminosity_PE(const struct radiation *rad,
                                              float log_z, float log_m1,
                                              float log_m2) {
   if (rad->is_2d)
-    return radiation_get_luminosity_pe_from_integral_2d(rad, log_z, log_m1,
+    return radiation_get_luminosity_PE_from_integral_2d(rad, log_z, log_m1,
                                                         log_m2);
-  return radiation_get_luminosity_pe_from_integral(rad, log_m1, log_m2);
+  return radiation_get_luminosity_PE_from_integral(rad, log_m1, log_m2);
 }
 
 /**
  * @brief Get the IMF-averaged LW band emission rate per mass, dispatching on
- * #rad->is_2d. See #radiation_get_luminosity_lw_from_integral.
+ * #rad->is_2d. See #radiation_get_luminosity_LW_from_integral.
  *
  * @param rad The #radiation model.
  * @param log_z The metallicity in log10, used only by a 2D table.
@@ -1116,13 +1123,13 @@ float radiation_get_population_luminosity_pe(const struct radiation *rad,
  * @return Lyman-Werner band emission rate per Msun of stars formed, internal
  * units.
  */
-float radiation_get_population_luminosity_lw(const struct radiation *rad,
+float radiation_get_population_luminosity_LW(const struct radiation *rad,
                                              float log_z, float log_m1,
                                              float log_m2) {
   if (rad->is_2d)
-    return radiation_get_luminosity_lw_from_integral_2d(rad, log_z, log_m1,
+    return radiation_get_luminosity_LW_from_integral_2d(rad, log_z, log_m1,
                                                         log_m2);
-  return radiation_get_luminosity_lw_from_integral(rad, log_m1, log_m2);
+  return radiation_get_luminosity_LW_from_integral(rad, log_m1, log_m2);
 }
 
 /**

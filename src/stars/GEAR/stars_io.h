@@ -135,14 +135,16 @@ INLINE static void convert_spart_HII_mass(const struct engine *e,
   ret[0] = feedback_get_star_HII_mass(sp);
 }
 
-INLINE static void convert_spart_L_PE(const struct engine *e,
-                                      const struct spart *sp, double *ret) {
-  ret[0] = feedback_get_star_L_PE(sp);
+INLINE static void convert_spart_luminosity_PE(const struct engine *e,
+                                               const struct spart *sp,
+                                               double *ret) {
+  ret[0] = feedback_get_star_luminosity_PE(sp);
 }
 
-INLINE static void convert_spart_L_LW(const struct engine *e,
-                                      const struct spart *sp, double *ret) {
-  ret[0] = feedback_get_star_L_LW(sp);
+INLINE static void convert_spart_luminosity_LW(const struct engine *e,
+                                               const struct spart *sp,
+                                               double *ret) {
+  ret[0] = feedback_get_star_luminosity_LW(sp);
 }
 
 INLINE static void convert_spart_teff(const struct engine *e,
@@ -234,14 +236,14 @@ INLINE static void stars_write_particles(const struct spart *sparts,
 #ifdef GEAR_SUBGRID_RADIATION_ISRF
   list[num++] = io_make_output_field_convert_spart(
       "PELuminosities", DOUBLE, 1, UNIT_CONV_POWER, 0.f, sparts,
-      convert_spart_L_PE,
+      convert_spart_luminosity_PE,
       "Star's current non-ionizing PE-band (6-11.2 eV) luminosity, "
       "physical units. Feeds the ISRF injection term; 0 unless "
       "GEARFeedback:with_interstellar_radiation_field is on.");
 
   list[num++] = io_make_output_field_convert_spart(
       "LWLuminosities", DOUBLE, 1, UNIT_CONV_POWER, 0.f, sparts,
-      convert_spart_L_LW,
+      convert_spart_luminosity_LW,
       "Star's current Lyman-Werner-band (11.2-13.6 eV) luminosity, "
       "physical units. See #PELuminosities.");
 
