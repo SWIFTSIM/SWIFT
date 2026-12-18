@@ -229,9 +229,10 @@ static INLINE void runner_dopair_grav_mm(struct runner *r,
   const int do_j =
       cell_is_active_gravity_mm(cj, e) && (cj->nodeID == e->nodeID);
 
-  /* Do we need drifting first? */
-  if (ci->grav.ti_old_multipole < e->ti_current) cell_drift_multipole(ci, e);
-  if (cj->grav.ti_old_multipole < e->ti_current) cell_drift_multipole(cj, e);
+  /* Do we need drifting first? (Atomically as other threads may be using
+   * the same multipoles) */
+  cell_drift_multipole_if_needed(ci, e);
+  cell_drift_multipole_if_needed(cj, e);
 
   /* Interact! */
   if (do_i && do_j)
