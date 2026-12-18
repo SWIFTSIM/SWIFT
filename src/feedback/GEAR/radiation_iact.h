@@ -167,6 +167,26 @@ feedback_prepare_radiation_feedback(
   feedback_star_store_timestep(sp, dt, ti_begin);
 }
 
+#ifdef GEAR_SUBGRID_RADIATION_PRESSURE
+/**
+ * @brief Add one radiation pressure event to the lifetime diagnostics of a gas
+ * particle.
+ *
+ * @param xp The #xpart receiving the event.
+ * @param delta_p Signed momentum of the event (physical units).
+ * @param kick_velocity Magnitude of the velocity kick of the event, same frame
+ * as delta_p. A magnitude because the diagnostic is a running maximum from 0:
+ * the cumulative momentum carries the sign.
+ */
+static INLINE void radiation_pressure_record_event(struct xpart *xp,
+                                                   const float delta_p,
+                                                   const float kick_velocity) {
+  xp->feedback_data.radiation.cumulative_momentum += delta_p;
+  xp->feedback_data.radiation.max_kick_velocity =
+      max(xp->feedback_data.radiation.max_kick_velocity, kick_velocity);
+}
+#endif
+
 /**
  * @brief Radiation pressure kick of a star on a gas particle.
  *
@@ -205,12 +225,7 @@ __attribute__((always_inline)) INLINE static void radiation_pressure_apply(
           delta_p_rad * dx[i] / r * cosmo->a;
     }
 
-    /* The kick velocity is a magnitude because it is a running maximum from
-       0; the cumulative momentum carries the sign. */
-    xpj->feedback_data.radiation.cumulative_momentum += delta_p_rad;
-    xpj->feedback_data.radiation.max_kick_velocity =
-        max(xpj->feedback_data.radiation.max_kick_velocity,
-            fabsf(delta_p_rad / mj));
+    radiation_pressure_record_event(xpj, delta_p_rad, fabsf(delta_p_rad / mj));
 
     /* Required for feedback_update_part_radiation() to apply the momentum. */
     xpj->feedback_data.hit_by_radiation = 1;
