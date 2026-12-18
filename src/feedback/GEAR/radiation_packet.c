@@ -2752,41 +2752,43 @@ static void radiation_packet_split_init(struct radiation_packet_split *split) {
  * @param photons Photon number of the share per band.
  * @param share Fraction of the share in this piece.
  * @param is_last Is this the last piece?
- * @param pe (return) Energy of the piece per band.
- * @param pn (return) Photon number of the piece per band.
+ * @param piece_energy (return) Energy of the piece per band.
+ * @param piece_photons (return) Photon number of the piece per band.
  * @return Does the piece hold any light?
  */
-static int radiation_packet_split_next(struct radiation_packet_split *split,
-                                       const float energy[ISRF_OPERATOR_COUNT],
-                                       const float photons[ISRF_OPERATOR_COUNT],
-                                       const double share, const int is_last,
-                                       float pe[ISRF_OPERATOR_COUNT],
-                                       float pn[ISRF_OPERATOR_COUNT]) {
+static int radiation_packet_split_next(
+    struct radiation_packet_split *split,
+    const float energy[ISRF_OPERATOR_COUNT],
+    const float photons[ISRF_OPERATOR_COUNT], const double share,
+    const int is_last, float piece_energy[ISRF_OPERATOR_COUNT],
+    float piece_photons[ISRF_OPERATOR_COUNT]) {
   int any = 0;
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
     if (is_last) {
-      pe[b] = (float)((double)energy[b] - split->given_e[b]);
-      pn[b] = (float)((double)photons[b] - split->given_n[b]);
+      piece_energy[b] = (float)((double)energy[b] - split->given_e[b]);
+      piece_photons[b] = (float)((double)photons[b] - split->given_n[b]);
     } else {
-      pe[b] = radiation_packet_round_down((double)energy[b] * share);
-      pn[b] = radiation_packet_round_down((double)photons[b] * share);
+      piece_energy[b] = radiation_packet_round_down((double)energy[b] * share);
+      piece_photons[b] =
+          radiation_packet_round_down((double)photons[b] * share);
     }
 
-    split->given_e[b] += (double)pe[b];
-    split->given_n[b] += (double)pn[b];
-    pe[b] += split->carry_e[b];
-    pn[b] += split->carry_n[b];
+    split->given_e[b] += (double)piece_energy[b];
+    split->given_n[b] += (double)piece_photons[b];
+    piece_energy[b] += split->carry_e[b];
+    piece_photons[b] += split->carry_n[b];
     split->carry_e[b] = 0.f;
     split->carry_n[b] = 0.f;
 
-    if (!is_last && pn[b] > 0.f && pn[b] < RADIATION_PACKET_MIN_PHOTONS) {
-      split->carry_e[b] = pe[b];
-      split->carry_n[b] = pn[b];
-      pe[b] = 0.f;
-      pn[b] = 0.f;
+    if (!is_last && piece_photons[b] > 0.f &&
+        piece_photons[b] < RADIATION_PACKET_MIN_PHOTONS) {
+      split->carry_e[b] = piece_energy[b];
+      split->carry_n[b] = piece_photons[b];
+      piece_energy[b] = 0.f;
+      piece_photons[b] = 0.f;
     }
 
-    if (pe[b] != 0.f || pn[b] != 0.f) any = 1;
+    if (piece_energy[b] != 0.f || piece_photons[b] != 0.f) any = 1;
   }
   return any;
 }
@@ -2936,17 +2938,18 @@ static int radiation_packet_take_far(struct feedback_isrf_packet_slot_data *sl,
  * @brief Count one piece of a placed share, and whether it fell beyond the
  * last far cell.
  *
- * @param pe Energy of the piece in each band.
+ * @param piece_energy Energy of the piece in each band.
  * @param j Index of the arrival container of the piece.
  * @param last Last arrival time of the share.
  * @param ub End of each arrival container.
  */
 static void radiation_packet_diag_placed(
-    const float pe[ISRF_OPERATOR_COUNT], const int j, const double last,
-    const double ub[RADIATION_PACKET_PIECES]) {
+    const float piece_energy[ISRF_OPERATOR_COUNT], const int j,
+    const double last, const double ub[RADIATION_PACKET_PIECES]) {
   const int n = RADIATION_PACKET_PIECES;
   double piece = 0.;
-  for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) piece += (double)pe[b];
+  for (int b = 0; b < ISRF_OPERATOR_COUNT; b++)
+    piece += (double)piece_energy[b];
   const int again = radiation_packet_diag_again;
   radiation_packet_diag(again ? rpd_placed_again : rpd_placed_new, piece);
   if (j == n) {
@@ -2965,8 +2968,8 @@ static void radiation_packet_diag_placed(
 }
 #else
 INLINE static void radiation_packet_diag_placed(
-    const float pe[ISRF_OPERATOR_COUNT], const int j, const double last,
-    const double ub[RADIATION_PACKET_PIECES]) {}
+    const float piece_energy[ISRF_OPERATOR_COUNT], const int j,
+    const double last, const double ub[RADIATION_PACKET_PIECES]) {}
 #endif
 
 /**
@@ -3049,19 +3052,21 @@ static void radiation_packet_place(
   double placed = 0.;
   double placed_far = 0.;
   for (int j = 0; j <= last_piece; j++) {
-    float pe[ISRF_OPERATOR_COUNT];
-    float pn[ISRF_OPERATOR_COUNT];
+    float piece_energy[ISRF_OPERATOR_COUNT];
+    float piece_photons[ISRF_OPERATOR_COUNT];
     const double share = cum[j] - (j > 0 ? cum[j - 1] : 0.);
     const int any = radiation_packet_split_next(&split, energy, photons, share,
-                                                j == last_piece, pe, pn);
+                                                j == last_piece, piece_energy,
+                                                piece_photons);
 
     if (!any) continue;
     for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
-      placed += fabs((double)pe[b]);
-      if (j >= RADIATION_PACKET_BINS) placed_far += fabs((double)pe[b]);
+      placed += fabs((double)piece_energy[b]);
+      if (j >= RADIATION_PACKET_BINS)
+        placed_far += fabs((double)piece_energy[b]);
     }
 
-    radiation_packet_diag_placed(pe, j, last, ub);
+    radiation_packet_diag_placed(piece_energy, j, last, ub);
 
     const uint32_t piece_salt =
         salt ^ ((uint32_t)j * RADIATION_PACKET_HASH_MIX_2);
@@ -3070,13 +3075,13 @@ static void radiation_packet_place(
     struct radiation_packet_cell cell;
     cell.width = far_width;
     for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
-      piece.energy[b] = pe[b];
-      piece.photons[b] = pn[b];
+      piece.energy[b] = piece_energy[b];
+      piece.photons[b] = piece_photons[b];
     }
 
     if (j < RADIATION_PACKET_BINS) {
       const double stamp = fmin(last, ub[j]);
-      radiation_packet_add_to_bin(sl, j, pe, pn,
+      radiation_packet_add_to_bin(sl, j, piece_energy, piece_photons,
                                   radiation_packet_round_down(ub[j] - stamp),
                                   piece_salt, known_step);
     } else if (j < n) {
