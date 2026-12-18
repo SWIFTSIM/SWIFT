@@ -47,9 +47,9 @@ and every unit conversion cancel in the band ratio:
 
     u_PE_j / u_LW_j = (L_PE / L_LW) * exp(+(1 - sigma_PE/sigma_LW) tau_LW_j)
 
-    R_j = ln(u_PE_j / u_LW_j) - ln(L_PE / L_LW) - 0.4 * tau_LW_j,   target 0
+    R_j = ln(u_PE_j / u_LW_j) - ln(L_PE / L_LW) - 0.42667 * tau_LW_j,   target 0
 
-with sigma_PE / sigma_LW = 9.0e-22 / 1.5e-21 = 0.6 exactly (radiation.h).
+with sigma_PE / sigma_LW = 8.6e-22 / 1.5e-21 = 0.57333 (radiation.h).
 The gate is max_j |R_j| over the illuminated set.
 
 G1, the secondary gate. G2 cancels everything common to the two bands and
@@ -119,7 +119,7 @@ import numpy as np
 # Mirrors of src/feedback/GEAR/radiation.h. The reconstruction reuses the
 # code's own constants on purpose: this check gates the wiring, not the
 # physical values (see the module docstring).
-SIGMA_D_PE_CGS = 9e-22
+SIGMA_D_PE_CGS = 8.6e-22
 SIGMA_D_LW_CGS = 1.5e-21
 MU_H = 1.4
 HYDROGEN_MASS_CGS = 1.6726219e-24

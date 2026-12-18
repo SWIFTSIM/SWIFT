@@ -905,7 +905,7 @@ GeajayCooling:
   # The dust cross-sections per H nucleon set the dust attenuation exp(-sigma (D/D_sun) N_H) of the LW and PE backgrounds, with N_H the column of the H2 shielding. They do not change uv_self_shielding.
   # D is the dust-to-gas ratio of dust_to_gas_model, the one the heating uses.
   # Defaults: Kim et al. 2023, Table 3 (WD01 R_V = 3.1, per H nucleon, mu_H = 1.4). D/D_sun uses the reference dust-to-gas ratio 0.009387 (Grackle's) as Kim's Zd' = 1, which is 0.0081 by mass.
-  # The GEAR ISRF transport uses 9e-22 cm^2 for the PE band (default here: 8.6e-22 cm^2).
+  # The GEAR ISRF transport uses the same two cross sections.
   dust_cross_section_lw_cm2: 1.5e-21           # (optional) Read only with dust_background_attenuation: per_band. Dust cross-section of the LW band (11.2-13.6 eV) [cm^2] (default: 1.5e-21)
   dust_cross_section_pe_cm2: 8.6e-22           # (optional) Read only with dust_background_attenuation: per_band. Dust cross-section of the PE band (6-11.2 eV) [cm^2] (default: 8.6e-22)
 
