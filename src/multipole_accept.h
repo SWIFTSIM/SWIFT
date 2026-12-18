@@ -227,15 +227,16 @@ gravity_M2L_min_accept_distance(
     const float max_mpole_power[SELF_GRAVITY_MULTIPOLE_ORDER + 1],
     const int periodic) {
 
-  /* Order of the expansion */
-  const int p = SELF_GRAVITY_MULTIPOLE_ORDER;
+  /* Order of the expansion used in the error estimator.
+   * This must match the value used in gravity_M2L_accept() */
+  const int p = 2;
 
   float E_BA_term = 0.f;
   for (int n = 0; n <= p; ++n) {
     E_BA_term +=
         binomial(p, n) * max_mpole_power[n] * integer_powf(size, p - n);
   }
-  E_BA_term *= 4.f;
+  E_BA_term *= 8.f;
 
   /* Get the basic geometric critical angle */
   const float theta_crit = props->theta_crit;
