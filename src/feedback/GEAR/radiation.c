@@ -71,15 +71,18 @@ void radiation_set_band_edge_coefficients(struct feedback_props *fb_props,
                  : 0.f;
 
   const double edge_photon_rate_PE =
-      radiation_get_population_edge_photon_rate_PE(rad, log_z, log_m1, log_m2);
-  const double luminosity_PE =
-      radiation_get_population_luminosity_PE(rad, log_z, log_m1, log_m2);
+      radiation_get_population_band_edge_photon_rate(rad, ISRF_OPERATOR_PE,
+                                                     log_z, log_m1, log_m2);
+  const double luminosity_PE = radiation_get_population_band_luminosity(
+      rad, ISRF_OPERATOR_PE, log_z, log_m1, log_m2);
   const double edge_photon_rate_LW =
-      radiation_get_population_edge_photon_rate_LW(rad, log_z, log_m1, log_m2);
-  const double luminosity_LW =
-      radiation_get_population_luminosity_LW(rad, log_z, log_m1, log_m2);
+      radiation_get_population_band_edge_photon_rate(rad, ISRF_OPERATOR_LW,
+                                                     log_z, log_m1, log_m2);
+  const double luminosity_LW = radiation_get_population_band_luminosity(
+      rad, ISRF_OPERATOR_LW, log_z, log_m1, log_m2);
   const double mean_photon_energy_LW_cgs =
-      radiation_get_population_mean_photon_energy_LW(rad, log_z, log_m2);
+      radiation_get_population_mean_photon_energy(rad, ISRF_OPERATOR_LW, log_z,
+                                                  log_m2);
 
   /* Denominator guard: an IMF entirely below the table's mass floor gives
    * L_PE = L_LW = 0. Exact comparison, so a legitimately zero numerator is
@@ -204,8 +207,8 @@ void radiation_set_LW_photon_energy_cgs(const struct radiation *rad,
 
   /* Mean over the IMF from mass_min up to mass_max. */
   const float log_m = log10f(sm->imf.mass_max);
-  const double E_LW_cgs = radiation_get_population_mean_photon_energy_LW(
-      rad,
+  const double E_LW_cgs = radiation_get_population_mean_photon_energy(
+      rad, ISRF_OPERATOR_LW,
       radiation_get_log_metallicity(
           RADIATION_LW_PHOTON_ENERGY_REFERENCE_METALLICITY),
       log_m);

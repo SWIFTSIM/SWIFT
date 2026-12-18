@@ -1356,10 +1356,12 @@ static void stellar_evolution_compute_radiation_individual_star(
     if (sm->rad.with_ISRF) {
       radiation_set_star_band_luminosity(
           sp, ISRF_MOMENT_PE,
-          radiation_get_star_luminosity_PE(&sm->rad, log_m, log_z));
+          radiation_get_star_band_luminosity(&sm->rad, ISRF_OPERATOR_PE, log_m,
+                                             log_z));
       radiation_set_star_band_luminosity(
           sp, ISRF_MOMENT_LW,
-          radiation_get_star_luminosity_LW(&sm->rad, log_m, log_z));
+          radiation_get_star_band_luminosity(&sm->rad, ISRF_OPERATOR_LW, log_m,
+                                             log_z));
       radiation_set_star_LW_dissociating_factor(
           sp, radiation_get_single_star_LW_dissociating_factor(&sm->rad, log_m,
                                                                log_z));
@@ -1374,10 +1376,12 @@ static void stellar_evolution_compute_radiation_individual_star(
       if (sm->rad.has_mean_photon_energy_PE) {
         radiation_set_star_packet_photon_fraction(
             sp, ISRF_OPERATOR_PE,
-            radiation_get_star_mean_photon_energy_PE(&sm->rad, log_m, log_z));
+            radiation_get_star_mean_photon_energy(&sm->rad, ISRF_OPERATOR_PE,
+                                                  log_m, log_z));
         radiation_set_star_packet_photon_fraction(
             sp, ISRF_OPERATOR_LW,
-            radiation_get_star_mean_photon_energy_LW(&sm->rad, log_m, log_z));
+            radiation_get_star_mean_photon_energy(&sm->rad, ISRF_OPERATOR_LW,
+                                                  log_m, log_z));
       }
     }
 
@@ -1596,19 +1600,15 @@ static void stellar_evolution_compute_radiation_spart(
        when with_ISRF is on. Bounded by m_sup_capped like dot_N_ion above: a
        star past its main-sequence lifetime emits nothing. */
     if (sm->rad.with_ISRF) {
-      float luminosity_PE_per_msun, luminosity_LW_per_msun;
       const float log_z = radiation_get_log_metallicity(metallicity);
-      if (sm->rad.is_2d) {
-        luminosity_PE_per_msun = radiation_get_luminosity_PE_from_integral_2d(
-            &sm->rad, log_z, log10f(m_min), log10f(m_sup_capped));
-        luminosity_LW_per_msun = radiation_get_luminosity_LW_from_integral_2d(
-            &sm->rad, log_z, log10f(m_min), log10f(m_sup_capped));
-      } else {
-        luminosity_PE_per_msun = radiation_get_luminosity_PE_from_integral(
-            &sm->rad, log10f(m_min), log10f(m_sup_capped));
-        luminosity_LW_per_msun = radiation_get_luminosity_LW_from_integral(
-            &sm->rad, log10f(m_min), log10f(m_sup_capped));
-      }
+      const float luminosity_PE_per_msun =
+          radiation_get_population_band_luminosity(&sm->rad, ISRF_OPERATOR_PE,
+                                                   log_z, log10f(m_min),
+                                                   log10f(m_sup_capped));
+      const float luminosity_LW_per_msun =
+          radiation_get_population_band_luminosity(&sm->rad, ISRF_OPERATOR_LW,
+                                                   log_z, log10f(m_min),
+                                                   log10f(m_sup_capped));
       /* Convert per-Msun-of-stars-formed to total, exactly like L_bol/
          dot_N_ion above: FATAL if omitted (a missing *m_init factor is
          1e2-1e4x too large across GEAR's stated production mass range and
@@ -1634,15 +1634,12 @@ static void stellar_evolution_compute_radiation_spart(
         const float log_m_cap = log10f(m_sup_capped);
         radiation_set_star_packet_photon_fraction(
             sp, ISRF_OPERATOR_PE,
-            radiation_get_population_mean_photon_energy_PE(&sm->rad, log_z,
-                                                           log_m_cap));
+            radiation_get_population_mean_photon_energy(
+                &sm->rad, ISRF_OPERATOR_PE, log_z, log_m_cap));
         radiation_set_star_packet_photon_fraction(
             sp, ISRF_OPERATOR_LW,
-            sm->rad.is_2d
-                ? radiation_get_mean_photon_energy_LW_from_integral_2d(
-                      &sm->rad, log_z, log_m_cap)
-                : radiation_get_mean_photon_energy_LW_from_integral(&sm->rad,
-                                                                    log_m_cap));
+            radiation_get_population_mean_photon_energy(
+                &sm->rad, ISRF_OPERATOR_LW, log_z, log_m_cap));
       }
     }
 
