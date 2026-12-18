@@ -184,7 +184,8 @@ __attribute__((always_inline)) INLINE static float black_hole_warp_radius(
   } else if (bp->accretion_mode == BH_slim_disc) {
 
     /* Eqn. 22 from Lubow et al. (2002) with H/R=1/gamma_SD (slim disk) */
-    const float base = 15.36f * fabsf(bp->spin) * props->gamma_SD;
+    const float base =
+        15.36f * fabsf(bp->spin) * props->gamma_SD * props->gamma_SD;
     Rw = R_G * powf(base, 0.4f);
   } else if (bp->accretion_mode == BH_thin_disc) {
 
@@ -400,8 +401,8 @@ black_hole_warp_angular_momentum(struct bpart *bp,
 
     /* Gather factors for the final result  */
     const double r_warp = black_hole_warp_radius(bp, constants, props);
-    Jw = 2. * bp->accretion_rate * omega_0 / (2. * props->alpha_acc * v_0) *
-         r_warp * r_warp;
+    Jw = bp->accretion_rate * omega_0 / (2. * props->alpha_acc * v_0) * r_warp *
+         r_warp;
   } else {
 
     /* Start branching depending on which region of the thin disk we wish to
@@ -501,7 +502,7 @@ __attribute__((always_inline)) INLINE static float eps_slim_disc(float a,
      our notation. */
 
   return (constant_rad_efficiency / mdot) *
-         (0.985f / (B + mdot) + 0.015f / (C + mdot)) * A;
+         (0.985f / (B + 1.f / mdot) + 0.015f / (C + 1.f / mdot)) * A;
 }
 
 /**
@@ -785,7 +786,7 @@ black_hole_radiative_efficiency(struct bpart *bp,
 
       /* Assign Mahadevan 1997 efficiency to the thick disk. We implement these
          using Eqns. (29) and (30) from Griffin et al. (2019). */
-      if (bp->eddington_fraction < props->mdot_crit_ADAF) {
+      if (bp->eddington_fraction < props->edd_crit_thick) {
         rad_eff = 4.8f * eps_TD / black_hole_isco_radius(bp->spin) *
                   (1.f - props->beta_acc) * props->delta_ADAF;
       } else {
@@ -1462,14 +1463,14 @@ black_hole_merger_spin_evolve(struct bpart *bpi, const struct bpart *bpj,
   /* Final spin vector, constructed from the two spins and the auxilliary l
      vector. */
   const float spin_vector[3] = {
-      (spin_vec1[0] +
-       spin_vec2[0] * mass_ratio * mass_ratio * l_vector[0] * mass_ratio) /
+      (spin_vec1[0] + spin_vec2[0] * mass_ratio * mass_ratio +
+       l_vector[0] * mass_ratio) /
           ((1.f + mass_ratio) * (1.f + mass_ratio)),
-      (spin_vec1[1] +
-       spin_vec2[1] * mass_ratio * mass_ratio * l_vector[1] * mass_ratio) /
+      (spin_vec1[1] + spin_vec2[1] * mass_ratio * mass_ratio +
+       l_vector[1] * mass_ratio) /
           ((1.f + mass_ratio) * (1.f + mass_ratio)),
-      (spin_vec1[2] +
-       spin_vec2[2] * mass_ratio * mass_ratio * l_vector[2] * mass_ratio) /
+      (spin_vec1[2] + spin_vec2[2] * mass_ratio * mass_ratio +
+       l_vector[2] * mass_ratio) /
           ((1.f + mass_ratio) * (1.f + mass_ratio))};
 
 #ifdef SWIFT_DEBUG_CHECKS
