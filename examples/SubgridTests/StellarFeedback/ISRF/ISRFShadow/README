@@ -19,7 +19,7 @@ leaves, and no image of the star feeds the shadow. The gas has an internal
 energy of 0.1 (km/s)^2 per unit mass, low enough that the gas at the faces does
 not expand into the region that the check reads during the run. Swift removes
 each particle that leaves, and the light that the particle holds goes with it.
-With `--enable-isrf-debugging-checks` the snapshots carry the ledger of that
+With `--enable-isrf-debugging-checks` the snapshots carry the budget of that
 light, in the `SubgridScheme` header group.
 
 `params.yml` fixes the time step at 1.875e-5 (internal units). Cooling is off

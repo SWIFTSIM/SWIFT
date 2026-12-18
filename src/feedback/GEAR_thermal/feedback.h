@@ -82,7 +82,7 @@ void feedback_prepare_feedback(struct spart *restrict sp,
 
 /**
  * @brief Writes the current model of feedback to the file. With
- * SWIFT_DEBUG_CHECKS_ISRF, also the packet ledgers of the gas, the stars and
+ * SWIFT_DEBUG_CHECKS_ISRF, also the packet budgets of the gas, the stars and
  * the sinks that left the box and of the gas swallowed by black holes, summed
  * over the ranks, PE then LW, in snapshot units.
  *
@@ -117,7 +117,7 @@ INLINE static void feedback_write_flavour(struct feedback_props *feedback,
   radiation_packet_box_total(&x);
   double *v = (double *)&x;
   for (size_t k = 0; k < sizeof(x) / sizeof(double); k++) v[k] *= f;
-  const struct feedback_isrf_packet_star_ledger_data *st = &x.stars_left_box;
+  const struct feedback_isrf_packet_star_budget_data *st = &x.stars_left_box;
   io_write_attribute(h_grp, "PacketStarsLeftBoxEmittedEnergies", DOUBLE,
                      st->emitted_energy, ISRF_OPERATOR_COUNT);
   io_write_attribute(h_grp, "PacketStarsLeftBoxEmittedPhotonNumbers", DOUBLE,
@@ -372,7 +372,7 @@ feedback_radiation_transport_end_of_run(const struct engine *e) {
 }
 
 /**
- * @brief Sums the ledger of the gas that left the box over the ranks before a
+ * @brief Sums the budget of the gas that left the box over the ranks before a
  * snapshot. Collective.
  *
  * @param e The #engine.

@@ -1126,8 +1126,9 @@ double feedback_get_star_HII_issue_until_age(const double issued_age,
  * interval one scheduled pass is expected to cover.
  *
  * Used to bound the elapsed interval the photon budget is integrated over
- * (#HII_DT_BACK_MAX_INTERVALS), a backstop for a star pinned below its own
- * cadence. The issued age already stops gas-free passes from banking photons.
+ * (#RADIATION_HII_BUDGET_LOOKBACK_MAX_INTERVALS), a backstop for a star pinned
+ * below its own cadence. The issued age already stops gas-free passes from
+ * banking photons.
  *
  * @param feedback_props The #feedback_props.
  * @param dt_enrichment This star's current enrichment timestep, the stand-in
@@ -1232,7 +1233,8 @@ double feedback_carry_star_HII_unspent_photons(
 
 /**
  * @brief Ceiling on the interval the photon budget of one star pass is
- * integrated over: #HII_DT_BACK_MAX_INTERVALS nominal cadences.
+ * integrated over: #RADIATION_HII_BUDGET_LOOKBACK_MAX_INTERVALS nominal
+ * cadences.
  *
  * @param feedback_props The #feedback_props.
  * @param dt_enrichment This star's current enrichment timestep.
@@ -1240,7 +1242,7 @@ double feedback_carry_star_HII_unspent_photons(
  */
 double feedback_get_star_HII_budget_interval_ceiling(
     const struct feedback_props *feedback_props, const double dt_enrichment) {
-  return HII_DT_BACK_MAX_INTERVALS *
+  return RADIATION_HII_BUDGET_LOOKBACK_MAX_INTERVALS *
          feedback_get_star_HII_nominal_interval(feedback_props, dt_enrichment);
 }
 
@@ -1502,7 +1504,7 @@ void feedback_book_removed_gas_to_sink(const struct part *p, struct sink *s) {
 }
 
 /**
- * @brief A sink swallows another: the survivor takes the feedback ledger of
+ * @brief A sink swallows another: the survivor takes the feedback budget of
  * the swallowed sink.
  *
  * @param si The surviving #sink.

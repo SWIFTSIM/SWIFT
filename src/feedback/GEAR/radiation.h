@@ -63,7 +63,7 @@
 /*! Ceiling, in rebuild cadences, on the interval the per-pass photon budget
     is integrated over. Photons emitted while the star's cell held no gas
     escaped and must not be handed to the next pass. */
-#define HII_DT_BACK_MAX_INTERVALS 2.0
+#define RADIATION_HII_BUDGET_LOOKBACK_MAX_INTERVALS 2.0
 
 /*! Floor applied to a Data/Radiation CGS value before log10(). It matches
     pychem's `_LOG_FLOOR` bit for bit, so a native-zero entry means the same in

@@ -641,7 +641,7 @@ __attribute__((always_inline)) INLINE static void
 feedback_radiation_transport_end_of_run(const struct engine *e) {}
 
 /**
- * @brief No-op: this model has no radiation transport ledger to reduce.
+ * @brief No-op: this model has no radiation transport budget to reduce.
  *
  * @param e The #engine.
  */
