@@ -127,13 +127,16 @@ The right-hand side is integrated with the trapezoid rule over the snapshot
 times, using each snapshot's own ``k_diss,0`` and ``f_shield``. Each particle
 gets its own window. It opens at the first snapshot at which the LW field has
 reached that particle (the field starts at zero and propagates out from the
-star, so arrival times differ by several snapshots across the box). In the
-optically thin configuration it closes at the last snapshot at which ``x_H2``
-is still ``--floor-margin`` (default 100) times above the lowest value the
-particle reaches in the run: at that point the residual formation rate that
-eventually balances destruction is below 1 percent of it, so Eq. (7) holds
-to better than the pass bar. In the shielded configuration ``x_H2`` drops by
-about a percent over the run and the window closes at the last snapshot.
+star, so arrival times differ by several snapshots across the box). For a
+particle whose ``x_H2`` falls by more than ``--floor-margin`` (default 100)
+from the start of its window, it closes at the last snapshot at which
+``x_H2`` is still that factor above the lowest value the particle reaches: at
+that point the residual formation rate that eventually balances destruction
+is below 1 percent of it, so Eq. (7) holds to better than the pass bar. This
+is every particle of the optically thin configuration. In the shielded
+configuration ``x_H2`` drops by about a percent over the run and the window
+closes at the last snapshot, except next to the star, where the gas can lose
+its shielding and fall to the balance.
 
 Pass bars
 ---------
@@ -623,9 +626,9 @@ def parse_options() -> argparse.Namespace:
         "--floor-margin",
         type=float,
         default=100.0,
-        help="Thin configuration: close each particle's window while x_H2 is "
-        "still this many times above the lowest value it reaches "
-        "(default: %(default)s)",
+        help="Close the window of a particle that falls by more than this "
+        "factor while its x_H2 is still this many times above the lowest "
+        "value it reaches (default: %(default)s)",
     )
     parser.add_argument(
         "--n-shells",
@@ -945,8 +948,9 @@ def particle_windows(
     arrival_fraction : float
         Fraction of the particle's own peak rate that counts as field arrival.
     floor_margin : float
-        Factor above the particle's lowest x_H2 at which the window closes;
-        0 keeps the window open to the last snapshot.
+        Factor above the particle's lowest x_H2 at which the window closes,
+        for a particle that falls by more than this factor from the window
+        start; any other particle keeps its window open to the last snapshot.
 
     Returns
     -------
@@ -964,7 +968,10 @@ def particle_windows(
     start = np.argmax(arrived, axis=0)
 
     lowest = x_H2.min(axis=0)
-    above_floor = x_H2 > floor_margin * lowest[np.newaxis, :]
+    start_value = x_H2[start, np.arange(x_H2.shape[1])]
+    # Gas that never falls this far stays well above the formation balance.
+    falls_to_floor = start_value > floor_margin * lowest
+    above_floor = (x_H2 > floor_margin * lowest[np.newaxis, :]) | ~falls_to_floor
     after_start = np.arange(n_snapshots)[:, np.newaxis] >= start[np.newaxis, :]
     usable = above_floor & after_start
     last_usable = n_snapshots - 1 - np.argmax(usable[::-1], axis=0)
@@ -1245,9 +1252,8 @@ def main() -> int:
     n_particles = history["x_H2"].shape[1]
     columns = np.arange(n_particles)
 
-    floor_margin = options.floor_margin if options.config == "thin" else 0.0
     start, end, reached = particle_windows(
-        history, options.field_arrival_fraction, floor_margin
+        history, options.field_arrival_fraction, options.floor_margin
     )
 
     # Grackle receives the rate clamped at zero.
