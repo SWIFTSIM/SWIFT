@@ -1036,7 +1036,8 @@ static struct radiation_hii_coverage_stats radiation_hii_coverage;
 static struct radiation_hii_coverage_stats radiation_hii_coverage_last_report;
 
 /**
- * @brief Sum the HII coverage stops of all the ranks. Collective.
+ * @brief Sum the HII coverage stops, and in debugging builds the HII tag
+ * releases, of all the ranks. Collective.
  */
 void feedback_radiation_hii_coverage_reduce(void) {
 #ifdef WITH_MPI
@@ -1087,8 +1088,8 @@ void runner_hii_check_pass_step(const struct engine *e) {
 #endif
 
 /**
- * @brief Print the HII coverage stops of the run when a step added some.
- * Rank 0 only.
+ * @brief Print the HII coverage stops, and in debugging builds the HII tag
+ * releases, of the run when a step added some. Rank 0 only.
  */
 void feedback_radiation_hii_coverage_report(void) {
 

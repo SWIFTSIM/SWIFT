@@ -651,9 +651,10 @@ radiation_get_photoionization_rate_coefficient_from_flux_HI(
 /*! Tag releases of this rank, the same summed over the ranks at the end of
     each step, and that sum at the last report. Doubles, so that the ranks sum
     them in one reduction. Cumulative since the run or its last restart. */
-static double radiation_tag_release_local[radiation_tag_release_count];
-static double radiation_tag_release_total[radiation_tag_release_count];
-static double radiation_tag_release_last_report[radiation_tag_release_count];
+static double radiation_tag_release_local[radiation_tag_release_cause_count];
+static double radiation_tag_release_total[radiation_tag_release_cause_count];
+static double
+    radiation_tag_release_last_report[radiation_tag_release_cause_count];
 
 /**
  * @brief Count one release of a photoionized tag. Thread-safe.
@@ -665,7 +666,7 @@ void radiation_count_tag_release(enum radiation_tag_release_cause cause) {
 }
 
 /**
- * @brief Tag releases of this rank since the start of the run.
+ * @brief Tag releases of this rank since the run or its last restart.
  *
  * @param cause Why the tags were released.
  * @return The number of releases of that cause.
@@ -680,7 +681,7 @@ double radiation_get_tag_release_count(enum radiation_tag_release_cause cause) {
 void radiation_tag_release_reduce(void) {
 #ifdef WITH_MPI
   if (MPI_Allreduce(radiation_tag_release_local, radiation_tag_release_total,
-                    radiation_tag_release_count, MPI_DOUBLE, MPI_SUM,
+                    radiation_tag_release_cause_count, MPI_DOUBLE, MPI_SUM,
                     MPI_COMM_WORLD) != MPI_SUCCESS)
     error("Failed to aggregate the HII tag releases.");
 #else
@@ -695,26 +696,16 @@ void radiation_tag_release_reduce(void) {
  */
 void radiation_tag_release_report(void) {
 
-  double total = 0., total_last_report = 0.;
-  for (int i = 0; i < radiation_tag_release_count; i++) {
-    total += radiation_tag_release_total[i];
-    total_last_report += radiation_tag_release_last_report[i];
-  }
-  if (total == total_last_report) return;
+  static const char *const cause_names[radiation_tag_release_cause_count] = {
+      "heated", "expired while held", "expired rate-coupled"};
 
-  const double *n = radiation_tag_release_total;
-  const double *n_last = radiation_tag_release_last_report;
-  message(
-      "HII tag releases: %.0f (+%.0f), of which heated %.0f (+%.0f), "
-      "expired while held %.0f (+%.0f), expired rate-coupled %.0f (+%.0f).",
-      total, total - total_last_report, n[radiation_tag_release_heated],
-      n[radiation_tag_release_heated] - n_last[radiation_tag_release_heated],
-      n[radiation_tag_release_expired_held],
-      n[radiation_tag_release_expired_held] -
-          n_last[radiation_tag_release_expired_held],
-      n[radiation_tag_release_expired_rate_coupled],
-      n[radiation_tag_release_expired_rate_coupled] -
-          n_last[radiation_tag_release_expired_rate_coupled]);
+  for (int i = 0; i < radiation_tag_release_cause_count; i++) {
+    const double added =
+        radiation_tag_release_total[i] - radiation_tag_release_last_report[i];
+    if (added > 0.)
+      message("HII tag releases, %s: %.0f cumulative (+%.0f this step).",
+              cause_names[i], radiation_tag_release_total[i], added);
+  }
   memcpy(radiation_tag_release_last_report, radiation_tag_release_total,
          sizeof(radiation_tag_release_last_report));
 }

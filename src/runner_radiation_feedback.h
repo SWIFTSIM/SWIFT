@@ -494,7 +494,8 @@ double runner_hii_carry_at_coverage_stop(
 #endif
 
 /**
- * @brief Sum the HII coverage stops of all the ranks for the step report.
+ * @brief Sum the HII coverage stops, and in debugging builds the HII tag
+ * releases, of all the ranks for the step report.
  * Collective: called on every rank from engine_collect_end_of_step().
  *
  * A no-op when the HII loop is not compiled.
@@ -507,7 +508,8 @@ feedback_radiation_hii_coverage_reduce(void) {}
 #endif
 
 /**
- * @brief Print the HII coverage stops of the run when a step added some.
+ * @brief Print the HII coverage stops, and in debugging builds the HII tag
+ * releases, of the run when a step added some.
  * Called on rank 0 only, after the step line, from engine_step().
  *
  * A no-op when the HII loop is not compiled.

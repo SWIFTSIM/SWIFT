@@ -408,7 +408,7 @@ enum radiation_tag_release_cause {
       rates. */
   radiation_tag_release_expired_rate_coupled,
 
-  radiation_tag_release_count
+  radiation_tag_release_cause_count
 };
 
 #if defined(GEAR_SUBGRID_RADIATION_HII) && defined(SWIFT_DEBUG_CHECKS)
