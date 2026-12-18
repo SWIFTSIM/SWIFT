@@ -364,15 +364,17 @@ void radiation_read_grid_metadata(hid_t group_id,
         "mean_excess_energy");
 
     /* Teff is optional: older tables carry neither dataset nor attributes. */
-    grid->edge_policy_teff = boundary_condition_error;
+    grid->edge_policy_effective_temperature = boundary_condition_error;
     if (H5Lexists(group_id, "Teff", H5P_DEFAULT) > 0) {
-      char teff_below[16], teff_above[16];
+      char effective_temperature_below[16], effective_temperature_above[16];
       radiation_read_string_attribute(group_id, "edge_policy_teff_below",
-                                      teff_below, sizeof(teff_below));
+                                      effective_temperature_below,
+                                      sizeof(effective_temperature_below));
       radiation_read_string_attribute(group_id, "edge_policy_teff_above",
-                                      teff_above, sizeof(teff_above));
-      grid->edge_policy_teff =
-          radiation_parse_edge_policy(teff_below, teff_above, "teff");
+                                      effective_temperature_above,
+                                      sizeof(effective_temperature_above));
+      grid->edge_policy_effective_temperature = radiation_parse_edge_policy(
+          effective_temperature_below, effective_temperature_above, "teff");
     }
 
     /* L_PE/L_LW are optional, see #with_ISRF: guard on the dataset so an old
@@ -407,7 +409,7 @@ void radiation_read_grid_metadata(hid_t group_id,
     grid->edge_policy_luminosity = boundary_condition_error;
     grid->edge_policy_q_h = boundary_condition_error;
     grid->edge_policy_dot_e_excess = boundary_condition_error;
-    grid->edge_policy_teff = boundary_condition_error;
+    grid->edge_policy_effective_temperature = boundary_condition_error;
     grid->edge_policy_luminosity_PE = boundary_condition_error;
     grid->edge_policy_luminosity_LW = boundary_condition_error;
   } else {
@@ -660,8 +662,9 @@ enum radiation_table_condition {
   /*! Every table. */
   radiation_table_always,
 
-  /*! Only if the group carries a Teff dataset (#radiation.has_teff). */
-  radiation_table_if_teff,
+  /*! Only if the group carries a Teff dataset
+     (#radiation.has_effective_temperature). */
+  radiation_table_if_effective_temperature,
 
   /*! Only with the ISRF (#radiation.with_ISRF). */
   radiation_table_if_ISRF,
@@ -1059,9 +1062,11 @@ static const struct radiation_table_dataset radiation_table_datasets[] = {
                             dot_E_excess, edge_policy_dot_e_excess, 0.,
                             radiation_table_always),
     RADIATION_TABLE_DATASET_RAW_ONLY(
-        "Teff", radiation_conversion_temperature, "K", raw.teff,
-        offsetof(struct radiation_grid_metadata, edge_policy_teff),
-        radiation_table_if_teff),
+        "Teff", radiation_conversion_temperature, "K",
+        raw.effective_temperature,
+        offsetof(struct radiation_grid_metadata,
+                 edge_policy_effective_temperature),
+        radiation_table_if_effective_temperature),
     RADIATION_TABLE_DATASET("L_PE", radiation_conversion_power, 1., "erg/s",
                             luminosity_PE, edge_policy_luminosity_PE, 0.,
                             radiation_table_if_ISRF),
@@ -1619,7 +1624,8 @@ void radiation_read_data(struct radiation *rad, struct swift_params *params,
   }
 
   /* Optional: without Teff every star reports 0. */
-  rad->has_teff = (char)(H5Lexists(group_id, "Teff", H5P_DEFAULT) > 0);
+  rad->has_effective_temperature =
+      (char)(H5Lexists(group_id, "Teff", H5P_DEFAULT) > 0);
 
   /* Optional: without it every star keeps the factor 1. */
   if (rad->with_ISRF && rad->with_LW_population_dissociation) {
@@ -1655,8 +1661,8 @@ void radiation_read_data(struct radiation *rad, struct swift_params *params,
     switch (dataset->condition) {
       case radiation_table_always:
         break;
-      case radiation_table_if_teff:
-        if (!rad->has_teff) continue;
+      case radiation_table_if_effective_temperature:
+        if (!rad->has_effective_temperature) continue;
         break;
       case radiation_table_if_ISRF:
         if (!rad->with_ISRF) continue;

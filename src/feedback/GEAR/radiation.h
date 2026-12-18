@@ -218,7 +218,7 @@ struct radiation_grid_metadata {
   enum interpolate_boundary_condition edge_policy_dot_e_excess;
 
   /*! Mass-axis boundary condition for "Teff" (2D only, if present). */
-  enum interpolate_boundary_condition edge_policy_teff;
+  enum interpolate_boundary_condition edge_policy_effective_temperature;
 
   /*! Mass-axis boundary condition for "L_PE" (2D only, if present). It has its
       own attribute pair, separate from #edge_policy_luminosity. */
@@ -794,12 +794,13 @@ void radiation_zero_spart_output(struct spart *sp);
  * @brief Set the photospheric effective temperature of a star (diagnostic).
  *
  * @param sp The #spart.
- * @param teff The temperature (internal units).
+ * @param effective_temperature The temperature (internal units).
  */
-__attribute__((always_inline)) INLINE static void radiation_set_star_teff(
-    struct spart *sp, const float teff) {
+__attribute__((always_inline)) INLINE static void
+radiation_set_star_effective_temperature(struct spart *sp,
+                                         const float effective_temperature) {
 #ifdef GEAR_SUBGRID_RADIATION
-  sp->feedback_data.radiation.teff = teff;
+  sp->feedback_data.radiation.effective_temperature = effective_temperature;
 #endif
 }
 
@@ -867,11 +868,12 @@ double radiation_get_star_ionization_rate(const struct radiation *rad,
 double radiation_get_star_mean_excess_photon_energy_HI(
     const struct radiation *rad, float log_m, float log_z, float star_age_myr);
 
-float radiation_get_teff_from_raw(const struct radiation *rad, float log_m);
-float radiation_get_teff_from_raw_2d(const struct radiation *rad, float log_z,
-                                     float log_m);
-float radiation_get_star_teff(const struct radiation *rad, float log_m,
-                              float log_z);
+float radiation_get_effective_temperature_from_raw(const struct radiation *rad,
+                                                   float log_m);
+float radiation_get_effective_temperature_from_raw_2d(
+    const struct radiation *rad, float log_z, float log_m);
+float radiation_get_star_effective_temperature(const struct radiation *rad,
+                                               float log_m, float log_z);
 
 float radiation_get_luminosity_PE_from_raw(const struct radiation *rad,
                                            float log_m);

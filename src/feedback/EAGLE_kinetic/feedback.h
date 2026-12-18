@@ -186,7 +186,7 @@ __attribute__((always_inline)) INLINE static float feedback_get_part_u_LW(
  * @param p The #part to query.
  */
 __attribute__((always_inline)) INLINE static float
-feedback_get_part_u_LW_PHOTON(const struct part *p) {
+feedback_get_part_u_LW_photon(const struct part *p) {
   return 0.f;
 }
 
@@ -230,8 +230,8 @@ feedback_get_star_luminosity_LW(const struct spart *sp) {
  *
  * @param sp The #spart to query.
  */
-__attribute__((always_inline)) INLINE static float feedback_get_star_teff(
-    const struct spart *sp) {
+__attribute__((always_inline)) INLINE static float
+feedback_get_star_effective_temperature(const struct spart *sp) {
   return 0.f;
 }
 

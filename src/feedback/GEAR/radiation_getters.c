@@ -715,9 +715,10 @@ double radiation_get_population_mean_photon_energy_pe(
  * @param log_m The mass in log.
  * @return Effective temperature, internal units.
  */
-float radiation_get_teff_from_raw(const struct radiation *rad, float log_m) {
+float radiation_get_effective_temperature_from_raw(const struct radiation *rad,
+                                                   float log_m) {
   radiation_check_dimensionality(rad, /*expect_2d=*/0, __func__);
-  return (float)exp10(interpolate_1d(&rad->raw.teff, log_m));
+  return (float)exp10(interpolate_1d(&rad->raw.effective_temperature, log_m));
 }
 
 /**
@@ -729,17 +730,19 @@ float radiation_get_teff_from_raw(const struct radiation *rad, float log_m) {
  * @param log_m The mass in log.
  * @return Effective temperature, internal units.
  */
-float radiation_get_teff_from_raw_2d(const struct radiation *rad, float log_z,
-                                     float log_m) {
+float radiation_get_effective_temperature_from_raw_2d(
+    const struct radiation *rad, float log_z, float log_m) {
   radiation_check_dimensionality(rad, /*expect_2d=*/1, __func__);
-  return (float)exp10(interpolate_2d(&rad->raw.teff_2d, log_z, log_m));
+  return (float)exp10(
+      interpolate_2d(&rad->raw.effective_temperature_2d, log_z, log_m));
 }
 
 /**
  * @brief Get a single star's effective temperature at a given mass, dispatching
  * on #rad->is_2d. Not capped by the main-sequence lifetime.
  *
- * Valid only when #radiation.has_teff is set; callers must check.
+ * Valid only when #radiation.has_effective_temperature is set; callers must
+ * check.
  *
  * @param rad The #radiation model.
  * @param log_m The mass in log.
@@ -747,12 +750,12 @@ float radiation_get_teff_from_raw_2d(const struct radiation *rad, float log_z,
  * used only if #rad holds a 2D table.
  * @return Effective temperature, internal units.
  */
-float radiation_get_star_teff(const struct radiation *rad, float log_m,
-                              float log_z) {
+float radiation_get_star_effective_temperature(const struct radiation *rad,
+                                               float log_m, float log_z) {
   if (rad->is_2d) {
-    return radiation_get_teff_from_raw_2d(rad, log_z, log_m);
+    return radiation_get_effective_temperature_from_raw_2d(rad, log_z, log_m);
   }
-  return radiation_get_teff_from_raw(rad, log_m);
+  return radiation_get_effective_temperature_from_raw(rad, log_m);
 }
 
 /**

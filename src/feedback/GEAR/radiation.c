@@ -411,10 +411,10 @@ void radiation_clean(struct radiation *rad) {
      matching interpolate_*d_free(). */
   if (rad->is_2d) {
     RADIATION_TABLE_FIELDS(RADIATION_FREE_2D)
-    interpolate_2d_free(&rad->raw.teff_2d);
+    interpolate_2d_free(&rad->raw.effective_temperature_2d);
   } else {
     RADIATION_TABLE_FIELDS(RADIATION_FREE_1D)
-    interpolate_1d_free(&rad->raw.teff);
+    interpolate_1d_free(&rad->raw.effective_temperature);
   }
 
   /* No 1D counterpart: always freed. */
@@ -436,7 +436,7 @@ void radiation_zero_pointers(struct radiation *rad) {
   rad->n_HII_pixels = 0;
   rad->age_max_myr = 0.f;
   rad->with_ISRF = 0;
-  rad->has_teff = 0;
+  rad->has_effective_temperature = 0;
   rad->has_mean_photon_energy_pe = 0;
   rad->with_LW_population_dissociation = 0;
   rad->has_luminosity_LW_dissociating = 0;

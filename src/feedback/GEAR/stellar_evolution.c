@@ -1384,9 +1384,9 @@ static void stellar_evolution_compute_radiation_individual_star(
     /* Photospheric effective temperature, a diagnostic of the star's
        evolutionary state. Written to the snapshot only; no feedback
        channel reads it. */
-    if (sm->rad.has_teff) {
-      radiation_set_star_teff(sp,
-                              radiation_get_star_teff(&sm->rad, log_m, log_z));
+    if (sm->rad.has_effective_temperature) {
+      radiation_set_star_effective_temperature(
+          sp, radiation_get_star_effective_temperature(&sm->rad, log_m, log_z));
     }
 
     /* For the ionizing band, get the number of photons produced and split
@@ -1651,14 +1651,15 @@ static void stellar_evolution_compute_radiation_spart(
        a photospheric temperature describes no star), so this reports the
        raw value at m_sup, the upper mass bound of the stars still alive:
        the hottest surviving star of the population. Diagnostic only. */
-    if (sm->rad.has_teff) {
+    if (sm->rad.has_effective_temperature) {
       const float log_m_sup = log10f(m_sup);
-      radiation_set_star_teff(
+      radiation_set_star_effective_temperature(
           sp, sm->rad.is_2d
-                  ? radiation_get_teff_from_raw_2d(
+                  ? radiation_get_effective_temperature_from_raw_2d(
                         &sm->rad, radiation_get_log_metallicity(metallicity),
                         log_m_sup)
-                  : radiation_get_teff_from_raw(&sm->rad, log_m_sup));
+                  : radiation_get_effective_temperature_from_raw(&sm->rad,
+                                                                 log_m_sup));
     }
 
     /* Convert to total ionizing emission rate and split it across the

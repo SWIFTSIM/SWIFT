@@ -242,11 +242,11 @@ struct radiation {
           particles. Raw (per-mass) only: pychem has no "Integrated_Teff"
           dataset, an IMF average of an effective temperature having no
           single-star meaning. Present only when the table carries the
-          dataset (#has_teff). */
-      struct interpolation_1d teff;
+          dataset (#has_effective_temperature). */
+      struct interpolation_1d effective_temperature;
 
-      /*! #teff, mass x metallicity variant. */
-      struct interpolation_2d teff_2d;
+      /*! #effective_temperature, mass x metallicity variant. */
+      struct interpolation_2d effective_temperature_2d;
     };
 
     union {
@@ -510,12 +510,13 @@ struct radiation {
   /*! Does the loaded table carry a "Teff" dataset? File-derived like
       #is_2d: re-probed on every read, including restart, never
       round-tripped. A table generated before pychem exported Teff has
-      none, and must still load: every read of #raw.teff is gated on this
-      flag. */
-  char has_teff;
+      none, and must still load: every read of #raw.effective_temperature is
+     gated on this flag. */
+  char has_effective_temperature;
 
   /*! Does the table carry MeanPhotonEnergyPE and its integrated twin? Probed
-      on every read like #has_teff. The ISRF packet transport needs them. */
+      on every read like #has_effective_temperature. The ISRF packet transport
+     needs them. */
   char has_mean_photon_energy_pe;
 
   /*! Is GEARFeedback:ISRF_LW_population_dissociation on? Set in

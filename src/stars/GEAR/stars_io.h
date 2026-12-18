@@ -147,9 +147,10 @@ INLINE static void convert_spart_luminosity_LW(const struct engine *e,
   ret[0] = feedback_get_star_luminosity_LW(sp);
 }
 
-INLINE static void convert_spart_teff(const struct engine *e,
-                                      const struct spart *sp, float *ret) {
-  ret[0] = feedback_get_star_teff(sp);
+INLINE static void convert_spart_effective_temperature(const struct engine *e,
+                                                       const struct spart *sp,
+                                                       float *ret) {
+  ret[0] = feedback_get_star_effective_temperature(sp);
 }
 
 /**
@@ -252,7 +253,7 @@ INLINE static void stars_write_particles(const struct spart *sparts,
 #ifdef GEAR_SUBGRID_RADIATION
   list[num++] = io_make_output_field_convert_spart(
       "EffectiveTemperatures", FLOAT, 1, UNIT_CONV_TEMPERATURE, 0.f, sparts,
-      convert_spart_teff,
+      convert_spart_effective_temperature,
       "Photospheric effective temperature of the star, from the radiation "
       "table. For a particle representing a whole IMF population, this is "
       "the value at the upper mass bound of the stars still alive, i.e. "
