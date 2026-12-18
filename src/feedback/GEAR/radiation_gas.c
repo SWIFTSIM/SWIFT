@@ -215,6 +215,26 @@ double radiation_get_part_mean_molecular_weight(
 }
 
 /**
+ * @brief Mean molecular weight of this #part once ionized, to price the energy
+ * it is held at. See #cooling_get_held_gas_mean_molecular_weight_subgrid.
+ *
+ * @param gas The #radiation_gas_context of the run.
+ * @param p The particle.
+ * @param xp The extended data of the particle, or NULL for a foreign copy.
+ * @return Mean molecular weight.
+ */
+static double radiation_get_part_ionized_mean_molecular_weight(
+    const struct radiation_gas_context *gas, const struct part *p,
+    const struct xpart *xp) {
+
+  const double mu_held =
+      cooling_get_held_gas_mean_molecular_weight_subgrid(gas->hydro_props);
+  if (mu_held > 0.) return mu_held;
+
+  return radiation_get_part_mean_molecular_weight(gas, p, xp);
+}
+
+/**
  * @brief Specific internal energy of this #part once ionized: the minimum of
  * the energy to fully ionize it and the energy at the fit temperature.
  *
@@ -239,7 +259,8 @@ double radiation_get_part_ionized_internal_energy(
   const double Delta_u_ionized = N_H * E_ion / hydro_get_mass(p);
 
   const double Z = chemistry_get_total_metal_mass_fraction_for_feedback(p);
-  const double mu = radiation_get_part_mean_molecular_weight(gas, p, xp);
+  const double mu =
+      radiation_get_part_ionized_mean_molecular_weight(gas, p, xp);
 
   const double T_ionized_gas =
       radiation_get_ionized_gas_temperature_K(Z) /
@@ -296,7 +317,8 @@ double radiation_get_part_rate_to_fully_ionize(
   /* Case-B coefficient at the temperature the gas is held at once ionized. */
   const double u_ionized =
       radiation_get_part_ionized_internal_energy(gas, p, xp);
-  const double mu = radiation_get_part_mean_molecular_weight(gas, p, xp);
+  const double mu =
+      radiation_get_part_ionized_mean_molecular_weight(gas, p, xp);
 
   const double T_ionized_K =
       cooling_temperature_from_internal_energy(u_ionized, mu, k_B, m_p) *
