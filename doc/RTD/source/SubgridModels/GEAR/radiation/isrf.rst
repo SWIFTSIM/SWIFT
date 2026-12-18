@@ -45,7 +45,7 @@ For the packet-hop transport (see below), add the HEALPix library (``--with-chea
                --with-cooling=grackle_2 --with-grackle=$GRACKLE_ROOT \
                --with-chealpix=$CHEALPIX_ROOT --with-isrf-packet-slots=12
 
-To keep the energy ledgers of the transport and write them to the snapshot, add ``--enable-isrf-debugging-checks`` (off by default; it makes the particles larger and is independent of ``--enable-debugging-checks``; a restart file can only be resumed by a build with the same setting). Without it the snapshot has no ``Packet*`` field.
+To keep the energy budgets of the transport and write them to the snapshot, add ``--enable-isrf-debugging-checks`` (off by default; it makes the particles larger and is independent of ``--enable-debugging-checks``; a restart file can only be resumed by a build with the same setting). Without it the snapshot has no ``Packet*`` field.
 
 See :ref:`gear_radiation` for the per-band Grackle mode gating shared by every radiation channel (and why ``--with-subgrid=GEAR`` is the wrong shortcut here), and :ref:`gear_grackle_cooling` for the cooling module itself.
 
@@ -131,7 +131,7 @@ The transport also runs in cosmological boxes, see :ref:`gear_isrf_cosmology`.
 
 The transport needs a yields table with the datasets ``MeanPhotonEnergyPE`` and ``Integrated_MeanPhotonEnergyPE`` in the ``Data/Radiation`` group (see :ref:`gear_radiation_tables`). SWIFT stops at start-up if one is missing. Without dust the light of gas at zero metallicity is never absorbed, so check the initial metallicity of the gas.
 
-Light held by a gas particle with no downstream neighbour escapes and leaves the transport. A star counts the light that its emission cones send to no gas as escaped too. Light held by a gas particle that becomes a star, or that a sink swallows, leaves with it and is booked to that star or sink as removed. ``./configure --enable-isrf-debugging-checks`` keeps these energy ledgers and writes them to the snapshot (see :ref:`gear_radiation`).
+Light held by a gas particle with no downstream neighbour escapes and leaves the transport. A star counts the light that its emission cones send to no gas as escaped too. Light held by a gas particle that becomes a star, or that a sink swallows, leaves with it and is booked to that star or sink as removed. ``./configure --enable-isrf-debugging-checks`` keeps these energy budgets and writes them to the snapshot (see :ref:`gear_radiation`).
 
 ``GEARFeedback:ISRF_packet_light_speed`` (default ``cap``)
   Speed limit of the light. ``cap``: a share arrives no earlier than the separation divided by the limit speed, in the frame of the gas. The light still moves at most one kernel per gas step, so in a production run its speed is set by the gas time step and is typically far below :math:`c`; the limit speed is only a ceiling. ``fixed``: as ``cap``, and the time step of each gas particle is bounded by :math:`f_{\Delta t}\,a\,h / v`, so that the light can move at the limit speed, at the cost of many more steps. ``unlimited``: a share arrives at the next step of its receiver, and the light can move faster than :math:`c` (debugging only, SWIFT warns at start-up). With ``cap`` and ``fixed``, keep the star step at or below 16 gas steps: at 32 and 64 gas steps the light arrives in pulses, once per star step (17 to 31 gas steps were not tested). The pulse amplitude is 1.0 to 1.7 of the mean field at 32 and 64 gas steps. At 4, 8 and 16 gas steps no field ripple above about :math:`10^{-2}` of the mean was seen, within the sensitivity of the test (noise :math:`3\times10^{-3}`). These tests used one star. ``unlimited`` has no pulse.
@@ -165,7 +165,7 @@ Three optional parameters inject a pulse of light without a star and set its geo
 ``GEARFeedback:ISRF_packet_test_beam_origin_distance_h`` (default ``1000``, valid range :math:`(0, 10^4]`)
   Distance, in smoothing lengths, of the origin of the beam behind each particle that receives it. A large value gives a collimated (parallel) beam: with 1000 the receivers at the kernel edge see the origin within 0.11 degrees of the beam direction. The value ``1`` gives a fan: the first hop then spreads over up to 63 degrees about the direction, and two beams that cross no longer add up. The hop path is a difference of two large distances in single precision, so the dust absorption of a hop loses accuracy at the top of the range.
 
-The injected energy is in no ledger, so a test adds it up from the parameters. SWIFT prints one message for each active beam, stops if an energy is negative, the direction is zero or the upper corner is not above the lower one, and stops if a beam is set with ``ISRF_propagation: 0``. In a cosmological run the corners are comoving coordinates.
+The injected energy is in no budget, so a test adds it up from the parameters. SWIFT prints one message for each active beam, stops if an energy is negative, the direction is zero or the upper corner is not above the lower one, and stops if a beam is set with ``ISRF_propagation: 0``. In a cosmological run the corners are comoving coordinates.
 
 .. _gear_isrf_cosmology:
 
@@ -187,7 +187,7 @@ Booking.
   The loss is taken once, when a share is booked at its receiver, and before the dust absorbs. The energy removed is booked as redshifted, not as absorbed, and the light that remains is what the dust sees. With the debugging option, the redshifted energy is a snapshot field of the gas (``PacketRedshiftedEnergies``). The photoelectric band gains light from the Lyman-Werner band, so its redshifted energy can be negative. Light that escapes (no downstream neighbour) is booked as escaped, as in a static box.
 
 Accuracy.
-  The shares are stored in single precision, so below :math:`z \approx 4` the loss of one hop is smaller than the rounding of a stored share, and the stored light carries it only on average. The ledgers are in double precision and book the loss exactly. A check of the energy balance must allow for this rounding.
+  The shares are stored in single precision, so below :math:`z \approx 4` the loss of one hop is smaller than the rounding of a stored share, and the stored light carries it only on average. The budgets are in double precision and book the loss exactly. A check of the energy balance must allow for this rounding.
 
 Which mode?
 ~~~~~~~~~~~
@@ -207,7 +207,7 @@ Reception slot
   One of a fixed number of cells of equal solid angle around a gas particle, fixed in a rotated frame. All light that arrives from one cell is merged into one packet.
 Arrival bin, far cell
   Time cells of each slot. A near arrival bin is one time step wide. A far cell holds light that arrives later than the near bins.
-Inbox
+Arrived light
   Light received by a particle since its last step.
 Reservoir
   Light that waits beyond the arrival bins.
@@ -215,8 +215,8 @@ Downstream neighbour
   For one reception slot of a gas particle: a gas neighbour inside the smoothing kernel of the particle (distance below :math:`\gamma_K h`) that lies ahead of the direction of the slot, with the cosine of the angle to that direction above :math:`10^{-3}`. Only these neighbours receive light from that slot. A slot without one lets its light escape.
 Kernel mean
   The mean of the field of the neighbours of a particle, weighted by mass times the smoothing kernel :math:`W(r/h)`, with the particle itself included. This is the field that Grackle reads.
-Ledger
-  Snapshot fields that close the energy budget of a run (see :ref:`the packet fields <gear_output_isrf_packet>`).
+Budget
+  Snapshot fields that close the energy balance of a run (see :ref:`the packet fields <gear_output_isrf_packet>`).
 
 Compile-time options
 --------------------
@@ -233,7 +233,7 @@ Compile-time options
 Memory
 ~~~~~~
 
-The transport adds 304 bytes per reception slot to every gas particle at the default of 8 near arrival bins. With ``--enable-isrf-debugging-checks`` off (the default), a gas particle is 4256 bytes with 12 slots and 3040 bytes with 8 slots (``sizeof(struct part)`` of a GEAR build with ``grackle_2``); with the option on, the ledger adds 96 bytes. The 16-slot build adds 1216 bytes to the 12-slot size. For example, :math:`10^7` gas particles need 43 GB for the particles alone with 12 slots and 30 GB with 8 slots, without the option. A snapshot can be large too, see :ref:`gear_output_isrf`.
+The transport adds 304 bytes per reception slot to every gas particle at the default of 8 near arrival bins. With ``--enable-isrf-debugging-checks`` off (the default), a gas particle is 4256 bytes with 12 slots and 3040 bytes with 8 slots (``sizeof(struct part)`` of a GEAR build with ``grackle_2``); with the option on, the budget adds 96 bytes. The 16-slot build adds 1216 bytes to the 12-slot size. For example, :math:`10^7` gas particles need 43 GB for the particles alone with 12 slots and 30 GB with 8 slots, without the option. A snapshot can be large too, see :ref:`gear_output_isrf`.
 
 Restart and MPI
 ---------------
@@ -348,4 +348,4 @@ An initial-conditions file without any of them is unaffected: every field starts
 Snapshot outputs
 ------------------
 
-The star and gas fields this channel writes are documented on the :ref:`gear_output_isrf` section of the :ref:`gear_output_fields` page. Only two gas fields are needed for an analysis: ``PESpecificEnergies`` and ``LWSpecificEnergies``. ``LWPhotonSpecificEnergies`` is the Lyman-Werner photon moment; no heating or dissociation rate reads it. The ``Packet*`` fields are energy ledgers and diagnostics, written only by a build with ``--enable-isrf-debugging-checks``. Switch them off with the output selection of :ref:`Output_selection_label` to save space.
+The star and gas fields this channel writes are documented on the :ref:`gear_output_isrf` section of the :ref:`gear_output_fields` page. Only two gas fields are needed for an analysis: ``PESpecificEnergies`` and ``LWSpecificEnergies``. ``LWPhotonSpecificEnergies`` is the Lyman-Werner photon moment; no heating or dissociation rate reads it. The ``Packet*`` fields are energy budgets and diagnostics, written only by a build with ``--enable-isrf-debugging-checks``. Switch them off with the output selection of :ref:`Output_selection_label` to save space.
