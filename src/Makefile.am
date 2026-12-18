@@ -160,7 +160,7 @@ if HAVEGEARRADIATIONPRESSURE
 COMMON_GEAR_SOURCES += feedback/GEAR/radiation_pressure.c
 endif
 if HAVEGEARRADIATIONHII
-COMMON_GEAR_SOURCES += runner_radiation_feedback.c
+COMMON_GEAR_SOURCES += runner_radiation_feedback.c feedback/GEAR/radiation_hii.c
 endif
 if HAVEGEARRADIATIONISRF
 COMMON_GEAR_SOURCES += feedback/GEAR/radiation_isrf.c feedback/GEAR/radiation_packet.c
