@@ -197,9 +197,6 @@ int radiation_packet_star_gas_weight(const struct spart *si,
                                      const integertime_t ti_begin, double d[3],
                                      double *q, double *weight);
 void radiation_packet_startup(const struct engine *e);
-void radiation_packet_far_share_report(const struct engine *e);
-void radiation_packet_far_share_final(const struct engine *e);
-void radiation_packet_far_diagnostics(const struct engine *e);
 void radiation_packet_set_box(const double dim[3], const int periodic);
 void radiation_packet_set_frame_width(const double width);
 void radiation_packet_refresh_frame_width(const struct engine *e);
@@ -224,14 +221,17 @@ integertime_t radiation_packet_far_end(
     const struct feedback_isrf_packet_data *packet, const int c);
 int radiation_packet_bin_demand(const double reach, const double q,
                                 const int step_ratio);
+#ifdef SWIFT_DEBUG_CHECKS_ISRF
 struct threadpool;
 void radiation_packet_far_energy_total(struct threadpool *tp,
                                        const struct part *parts,
                                        size_t nr_parts,
                                        double far_energy_total[2],
                                        long long holders[2]);
-#ifdef SWIFT_DEBUG_CHECKS_ISRF
 void radiation_packet_step_diagnostics(const struct engine *e);
+void radiation_packet_far_share_report(const struct engine *e);
+void radiation_packet_far_share_final(const struct engine *e);
+void radiation_packet_far_diagnostics(const struct engine *e);
 void radiation_packet_bin_counters(long long *widened, long long *beyond,
                                    long long *clamped);
 void radiation_packet_book_gas_left_box(const struct part *p);
@@ -1663,6 +1663,15 @@ __attribute__((always_inline)) INLINE static void
 radiation_packet_step_diagnostics(const struct engine *e) {}
 
 __attribute__((always_inline)) INLINE static void
+radiation_packet_far_share_report(const struct engine *e) {}
+
+__attribute__((always_inline)) INLINE static void
+radiation_packet_far_share_final(const struct engine *e) {}
+
+__attribute__((always_inline)) INLINE static void
+radiation_packet_far_diagnostics(const struct engine *e) {}
+
+__attribute__((always_inline)) INLINE static void
 radiation_packet_reduce_left_box(const struct engine *e) {}
 
 __attribute__((always_inline)) INLINE static void
@@ -1696,15 +1705,6 @@ __attribute__((always_inline)) INLINE static void radiation_packet_startup(
 
 __attribute__((always_inline)) INLINE static void
 radiation_packet_refresh_frame_width(const struct engine *e) {}
-
-__attribute__((always_inline)) INLINE static void
-radiation_packet_far_share_report(const struct engine *e) {}
-
-__attribute__((always_inline)) INLINE static void
-radiation_packet_far_share_final(const struct engine *e) {}
-
-__attribute__((always_inline)) INLINE static void
-radiation_packet_far_diagnostics(const struct engine *e) {}
 
 __attribute__((always_inline)) INLINE static void
 radiation_packet_first_init_star(struct spart *sp) {}

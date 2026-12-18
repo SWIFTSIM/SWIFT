@@ -43,38 +43,6 @@
 
 /* Constants. */
 
-/*! Largest share of the placed light that may land in the far cells before
-    #radiation_packet_far_share_report warns. Light in the far cells leaves
-    late, by up to `W - 1 = 2^RADIATION_PACKET_FAR_SCALE - 1` receiver steps and
-    by half of that on average, so a far share `f` slows the light by about `f
-    (W - 1) / (2 R)`, `R` the number of receiver steps of a hop. `R` is a
-    property of the run, not of the code: the limit is chosen for `R` between 2
-    and 3 (3 is the bulk of a hop at the step bound of the `fixed` mode), where
-    `f = 0.03` and `W = 8` slow the light by 0.035 to 0.053. */
-#define RADIATION_PACKET_FAR_SHARE_LIMIT 0.03
-
-/*! Smallest number of placements before the cumulative far share can warn.
-    A share `f` measured from `n` placements has a relative error of about `1 /
-    sqrt(f n)`; `n = 9 / f` makes it a third. The share is weighted by energy,
-    so a few large placements can dominate it: 300 is a floor on the noise,
-    not an effective sample size. */
-#define RADIATION_PACKET_FAR_SHARE_MIN_PLACEMENTS \
-  ((int)(9. / RADIATION_PACKET_FAR_SHARE_LIMIT))
-
-/*! Sums of #radiation_packet_placed: for the receivers with a known step, the
-    light placed in all, the light placed in the far cells and the number of
-    placements; then the same three for the receivers without one. */
-enum radiation_packet_placed_sum {
-  radiation_packet_placed_sum_all,
-  radiation_packet_placed_sum_far,
-  radiation_packet_placed_sum_placements,
-  radiation_packet_placed_sum_unknown_all,
-  radiation_packet_placed_sum_unknown_far,
-  radiation_packet_placed_sum_unknown_placements,
-  radiation_packet_placed_sum_count
-};
-#define RADIATION_PACKET_PLACED_SUMS radiation_packet_placed_sum_count
-
 /*! What a placement places. A new share of a receiver with a known step, on a
     lattice that is final, counts in the far share
     (#radiation_packet_far_share_report). A new share of a receiver without a
@@ -85,13 +53,6 @@ enum radiation_packet_placing {
   radiation_packet_placing_known_step,
   radiation_packet_placing_unknown_step
 };
-
-/*! Largest number of threads that place packet light. */
-#define RADIATION_PACKET_MAX_THREADS 1024
-
-/*! Number of particles per chunk of the far energy total. Fixed, so that the
- * partial sums and their order do not depend on the number of threads. */
-#define RADIATION_PACKET_FAR_ENERGY_CHUNK 8192
 
 /*! Equal sub-steps over which a far cell of a particle with a known step keeps
     the arrival of its light. */
@@ -196,19 +157,6 @@ radiation_packet_origin_weight(const int b, const double energy) {
 static double radiation_packet_arrival_per_length = 0.0;
 static double radiation_packet_limit_speed = 0.0;
 static int radiation_packet_ticks_are_ln_a = 0;
-
-/*! The rare events counted on this rank since the start of this run segment
-    (reset at a restart): the far cells of a particle became wider, a piece of
-    light fell beyond the widest far cells, a delivery went to a receiver that
-    moves away faster than the clamp allows. One atomic operation each. */
-enum radiation_packet_event {
-  radiation_packet_event_coarsening,
-  radiation_packet_event_overflow,
-  radiation_packet_event_clamp,
-  radiation_packet_event_count
-};
-static long long radiation_packet_event_totals[radiation_packet_event_count] = {
-    0, 0, 0};
 
 /**
  * @brief Give the star emission the box, to wrap star-gas vectors.
@@ -346,6 +294,20 @@ double radiation_packet_origin_delivery_weight(
   return w;
 }
 
+#ifdef SWIFT_DEBUG_CHECKS_ISRF
+/*! The rare events counted on this rank since the start of this run segment
+    (reset at a restart): the far cells of a particle became wider, a piece of
+    light fell beyond the widest far cells, a delivery went to a receiver that
+    moves away faster than the clamp allows. One atomic operation each. */
+enum radiation_packet_event {
+  radiation_packet_event_coarsening,
+  radiation_packet_event_overflow,
+  radiation_packet_event_clamp,
+  radiation_packet_event_count
+};
+static long long radiation_packet_event_totals[radiation_packet_event_count] = {
+    0, 0, 0};
+
 /*! Count one widening of the far cells of a particle. */
 static void radiation_packet_count_coarsening(void) {
   __sync_fetch_and_add(
@@ -364,6 +326,45 @@ static void radiation_packet_count_clamp(void) {
   __sync_fetch_and_add(
       &radiation_packet_event_totals[radiation_packet_event_clamp], 1);
 }
+
+/*! Number of particles per chunk of the far energy total. Fixed, so that the
+ * partial sums and their order do not depend on the number of threads. */
+#define RADIATION_PACKET_FAR_ENERGY_CHUNK 8192
+
+/*! Largest share of the placed light that may land in the far cells before
+    #radiation_packet_far_share_report warns. Light in the far cells leaves
+    late, by up to `W - 1 = 2^RADIATION_PACKET_FAR_SCALE - 1` receiver steps and
+    by half of that on average, so a far share `f` slows the light by about `f
+    (W - 1) / (2 R)`, `R` the number of receiver steps of a hop. `R` is a
+    property of the run, not of the code: the limit is chosen for `R` between 2
+    and 3 (3 is the bulk of a hop at the step bound of the `fixed` mode), where
+    `f = 0.03` and `W = 8` slow the light by 0.035 to 0.053. */
+#define RADIATION_PACKET_FAR_SHARE_LIMIT 0.03
+
+/*! Smallest number of placements before the cumulative far share can warn.
+    A share `f` measured from `n` placements has a relative error of about `1 /
+    sqrt(f n)`; `n = 9 / f` makes it a third. The share is weighted by energy,
+    so a few large placements can dominate it: 300 is a floor on the noise,
+    not an effective sample size. */
+#define RADIATION_PACKET_FAR_SHARE_MIN_PLACEMENTS \
+  ((int)(9. / RADIATION_PACKET_FAR_SHARE_LIMIT))
+
+/*! Sums of #radiation_packet_placed: for the receivers with a known step, the
+    light placed in all, the light placed in the far cells and the number of
+    placements; then the same three for the receivers without one. */
+enum radiation_packet_placed_sum {
+  radiation_packet_placed_sum_all,
+  radiation_packet_placed_sum_far,
+  radiation_packet_placed_sum_placements,
+  radiation_packet_placed_sum_unknown_all,
+  radiation_packet_placed_sum_unknown_far,
+  radiation_packet_placed_sum_unknown_placements,
+  radiation_packet_placed_sum_count
+};
+#define RADIATION_PACKET_PLACED_SUMS radiation_packet_placed_sum_count
+
+/*! Largest number of threads that place packet light. */
+#define RADIATION_PACKET_MAX_THREADS 1024
 
 /**
  * @brief Sum the event counts over the ranks. The result is valid on rank 0
@@ -428,6 +429,51 @@ static struct radiation_packet_placed *radiation_packet_placed_record(void) {
   }
   return radiation_packet_placed_mine;
 }
+
+/*! Add the energy of one piece of a share to the energy placed so far, in all
+    and in the far cells (piece `j` of the lattice). */
+static void radiation_packet_placed_add_piece(
+    const float piece_energy[ISRF_OPERATOR_COUNT], const int j, double *placed,
+    double *placed_far) {
+  for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
+    *placed += fabs((double)piece_energy[b]);
+    if (j >= RADIATION_PACKET_BINS)
+      *placed_far += fabs((double)piece_energy[b]);
+  }
+}
+
+/*! Book the energy of a placed share in the record of the calling thread. */
+static void radiation_packet_placed_add_share(
+    const enum radiation_packet_placing placing, const double placed,
+    const double placed_far) {
+  if (placing == radiation_packet_placing_again || !(placed > 0.)) return;
+
+  struct radiation_packet_placed *mine = radiation_packet_placed_record();
+  if (placing == radiation_packet_placing_known_step) {
+    mine->all += placed;
+    mine->far += placed_far;
+    mine->count += 1.;
+  } else {
+    mine->unknown_all += placed;
+    mine->unknown_far += placed_far;
+    mine->unknown_count += 1.;
+  }
+}
+#else
+static void radiation_packet_count_coarsening(void) {}
+
+static void radiation_packet_count_overflow(void) {}
+
+static void radiation_packet_count_clamp(void) {}
+
+static void radiation_packet_placed_add_piece(
+    const float piece_energy[ISRF_OPERATOR_COUNT], const int j, double *placed,
+    double *placed_far) {}
+
+static void radiation_packet_placed_add_share(
+    const enum radiation_packet_placing placing, const double placed,
+    const double placed_far) {}
+#endif /* SWIFT_DEBUG_CHECKS_ISRF */
 
 /*! Counters of the arrival containers, per step and since the start of this
     run segment. */
@@ -765,6 +811,7 @@ static void radiation_packet_report_bin_demand(const struct engine *e) {
         s_max, bulk_coarse, RADIATION_PACKET_BINS);
 }
 
+#ifdef SWIFT_DEBUG_CHECKS_ISRF
 /**
  * @brief Sum the placed light of the last step over the threads and the ranks.
  *
@@ -1131,6 +1178,7 @@ void radiation_packet_far_diagnostics(const struct engine *e) {
   for (int k = 0; k < RADIATION_PACKET_PLACED_SUMS; k++)
     radiation_packet_placed_window[k] = 0.;
 }
+#endif /* SWIFT_DEBUG_CHECKS_ISRF */
 
 /**
  * @brief Start-up of the packet emission, from engine_config().
@@ -3079,31 +3127,6 @@ static void radiation_packet_cumulative_fractions(
 }
 
 /**
- * @brief Add the light that a placing put in the bins and cells to the totals
- * of the step. A placing again of waiting light is not counted.
- *
- * @param placing What was placed, see #radiation_packet_placing.
- * @param placed Energy placed.
- * @param placed_far Energy placed in the far cells.
- */
-static void radiation_packet_count_placed(
-    const enum radiation_packet_placing placing, const double placed,
-    const double placed_far) {
-  if (placing == radiation_packet_placing_again || !(placed > 0.)) return;
-
-  struct radiation_packet_placed *mine = radiation_packet_placed_record();
-  if (placing == radiation_packet_placing_known_step) {
-    mine->all += placed;
-    mine->far += placed_far;
-    mine->count += 1.;
-  } else {
-    mine->unknown_all += placed;
-    mine->unknown_far += placed_far;
-    mine->unknown_count += 1.;
-  }
-}
-
-/**
  * @brief Put a share into the arrival bins and cells of a slot, on the
  * current lattices of the receiver.
  *
@@ -3179,11 +3202,7 @@ static void radiation_packet_place(
                                                 piece_photons);
 
     if (!any) continue;
-    for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
-      placed += fabs((double)piece_energy[b]);
-      if (j >= RADIATION_PACKET_BINS)
-        placed_far += fabs((double)piece_energy[b]);
-    }
+    radiation_packet_placed_add_piece(piece_energy, j, &placed, &placed_far);
 
     radiation_packet_diagnostic_placed(piece_energy, j, last, piece_end);
 
@@ -3220,7 +3239,7 @@ static void radiation_packet_place(
     }
   }
 
-  radiation_packet_count_placed(placing, placed, placed_far);
+  radiation_packet_placed_add_share(placing, placed, placed_far);
 }
 
 /*! The near and far lattices of a packet at one moment: the end of bin 0, the
