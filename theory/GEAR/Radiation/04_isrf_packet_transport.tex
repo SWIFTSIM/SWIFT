@@ -417,13 +417,12 @@ The absorption is by dust, with one grey coefficient per band,
   \mathcal{D}(Z) = \frac{Z}{Z_\odot}\,\frac{f_{\rm dg}}{f_{\rm dg,0}},
   \label{eq:isrf-kappa}
 \end{equation}
-with $\sigma_{{\rm d},{\rm PE}}=9\times10^{-22}$\,cm$^2$ and
+with $\sigma_{{\rm d},{\rm PE}}=8.6\times10^{-22}$\,cm$^2$ and
 $\sigma_{{\rm d},{\rm LW}}=1.5\times10^{-21}$\,cm$^2$ per hydrogen nucleon,
-$\mu_{\rm H}=1.4$. The Lyman-Werner value is Table~3 of \citet{Kim2023}, built on the dust model of
-\citet{WeingartnerDraine2001}. The Table~3 value for the PE band is $8.6\times10^{-22}$\,cm$^2$;
-the transport uses $9\times10^{-22}$\,cm$^2$, which is $4.7$ per cent higher. When geajay
-attenuates the LW and PE backgrounds by dust (per-band mode), its default PE cross section is the
-Table~3 value. Further constants are
+$\mu_{\rm H}=1.4$. Both values are Table~3 of \citet{Kim2023}, built on the dust model of
+\citet{WeingartnerDraine2001}. When geajay
+attenuates the LW and PE backgrounds by dust (per-band mode), its default cross sections are the
+same two values. Further constants are
 $Z_\odot=0.01295$, and the dust-to-gas ratio of Grackle $f_{\rm dg}$ over its
 default $f_{{\rm dg},0}=0.009387$. $f_{\rm dg}$ is a constant of the run, so
 $\mathcal D$ is $Z/Z_\odot$ times a fixed number. Integrated over a band, with
