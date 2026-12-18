@@ -1028,6 +1028,41 @@ static int runner_hii_maintain_held_region(
   return count_held;
 }
 
+void runner_hii_collect_next_pass(struct engine *e) {
+
+  const struct space *s = e->s;
+  long long ti_pass_min = max_nr_timesteps;
+  for (int k = 0; k < s->nr_local_cells; k++) {
+    const struct cell *c = &s->cells_top[s->local_cells_top[k]];
+    if (c->stars.count > 0)
+      ti_pass_min = min(ti_pass_min, (long long)c->stars.ti_hii_pass_min);
+  }
+
+#ifdef WITH_MPI
+  if (MPI_Allreduce(MPI_IN_PLACE, &ti_pass_min, 1, MPI_LONG_LONG_INT, MPI_MIN,
+                    MPI_COMM_WORLD) != MPI_SUCCESS)
+    error("Failed to aggregate the time of the next HII pass.");
+#endif
+  e->ti_hii_pass_min = ti_pass_min;
+}
+
+#ifdef SWIFT_DEBUG_CHECKS
+void runner_hii_check_pass_step(const struct engine *e) {
+
+  if (engine_is_hii_pass_step(e)) return;
+
+  const struct space *s = e->s;
+  for (size_t k = 0; k < s->nr_sparts; k++) {
+    const struct spart *sp = &s->sparts[k];
+    if (spart_is_active(sp, e) && feedback_is_HII_ionization_active(sp, e))
+      error(
+          "Star %lld runs an HII pass at %lld, but the HII tasks are skipped "
+          "(next HII pass at %lld).",
+          sp->id, e->ti_current, e->ti_hii_pass_min);
+  }
+}
+#endif
+
 #ifdef SWIFT_DEBUG_CHECKS
 /**
  * @brief Counts of the HII passes stopped at the edge of the gas the tree
@@ -1130,51 +1165,7 @@ static void runner_hii_count_growth_limit_stop(const struct spart *si) {
   atomic_add_d(&stats->growth_limit_photons,
                feedback_get_star_ionization_budget_total(si));
 }
-#else
-__attribute__((always_inline)) INLINE static void
-runner_hii_count_coverage_stop(const struct spart *si, const double released) {}
-__attribute__((always_inline)) INLINE static void
-runner_hii_count_start_radius_cut(void) {}
-__attribute__((always_inline)) INLINE static void
-runner_hii_count_growth_limit_stop(const struct spart *si) {}
-#endif /* SWIFT_DEBUG_CHECKS */
 
-void runner_hii_collect_next_pass(struct engine *e) {
-
-  const struct space *s = e->s;
-  long long ti_pass_min = max_nr_timesteps;
-  for (int k = 0; k < s->nr_local_cells; k++) {
-    const struct cell *c = &s->cells_top[s->local_cells_top[k]];
-    if (c->stars.count > 0)
-      ti_pass_min = min(ti_pass_min, (long long)c->stars.ti_hii_pass_min);
-  }
-
-#ifdef WITH_MPI
-  if (MPI_Allreduce(MPI_IN_PLACE, &ti_pass_min, 1, MPI_LONG_LONG_INT, MPI_MIN,
-                    MPI_COMM_WORLD) != MPI_SUCCESS)
-    error("Failed to aggregate the time of the next HII pass.");
-#endif
-  e->ti_hii_pass_min = ti_pass_min;
-}
-
-#ifdef SWIFT_DEBUG_CHECKS
-void runner_hii_check_pass_step(const struct engine *e) {
-
-  if (engine_is_hii_pass_step(e)) return;
-
-  const struct space *s = e->s;
-  for (size_t k = 0; k < s->nr_sparts; k++) {
-    const struct spart *sp = &s->sparts[k];
-    if (spart_is_active(sp, e) && feedback_is_HII_ionization_active(sp, e))
-      error(
-          "Star %lld runs an HII pass at %lld, but the HII tasks are skipped "
-          "(next HII pass at %lld).",
-          sp->id, e->ti_current, e->ti_hii_pass_min);
-  }
-}
-#endif
-
-#ifdef SWIFT_DEBUG_CHECKS
 /**
  * @brief Print the HII coverage stops and the HII tag releases of the run when
  * a step added some. Rank 0 only.
@@ -1226,48 +1217,7 @@ void feedback_radiation_hii_coverage_report(void) {
 
   radiation_tag_release_report();
 }
-#endif /* SWIFT_DEBUG_CHECKS */
 
-/**
- * @brief Keep or release the unspent photons of a pass stopped at the covered
- * radius, and count the outcome in debugging builds.
- *
- * The decision compares tree reaches (cell_radiation_tree_reach()), not stop
- * radii: a stop radius moves with the star, the tree reach only at a rebuild.
- *
- * @param c The working-level #cell holding the star.
- * @param si The #spart.
- * @param feedback_props The #feedback_props.
- * @return The photons released (escaped), 0 if they are kept.
- */
-double runner_hii_carry_at_coverage_stop(
-    const struct cell *c, struct spart *si,
-    const struct feedback_props *feedback_props) {
-
-#ifdef SWIFT_DEBUG_CHECKS_VERBOSE
-  const float last_tree_reach =
-      feedback_get_star_HII_coverage_stop_tree_reach(si);
-#endif
-
-  const double released = feedback_carry_star_HII_unspent_photons(
-      si, feedback_props, cell_radiation_tree_reach(c));
-
-  runner_hii_count_coverage_stop(si, released);
-
-#ifdef SWIFT_DEBUG_CHECKS_VERBOSE
-  message(
-      "Star %lld: tree reach %e (last coverage stop %e), carried %.17g, "
-      "released %.17g.",
-      si->id, cell_radiation_tree_reach(c), last_tree_reach,
-      feedback_get_star_HII_photons_carried(si)
-          ? feedback_get_star_ionization_budget_total(si)
-          : 0.,
-      released);
-#endif
-  return released;
-}
-
-#ifdef SWIFT_DEBUG_CHECKS
 /**
  * @brief Count a pass of a star holding gas that its one empty probe stopped
  * with photons left. Those photons escape.
@@ -1328,7 +1278,58 @@ static void runner_hii_count_one_probe_stop(struct runner *r, struct cell *c,
         photons_left);
 #endif
 }
+#else
+__attribute__((always_inline)) INLINE static void
+runner_hii_count_coverage_stop(const struct spart *si, const double released) {}
+__attribute__((always_inline)) INLINE static void
+runner_hii_count_start_radius_cut(void) {}
+__attribute__((always_inline)) INLINE static void
+runner_hii_count_growth_limit_stop(const struct spart *si) {}
+__attribute__((always_inline)) INLINE static void
+runner_hii_count_one_probe_stop(struct runner *r, struct cell *c,
+                                struct spart *si, const double *frame,
+                                const float radius, const float covered_radius,
+                                struct hii_neighbor *buffer) {}
 #endif /* SWIFT_DEBUG_CHECKS */
+
+/**
+ * @brief Keep or release the unspent photons of a pass stopped at the covered
+ * radius, and count the outcome in debugging builds.
+ *
+ * The decision compares tree reaches (cell_radiation_tree_reach()), not stop
+ * radii: a stop radius moves with the star, the tree reach only at a rebuild.
+ *
+ * @param c The working-level #cell holding the star.
+ * @param si The #spart.
+ * @param feedback_props The #feedback_props.
+ * @return The photons released (escaped), 0 if they are kept.
+ */
+double runner_hii_carry_at_coverage_stop(
+    const struct cell *c, struct spart *si,
+    const struct feedback_props *feedback_props) {
+
+#ifdef SWIFT_DEBUG_CHECKS_VERBOSE
+  const float last_tree_reach =
+      feedback_get_star_HII_coverage_stop_tree_reach(si);
+#endif
+
+  const double released = feedback_carry_star_HII_unspent_photons(
+      si, feedback_props, cell_radiation_tree_reach(c));
+
+  runner_hii_count_coverage_stop(si, released);
+
+#ifdef SWIFT_DEBUG_CHECKS_VERBOSE
+  message(
+      "Star %lld: tree reach %e (last coverage stop %e), carried %.17g, "
+      "released %.17g.",
+      si->id, cell_radiation_tree_reach(c), last_tree_reach,
+      feedback_get_star_HII_photons_carried(si)
+          ? feedback_get_star_ionization_budget_total(si)
+          : 0.,
+      released);
+#endif
+  return released;
+}
 
 /**
  * @brief How the claim walk of a star pass ended.
@@ -1541,11 +1542,9 @@ static void runner_hii_claim_and_retry(
 #endif
         runner_hii_carry_at_coverage_stop(c, si, feedback_props);
       }
-#ifdef SWIFT_DEBUG_CHECKS
       if (stop == hii_search_stop_one_probe)
         runner_hii_count_one_probe_stop(r, c, si, frame, dynamic_search_radius,
                                         covered_radius, ngb_buffer);
-#endif
       if (stop == hii_search_stop_tries || stop == hii_search_stop_ceiling)
         runner_hii_count_growth_limit_stop(si);
       if (stop != hii_search_grow) break;
