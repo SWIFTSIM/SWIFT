@@ -72,6 +72,10 @@ struct proxy {
   struct pcell *pcells_out;
   int nr_cells_out, size_cells_out, size_pcells_out;
 
+  /* Offset of each top-level cell's tree in the stream of outgoing cells,
+   * indexed by top-level cell ID. */
+  int *tag_offsets;
+
   /* The parts and xparts buffers for input and output. */
   struct part *parts_in, *parts_out;
   struct xpart *xparts_in, *xparts_out;
@@ -124,8 +128,10 @@ void proxy_addcell_in(struct proxy *p, struct cell *c, int type);
 void proxy_addcell_out(struct proxy *p, struct cell *c, int type);
 void proxy_cells_exchange(struct proxy *proxies, int num_proxies,
                           struct space *s, int with_gravity);
+#ifdef SWIFT_DEBUG_CHECKS
 void proxy_tags_exchange(struct proxy *proxies, int num_proxies,
                          struct space *s);
+#endif
 void proxy_grid_extra_exchange(struct proxy *proxies, int num_proxies,
                                struct space *s);
 void proxy_create_mpi_type(void);

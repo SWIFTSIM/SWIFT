@@ -50,8 +50,10 @@
 MPI_Datatype pcell_mpi_type;
 #endif
 
+#ifdef SWIFT_DEBUG_CHECKS
 struct proxy_tags_send_task {
   const struct cell *cell;
+  int offset;
   int *dst;
 };
 
@@ -79,12 +81,13 @@ void proxy_tags_exchange_pack_mapper(void *map_data, int num_elements,
 
   /* Pack this set of cells' tags into the corresponding send buffers. */
   for (int k = 0; k < num_elements; k++) {
-    cell_pack_tags(tasks[k].cell, tasks[k].dst);
+    cell_pack_tags(tasks[k].cell, tasks[k].offset, tasks[k].dst);
   }
 }
 
 /**
- * @brief Mapper function to unpack the tags of the cells from the recv buffer.
+ * @brief Mapper function to check the tags of the cells against the recv
+ * buffer.
  *
  * @param map_data The array of #proxy_tags_recv_task containing the cells and
  * their corresponding recv buffer locations.
@@ -98,7 +101,7 @@ void proxy_tags_exchange_unpack_mapper(void *map_data, int num_elements,
   /* Unpack the tasks from the map data. */
   struct proxy_tags_recv_task *tasks = (struct proxy_tags_recv_task *)map_data;
 
-  /* Unpack this set of cells' tags from the corresponding recv buffers. */
+  /* Check this set of cells' tags against the corresponding recv buffers. */
   for (int k = 0; k < num_elements; k++) {
     cell_unpack_tags(tasks[k].src, tasks[k].cell);
   }
@@ -107,7 +110,8 @@ void proxy_tags_exchange_unpack_mapper(void *map_data, int num_elements,
 #endif
 
 /**
- * @brief Exchange tags between nodes.
+ * @brief Exchange tags between nodes and check them against the tags we
+ * computed when unpacking the cells.
  *
  * Note that this function assumes that the cell structures have already
  * been exchanged, e.g. via #proxy_cells_exchange.
@@ -246,6 +250,7 @@ void proxy_tags_exchange(struct proxy *proxies, int num_proxies,
        * destination in the aggregate send buffer. */
       if (size > 0) {
         send_tasks[send_task_id].cell = &s->cells_top[cid];
+        send_tasks[send_task_id].offset = current_send_offset;
         send_tasks[send_task_id].dst =
             &temp_send_buffers[k][current_send_offset];
         send_task_id++;
@@ -410,6 +415,7 @@ void proxy_tags_exchange(struct proxy *proxies, int num_proxies,
   error("SWIFT was not compiled with MPI support.");
 #endif
 }
+#endif /* SWIFT_DEBUG_CHECKS */
 
 /**
  * @brief Exchange extra information about the grid construction between nodes.
@@ -683,6 +689,7 @@ void proxy_cells_pack_mapper(void *map_data, int num_elements,
     if (cells[k].mpi.sendto) {
       ptrdiff_t ind = &cells[k] - data->s->cells_top;
       cells[k].mpi.pcell = &data->pcells[data->offset[ind]];
+      cells[k].mpi.tag = 0;
       cell_pack(&cells[k], cells[k].mpi.pcell, data->with_gravity);
     }
   }
@@ -799,9 +806,11 @@ void proxy_cells_exchange(struct proxy *proxies, int num_proxies,
         pid == MPI_UNDEFINED)
       error("MPI_Waitany failed.");
     // message( "cell data from proxy %i has arrived." , pid );
-    for (int count = 0, j = 0; j < proxies[pid].nr_cells_in; j++)
+    for (int count = 0, j = 0; j < proxies[pid].nr_cells_in; j++) {
+      proxies[pid].cells_in[j]->mpi.tag = count;
       count += cell_unpack(&proxies[pid].pcells_in[count],
                            proxies[pid].cells_in[j], s, with_gravity);
+    }
   }
 
   if (s->e->verbose)
@@ -811,6 +820,9 @@ void proxy_cells_exchange(struct proxy *proxies, int num_proxies,
   /* Wait for all the sends to have finished too. */
   if (MPI_Waitall(num_proxies, reqs_out, MPI_STATUSES_IGNORE) != MPI_SUCCESS)
     error("MPI_Waitall on sends failed.");
+
+  /* Make sure we have enough communicators for the longest stream. */
+  task_ensure_mpi_comms(s->e);
 
   /* Clean up. */
   free(reqs);
@@ -1587,6 +1599,7 @@ void proxy_clean(struct proxy *p) {
   swift_free("cells_out_type", p->cells_out_type);
   swift_free("pcells_in", p->pcells_in);
   swift_free("pcells_out", p->pcells_out);
+  swift_free("proxy_tag_offsets", p->tag_offsets);
   swift_free("parts_out", p->parts_out);
   swift_free("xparts_out", p->xparts_out);
   swift_free("gparts_out", p->gparts_out);

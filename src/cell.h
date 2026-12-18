@@ -67,7 +67,6 @@ struct cell_grav_unskip_list;
 #define cell_align 128
 
 /* Global variables. */
-extern int cell_next_tag;
 extern int cell_max_tag;
 
 /*! Counter for cell IDs (when exceeding max values for uniqueness) */
@@ -566,8 +565,10 @@ void cell_pack_bpart_swallow(const struct cell *c,
                              struct black_holes_bpart_data *data);
 void cell_unpack_bpart_swallow(struct cell *c,
                                const struct black_holes_bpart_data *data);
-int cell_pack_tags(const struct cell *c, int *tags);
-int cell_unpack_tags(const int *tags, struct cell *c);
+#ifdef SWIFT_DEBUG_CHECKS
+int cell_pack_tags(const struct cell *c, const int offset, int *tags);
+int cell_unpack_tags(const int *tags, const struct cell *c);
+#endif
 int cell_pack_grid_extra(const struct cell *c,
                          enum grid_construction_level *info);
 int cell_unpack_grid_extra(const enum grid_construction_level *info,
@@ -1512,29 +1513,6 @@ cell_need_rebuild_for_black_holes_pair(const struct cell *ci,
     return 1;
   }
   return 0;
-}
-
-/**
- * @brief Add a unique tag to a cell, mostly for MPI communications.
- *
- * This function locks the cell so that tags can be added concurrently.
- *
- * @param c The #cell to tag.
- */
-__attribute__((always_inline)) INLINE static void cell_ensure_tagged(
-    struct cell *c) {
-#ifdef WITH_MPI
-
-  lock_lock(&c->hydro.lock);
-  if (c->mpi.tag < 0 &&
-      (c->mpi.tag = atomic_inc(&cell_next_tag)) > cell_max_tag)
-    error("Ran out of cell tags.");
-  if (lock_unlock(&c->hydro.lock) != 0) {
-    error("Failed to unlock cell.");
-  }
-#else
-  error("SWIFT was not compiled with MPI enabled.");
-#endif  // WITH_MPI
 }
 
 /**

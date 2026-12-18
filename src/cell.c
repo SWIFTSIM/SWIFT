@@ -55,7 +55,6 @@
 #include "tools.h"
 
 /* Global variables. */
-int cell_next_tag = 0;
 int cell_max_tag = cell_max_tag_default;
 
 /** List of cell pairs for sub-cell recursion. For any sid, the entries in
@@ -1388,11 +1387,6 @@ void cell_set_super_mapper(void *map_data, int num_elements, void *extra_data) {
 
   for (int ind = 0; ind < num_elements; ind++) {
     struct cell *c = &((struct cell *)map_data)[ind];
-
-    /* All top-level cells get an MPI tag. */
-#ifdef WITH_MPI
-    cell_ensure_tagged(c);
-#endif
 
     /* Super-pointer for hydro */
     if (with_hydro) cell_set_super_hydro(c, NULL);

@@ -47,6 +47,7 @@
 #include "inline.h"
 #include "lock.h"
 #include "mpiuse.h"
+#include "proxy.h"
 
 /* Task type names. */
 const char *taskID_names[task_type_count] = {
@@ -178,8 +179,12 @@ const char *task_category_names[task_category_count] = {
     "RT",          "CSDS"};
 
 #ifdef WITH_MPI
-/* MPI communicators for the subtypes. */
-MPI_Comm subtaskMPI_comms[task_subtype_count];
+/* MPI communicators for the subtypes. Cell tags can outgrow MPI_TAG_UB so we
+ * may need more than one communicator per subtype. */
+MPI_Comm *subtaskMPI_comms[task_subtype_count];
+
+/* The number of communicators we have per subtype. */
+int subtaskMPI_nr_comms = 0;
 #endif
 
 /**
@@ -1265,16 +1270,86 @@ void task_create_name_files(const char *file_prefix) {
  */
 void task_create_mpi_comms(void) {
   for (int i = 0; i < task_subtype_count; i++) {
-    MPI_Comm_dup(MPI_COMM_WORLD, &subtaskMPI_comms[i]);
+    subtaskMPI_comms[i] = (MPI_Comm *)malloc(sizeof(MPI_Comm));
+    if (subtaskMPI_comms[i] == NULL) {
+      error("Failed to allocate the subtask communicators.");
+    }
+    if (MPI_Comm_dup(MPI_COMM_WORLD, &subtaskMPI_comms[i][0]) != MPI_SUCCESS) {
+      error("Failed to create communicator 0 for subtype %s.",
+            subtaskID_names[i]);
+    }
   }
+  subtaskMPI_nr_comms = 1;
 }
+
 /**
- * @brief Create global communicators for each of the subtasks.
+ * @brief Make sure we have enough communicators per subtype for the cell tags.
+ *
+ * The cell tags are offsets in the stream of cells exchanged between a pair
+ * of ranks, so they can go beyond MPI_TAG_UB. When they do we spread them
+ * over several communicators per subtype (see #scheduler_enqueue).
+ * Creating communicators is collective so every rank must call this.
+ *
+ * @param e The #engine.
+ */
+void task_ensure_mpi_comms(const struct engine *e) {
+
+  /* How many tags does the longest stream on any rank need? */
+  int max_tags = 0;
+  for (int k = 0; k < e->nr_proxies; k++) {
+    max_tags = max(max_tags, e->proxies[k].size_pcells_in);
+    max_tags = max(max_tags, e->proxies[k].size_pcells_out);
+  }
+  if (MPI_Allreduce(MPI_IN_PLACE, &max_tags, 1, MPI_INT, MPI_MAX,
+                    MPI_COMM_WORLD) != MPI_SUCCESS) {
+    error("Failed to allreduce the number of cell tags.");
+  }
+
+  /* How many communicators does that need? */
+  const int nr_comms =
+      (max_tags > 0 ? (max_tags - 1) / (cell_max_tag + 1) : 0) + 1;
+
+  /* Nothing to do if we already have enough. */
+  if (nr_comms <= subtaskMPI_nr_comms) return;
+
+  /* Ok, we need more. Grow every subtype's list. */
+  for (int i = 0; i < task_subtype_count; i++) {
+    subtaskMPI_comms[i] =
+        (MPI_Comm *)realloc(subtaskMPI_comms[i], nr_comms * sizeof(MPI_Comm));
+    if (subtaskMPI_comms[i] == NULL) {
+      error("Failed to grow the subtask communicators.");
+    }
+    for (int j = subtaskMPI_nr_comms; j < nr_comms; j++) {
+      if (MPI_Comm_dup(MPI_COMM_WORLD, &subtaskMPI_comms[i][j]) !=
+          MPI_SUCCESS) {
+        error("Failed to create communicator %d for subtype %s.", j,
+              subtaskID_names[i]);
+      }
+    }
+  }
+
+  /* Let's be verbose about this, it should be rare. */
+  if (e->nodeID == 0) {
+    message(
+        "Cell tags now need %d communicators per subtype (longest stream of "
+        "exchanged cells=%d, largest usable tag=%d).",
+        nr_comms, max_tags, cell_max_tag);
+  }
+
+  subtaskMPI_nr_comms = nr_comms;
+}
+
+/**
+ * @brief Free the global communicators for each of the subtasks.
  */
 void task_free_mpi_comms(void) {
   for (int i = 0; i < task_subtype_count; i++) {
-    MPI_Comm_free(&subtaskMPI_comms[i]);
+    for (int j = 0; j < subtaskMPI_nr_comms; j++) {
+      MPI_Comm_free(&subtaskMPI_comms[i][j]);
+    }
+    free(subtaskMPI_comms[i]);
   }
+  subtaskMPI_nr_comms = 0;
 }
 #endif
 

@@ -61,6 +61,28 @@ extern int engine_max_sparts_per_ghost;
 extern int engine_star_resort_task_depth;
 extern int engine_max_parts_per_cooling;
 
+#ifdef WITH_MPI
+/**
+ * @brief Get the MPI tag of a local cell when sent to a given node.
+ *
+ * This is the offset of the cell's top-level tree in the stream of cells sent
+ * to that node plus the cell's depth-first index within that tree. The
+ * receiving node works out the same number when it unpacks the cell.
+ *
+ * @param e The #engine.
+ * @param c The local #cell.
+ * @param nodeID The ID of the receiving node.
+ *
+ * @return The tag.
+ */
+static int engine_get_cell_mpi_tag(const struct engine *e, const struct cell *c,
+                                   const int nodeID) {
+  const int cid = c->top - e->s->cells_top;
+  const struct proxy *p = &e->proxies[e->proxy_ind[nodeID]];
+  return p->tag_offsets[cid] + c->mpi.tag;
+}
+#endif
+
 /**
  * @brief Add send tasks for the gravity pairs to a hierarchy of cells.
  *
@@ -96,6 +118,8 @@ void engine_addtasks_send_gravity(struct engine *e, struct cell *ci,
   struct scheduler *s = &e->sched;
   const int nodeID = cj->nodeID;
 
+  const int tag = engine_get_cell_mpi_tag(e, ci, nodeID);
+
   /* Early abort (are we below the level where tasks are)? */
   if (!cell_get_flag(ci, cell_flag_has_tasks)) return;
 
@@ -107,8 +131,8 @@ void engine_addtasks_send_gravity(struct engine *e, struct cell *ci,
           "c->count=%d",
           ci->depth, ci->hydro.count);
 #endif
-    t_grav_counts = scheduler_addtask(
-        s, task_type_send, task_subtype_grav_counts, ci->mpi.tag, 0, ci, cj);
+    t_grav_counts = scheduler_addtask(s, task_type_send,
+                                      task_subtype_grav_counts, tag, 0, ci, cj);
     scheduler_addunlock(s, ci->hydro.star_formation, t_grav_counts);
   }
 
@@ -124,11 +148,8 @@ void engine_addtasks_send_gravity(struct engine *e, struct cell *ci,
     /* Create the tasks and their dependencies? */
     if (t_grav == NULL) {
 
-      /* Make sure this cell is tagged. */
-      cell_ensure_tagged(ci);
-
-      t_grav = scheduler_addtask(s, task_type_send, task_subtype_gpart,
-                                 ci->mpi.tag, 0, ci, cj);
+      t_grav = scheduler_addtask(s, task_type_send, task_subtype_gpart, tag, 0,
+                                 ci, cj);
 
       t_pack_grav = scheduler_addtask(s, task_type_pack, task_subtype_gpart, 0,
                                       0, ci, cj);
@@ -137,8 +158,8 @@ void engine_addtasks_send_gravity(struct engine *e, struct cell *ci,
       scheduler_addunlock(s, t_pack_grav, t_grav);
 
       if (with_fof) {
-        t_fof = scheduler_addtask(s, task_type_send, task_subtype_fof,
-                                  ci->mpi.tag, 0, ci, cj);
+        t_fof = scheduler_addtask(s, task_type_send, task_subtype_fof, tag, 0,
+                                  ci, cj);
 
         t_pack_fof = scheduler_addtask(s, task_type_pack, task_subtype_fof, 0,
                                        0, ci, cj);
@@ -220,6 +241,8 @@ void engine_addtasks_send_hydro(struct engine *e, struct cell *ci,
   struct scheduler *s = &e->sched;
   const int nodeID = cj->nodeID;
 
+  const int tag = engine_get_cell_mpi_tag(e, ci, nodeID);
+
   /* Early abort (are we below the level where tasks are)? */
   if (!cell_get_flag(ci, cell_flag_has_tasks)) return;
 
@@ -235,24 +258,21 @@ void engine_addtasks_send_hydro(struct engine *e, struct cell *ci,
     /* Create the tasks and their dependencies? */
     if (t_xv == NULL) {
 
-      /* Make sure this cell is tagged. */
-      cell_ensure_tagged(ci);
-
-      t_xv = scheduler_addtask(s, task_type_send, task_subtype_xv, ci->mpi.tag,
-                               0, ci, cj);
-      t_rho = scheduler_addtask(s, task_type_send, task_subtype_rho,
-                                ci->mpi.tag, 0, ci, cj);
+      t_xv =
+          scheduler_addtask(s, task_type_send, task_subtype_xv, tag, 0, ci, cj);
+      t_rho = scheduler_addtask(s, task_type_send, task_subtype_rho, tag, 0, ci,
+                                cj);
       scheduler_addunlock(s, t_xv, t_rho);
 
 #ifdef EXTRA_HYDRO_LOOP
       t_gradient = scheduler_addtask(s, task_type_send, task_subtype_gradient,
-                                     ci->mpi.tag, 0, ci, cj);
+                                     tag, 0, ci, cj);
       scheduler_addunlock(s, t_rho, t_gradient);
 #endif
 
       if (with_limiter) {
         t_limiter = scheduler_addtask(s, task_type_send, task_subtype_limiter,
-                                      ci->mpi.tag, 0, ci, cj);
+                                      tag, 0, ci, cj);
         t_pack_limiter = scheduler_addtask(s, task_type_pack,
                                            task_subtype_limiter, 0, 0, ci, cj);
 
@@ -262,19 +282,17 @@ void engine_addtasks_send_hydro(struct engine *e, struct cell *ci,
 #ifdef EXTRA_STAR_LOOPS
       if (with_feedback) {
         t_prep1 = scheduler_addtask(s, task_type_send, task_subtype_part_prep1,
-                                    ci->mpi.tag, 0, ci, cj);
+                                    tag, 0, ci, cj);
       }
 #endif
 
       if (with_rt) {
         /* Add the RT sends */
-        t_rt_gradient =
-            scheduler_addtask(s, task_type_send, task_subtype_rt_gradient,
-                              ci->mpi.tag, 0, ci, cj);
+        t_rt_gradient = scheduler_addtask(
+            s, task_type_send, task_subtype_rt_gradient, tag, 0, ci, cj);
 
-        t_rt_transport =
-            scheduler_addtask(s, task_type_send, task_subtype_rt_transport,
-                              ci->mpi.tag, 0, ci, cj);
+        t_rt_transport = scheduler_addtask(
+            s, task_type_send, task_subtype_rt_transport, tag, 0, ci, cj);
       }
 
 #ifdef EXTRA_HYDRO_LOOP
@@ -418,6 +436,8 @@ void engine_addtasks_send_stars(struct engine *e, struct cell *ci,
   struct scheduler *s = &e->sched;
   const int nodeID = cj->nodeID;
 
+  const int tag = engine_get_cell_mpi_tag(e, ci, nodeID);
+
   /* Early abort (are we below the level where tasks are)? */
   if (!cell_get_flag(ci, cell_flag_has_tasks)) return;
 
@@ -430,7 +450,7 @@ void engine_addtasks_send_stars(struct engine *e, struct cell *ci,
           ci->depth, ci->hydro.count);
 #endif
     t_sf_counts = scheduler_addtask(s, task_type_send, task_subtype_sf_counts,
-                                    ci->mpi.tag, 0, ci, cj);
+                                    tag, 0, ci, cj);
     scheduler_addunlock(s, ci->hydro.star_formation, t_sf_counts);
   }
 
@@ -445,17 +465,13 @@ void engine_addtasks_send_stars(struct engine *e, struct cell *ci,
 
     if (t_density == NULL) {
 
-      /* Make sure this cell is tagged. */
-      cell_ensure_tagged(ci);
-
       /* Create the tasks and their dependencies? */
-      t_density =
-          scheduler_addtask(s, task_type_send, task_subtype_spart_density,
-                            ci->mpi.tag, 0, ci, cj);
+      t_density = scheduler_addtask(s, task_type_send,
+                                    task_subtype_spart_density, tag, 0, ci, cj);
 
 #ifdef EXTRA_STAR_LOOPS
       t_prep2 = scheduler_addtask(s, task_type_send, task_subtype_spart_prep2,
-                                  ci->mpi.tag, 0, ci, cj);
+                                  tag, 0, ci, cj);
 #endif
 
 #ifdef EXTRA_STAR_LOOPS
@@ -535,6 +551,8 @@ void engine_addtasks_send_black_holes(struct engine *e, struct cell *ci,
   struct scheduler *s = &e->sched;
   const int nodeID = cj->nodeID;
 
+  const int tag = engine_get_cell_mpi_tag(e, ci, nodeID);
+
   /* Early abort (are we below the level where tasks are)? */
   if (!cell_get_flag(ci, cell_flag_has_tasks)) return;
 
@@ -549,22 +567,18 @@ void engine_addtasks_send_black_holes(struct engine *e, struct cell *ci,
 
     if (t_rho == NULL) {
 
-      /* Make sure this cell is tagged. */
-      cell_ensure_tagged(ci);
-
       /* Create the tasks and their dependencies? */
-      t_rho = scheduler_addtask(s, task_type_send, task_subtype_bpart_rho,
-                                ci->mpi.tag, 0, ci, cj);
+      t_rho = scheduler_addtask(s, task_type_send, task_subtype_bpart_rho, tag,
+                                0, ci, cj);
 
       t_bh_merger = scheduler_addtask(
-          s, task_type_send, task_subtype_bpart_merger, ci->mpi.tag, 0, ci, cj);
+          s, task_type_send, task_subtype_bpart_merger, tag, 0, ci, cj);
 
       t_gas_swallow = scheduler_addtask(
-          s, task_type_send, task_subtype_part_swallow, ci->mpi.tag, 0, ci, cj);
+          s, task_type_send, task_subtype_part_swallow, tag, 0, ci, cj);
 
-      t_feedback =
-          scheduler_addtask(s, task_type_send, task_subtype_bpart_feedback,
-                            ci->mpi.tag, 0, ci, cj);
+      t_feedback = scheduler_addtask(
+          s, task_type_send, task_subtype_bpart_feedback, tag, 0, ci, cj);
 
       /* The send_black_holes task should unlock the super_cell's BH exit point
        * task. */
@@ -3786,7 +3800,8 @@ void engine_addtasks_send_mapper(void *map_data, int num_elements,
     if (!cell_is_empty(ci)) {
       /* Add the timestep exchange task */
       struct task *tend = scheduler_addtask(
-          &e->sched, task_type_send, task_subtype_tend, ci->mpi.tag, 0, ci, cj);
+          &e->sched, task_type_send, task_subtype_tend,
+          engine_get_cell_mpi_tag(e, ci, cj->nodeID), 0, ci, cj);
       scheduler_addunlock(&e->sched, ci->timestep_collect, tend);
       engine_addlink(e, &ci->mpi.send, tend);
 
@@ -4195,12 +4210,6 @@ void engine_maketasks(struct engine *e) {
 
   tic2 = getticks();
 
-  /* Re-set the tag counter. MPI tags are defined for top-level cells in
-   * cell_set_super_mapper. */
-#ifdef WITH_MPI
-  cell_next_tag = 0;
-#endif
-
   /* Now that the self/pair tasks are at the right level, set the super
    * pointers. */
   threadpool_map(&e->threadpool, cell_set_super_mapper, cells, nr_cells,
@@ -4258,8 +4267,7 @@ void engine_maketasks(struct engine *e) {
 
     tic2 = getticks();
 
-    /* Loop over the proxies and add the send tasks, which also generates the
-     * cell tags for super-cells. */
+    /* Loop over the proxies and add the send tasks. */
     int max_num_send_cells = 0;
     for (int pid = 0; pid < e->nr_proxies; pid++)
       max_num_send_cells += e->proxies[pid].nr_cells_out;
@@ -4274,7 +4282,18 @@ void engine_maketasks(struct engine *e) {
       /* Get a handle on the proxy. */
       struct proxy *p = &e->proxies[pid];
 
+      /* Record where each cell's tree starts in the stream sent to this
+       * node, the send tasks use it to set their tags. */
+      p->tag_offsets = (int *)swift_realloc("proxy_tag_offsets", p->tag_offsets,
+                                            s->nr_cells * sizeof(int));
+      if (p->tag_offsets == NULL) error("Failed to allocate tag offsets.");
+
+      int tag_offset = 0;
       for (int k = 0; k < p->nr_cells_out; k++) {
+        const int cid = p->cells_out[k] - s->cells_top;
+        p->tag_offsets[cid] = tag_offset;
+        tag_offset += p->cells_out[k]->mpi.pcell_size;
+
         send_cell_type_pairs[num_send_cells].ci = p->cells_out[k];
         send_cell_type_pairs[num_send_cells].cj = p->cells_in[0];
         send_cell_type_pairs[num_send_cells++].type = p->cells_out_type[k];
@@ -4292,14 +4311,10 @@ void engine_maketasks(struct engine *e) {
       message("Creating send tasks took %.3f %s.",
               clocks_from_ticks(getticks() - tic2), clocks_getunit());
 
-    tic2 = getticks();
-
-    /* Exchange the cell tags. */
+#ifdef SWIFT_DEBUG_CHECKS
+    /* Check the cell tags agree with the sending nodes. */
     proxy_tags_exchange(e->proxies, e->nr_proxies, s);
-
-    if (e->verbose)
-      message("Exchanging cell tags took %.3f %s.",
-              clocks_from_ticks(getticks() - tic2), clocks_getunit());
+#endif
 
     tic2 = getticks();
 

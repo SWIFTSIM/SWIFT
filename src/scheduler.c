@@ -867,6 +867,51 @@ void scheduler_start(struct scheduler *s) {
   pthread_mutex_unlock(&s->sleep_mutex);
 }
 
+#ifdef WITH_MPI
+/**
+ * @brief Get the MPI tag of a send or recv #task within its communicator.
+ *
+ * The task's flags hold the cell tag, which can exceed MPI_TAG_UB, so it is
+ * split into a tag within a communicator and the index of that communicator
+ * (see #scheduler_get_mpi_comm).
+ *
+ * @param t The #task.
+ *
+ * @return The tag to post the message with.
+ */
+static int scheduler_get_mpi_tag(const struct task *t) {
+  return t->flags % (cell_max_tag + 1);
+}
+
+/**
+ * @brief Get the MPI communicator of a send or recv #task.
+ *
+ * Each block of cell_max_tag + 1 cell tags uses its own communicator for the
+ * task's subtype (see #scheduler_get_mpi_tag).
+ *
+ * @param t The #task.
+ *
+ * @return The communicator to post the message on.
+ */
+static MPI_Comm scheduler_get_mpi_comm(const struct task *t) {
+  return subtaskMPI_comms[t->subtype][t->flags / (cell_max_tag + 1)];
+}
+#endif
+
+#if defined(WITH_MPI) && defined(SWIFT_DEBUG_CHECKS)
+/**
+ * @brief Check we have a communicator for the tag of a send or recv #task.
+ *
+ * @param t The #task.
+ */
+static void scheduler_check_mpi_tag(const struct task *t) {
+  if (t->flags < 0 || t->flags / (cell_max_tag + 1) >= subtaskMPI_nr_comms) {
+    error("Cell tag %lld needs a communicator we don't have (nr=%d).",
+          (long long)t->flags, subtaskMPI_nr_comms);
+  }
+}
+#endif
+
 /**
  * @brief Put a task on one of the queues.
  *
@@ -957,6 +1002,10 @@ void scheduler_enqueue(struct scheduler *s, struct task *t) {
         size_t count = 0;             /* Number of elements to receive */
         MPI_Datatype type = MPI_BYTE; /* Type of the elements */
         void *buff = NULL;            /* Buffer to accept elements */
+
+#ifdef SWIFT_DEBUG_CHECKS
+        scheduler_check_mpi_tag(t);
+#endif
 
         if (t->subtype == task_subtype_tend) {
 
@@ -1049,8 +1098,9 @@ void scheduler_enqueue(struct scheduler *s, struct task *t) {
           error("Unknown communication sub-type");
         }
 
-        err = MPI_Irecv(buff, count, type, t->ci->nodeID, t->flags,
-                        subtaskMPI_comms[t->subtype], &t->req);
+        err = MPI_Irecv(buff, count, type, t->ci->nodeID,
+                        scheduler_get_mpi_tag(t), scheduler_get_mpi_comm(t),
+                        &t->req);
 
         if (err != MPI_SUCCESS) {
           mpi_error(err, "Failed to emit irecv for particle data.");
@@ -1073,6 +1123,10 @@ void scheduler_enqueue(struct scheduler *s, struct task *t) {
         size_t count = 0;             /* Number of elements to send */
         MPI_Datatype type = MPI_BYTE; /* Type of the elements */
         void *buff = NULL;            /* Buffer to send */
+
+#ifdef SWIFT_DEBUG_CHECKS
+        scheduler_check_mpi_tag(t);
+#endif
 
         if (t->subtype == task_subtype_tend) {
 
@@ -1170,11 +1224,13 @@ void scheduler_enqueue(struct scheduler *s, struct task *t) {
         }
 
         if (size > s->mpi_message_limit) {
-          err = MPI_Isend(buff, count, type, t->cj->nodeID, t->flags,
-                          subtaskMPI_comms[t->subtype], &t->req);
+          err = MPI_Isend(buff, count, type, t->cj->nodeID,
+                          scheduler_get_mpi_tag(t), scheduler_get_mpi_comm(t),
+                          &t->req);
         } else {
-          err = MPI_Issend(buff, count, type, t->cj->nodeID, t->flags,
-                           subtaskMPI_comms[t->subtype], &t->req);
+          err = MPI_Issend(buff, count, type, t->cj->nodeID,
+                           scheduler_get_mpi_tag(t), scheduler_get_mpi_comm(t),
+                           &t->req);
         }
 
         if (err != MPI_SUCCESS) {
