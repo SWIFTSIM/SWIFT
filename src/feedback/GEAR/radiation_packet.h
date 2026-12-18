@@ -1449,7 +1449,7 @@ __attribute__((always_inline)) INLINE static void radiation_packet_star_density(
  * @brief #radiation_packet_star_emit for one value of the population factor
  * switch.
  *
- * @param si The star.
+ * @param si The star. Updated only by the debug counters.
  * @param pj The gas neighbour.
  * @param dx Comoving vector from the gas to the star (si - pj).
  * @param Delta_t The star's feedback step.
@@ -1462,9 +1462,8 @@ __attribute__((always_inline)) INLINE static void radiation_packet_star_density(
  */
 __attribute__((always_inline)) INLINE static void
 radiation_packet_star_emit_body(
-    const struct spart *si, struct part *pj, const float dx[3],
-    const float Delta_t, const float a, const float H,
-    const integertime_t ti_current,
+    struct spart *si, struct part *pj, const float dx[3], const float Delta_t,
+    const float a, const float H, const integertime_t ti_current,
     const struct radiation_packet_constants *constants, const int population) {
 
   const integertime_t ti_step = get_integer_timestep(si->time_bin);
@@ -1480,13 +1479,12 @@ radiation_packet_star_emit_body(
 
 #ifdef SWIFT_DEBUG_CHECKS
   /* Several feedback tasks of one star may run at once. */
-  struct spart *s_dbg = (struct spart *)si;
-  atomic_inc(&s_dbg->feedback_data.radiation.packet.cone_count_delivered[c]);
-  atomic_add(&s_dbg->feedback_data.radiation.packet.cone_id_sum_delivered[c],
+  atomic_inc(&si->feedback_data.radiation.packet.cone_count_delivered[c]);
+  atomic_add(&si->feedback_data.radiation.packet.cone_id_sum_delivered[c],
              pj->id);
-  atomic_add_d(&s_dbg->feedback_data.radiation.packet.cone_weight_delivered[c],
+  atomic_add_d(&si->feedback_data.radiation.packet.cone_weight_delivered[c],
                weight);
-  atomic_max_f(&s_dbg->feedback_data.radiation.packet.h_feedback, si->h);
+  atomic_max_f(&si->feedback_data.radiation.packet.h_feedback, si->h);
 #endif
 
   /* Possible only if this gas was not a receiver in the density loop. */
@@ -1557,7 +1555,7 @@ radiation_packet_star_emit_body(
  * as in #radiation_packet_book_share, with the same limit on what the copies
  * guarantee.
  *
- * @param si The star.
+ * @param si The star. Updated only by the debug counters.
  * @param pj The gas neighbour.
  * @param dx Comoving vector from the gas to the star (si - pj).
  * @param Delta_t The star's feedback step. It is the step that has just
@@ -1573,9 +1571,8 @@ radiation_packet_star_emit_body(
  * @param constants The #radiation_packet_constants.
  */
 __attribute__((always_inline)) INLINE static void radiation_packet_star_emit(
-    const struct spart *si, struct part *pj, const float dx[3],
-    const float Delta_t, const float a, const float H,
-    const integertime_t ti_current,
+    struct spart *si, struct part *pj, const float dx[3], const float Delta_t,
+    const float a, const float H, const integertime_t ti_current,
     const struct radiation_packet_constants *constants) {
   if (constants->LW_population_track)
     radiation_packet_star_emit_body(si, pj, dx, Delta_t, a, H, ti_current,
