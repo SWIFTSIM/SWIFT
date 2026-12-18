@@ -478,6 +478,9 @@ INLINE static double cooling_get_H2_mass_fraction_subgrid(
  * below 10^4 K on the hydrogen ionization plateau. Held gas is photoionized,
  * not collisionally ionized, so it keeps the ionized weight.
  *
+ * Returns 0 under IONIZATION_FEEDBACK_DEBUG_NO_COOLING: the floor never runs
+ * there, so a tagged particle keeps its cold energy and needs its own weight.
+ *
  * @param hydro_props The #hydro_props.
  * @return The ionized weight in Grackle mode 0, else 0: the species give it.
  */

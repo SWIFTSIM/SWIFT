@@ -216,13 +216,7 @@ double radiation_get_part_mean_molecular_weight(
 
 /**
  * @brief Mean molecular weight of this #part once ionized, to price the energy
- * it is held at.
- *
- * Grackle mode 0 has no species: its mean molecular weight follows the
- * internal energy, so a neutral particle priced with its own value would
- * hold half the pressure of ionized gas. The other Grackle modes track the
- * species and keep the weight of the particle. A geajay mode 0 build is
- * unchanged and has not been checked for the same defect.
+ * it is held at. See #cooling_get_held_gas_mean_molecular_weight_subgrid.
  *
  * @param gas The #radiation_gas_context of the run.
  * @param p The particle.
