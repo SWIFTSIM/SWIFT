@@ -20,7 +20,7 @@ import h5py
 import numpy as np
 
 C_KMS = 299792.458
-FIELDS = ("PacketInboxEnergies", "PacketReservoirEnergies", "PacketHeldEnergies")
+FIELDS = ("PacketArrivedEnergies", "PacketReservoirEnergies", "PacketHeldEnergies")
 
 
 def centroid(path, geometry):
