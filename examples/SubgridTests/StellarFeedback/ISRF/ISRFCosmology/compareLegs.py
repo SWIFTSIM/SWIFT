@@ -19,7 +19,7 @@ RESIDUAL_BAR = 1e-6
 
 GAS = (
     "PacketHeldEnergies",
-    "PacketInboxEnergies",
+    "PacketArrivedEnergies",
     "PacketReservoirEnergies",
     "PacketAbsorbedEnergies",
     "PacketEscapedEnergies",
@@ -53,7 +53,7 @@ def budget(run):
         sys.exit(f"{run}: the star emitted no finite light.")
     inflight = (
         gas["PacketHeldEnergies"]
-        + gas["PacketInboxEnergies"]
+        + gas["PacketArrivedEnergies"]
         + gas["PacketReservoirEnergies"]
     )
     rows = {

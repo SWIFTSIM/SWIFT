@@ -10,7 +10,7 @@ Snapshots ouputs
 
 Here, we provide a summary of the quantities written in the snapshots, in addition to positions, velocities, masses, smoothing lengths and particle IDs.
 
-Most tracer outputs are summarised on the :ref:`gear_tracers` page. The gas and star fields the radiation model registers are grouped by channel below instead: radiation pressure's own diagnostics are tracers-module fields; HII photoionization's and the interstellar radiation field's are not.
+Most tracer outputs are summarised on the :ref:`gear_tracers` page. The gas and star fields the radiation model registers are grouped by channel below instead: none of them are tracers-module fields.
 
 Sink particles
 ~~~~~~~~~~~~~~
@@ -325,7 +325,7 @@ See :ref:`gear_radiation_hii` for the physics. None of the six fields below are 
 Radiation pressure
 ~~~~~~~~~~~~~~~~~~~~
 
-See :ref:`gear_radiation_pressure` for the physics. These gas fields need ``--with-tracers=GEAR``:
+See :ref:`gear_radiation_pressure` for the physics. These gas fields are written by the radiation model, so they do not need ``--with-tracers=GEAR``:
 
 .. list-table::
    :header-rows: 1
@@ -336,7 +336,7 @@ See :ref:`gear_radiation_pressure` for the physics. These gas fields need ``--wi
      - Units
      - Comments
    * - ``CumulativeMomentumFromRadiationPressure``
-     - Norm of the momentum received from radiation pressure, summed over events (scalar sum of the norms, so isotropic kicks do not cancel)
+     - Signed radial momentum received from radiation pressure, summed over events (scalar sum, so isotropic kicks do not cancel; a negative value flags an inverted kick)
      - [U_M U_L U_T^{-1}]
      - Gas.
    * - ``MaxKickVelocityFromRadiationPressure``
@@ -423,16 +423,16 @@ With ``ISRF_propagation: 1`` and a build configured with ``--enable-isrf-debuggi
      - Comoving distance from the origin of the packet to the particle, per slot
      - [U_L]
      - Diagnostic. Gas.
-   * - ``PacketSlotInboxEnergies``, ``PacketSlotInboxDirections``
-     - Energy and direction in the inbox of each slot
+   * - ``PacketSlotArrivedEnergies``, ``PacketSlotArrivedDirections``
+     - Energy and direction that arrived in each slot
      - [U_M U_L^2 U_T^{-2}], none
      - Diagnostic. Gas.
-   * - ``PacketInboxEnergies``, ``PacketInboxPhotonNumbers``
+   * - ``PacketArrivedEnergies``, ``PacketArrivedPhotonNumbers``
      - Energy received since the last step of the particle
      - [U_M U_L^2 U_T^{-2}]
      - Budget. Gas.
    * - ``PacketReservoirEnergies``, ``PacketReservoirPhotonNumbers``
-     - Energy that waits beyond the arrival bins of the inbox
+     - Energy that waits beyond the arrival bins
      - [U_M U_L^2 U_T^{-2}]
      - Budget. Gas.
    * - ``PacketHeldEnergies``, ``PacketHeldPhotonNumbers``

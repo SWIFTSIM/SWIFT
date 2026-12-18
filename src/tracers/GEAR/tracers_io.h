@@ -121,18 +121,6 @@ __attribute__((always_inline)) INLINE static int tracers_write_particles(
       "Same convention as CumulativeMomentumFromSupernovae, for stellar "
       "winds.");
 
-#ifdef GEAR_SUBGRID_RADIATION_PRESSURE
-  list[num++] = io_make_physical_output_field(
-      "CumulativeMomentumFromRadiationPressure", FLOAT, 1, UNIT_CONV_MOMENTUM,
-      0.f, xparts, tracers_data.feedback_cumulative.momentum_radiation,
-      /*can convert to comoving=*/0,
-      "Cumulative signed delta_p per event from radiation pressure over "
-      "this particle's lifetime (scalar sum, not vector: isotropic kicks "
-      "would else cancel). Signed on purpose: a negative value flags a "
-      "sign-inverted kick that MaxKickVelocityFromRadiationPressure cannot "
-      "show. Exactly 0 when GEARFeedback:with_radiation_pressure is off.");
-#endif
-
   list[num++] = io_make_physical_output_field(
       "CumulativeEnergyFromSupernovae", FLOAT, 1,
       UNIT_CONV_ENERGY_PER_UNIT_MASS, 0.f, xparts,
@@ -164,17 +152,6 @@ __attribute__((always_inline)) INLINE static int tracers_write_particles(
       /*can convert to comoving=*/0,
       "Same convention as MaxKickVelocityFromSupernovae, for stellar "
       "winds.");
-
-#ifdef GEAR_SUBGRID_RADIATION_PRESSURE
-  list[num++] = io_make_physical_output_field(
-      "MaxKickVelocityFromRadiationPressure", FLOAT, 1, UNIT_CONV_SPEED, 0.f,
-      xparts, tracers_data.feedback_cumulative.max_kick_velocity_radiation,
-      /*can convert to comoving=*/0,
-      "Largest single-event kick velocity magnitude this particle received "
-      "from radiation pressure (outflow diagnostic; cannot show a "
-      "sign-inverted kick, see CumulativeMomentumFromRadiationPressure for "
-      "that). Exactly 0 when GEARFeedback:with_radiation_pressure is off.");
-#endif
 
   return num;
 }

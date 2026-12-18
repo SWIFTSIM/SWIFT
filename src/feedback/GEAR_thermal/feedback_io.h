@@ -488,6 +488,28 @@ __attribute__((always_inline)) INLINE static int feedback_write_particles(
       "subgrid model?");
 #endif
 
+#ifdef GEAR_SUBGRID_RADIATION_PRESSURE
+  list[num++] = io_make_physical_output_field(
+      "CumulativeMomentumFromRadiationPressure", FLOAT, 1, UNIT_CONV_MOMENTUM,
+      0.f, xparts, feedback_data.radiation.cumulative_momentum,
+      /*can convert to comoving=*/0,
+      "Cumulative signed momentum per event from radiation pressure over "
+      "this particle's lifetime (scalar sum, not vector: isotropic kicks "
+      "would else cancel). Signed on purpose: a negative value flags a "
+      "sign-inverted kick that MaxKickVelocityFromRadiationPressure cannot "
+      "show, because that field is a magnitude. Exactly 0 when "
+      "GEARFeedback:with_radiation_pressure is off.");
+
+  list[num++] = io_make_physical_output_field(
+      "MaxKickVelocityFromRadiationPressure", FLOAT, 1, UNIT_CONV_SPEED, 0.f,
+      xparts, feedback_data.radiation.max_kick_velocity,
+      /*can convert to comoving=*/0,
+      "Largest single-event kick velocity magnitude this particle received "
+      "from radiation pressure (outflow diagnostic; cannot show a "
+      "sign-inverted kick, see CumulativeMomentumFromRadiationPressure for "
+      "that). Exactly 0 when GEARFeedback:with_radiation_pressure is off.");
+#endif
+
 #ifdef GEAR_SUBGRID_RADIATION_ISRF
   list[num++] = io_make_output_field_convert_part(
       "PESpecificEnergies", DOUBLE, 1, UNIT_CONV_ENERGY_PER_UNIT_MASS, 0.f,
@@ -568,16 +590,16 @@ __attribute__((always_inline)) INLINE static int feedback_write_particles(
 
 #if defined(GEAR_SUBGRID_RADIATION_ISRF) && defined(SWIFT_DEBUG_CHECKS_ISRF)
   list[num++] = io_make_output_field_convert_part(
-      "PacketInboxEnergies", FLOAT, ISRF_OPERATOR_COUNT, UNIT_CONV_ENERGY, 0.f,
-      parts, xparts, convert_part_packet_arrived_energy,
+      "PacketArrivedEnergies", FLOAT, ISRF_OPERATOR_COUNT, UNIT_CONV_ENERGY,
+      0.f, parts, xparts, convert_part_packet_arrived_energy,
       "Packet energy received since the particle's last step, sent at its "
       "next step. Two components, PE (6-11.2 eV) then LW (11.2-13.6 eV). "
       "Zero unless GEARFeedback:ISRF_propagation is on.");
 
   list[num++] = io_make_output_field_convert_part(
-      "PacketInboxPhotonNumbers", FLOAT, ISRF_OPERATOR_COUNT, UNIT_CONV_ENERGY,
-      0.f, parts, xparts, convert_part_packet_arrived_photons,
-      "Photon number of the inbox times the band's lower-edge photon "
+      "PacketArrivedPhotonNumbers", FLOAT, ISRF_OPERATOR_COUNT,
+      UNIT_CONV_ENERGY, 0.f, parts, xparts, convert_part_packet_arrived_photons,
+      "Arrived photon number times the band's lower-edge photon "
       "energy, so in energy units: divide by 6.0 eV (PE) or 11.2 eV (LW) "
       "for a count. Two components, PE (6-11.2 eV) then LW (11.2-13.6 "
       "eV). Zero unless GEARFeedback:ISRF_propagation is on.");
@@ -585,7 +607,7 @@ __attribute__((always_inline)) INLINE static int feedback_write_particles(
   list[num++] = io_make_output_field_convert_part(
       "PacketReservoirEnergies", FLOAT, ISRF_OPERATOR_COUNT, UNIT_CONV_ENERGY,
       0.f, parts, xparts, convert_part_packet_reservoir_energy,
-      "Packet energy that waits beyond the arrival bins of the inbox: with "
+      "Packet energy that waits beyond the arrival bins: with "
       "a speed limit, light that arrives later than the near arrival bins "
       "(8 steps ahead by default); without one, energy from senders on "
       "longer steps, released over their step. Two components, PE (6-11.2 eV) "
@@ -597,7 +619,7 @@ __attribute__((always_inline)) INLINE static int feedback_write_particles(
       UNIT_CONV_ENERGY, 0.f, parts, xparts,
       convert_part_packet_reservoir_photons,
       "Photon number of the reservoir, in the units of "
-      "PacketInboxPhotonNumbers. Two components, PE (6-11.2 eV) then LW "
+      "PacketArrivedPhotonNumbers. Two components, PE (6-11.2 eV) then LW "
       "(11.2-13.6 eV). Zero unless GEARFeedback:ISRF_propagation is "
       "on.");
 
@@ -611,7 +633,7 @@ __attribute__((always_inline)) INLINE static int feedback_write_particles(
   list[num++] = io_make_output_field_convert_part(
       "PacketHeldPhotonNumbers", FLOAT, ISRF_OPERATOR_COUNT, UNIT_CONV_ENERGY,
       0.f, parts, xparts, convert_part_packet_photons,
-      "Photon number held, in the units of PacketInboxPhotonNumbers. Two "
+      "Photon number held, in the units of PacketArrivedPhotonNumbers. Two "
       "components, PE (6-11.2 eV) then LW (11.2-13.6 eV). Zero unless "
       "GEARFeedback:ISRF_propagation is on.");
 
@@ -626,7 +648,7 @@ __attribute__((always_inline)) INLINE static int feedback_write_particles(
       "PacketAbsorbedPhotonNumbers", DOUBLE, ISRF_OPERATOR_COUNT,
       UNIT_CONV_ENERGY, 0.f, parts, xparts,
       convert_part_packet_absorbed_photons,
-      "Photon number absorbed, in the units of PacketInboxPhotonNumbers. "
+      "Photon number absorbed, in the units of PacketArrivedPhotonNumbers. "
       "Two components, PE (6-11.2 eV) then LW (11.2-13.6 eV). Zero unless "
       "GEARFeedback:ISRF_propagation is on.");
 
@@ -641,7 +663,7 @@ __attribute__((always_inline)) INLINE static int feedback_write_particles(
   list[num++] = io_make_output_field_convert_part(
       "PacketEscapedPhotonNumbers", DOUBLE, ISRF_OPERATOR_COUNT,
       UNIT_CONV_ENERGY, 0.f, parts, xparts, convert_part_packet_escaped_photons,
-      "Photon number escaped, in the units of PacketInboxPhotonNumbers. "
+      "Photon number escaped, in the units of PacketArrivedPhotonNumbers. "
       "Two components, PE (6-11.2 eV) then LW (11.2-13.6 eV). Zero unless "
       "GEARFeedback:ISRF_propagation is on.");
 
@@ -659,7 +681,7 @@ __attribute__((always_inline)) INLINE static int feedback_write_particles(
       UNIT_CONV_ENERGY, 0.f, parts, xparts,
       convert_part_packet_redshifted_photons,
       "Photon number removed from the band by the expansion, in the units of "
-      "PacketInboxPhotonNumbers, net of the gain from the other band. Two "
+      "PacketArrivedPhotonNumbers, net of the gain from the other band. Two "
       "components, PE (6-11.2 eV) then LW (11.2-13.6 eV). Zero in a static "
       "box and unless GEARFeedback:ISRF_propagation is on.");
 
@@ -712,20 +734,20 @@ __attribute__((always_inline)) INLINE static int feedback_write_particles(
       "on.");
 
   list[num++] = io_make_output_field_convert_part(
-      "PacketSlotInboxEnergies", FLOAT,
+      "PacketSlotArrivedEnergies", FLOAT,
       RADIATION_PACKET_SLOTS * ISRF_OPERATOR_COUNT, UNIT_CONV_ENERGY, 0.f,
       parts, xparts, convert_part_packet_slot_arrived_energy,
-      "Packet energy in the inbox of each reception slot: slot 0 first, "
+      "Packet energy that arrived in each reception slot: slot 0 first, "
       "then PE (6-11.2 eV) and LW (11.2-13.6 eV). Sums over the slots to "
-      "PacketInboxEnergies.");
+      "PacketArrivedEnergies.");
 
   list[num++] = io_make_output_field_convert_part(
-      "PacketSlotInboxDirections", FLOAT, 3 * RADIATION_PACKET_SLOTS,
+      "PacketSlotArrivedDirections", FLOAT, 3 * RADIATION_PACKET_SLOTS,
       UNIT_CONV_NO_UNITS, 0.f, parts, xparts,
       convert_part_packet_slot_arrived_directions,
-      "Unit direction from the LW-weighted mean origin of the inbox of "
+      "Unit direction from the LW-weighted mean origin of the arrived light of "
       "each reception slot to the particle: slot 0 first, then x, y, z. Zero "
-      "for an empty inbox.");
+      "for a slot with no arrived light.");
 #endif /* GEAR_SUBGRID_RADIATION_ISRF && SWIFT_DEBUG_CHECKS_ISRF */
 
   return num;
