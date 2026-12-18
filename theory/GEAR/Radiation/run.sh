@@ -9,11 +9,11 @@ fi
 
 # -----------------------------------------------------------------------------
 echo "Generating PDF for the HII photoionisation algorithm..."
-PDFLATEX="pdflatex -interaction=nonstopmode -halt-on-error -jobname=radiation"
-$PDFLATEX radiation.tex || { echo "pdflatex failed, see radiation.log"; exit 1; }
-bibtex radiation.aux
-$PDFLATEX radiation.tex || { echo "pdflatex failed, see radiation.log"; exit 1; }
-$PDFLATEX radiation.tex || { echo "pdflatex failed, see radiation.log"; exit 1; }
+PDFLATEX="pdflatex -interaction=nonstopmode -halt-on-error -jobname=HII_photoionisation"
+$PDFLATEX HII_photoionisation.tex || { echo "pdflatex failed, see HII_photoionisation.log"; exit 1; }
+bibtex HII_photoionisation.aux
+$PDFLATEX HII_photoionisation.tex || { echo "pdflatex failed, see HII_photoionisation.log"; exit 1; }
+$PDFLATEX HII_photoionisation.tex || { echo "pdflatex failed, see HII_photoionisation.log"; exit 1; }
 
 # -----------------------------------------------------------------------------
 echo "Generating PDF for the radiation pressure and the ISRF subgri models..."
