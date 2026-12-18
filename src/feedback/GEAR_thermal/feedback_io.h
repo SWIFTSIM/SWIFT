@@ -494,11 +494,12 @@ __attribute__((always_inline)) INLINE static int feedback_write_particles(
       "CumulativeMomentumFromRadiationPressure", FLOAT, 1, UNIT_CONV_MOMENTUM,
       0.f, xparts, feedback_data.radiation.cumulative_momentum,
       /*can convert to comoving=*/0,
-      "Cumulative signed delta_p per event from radiation pressure over "
+      "Cumulative signed momentum per event from radiation pressure over "
       "this particle's lifetime (scalar sum, not vector: isotropic kicks "
       "would else cancel). Signed on purpose: a negative value flags a "
       "sign-inverted kick that MaxKickVelocityFromRadiationPressure cannot "
-      "show. Exactly 0 when GEARFeedback:with_radiation_pressure is off.");
+      "show, because that field is a magnitude. Exactly 0 when "
+      "GEARFeedback:with_radiation_pressure is off.");
 
   list[num++] = io_make_physical_output_field(
       "MaxKickVelocityFromRadiationPressure", FLOAT, 1, UNIT_CONV_SPEED, 0.f,

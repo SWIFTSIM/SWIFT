@@ -175,17 +175,15 @@ feedback_prepare_radiation_feedback(
  * @param xp The #xpart receiving the event.
  * @param delta_p Signed momentum of the event (physical units).
  * @param kick_velocity Magnitude of the velocity kick of the event, same frame
- * as delta_p. A magnitude because the diagnostic is a running maximum from 0:
- * the cumulative momentum carries the sign.
+ * as delta_p.
  */
-static INLINE void radiation_pressure_record_event(struct xpart *xp,
-                                                   const float delta_p,
-                                                   const float kick_velocity) {
+__attribute__((always_inline)) INLINE static void
+radiation_pressure_record_event(struct xpart *xp, const float delta_p,
+                                const float kick_velocity) {
   xp->feedback_data.radiation.cumulative_momentum += delta_p;
   xp->feedback_data.radiation.max_kick_velocity =
       max(xp->feedback_data.radiation.max_kick_velocity, kick_velocity);
 }
-#endif
 
 /**
  * @brief Radiation pressure kick of a star on a gas particle.
@@ -202,7 +200,6 @@ static INLINE void radiation_pressure_record_event(struct xpart *xp,
  * @param phys_const The physical constants (in internal units).
  * @param us The internal system of units.
  */
-#ifdef GEAR_SUBGRID_RADIATION_PRESSURE
 __attribute__((always_inline)) INLINE static void radiation_pressure_apply(
     const float dx[3], const float r, const double weight, const float Delta_t,
     const struct spart *si, struct part *pj, struct xpart *xpj,
