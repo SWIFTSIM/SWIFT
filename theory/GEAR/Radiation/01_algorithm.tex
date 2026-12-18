@@ -734,7 +734,7 @@ or at the end of the age window.
 
 \paragraph{Implementation.} The nominal cadence and its floor are
 \code{feedback\_get\_star\_HII\_nominal\_interval}
-(\code{src/feedback/GEAR/feedback\_common.c:1137-1148}). The issued
+(\code{src/feedback/GEAR/feedback\_common.c:1138-1149}). The issued
 interval, the skips and the tag gap are set in
 \code{runner\_hii\_open\_star\_pass}
 (\code{src/runner\_radiation\_feedback.c:782-877}).
@@ -1015,7 +1015,7 @@ counted in \code{runner\_hii\_count\_held\_by\_other\_star}
 \code{runner\_hii\_probe\_count\_met} (\code{src/runner\_radiation\_feedback.h:403}).
 The carry decision is
 \code{feedback\_carry\_star\_HII\_unspent\_photons}
-(\code{src/feedback/GEAR/feedback\_common.c:1222-1234}). The one-probe stops are
+(\code{src/feedback/GEAR/feedback\_common.c:1220-1232}). The one-probe stops are
 counted in \code{runner\_hii\_count\_one\_probe\_stop}
 (\code{src/runner\_radiation\_feedback.c:1199}), the tries and ceiling stops in
 \code{runner\_hii\_count\_growth\_limit\_stop} (\code{:1248}). The counters are summed in
