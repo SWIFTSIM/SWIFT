@@ -118,6 +118,7 @@ INLINE static int cooling_ionize_part_subgrid(
      only in du/dt, which u_ad_before includes. */
   if (u_ad_before > RADIATION_TAG_RELEASE_ENERGY_RATIO * u_new) {
     radiation_reset_part_ionized_tag(p, xp);
+    radiation_count_tag_release(radiation_tag_release_heated);
     return 0;
   }
   *u_out = u_new;
@@ -139,6 +140,7 @@ INLINE static int cooling_ionize_part_subgrid(
      floor. */
   if (time >= radiation_get_part_ionized_end_time(p, xp)) {
     radiation_reset_part_ionized_tag(p, xp);
+    radiation_count_tag_release(radiation_tag_release_expired_held);
   }
   return 1;
 #else
@@ -367,6 +369,7 @@ INLINE static void cooling_expire_rate_coupled_tag_subgrid(
   if (cooling_is_part_rate_coupled_subgrid(cooling, p, xp) &&
       time >= radiation_get_part_ionized_end_time(p, xp)) {
     radiation_reset_part_ionized_tag(p, xp);
+    radiation_count_tag_release(radiation_tag_release_expired_rate_coupled);
   }
 #endif
 }

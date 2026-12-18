@@ -393,6 +393,38 @@ radiation_set_star_will_do_HII_ionization(struct spart *sp, const char flag) {}
 
 #endif /* GEAR_SUBGRID_RADIATION_HII */
 
+/**
+ * @brief Why a photoionized tag was released.
+ */
+enum radiation_tag_release_cause {
+
+  /*! Gas heated above #RADIATION_TAG_RELEASE_ENERGY_RATIO times its floor. */
+  radiation_tag_release_heated,
+
+  /*! The tag end time passed while the gas was held at its floor. */
+  radiation_tag_release_expired_held,
+
+  /*! The tag end time passed after Grackle solved with the rate-coupled
+      rates. */
+  radiation_tag_release_expired_rate_coupled,
+
+  radiation_tag_release_count
+};
+
+#if defined(GEAR_SUBGRID_RADIATION_HII) && defined(SWIFT_DEBUG_CHECKS)
+void radiation_count_tag_release(enum radiation_tag_release_cause cause);
+double radiation_get_tag_release_count(enum radiation_tag_release_cause cause);
+void radiation_tag_release_reduce(void);
+void radiation_tag_release_report(void);
+#else
+__attribute__((always_inline)) INLINE static void radiation_count_tag_release(
+    enum radiation_tag_release_cause cause) {}
+__attribute__((always_inline)) INLINE static void radiation_tag_release_reduce(
+    void) {}
+__attribute__((always_inline)) INLINE static void radiation_tag_release_report(
+    void) {}
+#endif
+
 /*----------------------------------------------------------------------------*/
 /* Sobolev length (--with-subgrid-radiation part isrf or sobolev)             */
 /*----------------------------------------------------------------------------*/

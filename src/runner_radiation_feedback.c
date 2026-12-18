@@ -1048,6 +1048,7 @@ void feedback_radiation_hii_coverage_reduce(void) {
 #else
   radiation_hii_coverage = radiation_hii_coverage_local;
 #endif
+  radiation_tag_release_reduce();
 }
 
 void runner_hii_collect_next_pass(struct engine *e) {
@@ -1133,6 +1134,8 @@ void feedback_radiation_hii_coverage_report(void) {
         cov->growth_limit_photons - cov_last->growth_limit_photons);
   if (new_coverage_stops || new_one_probe_stops || new_growth_limit_stops)
     radiation_hii_coverage_last_report = *cov;
+
+  radiation_tag_release_report();
 }
 
 /**
