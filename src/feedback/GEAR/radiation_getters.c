@@ -991,21 +991,13 @@ float radiation_get_population_LW_dissociating_factor(
   if (rad->is_2d) {
     luminosity_LW = radiation_get_luminosity_LW_from_integral_2d(
         rad, log_z, log_m1, log_m2);
-    const struct interpolation_2d *interp =
-        &rad->integrated.luminosity_LW_dissociating_2d;
-    const float l_1 = interpolate_2d(
-        interp, log_z, radiation_nudge_mass_edge_2d(interp, log_m1));
-    const float l_2 = interpolate_2d(
-        interp, log_z, radiation_nudge_mass_edge_2d(interp, log_m2));
-    luminosity_LW_dissociating = (double)(l_2 - l_1);
+    luminosity_LW_dissociating = radiation_integral_window_2d(
+        &rad->integrated.luminosity_LW_dissociating_2d, log_z, log_m1, log_m2);
   } else {
     luminosity_LW =
         radiation_get_luminosity_LW_from_integral(rad, log_m1, log_m2);
-    const float l_1 =
-        interpolate_1d(&rad->integrated.luminosity_LW_dissociating, log_m1);
-    const float l_2 =
-        interpolate_1d(&rad->integrated.luminosity_LW_dissociating, log_m2);
-    luminosity_LW_dissociating = (double)(l_2 - l_1);
+    luminosity_LW_dissociating = radiation_integral_window_1d(
+        &rad->integrated.luminosity_LW_dissociating, log_m1, log_m2);
   }
   return radiation_get_LW_dissociating_factor(luminosity_LW_dissociating,
                                               luminosity_LW,
