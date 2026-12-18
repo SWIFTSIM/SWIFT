@@ -45,7 +45,7 @@
 float space_regrid_radiation_cap_for(const double cell_max_width) {
 
   return 0.99f * (float)cell_max_width /
-         (kernel_gamma * space_stretch * radiation_search_radius_factor);
+         (kernel_gamma * space_stretch * stars_get_grid_radiation_factor());
 }
 
 /**
@@ -200,11 +200,13 @@ double space_regrid_search_radius_for(const float h_max_no_hii,
      instead let cell_need_rebuild_for_radiation_pair() demand a coarsening
      the regrid would not perform, which engine_rebuild() reports as
      "engine_unskip failed after a rebuild!". The factor applies ONLY to the
-     star radiation term: hydro/black-hole/sink smoothing lengths keep their
-     historical sizing. */
+     star radiation term, and only for a star model that builds HII regions
+     (stars_get_grid_radiation_factor()): hydro/black-hole/sink smoothing
+     lengths, and every other star model, keep their historical sizing. */
   const float radius_no_hii = h_max_no_hii * kernel_gamma * space_stretch;
   const float radius_radiation = h_max_radiation * kernel_gamma *
-                                 space_stretch * radiation_search_radius_factor;
+                                 space_stretch *
+                                 stars_get_grid_radiation_factor();
   return fmaxf(radius_no_hii, radius_radiation);
 }
 
