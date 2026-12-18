@@ -882,18 +882,18 @@ float radiation_get_band_luminosity_from_raw(const struct radiation *rad,
 float radiation_get_band_luminosity_from_raw_2d(
     const struct radiation *rad, enum radiation_isrf_operator band, float log_z,
     float log_m);
-float radiation_get_star_band_luminosity(const struct radiation *rad,
-                                         enum radiation_isrf_operator band,
-                                         float log_m, float log_z);
+float radiation_get_single_star_band_luminosity(
+    const struct radiation *rad, enum radiation_isrf_operator band, float log_m,
+    float log_z);
 double radiation_get_mean_photon_energy_from_raw(
     const struct radiation *rad, enum radiation_isrf_operator band,
     float log_m);
 double radiation_get_mean_photon_energy_from_raw_2d(
     const struct radiation *rad, enum radiation_isrf_operator band, float log_z,
     float log_m);
-double radiation_get_star_mean_photon_energy(const struct radiation *rad,
-                                             enum radiation_isrf_operator band,
-                                             float log_m, float log_z);
+double radiation_get_single_star_mean_photon_energy(
+    const struct radiation *rad, enum radiation_isrf_operator band, float log_m,
+    float log_z);
 double radiation_get_population_mean_photon_energy(
     const struct radiation *rad, enum radiation_isrf_operator band, float log_z,
     float log_m);

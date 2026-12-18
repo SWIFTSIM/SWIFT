@@ -638,9 +638,9 @@ double radiation_get_mean_photon_energy_from_raw_2d(
  * used only if @p rad holds a 2D table.
  * @return Mean photon energy, cgs erg.
  */
-double radiation_get_star_mean_photon_energy(const struct radiation *rad,
-                                             enum radiation_isrf_operator band,
-                                             float log_m, float log_z) {
+double radiation_get_single_star_mean_photon_energy(
+    const struct radiation *rad, enum radiation_isrf_operator band, float log_m,
+    float log_z) {
   if (rad->is_2d) {
     return radiation_get_mean_photon_energy_from_raw_2d(rad, band, log_z,
                                                         log_m);
@@ -799,9 +799,9 @@ float radiation_get_band_luminosity_from_raw_2d(
  * table.
  * @return Band emission rate, internal units.
  */
-float radiation_get_star_band_luminosity(const struct radiation *rad,
-                                         enum radiation_isrf_operator band,
-                                         float log_m, float log_z) {
+float radiation_get_single_star_band_luminosity(
+    const struct radiation *rad, enum radiation_isrf_operator band, float log_m,
+    float log_z) {
   if (rad->is_2d) {
     return radiation_get_band_luminosity_from_raw_2d(rad, band, log_z, log_m);
   }

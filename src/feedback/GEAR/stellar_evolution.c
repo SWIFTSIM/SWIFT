@@ -1356,12 +1356,12 @@ static void stellar_evolution_compute_radiation_individual_star(
     if (sm->rad.with_ISRF) {
       radiation_set_star_band_luminosity(
           sp, ISRF_MOMENT_PE,
-          radiation_get_star_band_luminosity(&sm->rad, ISRF_OPERATOR_PE, log_m,
-                                             log_z));
+          radiation_get_single_star_band_luminosity(&sm->rad, ISRF_OPERATOR_PE,
+                                                    log_m, log_z));
       radiation_set_star_band_luminosity(
           sp, ISRF_MOMENT_LW,
-          radiation_get_star_band_luminosity(&sm->rad, ISRF_OPERATOR_LW, log_m,
-                                             log_z));
+          radiation_get_single_star_band_luminosity(&sm->rad, ISRF_OPERATOR_LW,
+                                                    log_m, log_z));
       radiation_set_star_LW_dissociating_factor(
           sp, radiation_get_single_star_LW_dissociating_factor(&sm->rad, log_m,
                                                                log_z));
@@ -1376,12 +1376,12 @@ static void stellar_evolution_compute_radiation_individual_star(
       if (sm->rad.has_mean_photon_energy_PE) {
         radiation_set_star_packet_photon_fraction(
             sp, ISRF_OPERATOR_PE,
-            radiation_get_star_mean_photon_energy(&sm->rad, ISRF_OPERATOR_PE,
-                                                  log_m, log_z));
+            radiation_get_single_star_mean_photon_energy(
+                &sm->rad, ISRF_OPERATOR_PE, log_m, log_z));
         radiation_set_star_packet_photon_fraction(
             sp, ISRF_OPERATOR_LW,
-            radiation_get_star_mean_photon_energy(&sm->rad, ISRF_OPERATOR_LW,
-                                                  log_m, log_z));
+            radiation_get_single_star_mean_photon_energy(
+                &sm->rad, ISRF_OPERATOR_LW, log_m, log_z));
       }
     }
 
