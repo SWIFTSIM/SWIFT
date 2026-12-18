@@ -665,7 +665,7 @@ enum radiation_table_condition {
   radiation_table_always,
 
   /*! Only if the group carries a Teff dataset
-     (#radiation.has_effective_temperature). */
+      (#radiation.has_effective_temperature). */
   radiation_table_if_effective_temperature,
 
   /*! Only with the ISRF (#radiation.with_ISRF). */
@@ -677,7 +677,7 @@ enum radiation_table_condition {
 
   /*! Only with the population dissociation factor and its datasets
       (#radiation.has_luminosity_LW_dissociating). */
-  radiation_table_if_lw_dissociating,
+  radiation_table_if_LW_dissociating,
 };
 
 /**
@@ -1082,7 +1082,7 @@ static const struct radiation_table_dataset radiation_table_datasets[] = {
     RADIATION_TABLE_DATASET("L_LW_dissociating", radiation_conversion_power, 1.,
                             "erg/s", luminosity_LW_dissociating,
                             edge_policy_luminosity_LW, 0.,
-                            radiation_table_if_lw_dissociating),
+                            radiation_table_if_LW_dissociating),
     RADIATION_TABLE_DATASET(
         "SpectralPhotonRateAtPEEdge", radiation_conversion_power_PE_edge, 1.,
         "1/s/erg", edge_photon_rate_PE, edge_policy_luminosity_PE,
@@ -1119,7 +1119,7 @@ static const struct radiation_table_dataset radiation_table_datasets[] = {
  * @param rad The #radiation model, with both LW tables built.
  * @return The bound, at least 1.
  */
-static float radiation_compute_lw_dissociating_factor_max(
+static float radiation_compute_LW_dissociating_factor_max(
     const struct radiation *rad) {
 
   double f_max = 1.;
@@ -1170,7 +1170,7 @@ static float radiation_compute_lw_dissociating_factor_max(
  * @param group_id Open HDF5 "Data/Radiation" group id.
  * @param sm The #stellar_model.
  */
-static void radiation_check_lw_dissociating_reference(
+static void radiation_check_LW_dissociating_reference(
     hid_t group_id, const struct stellar_model *sm) {
 
   if (H5Aexists(group_id, "h2_dissociation_reference") <= 0)
@@ -1191,26 +1191,26 @@ static void radiation_check_lw_dissociating_reference(
 }
 
 /**
- * @brief Set #radiation.lw_dissociating_factor_max from the built
+ * @brief Set #radiation.LW_dissociating_factor_max from the built
  * L_LW_dissociating and L_LW tables, and warn about a bound above 3.
  *
  * @param rad The #radiation model, with both LW tables built.
  * @param sm The #stellar_model.
  */
-static void radiation_set_lw_dissociating_factor_max(
+static void radiation_set_LW_dissociating_factor_max(
     struct radiation *rad, const struct stellar_model *sm) {
 
-  rad->lw_dissociating_factor_max =
-      radiation_compute_lw_dissociating_factor_max(rad);
+  rad->LW_dissociating_factor_max =
+      radiation_compute_LW_dissociating_factor_max(rad);
 
   /* A larger bound weakens the clamps on the line transmission. */
-  if (rad->lw_dissociating_factor_max >
+  if (rad->LW_dissociating_factor_max >
           RADIATION_LW_DISSOCIATING_FACTOR_WARNING_LIMIT &&
       engine_rank == 0)
     warning(
         "'%s': L_LW_dissociating / L_LW reaches %.6g. Check the table: a "
         "stellar LW spectrum gives at most about 1.4.",
-        sm->yields_table, (double)rad->lw_dissociating_factor_max);
+        sm->yields_table, (double)rad->LW_dissociating_factor_max);
 }
 
 /**
@@ -1505,8 +1505,8 @@ void radiation_read_data(struct radiation *rad, struct swift_params *params,
   /* On restart, the values of the dumped run, which #feedback_props keeps. */
   const char has_luminosity_LW_dissociating_before =
       rad->has_luminosity_LW_dissociating;
-  const float lw_dissociating_factor_max_before =
-      rad->lw_dissociating_factor_max;
+  const float LW_dissociating_factor_max_before =
+      rad->LW_dissociating_factor_max;
 
   /* Zero every table so that radiation_clean() is safe whichever of the 1D
      and 2D variants is built. */
@@ -1644,7 +1644,7 @@ void radiation_read_data(struct radiation *rad, struct swift_params *params,
                H5Lexists(group_id, "Integrated_L_LW_dissociating",
                          H5P_DEFAULT) > 0);
     if (rad->has_luminosity_LW_dissociating)
-      radiation_check_lw_dissociating_reference(group_id, sm);
+      radiation_check_LW_dissociating_reference(group_id, sm);
     else if (engine_rank == 0)
       warning(
           "'%s' has no L_LW_dissociating and Integrated_L_LW_dissociating: "
@@ -1680,7 +1680,7 @@ void radiation_read_data(struct radiation *rad, struct swift_params *params,
       case radiation_table_if_mean_photon_energy_PE:
         if (!rad->has_mean_photon_energy_PE) continue;
         break;
-      case radiation_table_if_lw_dissociating:
+      case radiation_table_if_LW_dissociating:
         if (!rad->has_luminosity_LW_dissociating) continue;
         break;
     }
@@ -1693,20 +1693,20 @@ void radiation_read_data(struct radiation *rad, struct swift_params *params,
   }
 
   if (rad->has_luminosity_LW_dissociating)
-    radiation_set_lw_dissociating_factor_max(rad, sm);
+    radiation_set_LW_dissociating_factor_max(rad, sm);
 
   if (restart &&
       (rad->has_luminosity_LW_dissociating !=
            has_luminosity_LW_dissociating_before ||
-       rad->lw_dissociating_factor_max != lw_dissociating_factor_max_before))
+       rad->LW_dissociating_factor_max != LW_dissociating_factor_max_before))
     error(
         "'%s' changed since the restart files were written: "
         "L_LW_dissociating present %d -> %d, dissociation factor bound %.9g "
         "-> %.9g. Restart with the same table, or rerun from the ICs.",
         sm->yields_table, (int)has_luminosity_LW_dissociating_before,
         (int)rad->has_luminosity_LW_dissociating,
-        (double)lw_dissociating_factor_max_before,
-        (double)rad->lw_dissociating_factor_max);
+        (double)LW_dissociating_factor_max_before,
+        (double)rad->LW_dissociating_factor_max);
 
   /* These datasets exist only for 2D tables. */
   if (grid.is_2d) {

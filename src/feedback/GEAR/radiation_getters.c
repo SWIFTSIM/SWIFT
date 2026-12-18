@@ -935,7 +935,7 @@ float radiation_get_luminosity_LW_from_integral_2d(const struct radiation *rad,
  *
  * @param luminosity_LW_dissociating The H2-dissociating LW energy (rate).
  * @param luminosity_LW The LW energy (rate).
- * @param f_max The bound of the factor, #radiation.lw_dissociating_factor_max.
+ * @param f_max The bound of the factor, #radiation.LW_dissociating_factor_max.
  * @return The factor in (0, f_max], 1 if @p luminosity_LW or the ratio is not
  * positive.
  */
@@ -975,7 +975,7 @@ float radiation_get_single_star_LW_dissociating_factor(
   }
   return radiation_get_LW_dissociating_factor(
       exp10(log_luminosity_LW_dissociating - log_luminosity_LW), 1.,
-      rad->lw_dissociating_factor_max);
+      rad->LW_dissociating_factor_max);
 }
 
 /**
@@ -1015,7 +1015,7 @@ float radiation_get_population_LW_dissociating_factor(
   }
   return radiation_get_LW_dissociating_factor(luminosity_LW_dissociating,
                                               luminosity_LW,
-                                              rad->lw_dissociating_factor_max);
+                                              rad->LW_dissociating_factor_max);
 }
 
 /**

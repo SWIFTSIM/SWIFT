@@ -1140,34 +1140,34 @@ void radiation_packet_redshift_share(const double H, const double path_phys,
   const double w_LW = radiation_packet_weight_energy[ISRF_OPERATOR_LW];
 
   /* The PE photon rate is fixed by the energy and photons before the step. */
-  double loss_pe_photons = 0.0;
+  double loss_PE_photons = 0.0;
   if (energy[ISRF_OPERATOR_PE] > 0.0 && photons[ISRF_OPERATOR_PE] > 0.0) {
     const double w_n_PE =
         (w_PE - 1.0) * energy[ISRF_OPERATOR_PE] / photons[ISRF_OPERATOR_PE];
-    loss_pe_photons = -photons[ISRF_OPERATOR_PE] * expm1(-w_n_PE * zeta);
+    loss_PE_photons = -photons[ISRF_OPERATOR_PE] * expm1(-w_n_PE * zeta);
   }
 
   const double loss_PE = -energy[ISRF_OPERATOR_PE] * expm1(-w_PE * zeta);
   const double loss_LW = -energy[ISRF_OPERATOR_LW] * expm1(-w_LW * zeta);
-  const double loss_lw_photons =
+  const double loss_LW_photons =
       -photons[ISRF_OPERATOR_LW] *
       expm1(-radiation_packet_weight_photon_LW * zeta);
 
   /* Gain of the PE band: what the LW band loses through its lower edge. */
   const double gain_PE = loss_LW * (w_LW - 1.0) / w_LW;
-  const double gain_pe_photons =
-      loss_lw_photons *
+  const double gain_PE_photons =
+      loss_LW_photons *
       (RADIATION_PE_BAND_LOWER_EDGE_CGS / RADIATION_LW_BAND_LOWER_EDGE_CGS);
 
   energy[ISRF_OPERATOR_PE] += gain_PE - loss_PE;
   energy[ISRF_OPERATOR_LW] -= loss_LW;
-  photons[ISRF_OPERATOR_PE] += gain_pe_photons - loss_pe_photons;
-  photons[ISRF_OPERATOR_LW] -= loss_lw_photons;
+  photons[ISRF_OPERATOR_PE] += gain_PE_photons - loss_PE_photons;
+  photons[ISRF_OPERATOR_LW] -= loss_LW_photons;
 
   lost_energy[ISRF_OPERATOR_PE] = loss_PE - gain_PE;
   lost_energy[ISRF_OPERATOR_LW] = loss_LW;
-  lost_photons[ISRF_OPERATOR_PE] = loss_pe_photons - gain_pe_photons;
-  lost_photons[ISRF_OPERATOR_LW] = loss_lw_photons;
+  lost_photons[ISRF_OPERATOR_PE] = loss_PE_photons - gain_PE_photons;
+  lost_photons[ISRF_OPERATOR_LW] = loss_LW_photons;
 }
 
 /**

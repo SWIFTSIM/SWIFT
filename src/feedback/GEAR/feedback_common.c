@@ -987,10 +987,6 @@ __attribute__((always_inline)) INLINE int feedback_iact_HII_ionization(
  * @brief Number of active angular pixels this star's ionizing photon budget
  * is currently split across (1 = spherical, HEALPix disabled).
  *
- * Exists so callers outside this feedback model (e.g. the generic
- * runner_radiation_feedback.c) never need to reach directly into
- * sp->feedback_data.radiation, a GEAR-specific struct.
- *
  * @param sp The #spart to query.
  * @return Number of active angular pixels for this star.
  */
@@ -1680,7 +1676,7 @@ void feedback_struct_restore(struct feedback_props *feedback, FILE *stream,
   /* The mean LW photon energy is a run-level diagnostic derived from the
      table, not part of the dumped struct, so it is reported again here
      exactly as feedback_props_init() does. */
-  radiation_set_lw_photon_energy_cgs(&feedback->stellar_model.rad,
+  radiation_set_LW_photon_energy_cgs(&feedback->stellar_model.rad,
                                      &feedback->stellar_model);
 
   /* The band-edge weights are plain fields of *feedback, restored by the flat

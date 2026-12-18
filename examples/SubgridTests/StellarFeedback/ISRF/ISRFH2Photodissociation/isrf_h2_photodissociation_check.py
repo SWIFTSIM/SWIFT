@@ -316,18 +316,18 @@ def read_radiation_h_constant(name: str) -> float:
 
 LW_CALIBRATION_NOTE: "List[str]" = []
 
-# The two lines radiation_set_lw_photon_energy_cgs() prints, anchored on the
+# The two lines radiation_set_LW_photon_energy_cgs() prints, anchored on the
 # function name error.h's message() macro prefixes them with. A bare
 # "sigma_H2/E_LW" would also match this script's own note below, so a log
 # holding an earlier run of this script would classify itself as clean.
 LW_QUOTIENT_LOG_RE = re.compile(
-    r"radiation_set_lw_photon_energy_cgs: H2 photodissociation sigma_H2/E_LW = "
+    r"radiation_set_LW_photon_energy_cgs: H2 photodissociation sigma_H2/E_LW = "
     r"(\S+) cm\^2 erg\^-1"
 )
 # The log prints the quotient with %g, six significant digits.
 LW_QUOTIENT_LOG_RELATIVE_TOLERANCE: float = 5.0e-6
 LW_TABLE_ENERGY_LOG_RE = re.compile(
-    r"radiation_set_lw_photon_energy_cgs: Mean Lyman-Werner photon energy "
+    r"radiation_set_LW_photon_energy_cgs: Mean Lyman-Werner photon energy "
     r"from the table = (\S+) erg"
 )
 
@@ -402,7 +402,7 @@ def check_run_lw_calibration(
 ) -> None:
     """Report which H2 calibration each run's own binary used, from its log.
 
-    ``radiation_set_lw_photon_energy_cgs`` announces the coefficient in force
+    ``radiation_set_LW_photon_energy_cgs`` announces the coefficient in force
     on every run whose radiation model is active, so the run's log is the
     witness, not this source tree and not the radiation table. Three binaries
     exist and the log tells them apart:

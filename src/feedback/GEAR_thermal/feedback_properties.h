@@ -733,7 +733,7 @@ __attribute__((always_inline)) INLINE static void feedback_props_init(
 
   /* Announce the H2 photodissociation coefficient, once per run (not for the
      first-stars model). */
-  radiation_set_lw_photon_energy_cgs(&fp->stellar_model.rad,
+  radiation_set_LW_photon_energy_cgs(&fp->stellar_model.rad,
                                      &fp->stellar_model);
 
   /* Announce the band-edge weights. */
@@ -922,7 +922,7 @@ __attribute__((always_inline)) INLINE static void feedback_props_init_isrf(
     if (rad_main->has_luminosity_LW_dissociating) {
       packet_constants->LW_population_track = 1;
       packet_constants->LW_dissociating_factor_max =
-          rad_main->lw_dissociating_factor_max;
+          rad_main->LW_dissociating_factor_max;
     }
     if (fp->metallicity_max_first_stars != -1) {
       const struct radiation *rad_first = &fp->stellar_model_first_stars.rad;
@@ -930,7 +930,7 @@ __attribute__((always_inline)) INLINE static void feedback_props_init_isrf(
         packet_constants->LW_population_track = 1;
         packet_constants->LW_dissociating_factor_max =
             max(packet_constants->LW_dissociating_factor_max,
-                rad_first->lw_dissociating_factor_max);
+                rad_first->LW_dissociating_factor_max);
       }
     }
     if (!(packet_constants->LW_dissociating_factor_max >= 1.f))

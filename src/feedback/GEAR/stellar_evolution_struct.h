@@ -272,7 +272,7 @@ struct radiation {
       /*! LW energy rate that, times RADIATION_SIGMA_H2_OVER_E_LW_CGS, gives
           the H2 dissociation rate of the star's own spectrum, from the
           optional "L_LW_dissociating" dataset
-         (#has_luminosity_LW_dissociating). Stored like #luminosity_LW. */
+          (#has_luminosity_LW_dissociating). Stored like #luminosity_LW. */
       struct interpolation_1d luminosity_LW_dissociating;
 
       /*! #luminosity_LW_dissociating, mass x metallicity variant. */
@@ -283,7 +283,7 @@ struct radiation {
       /*! PE band lower-edge (6 eV) spectral photon rate dQ/dE, PRE-MULTIPLIED
           by #RADIATION_PE_BAND_LOWER_EDGE_CGS^2 and unit-converted the same
           way #luminosity_PE is (see radiation_table_conversion_factor()), so it
-         is directly comparable to #luminosity_PE: their ratio (after the same
+          is directly comparable to #luminosity_PE: their ratio (after the same
           Mmin-to-m difference both are read with) is lambda_E(PE) - 1.
           Read from pychem's "SpectralPhotonRateAtPEEdge" dataset (required
           whenever #with_ISRF is on). */
@@ -297,7 +297,7 @@ struct radiation {
       /*! LW band lower-edge (11.2 eV) spectral photon rate dQ/dE, PRE-
           MULTIPLIED by #RADIATION_LW_BAND_LOWER_EDGE_CGS^2 and unit-
           converted like #luminosity_LW. See #edge_photon_rate_PE; read from
-         pychem's "SpectralPhotonRateAtLWEdge" dataset. */
+          pychem's "SpectralPhotonRateAtLWEdge" dataset. */
       struct interpolation_1d edge_photon_rate_LW;
 
       /*! #edge_photon_rate_LW, mass x metallicity variant. */
@@ -418,8 +418,8 @@ struct radiation {
           pychem's "Integrated_SpectralPhotonRateAtPEEdge" dataset,
           pre-multiplied/unit-converted like #raw.edge_photon_rate_PE. Linear
           (un-logged), like #luminosity_PE above: zero at Mmin by construction,
-         so a consumer reads any window as a difference, exactly like
-         #luminosity_PE. */
+          so a consumer reads any window as a difference, exactly like
+          #luminosity_PE. */
       struct interpolation_1d edge_photon_rate_PE;
 
       /*! #edge_photon_rate_PE, mass x metallicity variant. */
@@ -511,12 +511,12 @@ struct radiation {
       #is_2d: re-probed on every read, including restart, never
       round-tripped. A table generated before pychem exported Teff has
       none, and must still load: every read of #raw.effective_temperature is
-     gated on this flag. */
+      gated on this flag. */
   char has_effective_temperature;
 
   /*! Does the table carry MeanPhotonEnergyPE and its integrated twin? Probed
       on every read like #has_effective_temperature. The ISRF packet transport
-     needs them. */
+      needs them. */
   char has_mean_photon_energy_PE;
 
   /*! Is GEARFeedback:ISRF_LW_population_dissociation on? Set in
@@ -532,7 +532,7 @@ struct radiation {
   /*! Upper bound of the factor L_LW_dissociating / L_LW over every single star
       and every population window of this table, at least 1. Exactly 1 without
       #has_luminosity_LW_dissociating. */
-  float lw_dissociating_factor_max;
+  float LW_dissociating_factor_max;
 
   /*! The radiation table's own provenance attributes, one entry per key in
       #radiation_table_source_keys and in that order. GEARFeedback:yields_table
