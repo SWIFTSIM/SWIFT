@@ -273,7 +273,7 @@ potential_derivatives_compute_M2L(const float r_x, const float r_y,
   } else if (!periodic) {
 
     Dt_1 = r_inv; /* 1 / r */
-#if SELF_GRAVITY_MULTIPOLE_ORDER > 1
+#if SELF_GRAVITY_MULTIPOLE_ORDER > 0
     Dt_2 = -1.f * Dt_1 * r_inv; /* -1 / r^2 */
 #endif
 #if SELF_GRAVITY_MULTIPOLE_ORDER > 1
@@ -390,7 +390,7 @@ potential_derivatives_compute_M2L(const float r_x, const float r_y,
   /* Get the 0th order term */
   pot->D_000 = Dt_1;
 
-#if SELF_GRAVITY_MULTIPOLE_ORDER > 1
+#if SELF_GRAVITY_MULTIPOLE_ORDER > 0
   /* 1st order derivatives */
   pot->D_100 = rx_r * Dt_2;
   pot->D_010 = ry_r * Dt_2;
