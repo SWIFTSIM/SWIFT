@@ -451,9 +451,7 @@ struct cell {
     /*! Size of the packed representation */
     int pcell_size;
 
-    /*! MPI tag associated with this cell. On a local cell this is relative
-     * to its top-level cell's offset in the stream of cells sent to each
-     * node, on a foreign cell it is the full tag (offset included). */
+    /*! MPI tag associated with this cell */
     int tag;
 
   } mpi;

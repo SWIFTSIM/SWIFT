@@ -1312,16 +1312,6 @@ void task_ensure_mpi_comms(const struct engine *e) {
   /* Nothing to do if we already have enough. */
   if (nr_comms <= subtaskMPI_nr_comms) return;
 
-  /* Each extra communicator per subtype costs task_subtype_count MPI
-   * contexts, which are a finite resource. Stop well before we run out. */
-  if (nr_comms > task_max_mpi_comms_per_subtype) {
-    error(
-        "Too many cells exchanged between a pair of ranks (%d) for the MPI "
-        "tags (largest usable tag=%d, communicators per subtype=%d). Run "
-        "with more ranks or a larger cell_split_size.",
-        max_tags, cell_max_tag, task_max_mpi_comms_per_subtype);
-  }
-
   /* Ok, we need more. Grow every subtype's list. */
   for (int i = 0; i < task_subtype_count; i++) {
     subtaskMPI_comms[i] =
