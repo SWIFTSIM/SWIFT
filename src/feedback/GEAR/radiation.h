@@ -885,9 +885,9 @@ float radiation_get_luminosity_LW_from_raw(const struct radiation *rad,
                                            float log_m);
 float radiation_get_luminosity_LW_from_raw_2d(const struct radiation *rad,
                                               float log_z, float log_m);
-double radiation_get_mean_photon_energy_lw_from_raw(const struct radiation *rad,
+double radiation_get_mean_photon_energy_LW_from_raw(const struct radiation *rad,
                                                     float log_m);
-double radiation_get_mean_photon_energy_lw_from_raw_2d(
+double radiation_get_mean_photon_energy_LW_from_raw_2d(
     const struct radiation *rad, float log_z, float log_m);
 double radiation_get_star_mean_photon_energy_LW(const struct radiation *rad,
                                                 float log_m, float log_z);
@@ -909,9 +909,9 @@ float radiation_get_population_edge_photon_rate_PE(const struct radiation *rad,
 float radiation_get_population_edge_photon_rate_LW(const struct radiation *rad,
                                                    float log_z, float log_m1,
                                                    float log_m2);
-double radiation_get_mean_photon_energy_lw_from_integral(
+double radiation_get_mean_photon_energy_LW_from_integral(
     const struct radiation *rad, float log_m);
-double radiation_get_mean_photon_energy_lw_from_integral_2d(
+double radiation_get_mean_photon_energy_LW_from_integral_2d(
     const struct radiation *rad, float log_z, float log_m);
 float radiation_get_star_luminosity_LW(const struct radiation *rad, float log_m,
                                        float log_z);

@@ -1639,9 +1639,9 @@ static void stellar_evolution_compute_radiation_spart(
         radiation_set_star_packet_photon_fraction(
             sp, ISRF_OPERATOR_LW,
             sm->rad.is_2d
-                ? radiation_get_mean_photon_energy_lw_from_integral_2d(
+                ? radiation_get_mean_photon_energy_LW_from_integral_2d(
                       &sm->rad, log_z, log_m_cap)
-                : radiation_get_mean_photon_energy_lw_from_integral(&sm->rad,
+                : radiation_get_mean_photon_energy_LW_from_integral(&sm->rad,
                                                                     log_m_cap));
       }
     }

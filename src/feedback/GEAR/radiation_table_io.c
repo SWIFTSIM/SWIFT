@@ -647,10 +647,10 @@ enum radiation_table_conversion {
 
   /*! Spectral photon rate at the PE band lower edge, times its squared edge
       energy: comparable to the PE band emission rate. */
-  radiation_conversion_power_pe_edge,
+  radiation_conversion_power_PE_edge,
 
-  /*! Same as #radiation_conversion_power_pe_edge for the LW band. */
-  radiation_conversion_power_lw_edge,
+  /*! Same as #radiation_conversion_power_PE_edge for the LW band. */
+  radiation_conversion_power_LW_edge,
 
   /*! The dataset is kept in its own (cgs or Myr) units. */
   radiation_conversion_none,
@@ -735,11 +735,11 @@ static double radiation_table_conversion_factor(
       return units_cgs_conversion_factor(us, UNIT_CONV_PHOTONS_PER_TIME);
     case radiation_conversion_temperature:
       return units_cgs_conversion_factor(us, UNIT_CONV_TEMPERATURE);
-    case radiation_conversion_power_pe_edge:
+    case radiation_conversion_power_PE_edge:
       return units_cgs_conversion_factor(us, UNIT_CONV_POWER) /
              (RADIATION_PE_BAND_LOWER_EDGE_CGS *
               RADIATION_PE_BAND_LOWER_EDGE_CGS);
-    case radiation_conversion_power_lw_edge:
+    case radiation_conversion_power_LW_edge:
       return units_cgs_conversion_factor(us, UNIT_CONV_POWER) /
              (RADIATION_LW_BAND_LOWER_EDGE_CGS *
               RADIATION_LW_BAND_LOWER_EDGE_CGS);
@@ -1084,11 +1084,11 @@ static const struct radiation_table_dataset radiation_table_datasets[] = {
                             edge_policy_luminosity_LW, 0.,
                             radiation_table_if_lw_dissociating),
     RADIATION_TABLE_DATASET(
-        "SpectralPhotonRateAtPEEdge", radiation_conversion_power_pe_edge, 1.,
+        "SpectralPhotonRateAtPEEdge", radiation_conversion_power_PE_edge, 1.,
         "1/s/erg", edge_photon_rate_PE, edge_policy_luminosity_PE,
         RADIATION_PE_BAND_LOWER_EDGE_EV, radiation_table_if_ISRF),
     RADIATION_TABLE_DATASET(
-        "SpectralPhotonRateAtLWEdge", radiation_conversion_power_lw_edge, 1.,
+        "SpectralPhotonRateAtLWEdge", radiation_conversion_power_LW_edge, 1.,
         "1/s/erg", edge_photon_rate_LW, edge_policy_luminosity_LW,
         RADIATION_LW_BAND_LOWER_EDGE_EV, radiation_table_if_ISRF),
     RADIATION_TABLE_DATASET_RAW_ONLY(

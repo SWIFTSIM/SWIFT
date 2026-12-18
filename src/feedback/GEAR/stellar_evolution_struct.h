@@ -320,7 +320,7 @@ struct radiation {
       struct interpolation_1d mean_photon_energy_LW;
 
       /*! #mean_photon_energy_LW, mass x metallicity variant. */
-      struct interpolation_2d mean_photon_energy_lw_2d;
+      struct interpolation_2d mean_photon_energy_LW_2d;
     };
 
     union {
@@ -331,7 +331,7 @@ struct radiation {
       struct interpolation_1d mean_photon_energy_PE;
 
       /*! #mean_photon_energy_PE, mass x metallicity variant. */
-      struct interpolation_2d mean_photon_energy_pe_2d;
+      struct interpolation_2d mean_photon_energy_PE_2d;
     };
 
     /*! Main-sequence duration (TAMS age minus ZAMS age), mass x
@@ -451,7 +451,7 @@ struct radiation {
       struct interpolation_1d mean_photon_energy_LW;
 
       /*! #mean_photon_energy_LW, mass x metallicity variant. */
-      struct interpolation_2d mean_photon_energy_lw_2d;
+      struct interpolation_2d mean_photon_energy_LW_2d;
     };
 
     union {
@@ -460,7 +460,7 @@ struct radiation {
       struct interpolation_1d mean_photon_energy_PE;
 
       /*! #mean_photon_energy_PE, mass x metallicity variant. */
-      struct interpolation_2d mean_photon_energy_pe_2d;
+      struct interpolation_2d mean_photon_energy_PE_2d;
     };
   } integrated;
 
