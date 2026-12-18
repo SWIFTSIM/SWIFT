@@ -809,17 +809,17 @@ static float *radiation_read_integrated_array(hid_t group_id,
  * @brief Build the raw and IMF-integrated interpolation tables of one
  * Data/Radiation quantity, for a 1D or 2D table.
  *
- * The raw table holds log10(value) so that the linear interpolators act as
- * log-log ones: every raw getter must exponentiate the result. The
+ * The raw table holds log10(value in internal units, pychem-floored) so that
+ * the linear interpolators act as log-log ones: every raw getter must
+ * exponentiate the result. The
  * integrated table stays in linear space. It is read from the table's
  * "Integrated_<dataset name>" dataset (number-weighted, cumulative from
  * Mmin) and shares the output-grid bounds of the raw 2D table, so a
  * two-point subtraction query never sees a Z-axis mismatch. The 2D
  * metallicity axis uses the "Metallicity" nodes and is linear in log10(Z).
- * The raw table holds log10(value in internal units), pychem-floored. The
- * mass-axis boundary condition of the 2D raw table comes from the dataset's
- * edge policy (a 1D table, the integrated tables and the metallicity axis
- * always clamp).
+ * The mass-axis boundary condition of the 2D raw table comes from the
+ * dataset's edge policy (a 1D table, the integrated tables and the
+ * metallicity axis always clamp).
  *
  * @param group_id Open HDF5 "Data/Radiation" group id.
  * @param dataset The #radiation_table_dataset to build.
