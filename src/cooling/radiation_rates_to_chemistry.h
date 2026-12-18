@@ -520,7 +520,8 @@ INLINE static double cooling_get_tagged_part_mean_molecular_weight_subgrid(
  *
  * @p u is explicit so that a caller can pass the energy of the subgrid-ionized
  * floor before it is applied to the particle. At COOLING_NETWORK 0, mu depends
- * on the energy and must be evaluated at the same @p u.
+ * on the energy and must be evaluated at the same @p u, except for a tagged
+ * particle in Grackle mode 0, which keeps the held-gas weight.
  *
  * @param phys_const Physical constants.
  * @param us Unit system.
