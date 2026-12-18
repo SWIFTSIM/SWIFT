@@ -10,7 +10,7 @@ Snapshots ouputs
 
 Here, we provide a summary of the quantities written in the snapshots, in addition to positions, velocities, masses, smoothing lengths and particle IDs.
 
-Most tracer outputs are summarised on the :ref:`gear_tracers` page. The gas and star fields the radiation model registers are grouped by channel below instead: radiation pressure's own diagnostics are tracers-module fields; HII photoionization's and the interstellar radiation field's are not.
+Most tracer outputs are summarised on the :ref:`gear_tracers` page. The gas and star fields the radiation model registers are grouped by channel below instead: none of them are tracers-module fields.
 
 Sink particles
 ~~~~~~~~~~~~~~
@@ -325,7 +325,7 @@ See :ref:`gear_radiation_hii` for the physics. None of the six fields below are 
 Radiation pressure
 ~~~~~~~~~~~~~~~~~~~~
 
-See :ref:`gear_radiation_pressure` for the physics. These gas fields need ``--with-tracers=GEAR``:
+See :ref:`gear_radiation_pressure` for the physics. These gas fields are written by the radiation model, so they do not need ``--with-tracers=GEAR``:
 
 .. list-table::
    :header-rows: 1
@@ -336,7 +336,7 @@ See :ref:`gear_radiation_pressure` for the physics. These gas fields need ``--wi
      - Units
      - Comments
    * - ``CumulativeMomentumFromRadiationPressure``
-     - Norm of the momentum received from radiation pressure, summed over events (scalar sum of the norms, so isotropic kicks do not cancel)
+     - Signed radial momentum received from radiation pressure, summed over events (scalar sum, so isotropic kicks do not cancel; a negative value flags an inverted kick)
      - [U_M U_L U_T^{-1}]
      - Gas.
    * - ``MaxKickVelocityFromRadiationPressure``
