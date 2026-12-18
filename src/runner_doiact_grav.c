@@ -778,11 +778,12 @@ static INLINE void runner_dopair_grav_pp_full(
       const float h_inv_3 = h_inv * h_inv * h_inv;
 
 #ifdef SWIFT_DEBUG_CHECKS
-      if (!foreign_j && gparts_j[pjd].time_bin == time_bin_not_created &&
-          mass_j != 0.f)
+      if (!foreign_j && pjd < gcount_j &&
+          gparts_j[pjd].time_bin == time_bin_not_created && mass_j != 0.f)
         error("Found a local extra gpart in the gravity interaction");
 
-      if (foreign_j && gparts_foreign_j[pjd].time_bin == time_bin_not_created &&
+      if (foreign_j && pjd < gcount_j &&
+          gparts_foreign_j[pjd].time_bin == time_bin_not_created &&
           mass_j != 0.f)
         error("Found a foreign gpart in the gravity interaction");
 
@@ -978,7 +979,8 @@ static INLINE void runner_dopair_grav_pp_truncated(
           gparts_j[pjd].time_bin == time_bin_not_created && mass_j != 0.) {
         error("Found an extra gpart in the gravity interaction");
       }
-      if (foreign_j && gparts_foreign_j[pjd].time_bin == time_bin_not_created &&
+      if (foreign_j && pjd < gcount_j &&
+          gparts_foreign_j[pjd].time_bin == time_bin_not_created &&
           mass_j != 0.) {
         error("Found an extra foreign gpart in the gravity interaction");
       }
