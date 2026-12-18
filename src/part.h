@@ -122,19 +122,10 @@ struct threadpool;
 #error "Invalid choice of SPH variant"
 #endif
 
-/* The GEAR ISRF books the share of a foreign sender into each local receiver,
-   on the receiver's rank. */
-#if defined(WITH_MPI) &&                                                 \
-    (defined(FEEDBACK_GEAR) || defined(FEEDBACK_GEAR_MECHANICAL)) &&     \
-    defined(GEAR_SUBGRID_RADIATION_ISRF) && defined(EXTRA_HYDRO_LOOP) && \
-    !defined(MPI_SYMMETRIC_FORCE_INTERACTION)
-#define MPI_SYMMETRIC_FORCE_INTERACTION
-#endif
-
-#if defined(WITH_MPI) && defined(GEAR_SUBGRID_RADIATION_ISRF) && \
+/* Set by configure when the feedback writes into force-loop neighbours. */
+#if defined(WITH_MPI) && defined(FEEDBACK_NEEDS_SYMMETRIC_MPI_FORCE) && \
     defined(EXTRA_HYDRO_LOOP) && !defined(MPI_SYMMETRIC_FORCE_INTERACTION)
-#error \
-    "The ISRF packet transport with MPI needs MPI_SYMMETRIC_FORCE_INTERACTION: add the feedback module to the guard above."
+#define MPI_SYMMETRIC_FORCE_INTERACTION
 #endif
 
 /* Import the right gravity particle definition */

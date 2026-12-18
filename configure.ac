@@ -3261,6 +3261,7 @@ if test "$with_subgrid_radiation_hii" = "yes"; then
 fi
 if test "$with_subgrid_radiation_isrf" = "yes"; then
    AC_DEFINE([GEAR_SUBGRID_RADIATION_ISRF], [1], [GEAR subgrid local LW/PE radiation field])
+   AC_DEFINE([FEEDBACK_NEEDS_SYMMETRIC_MPI_FORCE], [1], [The feedback model books the share of a foreign sender into each local receiver, on the receiver's rank])
    with_subgrid_radiation_name="$with_subgrid_radiation_name isrf"
 fi
 if test -n "$with_subgrid_radiation_name"; then
