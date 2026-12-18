@@ -780,19 +780,21 @@ static void radiation_packet_placed_collect(
 
   const int n = radiation_packet_placed_registered;
   for (int k = 0; k < n; k++) {
-    struct radiation_packet_placed *t = &radiation_packet_placed_threads[k];
-    step[radiation_packet_placed_sum_all] += t->all;
-    step[radiation_packet_placed_sum_far] += t->far;
-    step[radiation_packet_placed_sum_placements] += t->count;
-    step[radiation_packet_placed_sum_unknown_all] += t->unknown_all;
-    step[radiation_packet_placed_sum_unknown_far] += t->unknown_far;
-    step[radiation_packet_placed_sum_unknown_placements] += t->unknown_count;
-    t->all = 0.;
-    t->far = 0.;
-    t->count = 0.;
-    t->unknown_all = 0.;
-    t->unknown_far = 0.;
-    t->unknown_count = 0.;
+    struct radiation_packet_placed *thread_placed =
+        &radiation_packet_placed_threads[k];
+    step[radiation_packet_placed_sum_all] += thread_placed->all;
+    step[radiation_packet_placed_sum_far] += thread_placed->far;
+    step[radiation_packet_placed_sum_placements] += thread_placed->count;
+    step[radiation_packet_placed_sum_unknown_all] += thread_placed->unknown_all;
+    step[radiation_packet_placed_sum_unknown_far] += thread_placed->unknown_far;
+    step[radiation_packet_placed_sum_unknown_placements] +=
+        thread_placed->unknown_count;
+    thread_placed->all = 0.;
+    thread_placed->far = 0.;
+    thread_placed->count = 0.;
+    thread_placed->unknown_all = 0.;
+    thread_placed->unknown_far = 0.;
+    thread_placed->unknown_count = 0.;
   }
 
 #ifdef WITH_MPI
@@ -841,13 +843,13 @@ void radiation_packet_far_share_report(const struct engine *e) {
     radiation_packet_placed_window[k] += step[k];
   }
 
-  const double *t = radiation_packet_placed_total;
+  const double *total = radiation_packet_placed_total;
   if (!radiation_packet_far_share_warned &&
-      t[radiation_packet_placed_sum_placements] >=
+      total[radiation_packet_placed_sum_placements] >=
           RADIATION_PACKET_FAR_SHARE_MIN_PLACEMENTS &&
-      t[radiation_packet_placed_sum_far] >
+      total[radiation_packet_placed_sum_far] >
           RADIATION_PACKET_FAR_SHARE_LIMIT *
-              t[radiation_packet_placed_sum_all]) {
+              total[radiation_packet_placed_sum_all]) {
     radiation_packet_far_share_warned = 1;
     message(
         "WARNING: after step %d, %.3g of the new ISRF packet light since the "
@@ -856,8 +858,9 @@ void radiation_packet_far_share_report(const struct engine *e) {
         "RADIATION_PACKET_BINS (now %d) or read the start-up demand of the "
         "near bins.",
         e->step,
-        t[radiation_packet_placed_sum_far] / t[radiation_packet_placed_sum_all],
-        t[radiation_packet_placed_sum_placements],
+        total[radiation_packet_placed_sum_far] /
+            total[radiation_packet_placed_sum_all],
+        total[radiation_packet_placed_sum_placements],
         RADIATION_PACKET_FAR_SHARE_LIMIT, RADIATION_PACKET_BINS);
   }
 }
@@ -886,27 +889,28 @@ void radiation_packet_far_share_final(const struct engine *e) {
   for (int k = 0; k < RADIATION_PACKET_PLACED_SUMS; k++)
     radiation_packet_placed_total[k] += step[k];
 
-  const double *t = radiation_packet_placed_total;
+  const double *total = radiation_packet_placed_total;
 
-  if (t[radiation_packet_placed_sum_all] > 0.)
+  if (total[radiation_packet_placed_sum_all] > 0.)
     message(
         "ISRF packet light in the far arrival cells over the run: %.3g of the "
         "new light (%.0f placements), limit %.3g.",
-        t[radiation_packet_placed_sum_far] / t[radiation_packet_placed_sum_all],
-        t[radiation_packet_placed_sum_placements],
+        total[radiation_packet_placed_sum_far] /
+            total[radiation_packet_placed_sum_all],
+        total[radiation_packet_placed_sum_placements],
         RADIATION_PACKET_FAR_SHARE_LIMIT);
 
-  if (t[radiation_packet_placed_sum_unknown_all] > 0.)
+  if (total[radiation_packet_placed_sum_unknown_all] > 0.)
     message(
         "ISRF packet light placed in receivers without a known step over the "
         "run: %.3g of the new light (%.0f placements), %.3g of it in the far "
         "arrival cells.",
-        t[radiation_packet_placed_sum_unknown_all] /
-            (t[radiation_packet_placed_sum_all] +
-             t[radiation_packet_placed_sum_unknown_all]),
-        t[radiation_packet_placed_sum_unknown_placements],
-        t[radiation_packet_placed_sum_unknown_far] /
-            t[radiation_packet_placed_sum_unknown_all]);
+        total[radiation_packet_placed_sum_unknown_all] /
+            (total[radiation_packet_placed_sum_all] +
+             total[radiation_packet_placed_sum_unknown_all]),
+        total[radiation_packet_placed_sum_unknown_placements],
+        total[radiation_packet_placed_sum_unknown_far] /
+            total[radiation_packet_placed_sum_unknown_all]);
 
   message(
       "ISRF packet arrival cells over the run: far cells widened %lld times, "
@@ -962,19 +966,19 @@ static void radiation_packet_far_energy_total_mapper(void *map_data,
           p->time_bin == time_bin_not_created)
         continue;
 
-      const struct feedback_isrf_packet_data *pk =
+      const struct feedback_isrf_packet_data *packet =
           &p->feedback_data.isrf_packet;
       double held = 0.;
       for (int k = 0; k < RADIATION_PACKET_SLOTS; k++)
         for (int b = 0; b < ISRF_OPERATOR_COUNT; b++)
           for (int c = 0; c < RADIATION_PACKET_FAR_CELLS; c++)
-            held += (double)pk->slot[k].band[b].far_energy[c];
+            held += (double)packet->slot[k].band[b].far_energy[c];
 
       if (held == 0.) continue;
       out->far_energy_total[0] += held;
       out->holders[0]++;
 
-      if (pk->step_ti == 0) {
+      if (packet->step_ti == 0) {
         out->far_energy_total[1] += held;
         out->holders[1]++;
       }
@@ -1083,11 +1087,11 @@ void radiation_packet_far_diagnostics(const struct engine *e) {
   if (e->nodeID != 0) return;
 
   const double *w = radiation_packet_placed_window;
-  const double *t = radiation_packet_placed_total;
+  const double *total = radiation_packet_placed_total;
   const double window_all = w[radiation_packet_placed_sum_all] +
                             w[radiation_packet_placed_sum_unknown_all];
-  const double run_all = t[radiation_packet_placed_sum_all] +
-                         t[radiation_packet_placed_sum_unknown_all];
+  const double run_all = total[radiation_packet_placed_sum_all] +
+                         total[radiation_packet_placed_sum_unknown_all];
 
   message(
       "ISRF packet far light, step %d: in the far arrival cells %.3g of the "
@@ -1106,20 +1110,21 @@ void radiation_packet_far_diagnostics(const struct engine *e) {
                       : 0.,
       w[radiation_packet_placed_sum_placements] +
           w[radiation_packet_placed_sum_unknown_placements],
-      run_all > 0. ? (t[radiation_packet_placed_sum_far] +
-                      t[radiation_packet_placed_sum_unknown_far]) /
+      run_all > 0. ? (total[radiation_packet_placed_sum_far] +
+                      total[radiation_packet_placed_sum_unknown_far]) /
                          run_all
                    : 0.,
-      t[radiation_packet_placed_sum_placements] +
-          t[radiation_packet_placed_sum_unknown_placements],
+      total[radiation_packet_placed_sum_placements] +
+          total[radiation_packet_placed_sum_unknown_placements],
       window_all > 0. ? w[radiation_packet_placed_sum_unknown_all] / window_all
                       : 0.,
-      run_all > 0. ? t[radiation_packet_placed_sum_unknown_all] / run_all : 0.,
+      run_all > 0. ? total[radiation_packet_placed_sum_unknown_all] / run_all
+                   : 0.,
       w[radiation_packet_placed_sum_unknown_placements],
-      t[radiation_packet_placed_sum_unknown_placements], far_energy_total[0],
-      holders[0], run_all > 0. ? far_energy_total[0] / run_all : 0.,
-      far_energy_total[1], holders[1],
-      counts[radiation_packet_event_coarsening],
+      total[radiation_packet_placed_sum_unknown_placements],
+      far_energy_total[0], holders[0],
+      run_all > 0. ? far_energy_total[0] / run_all : 0., far_energy_total[1],
+      holders[1], counts[radiation_packet_event_coarsening],
       counts[radiation_packet_event_overflow],
       counts[radiation_packet_event_clamp]);
 
@@ -1440,14 +1445,14 @@ __attribute__((noinline)) int radiation_packet_slot(const float frame[9],
   if (fabs(q[2]) > fabs(q[m])) m = 2;
   const int i = (m == 0) ? 1 : 0;
   const int j = (m == 2) ? 1 : 2;
-  const int t = fabs(q[i]) >= fabs(q[j]);
-  const int big = t ? i : j;
+  const int first_is_larger = fabs(q[i]) >= fabs(q[j]);
+  const int big = first_is_larger ? i : j;
 #if RADIATION_PACKET_SLOTS == 24
-  return 4 * (2 * m + (q[m] >= 0.0)) + 2 * t + (q[big] >= 0.0);
+  return 4 * (2 * m + (q[m] >= 0.0)) + 2 * first_is_larger + (q[big] >= 0.0);
 #else
-  const int small = t ? j : i;
-  return 8 * (2 * m + (q[m] >= 0.0)) + 4 * t + 2 * (q[big] >= 0.0) +
-         (q[small] >= 0.0);
+  const int small = first_is_larger ? j : i;
+  return 8 * (2 * m + (q[m] >= 0.0)) + 4 * first_is_larger +
+         2 * (q[big] >= 0.0) + (q[small] >= 0.0);
 #endif
 #else
   int m = 0;
@@ -1842,35 +1847,36 @@ _Static_assert(sizeof(struct feedback_isrf_packet_box_data) ==
  */
 static void radiation_packet_book_removed_gas(
     const struct part *p, struct feedback_isrf_packet_removed_data *l) {
-  const struct feedback_isrf_packet_data *pk = &p->feedback_data.isrf_packet;
+  const struct feedback_isrf_packet_data *packet =
+      &p->feedback_data.isrf_packet;
   const int light_speed_limited = radiation_packet_limit_speed > 0.0;
 
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
-    const struct feedback_isrf_packet_band_data *d = &pk->band[b];
+    const struct feedback_isrf_packet_band_data *d = &packet->band[b];
 
     for (int k = 0; k < RADIATION_PACKET_SLOTS; k++) {
-      const struct feedback_isrf_packet_slot_band_data *t =
-          &pk->slot[k].band[b];
+      const struct feedback_isrf_packet_slot_band_data *slot_band =
+          &packet->slot[k].band[b];
 
       double waiting_energy = 0.;
       double waiting_photons = 0.;
       for (int i = 0; i < RADIATION_PACKET_BINS; i++) {
-        waiting_energy += (double)t->bin_energy[i];
-        waiting_photons += (double)t->bin_photons[i];
+        waiting_energy += (double)slot_band->bin_energy[i];
+        waiting_photons += (double)slot_band->bin_photons[i];
       }
 
       if (light_speed_limited) {
         for (int i = 0; i < RADIATION_PACKET_FAR_CELLS; i++) {
-          waiting_energy += (double)t->far_energy[i];
-          waiting_photons += (double)t->far_photons[i];
+          waiting_energy += (double)slot_band->far_energy[i];
+          waiting_photons += (double)slot_band->far_photons[i];
         }
       } else {
-        waiting_energy += (double)t->reservoir_energy;
-        waiting_photons += (double)t->reservoir_photons;
+        waiting_energy += (double)slot_band->reservoir_energy;
+        waiting_photons += (double)slot_band->reservoir_photons;
       }
 
-      l->removed_energy[b] += (double)t->energy + waiting_energy;
-      l->removed_photons[b] += (double)t->photons + waiting_photons;
+      l->removed_energy[b] += (double)slot_band->energy + waiting_energy;
+      l->removed_photons[b] += (double)slot_band->photons + waiting_photons;
     }
 
     l->inherited_energy[b] +=
@@ -2138,22 +2144,22 @@ static void radiation_packet_print_diagnostic_table(const struct engine *e) {
 
   radiation_packet_diagnostic_delay[1] += radiation_packet_diagnostic_delay[0];
 
-  for (int t = 0; t < 2; t++) {
+  for (int period = 0; period < 2; period++) {
     char line[2048];
-    int len =
-        snprintf(line, sizeof(line), "diagnostic %s rank %d step %d time %.9e",
-                 t == 0 ? "step" : "total", e->nodeID, e->step - 1, e->time);
+    int len = snprintf(
+        line, sizeof(line), "diagnostic %s rank %d step %d time %.9e",
+        period == 0 ? "step" : "total", e->nodeID, e->step - 1, e->time);
 
     for (int k = 0;
          k < radiation_packet_diagnostic_count && len < (int)sizeof(line); k++)
       len += snprintf(line + len, sizeof(line) - len, " %s %lld %.6e",
                       radiation_packet_diagnostic_name[k],
-                      radiation_packet_diagnostic_n[t][k],
-                      radiation_packet_diagnostic_e[t][k]);
+                      radiation_packet_diagnostic_n[period][k],
+                      radiation_packet_diagnostic_e[period][k]);
 
     if (len < (int)sizeof(line))
       snprintf(line + len, sizeof(line) - len, " overflow_delay_e_steps %.6e",
-               radiation_packet_diagnostic_delay[t]);
+               radiation_packet_diagnostic_delay[period]);
     message("%s", line);
   }
 
@@ -2245,14 +2251,14 @@ static uint32_t radiation_packet_float_bits(const float x) {
  * @brief The packed rank of the shape of a far cell, from the bits of its two
  * stamps.
  *
- * @param sl The slot.
+ * @param slot The slot.
  * @param c The cell.
  */
 static uint64_t radiation_packet_far_rank(
-    const struct feedback_isrf_packet_slot_data *sl, const int c) {
-  const uint32_t first = radiation_packet_float_bits(sl->far_first_below[c]);
+    const struct feedback_isrf_packet_slot_data *slot, const int c) {
+  const uint32_t first = radiation_packet_float_bits(slot->far_first_below[c]);
   return (uint64_t)(first & RADIATION_PACKET_FAR_RANK_MASK) |
-         ((uint64_t)radiation_packet_float_bits(sl->far_last_below[c])
+         ((uint64_t)radiation_packet_float_bits(slot->far_last_below[c])
           << RADIATION_PACKET_FAR_RANK_BITS);
 }
 
@@ -2264,15 +2270,15 @@ static uint64_t radiation_packet_far_rank(
  * hold the shape as bits and are never read as floats. The packed rank must
  * also be valid, which rejects an interval with two stamps of -0.0.
  *
- * @param sl The slot.
+ * @param slot The slot.
  * @param c The cell.
  */
 static int radiation_packet_far_has_shape(
-    const struct feedback_isrf_packet_slot_data *sl, const int c) {
-  const uint32_t first = radiation_packet_float_bits(sl->far_first_below[c]);
+    const struct feedback_isrf_packet_slot_data *slot, const int c) {
+  const uint32_t first = radiation_packet_float_bits(slot->far_first_below[c]);
   return (first >> RADIATION_PACKET_FAR_RANK_BITS) ==
              RADIATION_PACKET_FAR_SHAPE_TAG &&
-         radiation_packet_far_rank(sl, c) < RADIATION_PACKET_FAR_RANKS;
+         radiation_packet_far_rank(slot, c) < RADIATION_PACKET_FAR_RANKS;
 }
 
 /**
@@ -2280,24 +2286,25 @@ static int radiation_packet_far_has_shape(
  * particle without a known step, which arrives evenly between two times (a
  * stamp of zero or more in `far_first_below`)?
  *
- * @param sl The slot.
+ * @param slot The slot.
  * @param c The cell.
  */
 static int radiation_packet_far_has_interval(
-    const struct feedback_isrf_packet_slot_data *sl, const int c) {
-  return (radiation_packet_float_bits(sl->far_first_below[c]) >> 31) == 0u;
+    const struct feedback_isrf_packet_slot_data *slot, const int c) {
+  return (radiation_packet_float_bits(slot->far_first_below[c]) >> 31) == 0u;
 }
 
 /**
  * @brief Distance from the end of a far cell down to the latest arrival time
  * of its light: zero for a shaped cell, whose light arrives by its end.
  *
- * @param sl The slot.
+ * @param slot The slot.
  * @param c The cell.
  */
 static float radiation_packet_far_last_below(
-    const struct feedback_isrf_packet_slot_data *sl, const int c) {
-  return radiation_packet_far_has_shape(sl, c) ? 0.f : sl->far_last_below[c];
+    const struct feedback_isrf_packet_slot_data *slot, const int c) {
+  return radiation_packet_far_has_shape(slot, c) ? 0.f
+                                                 : slot->far_last_below[c];
 }
 
 /*! Binomial coefficients `C(n, k)` for `k` up to the number of fractions of a
@@ -2327,14 +2334,14 @@ __attribute__((constructor)) static void radiation_packet_binomial_fill(void) {
  * arrived by the end of each sub-step but the last, in units of
  * 1 / #RADIATION_PACKET_FAR_LEVELS.
  *
- * @param sl The slot.
+ * @param slot The slot.
  * @param c The cell, shaped.
  * @param C (return) The fractions, not decreasing.
  */
 static void radiation_packet_far_shape_get(
-    const struct feedback_isrf_packet_slot_data *sl, const int c,
+    const struct feedback_isrf_packet_slot_data *slot, const int c,
     int C[RADIATION_PACKET_FAR_SUBSTEPS - 1]) {
-  uint64_t r = radiation_packet_far_rank(sl, c);
+  uint64_t r = radiation_packet_far_rank(slot, c);
 
   for (int i = RADIATION_PACKET_FAR_SUBSTEPS - 2; i >= 0; i--) {
     /* Largest d with C(d, i + 1) <= r, d in [i, levels + i]. */
@@ -2356,13 +2363,13 @@ static void radiation_packet_far_shape_get(
 /**
  * @brief Store the shape of a far cell (#radiation_packet_far_shape_get).
  *
- * @param sl The slot.
+ * @param slot The slot.
  * @param c The cell.
  * @param C The fractions, not decreasing, from 0 to
  * #RADIATION_PACKET_FAR_LEVELS.
  */
 static void radiation_packet_far_shape_set(
-    struct feedback_isrf_packet_slot_data *sl, const int c,
+    struct feedback_isrf_packet_slot_data *slot, const int c,
     const int C[RADIATION_PACKET_FAR_SUBSTEPS - 1]) {
   uint64_t r = 0;
   for (int i = 0; i < RADIATION_PACKET_FAR_SUBSTEPS - 1; i++)
@@ -2373,8 +2380,8 @@ static void radiation_packet_far_shape_set(
       (uint32_t)(r & RADIATION_PACKET_FAR_RANK_MASK);
   const uint32_t last = (uint32_t)(r >> RADIATION_PACKET_FAR_RANK_BITS);
 
-  memcpy(&sl->far_first_below[c], &first, sizeof(first));
-  memcpy(&sl->far_last_below[c], &last, sizeof(last));
+  memcpy(&slot->far_first_below[c], &first, sizeof(first));
+  memcpy(&slot->far_last_below[c], &last, sizeof(last));
 }
 
 /*! Light of one container (a near bin or a far cell) that waits to be
@@ -2405,7 +2412,7 @@ struct radiation_packet_cell {
  * cell. A piece beyond the end (negligible overflow) counts in the last
  * sub-step.
  *
- * @param sl The slot.
+ * @param slot The slot.
  * @param c The cell.
  * @param held_light The light of the cell before the piece (the times are
  * unused).
@@ -2414,7 +2421,7 @@ struct radiation_packet_cell {
  * @param empty Did the cell hold no light before the piece?
  */
 static void radiation_packet_far_shape_add(
-    struct feedback_isrf_packet_slot_data *sl, const int c,
+    struct feedback_isrf_packet_slot_data *slot, const int c,
     const struct radiation_packet_record *held_light,
     const struct radiation_packet_record *piece_light,
     const struct radiation_packet_cell *cell, const int empty) {
@@ -2430,7 +2437,7 @@ static void radiation_packet_far_shape_add(
   if (empty)
     for (int i = 0; i < m; i++) C[i] = 0;
   else
-    radiation_packet_far_shape_get(sl, c, C);
+    radiation_packet_far_shape_get(slot, c, C);
 
   double held[2 * ISRF_OPERATOR_COUNT];
   double piece[2 * ISRF_OPERATOR_COUNT];
@@ -2471,13 +2478,13 @@ static void radiation_packet_far_shape_add(
   for (int i = m - 2; i >= 0; i--)
     if (next[i] > next[i + 1]) next[i] = next[i + 1];
 
-  radiation_packet_far_shape_set(sl, c, next);
+  radiation_packet_far_shape_set(slot, c, next);
 }
 
 /**
  * @brief Add a piece of a share to a near arrival bin.
  *
- * @param sl The slot.
+ * @param slot The slot.
  * @param j The bin.
  * @param energy Energy of the piece per band.
  * @param photons Photon number of the piece per band.
@@ -2488,30 +2495,30 @@ static void radiation_packet_far_shape_add(
  * (#radiation_packet_join_below_end)?
  */
 static void radiation_packet_add_to_bin(
-    struct feedback_isrf_packet_slot_data *sl, const int j,
+    struct feedback_isrf_packet_slot_data *slot, const int j,
     const float energy[ISRF_OPERATOR_COUNT],
     const float photons[ISRF_OPERATOR_COUNT], const float below_end,
     const uint32_t salt, const int known_step) {
   float held = 0.f;
   float piece = 0.f;
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
-    held += sl->band[b].bin_energy[j];
+    held += slot->band[b].bin_energy[j];
     piece += energy[b];
   }
 
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
-    sl->band[b].bin_energy[j] = radiation_packet_add_stochastic(
-        sl->band[b].bin_energy[j], energy[b], salt);
-    sl->band[b].bin_photons[j] = radiation_packet_add_stochastic(
-        sl->band[b].bin_photons[j], photons[b], salt);
+    slot->band[b].bin_energy[j] = radiation_packet_add_stochastic(
+        slot->band[b].bin_energy[j], energy[b], salt);
+    slot->band[b].bin_photons[j] = radiation_packet_add_stochastic(
+        slot->band[b].bin_photons[j], photons[b], salt);
   }
 
   if (known_step)
-    sl->bin_stamp_below_end[j] = radiation_packet_join_below_end(
-        held, sl->bin_stamp_below_end[j], piece, below_end);
+    slot->bin_stamp_below_end[j] = radiation_packet_join_below_end(
+        held, slot->bin_stamp_below_end[j], piece, below_end);
   else
-    sl->bin_stamp_below_end[j] =
-        held > 0.f ? fminf(sl->bin_stamp_below_end[j], below_end) : below_end;
+    slot->bin_stamp_below_end[j] =
+        held > 0.f ? fminf(slot->bin_stamp_below_end[j], below_end) : below_end;
 }
 
 /**
@@ -2525,7 +2532,7 @@ static void radiation_packet_add_to_bin(
  * theory/GEAR/Radiation/04_isrf_packet_transport.tex (the paragraph on arrival
  * bins and cells, and the limit on the far light at a slow speed).
  *
- * @param sl The slot.
+ * @param slot The slot.
  * @param c The cell.
  * @param incoming The piece, with its first and last arrival times.
  * @param cell The end and the width of the cell.
@@ -2535,7 +2542,7 @@ static void radiation_packet_add_to_bin(
  * (#radiation_packet_negligible_energy)?
  */
 static void radiation_packet_add_to_far(
-    struct feedback_isrf_packet_slot_data *sl, const int c,
+    struct feedback_isrf_packet_slot_data *slot, const int c,
     const struct radiation_packet_record *incoming,
     const struct radiation_packet_cell *cell, const uint32_t salt,
     const int known_step, const int is_negligible) {
@@ -2548,18 +2555,18 @@ static void radiation_packet_add_to_far(
   struct radiation_packet_record held_light;
 
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
-    held_light.energy[b] = sl->band[b].far_energy[c];
-    held_light.photons[b] = sl->band[b].far_photons[c];
+    held_light.energy[b] = slot->band[b].far_energy[c];
+    held_light.photons[b] = slot->band[b].far_photons[c];
     held += held_light.energy[b];
   }
   held_light.first = 0.;
   held_light.last = 0.;
 
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
-    sl->band[b].far_energy[c] = radiation_packet_add_stochastic(
-        sl->band[b].far_energy[c], energy[b], salt);
-    sl->band[b].far_photons[c] = radiation_packet_add_stochastic(
-        sl->band[b].far_photons[c], photons[b], salt);
+    slot->band[b].far_energy[c] = radiation_packet_add_stochastic(
+        slot->band[b].far_energy[c], energy[b], salt);
+    slot->band[b].far_photons[c] = radiation_packet_add_stochastic(
+        slot->band[b].far_photons[c], photons[b], salt);
   }
 
   const float last_below = (hi <= end || is_negligible) && known_step
@@ -2568,15 +2575,17 @@ static void radiation_packet_add_to_far(
 
   if (known_step) {
     const int empty = !(held > 0.f);
-    if (last_below == 0.f && (empty || radiation_packet_far_has_shape(sl, c))) {
-      radiation_packet_far_shape_add(sl, c, &held_light, incoming, cell, empty);
+    if (last_below == 0.f &&
+        (empty || radiation_packet_far_has_shape(slot, c))) {
+      radiation_packet_far_shape_add(slot, c, &held_light, incoming, cell,
+                                     empty);
     } else {
       float piece = 0.f;
       for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) piece += energy[b];
 
-      sl->far_last_below[c] = radiation_packet_join_below_end(
-          held, radiation_packet_far_last_below(sl, c), piece, last_below);
-      sl->far_first_below[c] = -1.f;
+      slot->far_last_below[c] = radiation_packet_join_below_end(
+          held, radiation_packet_far_last_below(slot, c), piece, last_below);
+      slot->far_first_below[c] = -1.f;
     }
   } else if (held > 0.f) {
     /* Two uniform intervals make one from the later of the first times to the
@@ -2584,30 +2593,31 @@ static void radiation_packet_add_to_far(
        line, at or above the line of the merged interval, so the cell never
        releases more than has arrived. A cell that holds light beyond its end
        keeps only the latest arrival time. */
-    const int interval = radiation_packet_far_has_interval(sl, c) && hi <= end;
-    sl->far_first_below[c] = interval
-                                 ? fminf(sl->far_first_below[c],
-                                         radiation_packet_round_down(end - lo))
-                                 : -1.f;
-    sl->far_last_below[c] =
-        fminf(radiation_packet_far_last_below(sl, c), last_below);
+    const int interval =
+        radiation_packet_far_has_interval(slot, c) && hi <= end;
+    slot->far_first_below[c] =
+        interval ? fminf(slot->far_first_below[c],
+                         radiation_packet_round_down(end - lo))
+                 : -1.f;
+    slot->far_last_below[c] =
+        fminf(radiation_packet_far_last_below(slot, c), last_below);
   } else {
     /* Light that arrives beyond the end of the cell cannot be kept as an
        interval inside it. */
-    sl->far_first_below[c] =
+    slot->far_first_below[c] =
         hi <= end ? radiation_packet_round_down(end - lo) : -1.f;
-    sl->far_last_below[c] = last_below;
+    slot->far_last_below[c] = last_below;
   }
 }
 
 /**
  * @brief Width of the near arrival bins: the length of the step.
  *
- * @param pk The packet of the receiver.
+ * @param packet The packet of the receiver.
  */
 static integertime_t radiation_packet_step_width(
-    const struct feedback_isrf_packet_data *pk) {
-  return pk->step_ti > 0 ? pk->step_ti : 1;
+    const struct feedback_isrf_packet_data *packet) {
+  return packet->step_ti > 0 ? packet->step_ti : 1;
 }
 
 /**
@@ -2620,14 +2630,14 @@ static integertime_t radiation_packet_step_width(
  * time passes. The bins never become wider: light that arrives beyond the
  * last bin goes to the far cells.
  *
- * @param pk The packet of the receiver.
+ * @param packet The packet of the receiver.
  * @param j The bin.
  * @return The end of the bin, an integer time.
  */
 integertime_t radiation_packet_bin_end(
-    const struct feedback_isrf_packet_data *pk, const int j) {
-  const integertime_t w = radiation_packet_step_width(pk);
-  return ((pk->step_end_ti + w - 1) / w) * w + (integertime_t)j * w;
+    const struct feedback_isrf_packet_data *packet, const int j) {
+  const integertime_t w = radiation_packet_step_width(packet);
+  return ((packet->step_end_ti + w - 1) / w) * w + (integertime_t)j * w;
 }
 
 /**
@@ -2652,29 +2662,30 @@ static int radiation_packet_far_scale_limit(const integertime_t w) {
  * that it holds the light that arrives beyond the near bins, and cell `c` at
  * `c` widths later.
  *
- * @param pk The packet of the receiver.
+ * @param packet The packet of the receiver.
  * @param scale The far scale.
  * @param c The cell.
  * @return The end of the cell, an integer time.
  */
 static integertime_t radiation_packet_far_end_at(
-    const struct feedback_isrf_packet_data *pk, const int scale, const int c) {
-  const integertime_t width = radiation_packet_step_width(pk) << scale;
+    const struct feedback_isrf_packet_data *packet, const int scale,
+    const int c) {
+  const integertime_t width = radiation_packet_step_width(packet) << scale;
   const integertime_t reach =
-      radiation_packet_bin_end(pk, RADIATION_PACKET_BINS - 1);
+      radiation_packet_bin_end(packet, RADIATION_PACKET_BINS - 1);
   return (reach / width + 1 + (integertime_t)c) * width;
 }
 
 /**
  * @brief End of a far arrival cell.
  *
- * @param pk The packet of the receiver.
+ * @param packet The packet of the receiver.
  * @param c The cell.
  * @return The end of the cell, an integer time.
  */
 integertime_t radiation_packet_far_end(
-    const struct feedback_isrf_packet_data *pk, const int c) {
-  return radiation_packet_far_end_at(pk, pk->far_scale, c);
+    const struct feedback_isrf_packet_data *packet, const int c) {
+  return radiation_packet_far_end_at(packet, packet->far_scale, c);
 }
 
 /**
@@ -2683,25 +2694,26 @@ integertime_t radiation_packet_far_end(
  * Gives the same values as #radiation_packet_bin_end and
  * #radiation_packet_far_end with two divisions in all.
  *
- * @param pk The packet of the receiver.
- * @param ub (return) The ends: the near bins first, then the far cells.
+ * @param packet The packet of the receiver.
+ * @param piece_end (return) The ends: the near bins first, then the far cells.
  */
 static void radiation_packet_piece_ends(
-    const struct feedback_isrf_packet_data *pk,
-    double ub[RADIATION_PACKET_PIECES]) {
-  const integertime_t w = radiation_packet_step_width(pk);
-  const integertime_t e0 = ((pk->step_end_ti + w - 1) / w) * w;
+    const struct feedback_isrf_packet_data *packet,
+    double piece_end[RADIATION_PACKET_PIECES]) {
+  const integertime_t w = radiation_packet_step_width(packet);
+  const integertime_t e0 = ((packet->step_end_ti + w - 1) / w) * w;
 
   for (int j = 0; j < RADIATION_PACKET_BINS; j++)
-    ub[j] = (double)(e0 + (integertime_t)j * w);
+    piece_end[j] = (double)(e0 + (integertime_t)j * w);
 
   const integertime_t reach =
       e0 + (integertime_t)(RADIATION_PACKET_BINS - 1) * w;
-  const integertime_t width = w << pk->far_scale;
+  const integertime_t width = w << packet->far_scale;
   const integertime_t f0 = (reach / width + 1) * width;
 
   for (int c = 0; c < RADIATION_PACKET_FAR_CELLS; c++)
-    ub[RADIATION_PACKET_BINS + c] = (double)(f0 + (integertime_t)c * width);
+    piece_end[RADIATION_PACKET_BINS + c] =
+        (double)(f0 + (integertime_t)c * width);
 }
 
 /**
@@ -2718,23 +2730,25 @@ static void radiation_packet_piece_ends(
  */
 static double radiation_packet_time_below_end(const double end,
                                               const float below) {
-  const double t = radiation_packet_time_later(end - (double)below);
-  return below >= 0.f ? fmin(t, end) : t;
+  const double later_time = radiation_packet_time_later(end - (double)below);
+  return below >= 0.f ? fmin(later_time, end) : later_time;
 }
 
 /**
  * @brief Does the slot wait for light in any near bin or far cell?
  *
- * @param sl The slot.
+ * @param slot The slot.
  */
 static int radiation_packet_slot_is_pending(
-    const struct feedback_isrf_packet_slot_data *sl) {
+    const struct feedback_isrf_packet_slot_data *slot) {
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
     for (int j = 0; j < RADIATION_PACKET_BINS; j++)
-      if (sl->band[b].bin_energy[j] != 0.f || sl->band[b].bin_photons[j] != 0.f)
+      if (slot->band[b].bin_energy[j] != 0.f ||
+          slot->band[b].bin_photons[j] != 0.f)
         return 1;
     for (int c = 0; c < RADIATION_PACKET_FAR_CELLS; c++)
-      if (sl->band[b].far_energy[c] != 0.f || sl->band[b].far_photons[c] != 0.f)
+      if (slot->band[b].far_energy[c] != 0.f ||
+          slot->band[b].far_photons[c] != 0.f)
         return 1;
   }
   return 0;
@@ -2744,18 +2758,18 @@ static int radiation_packet_slot_is_pending(
  * @brief Take the light of a near bin out of a slot as a pulse at its latest
  * arrival time.
  *
- * @param sl The slot.
+ * @param slot The slot.
  * @param j The bin.
  * @param end The end of the bin, on the lattice that the light was stored in.
  * @param rec (return) The light.
  * @return Did the bin hold light?
  */
-static int radiation_packet_take_bin(struct feedback_isrf_packet_slot_data *sl,
-                                     const int j, const integertime_t end,
-                                     struct radiation_packet_record *rec) {
+static int radiation_packet_take_bin(
+    struct feedback_isrf_packet_slot_data *slot, const int j,
+    const integertime_t end, struct radiation_packet_record *rec) {
   int occupied = 0;
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
-    struct feedback_isrf_packet_slot_band_data *band = &sl->band[b];
+    struct feedback_isrf_packet_slot_band_data *band = &slot->band[b];
     rec->energy[b] = band->bin_energy[j];
     rec->photons[b] = band->bin_photons[j];
     if (rec->energy[b] != 0.f || rec->photons[b] != 0.f) occupied = 1;
@@ -2763,15 +2777,16 @@ static int radiation_packet_take_bin(struct feedback_isrf_packet_slot_data *sl,
     band->bin_photons[j] = 0.f;
   }
 
-  rec->last =
-      radiation_packet_time_below_end((double)end, sl->bin_stamp_below_end[j]);
+  rec->last = radiation_packet_time_below_end((double)end,
+                                              slot->bin_stamp_below_end[j]);
   rec->first = rec->last;
 
-  if (occupied && sl->bin_stamp_below_end[j] >= 0.f && rec->last > (double)end)
+  if (occupied && slot->bin_stamp_below_end[j] >= 0.f &&
+      rec->last > (double)end)
     radiation_packet_diagnostic(radiation_packet_diagnostic_past_end_taken,
                                 radiation_packet_diagnostic_sum(rec->energy));
 
-  sl->bin_stamp_below_end[j] = 0.f;
+  slot->bin_stamp_below_end[j] = 0.f;
   return occupied;
 }
 
@@ -2884,12 +2899,12 @@ static int radiation_packet_far_shape_pulses(
   int prev = 0;
   for (int i = 0; i < RADIATION_PACKET_FAR_SUBSTEPS; i++) {
     const int is_last = i == RADIATION_PACKET_FAR_SUBSTEPS - 1;
-    const int cum = is_last ? RADIATION_PACKET_FAR_LEVELS : C[i];
-    if (!is_last && cum == prev) continue;
+    const int cumulative_level = is_last ? RADIATION_PACKET_FAR_LEVELS : C[i];
+    if (!is_last && cumulative_level == prev) continue;
 
     const double share =
-        (double)(cum - prev) / (double)RADIATION_PACKET_FAR_LEVELS;
-    prev = cum;
+        (double)(cumulative_level - prev) / (double)RADIATION_PACKET_FAR_LEVELS;
+    prev = cumulative_level;
 
     const int any = radiation_packet_split_next(
         &split, energy, photons, share, is_last, rec[k].energy, rec[k].photons);
@@ -2907,25 +2922,26 @@ static int radiation_packet_far_shape_pulses(
  * @brief Move the light of a far cell, with its stamps or shape, to another
  * cell of the same end and width, which is empty.
  *
- * @param sl The slot.
+ * @param slot The slot.
  * @param from The cell that holds the light.
  * @param to The empty cell.
  */
-static void radiation_packet_move_far(struct feedback_isrf_packet_slot_data *sl,
-                                      const int from, const int to) {
+static void radiation_packet_move_far(
+    struct feedback_isrf_packet_slot_data *slot, const int from, const int to) {
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
-    struct feedback_isrf_packet_slot_band_data *band = &sl->band[b];
+    struct feedback_isrf_packet_slot_band_data *band = &slot->band[b];
     band->far_energy[to] = band->far_energy[from];
     band->far_photons[to] = band->far_photons[from];
     band->far_energy[from] = 0.f;
     band->far_photons[from] = 0.f;
   }
 
-  memcpy(&sl->far_first_below[to], &sl->far_first_below[from], sizeof(float));
-  memcpy(&sl->far_last_below[to], &sl->far_last_below[from], sizeof(float));
+  memcpy(&slot->far_first_below[to], &slot->far_first_below[from],
+         sizeof(float));
+  memcpy(&slot->far_last_below[to], &slot->far_last_below[from], sizeof(float));
 
-  sl->far_first_below[from] = 0.f;
-  sl->far_last_below[from] = 0.f;
+  slot->far_first_below[from] = 0.f;
+  slot->far_last_below[from] = 0.f;
 }
 
 /**
@@ -2934,20 +2950,20 @@ static void radiation_packet_move_far(struct feedback_isrf_packet_slot_data *sl,
  * of each sub-step if the cell is shaped, a pulse at its latest arrival time
  * otherwise.
  *
- * @param sl The slot.
+ * @param slot The slot.
  * @param c The cell.
  * @param end The end of the cell, on the lattice that the light was stored in.
  * @param width The width of the cell on that lattice.
  * @param rec (return) The light, up to #RADIATION_PACKET_FAR_SUBSTEPS records.
  * @return The number of records: 0 if the cell held no light.
  */
-static int radiation_packet_take_far(struct feedback_isrf_packet_slot_data *sl,
-                                     const int c, const integertime_t end,
-                                     const double width,
-                                     struct radiation_packet_record *rec) {
+static int radiation_packet_take_far(
+    struct feedback_isrf_packet_slot_data *slot, const int c,
+    const integertime_t end, const double width,
+    struct radiation_packet_record *rec) {
   int occupied = 0;
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
-    struct feedback_isrf_packet_slot_band_data *band = &sl->band[b];
+    struct feedback_isrf_packet_slot_band_data *band = &slot->band[b];
     rec->energy[b] = band->far_energy[c];
     rec->photons[b] = band->far_photons[c];
     if (rec->energy[b] != 0.f || rec->photons[b] != 0.f) occupied = 1;
@@ -2955,9 +2971,9 @@ static int radiation_packet_take_far(struct feedback_isrf_packet_slot_data *sl,
     band->far_photons[c] = 0.f;
   }
 
-  if (occupied && radiation_packet_far_has_shape(sl, c)) {
+  if (occupied && radiation_packet_far_has_shape(slot, c)) {
     int C[RADIATION_PACKET_FAR_SUBSTEPS - 1];
-    radiation_packet_far_shape_get(sl, c, C);
+    radiation_packet_far_shape_get(slot, c, C);
 
     float e[ISRF_OPERATOR_COUNT];
     float n[ISRF_OPERATOR_COUNT];
@@ -2966,30 +2982,30 @@ static int radiation_packet_take_far(struct feedback_isrf_packet_slot_data *sl,
       n[b] = rec->photons[b];
     }
 
-    sl->far_first_below[c] = 0.f;
-    sl->far_last_below[c] = 0.f;
+    slot->far_first_below[c] = 0.f;
+    slot->far_last_below[c] = 0.f;
     return radiation_packet_far_shape_pulses(C, e, n, (double)end, width, rec);
   }
 
-  if (radiation_packet_far_has_shape(sl, c)) {
-    sl->far_first_below[c] = 0.f;
-    sl->far_last_below[c] = 0.f;
+  if (radiation_packet_far_has_shape(slot, c)) {
+    slot->far_first_below[c] = 0.f;
+    slot->far_last_below[c] = 0.f;
     return 0;
   }
 
   rec->last =
-      radiation_packet_time_below_end((double)end, sl->far_last_below[c]);
-  rec->first =
-      sl->far_first_below[c] >= 0.f
-          ? radiation_packet_time_below_end((double)end, sl->far_first_below[c])
-          : rec->last;
+      radiation_packet_time_below_end((double)end, slot->far_last_below[c]);
+  rec->first = slot->far_first_below[c] >= 0.f
+                   ? radiation_packet_time_below_end((double)end,
+                                                     slot->far_first_below[c])
+                   : rec->last;
 
-  if (occupied && sl->far_last_below[c] >= 0.f && rec->last > (double)end)
+  if (occupied && slot->far_last_below[c] >= 0.f && rec->last > (double)end)
     radiation_packet_diagnostic(radiation_packet_diagnostic_past_end_taken,
                                 radiation_packet_diagnostic_sum(rec->energy));
 
-  sl->far_first_below[c] = 0.f;
-  sl->far_last_below[c] = 0.f;
+  slot->far_first_below[c] = 0.f;
+  slot->far_last_below[c] = 0.f;
   return occupied;
 }
 
@@ -3001,11 +3017,11 @@ static int radiation_packet_take_far(struct feedback_isrf_packet_slot_data *sl,
  * @param piece_energy Energy of the piece in each band.
  * @param j Index of the arrival container of the piece.
  * @param last Last arrival time of the share.
- * @param ub End of each arrival container.
+ * @param piece_end End of each arrival container.
  */
 static void radiation_packet_diagnostic_placed(
     const float piece_energy[ISRF_OPERATOR_COUNT], const int j,
-    const double last, const double ub[RADIATION_PACKET_PIECES]) {
+    const double last, const double piece_end[RADIATION_PACKET_PIECES]) {
   const int n = RADIATION_PACKET_PIECES;
   double piece = 0.;
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++)
@@ -3015,7 +3031,7 @@ static void radiation_packet_diagnostic_placed(
                                     : radiation_packet_diagnostic_placed_new,
                               piece);
   if (j == n) {
-    if (last <= ub[n - 1])
+    if (last <= piece_end[n - 1])
       radiation_packet_diagnostic(
           again ? radiation_packet_diagnostic_overflow_inside_again
                 : radiation_packet_diagnostic_overflow_inside_new,
@@ -3035,7 +3051,7 @@ static void radiation_packet_diagnostic_placed(
 #else
 INLINE static void radiation_packet_diagnostic_placed(
     const float piece_energy[ISRF_OPERATOR_COUNT], const int j,
-    const double last, const double ub[RADIATION_PACKET_PIECES]) {}
+    const double last, const double piece_end[RADIATION_PACKET_PIECES]) {}
 #endif
 
 /**
@@ -3054,8 +3070,8 @@ INLINE static void radiation_packet_diagnostic_placed(
  * theory/GEAR/Radiation/04_isrf_packet_transport.tex (the paragraph on arrival
  * bins and cells).
  *
- * @param sl The slot.
- * @param ub The ends of the near bins and the far cells of the receiver
+ * @param slot The slot.
+ * @param piece_end The ends of the near bins and the far cells of the receiver
  * (#radiation_packet_piece_ends).
  * @param far_width Width of the far cells of the receiver.
  * @param light The share, with its first and last arrival times.
@@ -3067,8 +3083,8 @@ INLINE static void radiation_packet_diagnostic_placed(
  * @param placing What is placed, see #radiation_packet_placing.
  */
 static void radiation_packet_place(
-    struct feedback_isrf_packet_slot_data *sl,
-    const double ub[RADIATION_PACKET_PIECES], const double far_width,
+    struct feedback_isrf_packet_slot_data *slot,
+    const double piece_end[RADIATION_PACKET_PIECES], const double far_width,
     const struct radiation_packet_record *light, const uint32_t salt,
     const int known_step, const double negligible_energy,
     const enum radiation_packet_placing placing) {
@@ -3089,25 +3105,26 @@ static void radiation_packet_place(
   const int is_negligible = known_step && share_energy < negligible_energy;
 
   /* Cumulative fraction of the share in the pieces 0..j, and beyond (j = n). */
-  double cum[RADIATION_PACKET_PIECES + 1];
+  double cumulative_fraction[RADIATION_PACKET_PIECES + 1];
   if (!(last > first)) {
     int j = 0;
-    while (j < n && ub[j] < first) j++;
-    for (int i = 0; i <= n; i++) cum[i] = i >= j ? 1. : 0.;
+    while (j < n && piece_end[j] < first) j++;
+    for (int i = 0; i <= n; i++) cumulative_fraction[i] = i >= j ? 1. : 0.;
   } else {
     /* A piece that ends at or after the last arrival holds the rest exactly:
        under -freciprocal-math the quotient can be one rounding below 1. */
     const double length = last - first;
     for (int i = 0; i < n; i++)
-      cum[i] = ub[i] >= last
-                   ? 1.
-                   : fmin(1., fmax(0., (fmin(last, ub[i]) - first) / length));
-    cum[n] = 1.;
+      cumulative_fraction[i] =
+          piece_end[i] >= last
+              ? 1.
+              : fmin(1., fmax(0., (fmin(last, piece_end[i]) - first) / length));
+    cumulative_fraction[n] = 1.;
   }
 
   int last_piece = n;
   for (int i = 0; i <= n; i++)
-    if (cum[i] >= 1.) {
+    if (cumulative_fraction[i] >= 1.) {
       last_piece = i;
       break;
     }
@@ -3120,7 +3137,8 @@ static void radiation_packet_place(
   for (int j = 0; j <= last_piece; j++) {
     float piece_energy[ISRF_OPERATOR_COUNT];
     float piece_photons[ISRF_OPERATOR_COUNT];
-    const double share = cum[j] - (j > 0 ? cum[j - 1] : 0.);
+    const double share =
+        cumulative_fraction[j] - (j > 0 ? cumulative_fraction[j - 1] : 0.);
     const int any = radiation_packet_split_next(&split, energy, photons, share,
                                                 j == last_piece, piece_energy,
                                                 piece_photons);
@@ -3132,7 +3150,7 @@ static void radiation_packet_place(
         placed_far += fabs((double)piece_energy[b]);
     }
 
-    radiation_packet_diagnostic_placed(piece_energy, j, last, ub);
+    radiation_packet_diagnostic_placed(piece_energy, j, last, piece_end);
 
     const uint32_t piece_salt =
         salt ^ ((uint32_t)j * RADIATION_PACKET_HASH_MIX_2);
@@ -3146,21 +3164,22 @@ static void radiation_packet_place(
     }
 
     if (j < RADIATION_PACKET_BINS) {
-      const double stamp = fmin(last, ub[j]);
-      radiation_packet_add_to_bin(sl, j, piece_energy, piece_photons,
-                                  radiation_packet_round_down(ub[j] - stamp),
-                                  piece_salt, known_step);
+      const double stamp = fmin(last, piece_end[j]);
+      radiation_packet_add_to_bin(
+          slot, j, piece_energy, piece_photons,
+          radiation_packet_round_down(piece_end[j] - stamp), piece_salt,
+          known_step);
     } else if (j < n) {
-      piece.first = fmax(first, ub[j - 1]);
-      piece.last = fmin(last, ub[j]);
-      cell.end = ub[j];
-      radiation_packet_add_to_far(sl, j - RADIATION_PACKET_BINS, &piece, &cell,
-                                  piece_salt, known_step, 0);
+      piece.first = fmax(first, piece_end[j - 1]);
+      piece.last = fmin(last, piece_end[j]);
+      cell.end = piece_end[j];
+      radiation_packet_add_to_far(slot, j - RADIATION_PACKET_BINS, &piece,
+                                  &cell, piece_salt, known_step, 0);
     } else {
-      piece.first = fmax(first, ub[n - 1]);
+      piece.first = fmax(first, piece_end[n - 1]);
       piece.last = last;
-      cell.end = ub[n - 1];
-      radiation_packet_add_to_far(sl, RADIATION_PACKET_FAR_CELLS - 1, &piece,
+      cell.end = piece_end[n - 1];
+      radiation_packet_add_to_far(slot, RADIATION_PACKET_FAR_CELLS - 1, &piece,
                                   &cell, piece_salt, known_step, is_negligible);
       radiation_packet_count_overflow();
     }
@@ -3193,17 +3212,17 @@ struct radiation_packet_lattice {
  * @brief Save the lattices that the light of a packet waits on, before the
  * step of the packet changes.
  *
- * @param pk The packet of the particle.
+ * @param packet The packet of the particle.
  * @return The lattices.
  */
 static struct radiation_packet_lattice radiation_packet_lattice_save(
-    const struct feedback_isrf_packet_data *pk) {
+    const struct feedback_isrf_packet_data *packet) {
   struct radiation_packet_lattice l;
-  l.first = radiation_packet_bin_end(pk, 0);
-  l.width = radiation_packet_step_width(pk);
-  l.scale = pk->far_scale;
+  l.first = radiation_packet_bin_end(packet, 0);
+  l.width = radiation_packet_step_width(packet);
+  l.scale = packet->far_scale;
   for (int c = 0; c < RADIATION_PACKET_FAR_CELLS; c++)
-    l.far_end[c] = radiation_packet_far_end(pk, c);
+    l.far_end[c] = radiation_packet_far_end(packet, c);
   return l;
 }
 
@@ -3217,20 +3236,20 @@ static struct radiation_packet_lattice radiation_packet_lattice_save(
  * (#radiation_packet_regrid), and when it lands beyond the last far cell it
  * does not move the time of the light there (#radiation_packet_place).
  *
- * @param pk The packet of the particle.
+ * @param packet The packet of the particle.
  * @param extra_energy Energy of a share about to be placed, or 0.
  */
 static double radiation_packet_negligible_energy(
-    const struct feedback_isrf_packet_data *pk, const double extra_energy) {
+    const struct feedback_isrf_packet_data *packet, const double extra_energy) {
   double bulk = extra_energy;
   for (int s = 0; s < RADIATION_PACKET_SLOTS; s++) {
-    const struct feedback_isrf_packet_slot_data *sl = &pk->slot[s];
-    if (!radiation_packet_slot_is_pending(sl)) continue;
+    const struct feedback_isrf_packet_slot_data *slot = &packet->slot[s];
+    if (!radiation_packet_slot_is_pending(slot)) continue;
     for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
       for (int j = 0; j < RADIATION_PACKET_BINS; j++)
-        bulk += fabs((double)sl->band[b].bin_energy[j]);
+        bulk += fabs((double)slot->band[b].bin_energy[j]);
       for (int c = 0; c < RADIATION_PACKET_FAR_CELLS; c++)
-        bulk += fabs((double)sl->band[b].far_energy[c]);
+        bulk += fabs((double)slot->band[b].far_energy[c]);
     }
   }
   return (double)FLT_EPSILON * bulk;
@@ -3247,63 +3266,64 @@ static double radiation_packet_negligible_energy(
  * `FLT_EPSILON` of the waiting energy) or light past the time line cannot widen
  * the cells. Waiting light is never moved earlier.
  *
- * @param pk The packet of the particle.
+ * @param packet The packet of the particle.
  * @param old The previous lattices.
  * @param extra_last Last arrival time of a share about to be placed, or a
  * negative value for none.
  * @param extra_energy Energy of that share, summed over the bands.
  * @param salt Salt of the roundings (#radiation_packet_salt).
  */
-static void radiation_packet_regrid(struct feedback_isrf_packet_data *pk,
+static void radiation_packet_regrid(struct feedback_isrf_packet_data *packet,
                                     const struct radiation_packet_lattice *old,
                                     const double extra_last,
                                     const double extra_energy,
                                     const uint32_t salt) {
 
   const int n = RADIATION_PACKET_BINS;
-  const integertime_t w = radiation_packet_step_width(pk);
-  const integertime_t new_first = radiation_packet_bin_end(pk, 0);
-  const int known_step = pk->step_ti > 0;
+  const integertime_t w = radiation_packet_step_width(packet);
+  const integertime_t new_first = radiation_packet_bin_end(packet, 0);
+  const int known_step = packet->step_ti > 0;
   const int limit = radiation_packet_far_scale_limit(w);
 
   /* Negligible light does not set the width of the cells of a known step. */
   const double negligible_energy =
-      known_step ? radiation_packet_negligible_energy(pk, extra_energy) : 0.;
+      known_step ? radiation_packet_negligible_energy(packet, extra_energy)
+                 : 0.;
 
   /* The latest arrival time of everything that waits. */
   double need = extra_energy < negligible_energy ? -1. : extra_last;
   int pending = extra_last >= 0.;
   for (int s = 0; s < RADIATION_PACKET_SLOTS; s++) {
-    const struct feedback_isrf_packet_slot_data *sl = &pk->slot[s];
-    if (!radiation_packet_slot_is_pending(sl)) continue;
+    const struct feedback_isrf_packet_slot_data *slot = &packet->slot[s];
+    if (!radiation_packet_slot_is_pending(slot)) continue;
     pending = 1;
     for (int j = 0; j < n; j++) {
-      float e = 0.f;
-      float ee = 0.f;
+      float absolute_sum = 0.f;
+      float absolute_energy = 0.f;
       for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
-        e += fabsf(sl->band[b].bin_energy[j]) +
-             fabsf(sl->band[b].bin_photons[j]);
-        ee += fabsf(sl->band[b].bin_energy[j]);
+        absolute_sum += fabsf(slot->band[b].bin_energy[j]) +
+                        fabsf(slot->band[b].bin_photons[j]);
+        absolute_energy += fabsf(slot->band[b].bin_energy[j]);
       }
-      if (e != 0.f && (double)ee >= negligible_energy)
+      if (absolute_sum != 0.f && (double)absolute_energy >= negligible_energy)
         need = fmax(need, (double)(old->first + (integertime_t)j * old->width) -
-                              (double)sl->bin_stamp_below_end[j]);
+                              (double)slot->bin_stamp_below_end[j]);
     }
 
     for (int c = 0; c < RADIATION_PACKET_FAR_CELLS; c++) {
-      float e = 0.f;
-      float ee = 0.f;
+      float absolute_sum = 0.f;
+      float absolute_energy = 0.f;
       for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
-        e += fabsf(sl->band[b].far_energy[c]) +
-             fabsf(sl->band[b].far_photons[c]);
-        ee += fabsf(sl->band[b].far_energy[c]);
+        absolute_sum += fabsf(slot->band[b].far_energy[c]) +
+                        fabsf(slot->band[b].far_photons[c]);
+        absolute_energy += fabsf(slot->band[b].far_energy[c]);
       }
 
       const double latest = (double)old->far_end[c] -
-                            (double)radiation_packet_far_last_below(sl, c);
+                            (double)radiation_packet_far_last_below(slot, c);
 
       /* Light that arrives after the end of the time line never arrives. */
-      if (e != 0.f && (double)ee >= negligible_energy &&
+      if (absolute_sum != 0.f && (double)absolute_energy >= negligible_energy &&
           !(known_step && latest >= (double)max_nr_timesteps))
         need = fmax(need, latest);
     }
@@ -3313,60 +3333,61 @@ static void radiation_packet_regrid(struct feedback_isrf_packet_data *pk,
       known_step ? min(RADIATION_PACKET_FAR_SCALE, limit) : 0;
 
   if (!pending) {
-    pk->far_scale = base_scale;
+    packet->far_scale = base_scale;
     return;
   }
 
   /* The smallest far scale at which it fits. */
   int scale = base_scale;
-  if (need > (double)radiation_packet_bin_end(pk, n - 1))
+  if (need > (double)radiation_packet_bin_end(packet, n - 1))
     while (scale < limit &&
            (double)radiation_packet_far_end_at(
-               pk, scale, RADIATION_PACKET_FAR_CELLS - 1) < need)
+               packet, scale, RADIATION_PACKET_FAR_CELLS - 1) < need)
       scale++;
 
   const int near_changed = new_first != old->first || w != old->width;
   const int far_changed =
       scale != old->scale || w != old->width ||
-      radiation_packet_far_end_at(pk, scale, 0) != old->far_end[0];
-  pk->far_scale = (unsigned char)scale;
+      radiation_packet_far_end_at(packet, scale, 0) != old->far_end[0];
+  packet->far_scale = (unsigned char)scale;
   if (!near_changed && !far_changed) return;
 
-  double ub[RADIATION_PACKET_PIECES];
-  radiation_packet_piece_ends(pk, ub);
+  double piece_end[RADIATION_PACKET_PIECES];
+  radiation_packet_piece_ends(packet, piece_end);
   const double far_width = (double)(w << scale);
   const double old_far_width = (double)(old->width << old->scale);
 
   /* A far lattice that only slides by one cell keeps the shaped cells whole. */
   const int slide = RADIATION_PACKET_FAR_CELLS > 1 && w == old->width &&
                     scale == old->scale &&
-                    (double)old->far_end[1] == ub[RADIATION_PACKET_BINS];
+                    (double)old->far_end[1] == piece_end[RADIATION_PACKET_BINS];
 
   for (int s = 0; s < RADIATION_PACKET_SLOTS; s++) {
-    struct feedback_isrf_packet_slot_data *sl = &pk->slot[s];
-    if (!radiation_packet_slot_is_pending(sl)) continue;
+    struct feedback_isrf_packet_slot_data *slot = &packet->slot[s];
+    if (!radiation_packet_slot_is_pending(slot)) continue;
 
     struct radiation_packet_record rec[RADIATION_PACKET_RECORDS];
     int count = 0;
     if (near_changed)
       for (int j = 0; j < n; j++)
         if (radiation_packet_take_bin(
-                sl, j, old->first + (integertime_t)j * old->width, &rec[count]))
+                slot, j, old->first + (integertime_t)j * old->width,
+                &rec[count]))
           count++;
 
     if (far_changed)
       for (int c = 0; c < RADIATION_PACKET_FAR_CELLS; c++) {
-        if (slide && c > 0 && radiation_packet_far_has_shape(sl, c))
-          radiation_packet_move_far(sl, c, c - 1);
+        if (slide && c > 0 && radiation_packet_far_has_shape(slot, c))
+          radiation_packet_move_far(slot, c, c - 1);
         else
-          count += radiation_packet_take_far(sl, c, old->far_end[c],
+          count += radiation_packet_take_far(slot, c, old->far_end[c],
                                              old_far_width, &rec[count]);
       }
 
     radiation_packet_diagnostic_set_again(1);
 
     for (int i = 0; i < count; i++)
-      radiation_packet_place(sl, ub, far_width, &rec[i],
+      radiation_packet_place(slot, piece_end, far_width, &rec[i],
                              radiation_packet_salt_index(salt, (uint32_t)i),
                              known_step, negligible_energy,
                              radiation_packet_placing_again);
@@ -3388,47 +3409,47 @@ static void radiation_packet_regrid(struct feedback_isrf_packet_data *pk,
  * paragraph on arrival bins and cells, and the limit on the far light at a slow
  * speed).
  *
- * @param pk The packet of the receiver.
- * @param sl The slot.
+ * @param packet The packet of the receiver.
+ * @param slot The slot.
  * @param energy Energy of the share per band.
  * @param photons Photon number of the share per band.
  * @param first First arrival time of the share.
  * @param last Last arrival time of the share.
  * @param salt Salt of the share (#radiation_packet_share_salt).
  */
-void radiation_packet_deposit(struct feedback_isrf_packet_data *pk,
-                              struct feedback_isrf_packet_slot_data *sl,
+void radiation_packet_deposit(struct feedback_isrf_packet_data *packet,
+                              struct feedback_isrf_packet_slot_data *slot,
                               const float energy[ISRF_OPERATOR_COUNT],
                               const float photons[ISRF_OPERATOR_COUNT],
                               const double first, const double last,
                               const uint32_t salt) {
 
-  double ub[RADIATION_PACKET_PIECES];
-  radiation_packet_piece_ends(pk, ub);
-  const int known_step = pk->step_ti > 0;
+  double piece_end[RADIATION_PACKET_PIECES];
+  radiation_packet_piece_ends(packet, piece_end);
+  const int known_step = packet->step_ti > 0;
   double energy_sum = 0.;
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++)
     energy_sum += fabs((double)energy[b]);
 
   if (last < (double)max_nr_timesteps &&
-      last > ub[RADIATION_PACKET_PIECES - 1] &&
-      pk->far_scale <
-          radiation_packet_far_scale_limit(radiation_packet_step_width(pk))) {
+      last > piece_end[RADIATION_PACKET_PIECES - 1] &&
+      packet->far_scale < radiation_packet_far_scale_limit(
+                              radiation_packet_step_width(packet))) {
     const struct radiation_packet_lattice old =
-        radiation_packet_lattice_save(pk);
+        radiation_packet_lattice_save(packet);
 
-    radiation_packet_regrid(pk, &old, last, energy_sum, salt);
+    radiation_packet_regrid(packet, &old, last, energy_sum, salt);
 
-    if (pk->far_scale != old.scale) radiation_packet_count_coarsening();
-    radiation_packet_piece_ends(pk, ub);
+    if (packet->far_scale != old.scale) radiation_packet_count_coarsening();
+    radiation_packet_piece_ends(packet, piece_end);
   }
 
   const double negligible_energy =
-      known_step && last > ub[RADIATION_PACKET_PIECES - 1]
-          ? radiation_packet_negligible_energy(pk, energy_sum)
+      known_step && last > piece_end[RADIATION_PACKET_PIECES - 1]
+          ? radiation_packet_negligible_energy(packet, energy_sum)
           : 0.;
   const double far_width =
-      (double)(radiation_packet_step_width(pk) << pk->far_scale);
+      (double)(radiation_packet_step_width(packet) << packet->far_scale);
 
   struct radiation_packet_record share;
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
@@ -3438,7 +3459,7 @@ void radiation_packet_deposit(struct feedback_isrf_packet_data *pk,
   share.first = first;
   share.last = last;
 
-  radiation_packet_place(sl, ub, far_width, &share, salt, known_step,
+  radiation_packet_place(slot, piece_end, far_width, &share, salt, known_step,
                          negligible_energy,
                          known_step ? radiation_packet_placing_known_step
                                     : radiation_packet_placing_unknown_step);
@@ -3471,25 +3492,25 @@ static void radiation_packet_absorb_below_cutoff(
  * A cell is convex, so the mean origin of its shares lies in it too. A
  * direction near a border may flip by rounding to float.
  *
- * @param sl The slot, after its merge.
+ * @param slot The slot, after its merge.
  * @param slot_index Index of the slot.
  * @param frame Octant frame.
  */
 static void radiation_packet_check_slot_direction(
-    const struct feedback_isrf_packet_slot_data *sl, const int slot_index,
+    const struct feedback_isrf_packet_slot_data *slot, const int slot_index,
     const float frame[9]) {
-  if (!(sl->origin_distance > 0.f)) return;
+  if (!(slot->origin_distance > 0.f)) return;
 
-  if (radiation_packet_slot_border_distance(frame, sl->direction) >
+  if (radiation_packet_slot_border_distance(frame, slot->direction) >
           RADIATION_PACKET_BORDER_TOLERANCE &&
-      radiation_packet_slot(frame, sl->direction) != slot_index)
+      radiation_packet_slot(frame, slot->direction) != slot_index)
     error("The direction of slot %d is in slot %d.", slot_index,
-          radiation_packet_slot(frame, sl->direction));
+          radiation_packet_slot(frame, slot->direction));
 }
 #else
 __attribute__((always_inline)) INLINE static void
 radiation_packet_check_slot_direction(
-    const struct feedback_isrf_packet_slot_data *sl, const int slot_index,
+    const struct feedback_isrf_packet_slot_data *slot, const int slot_index,
     const float frame[9]) {}
 #endif
 
@@ -3497,31 +3518,31 @@ radiation_packet_check_slot_direction(
  * @brief Set the origin and the direction of the held packet of a slot from
  * the weighted sum of the origin offsets.
  *
- * @param sl The slot.
+ * @param slot The slot.
  * @param offset (in, out) Sum of weight times offset of what was released, then
  * the mean offset.
  * @param released_weight Sum of the weights of what was released
  * (#radiation_packet_origin_weight).
  */
 static void radiation_packet_set_origin(
-    struct feedback_isrf_packet_slot_data *sl, double offset[3],
+    struct feedback_isrf_packet_slot_data *slot, double offset[3],
     const double released_weight) {
   for (int k = 0; k < 3; k++) offset[k] /= released_weight;
 
   const double d = sqrt(offset[0] * offset[0] + offset[1] * offset[1] +
                         offset[2] * offset[2]);
 
-  sl->origin_distance = (float)d;
+  slot->origin_distance = (float)d;
 
   if (d > 0.0) {
-    for (int k = 0; k < 3; k++) sl->direction[k] = (float)(-offset[k] / d);
+    for (int k = 0; k < 3; k++) slot->direction[k] = (float)(-offset[k] / d);
   } else {
     /* Mean origin on the particle: any direction is as good. It can lie
        outside the cell of the slot, which is harmless: shares are binned by
        their own geometry. */
-    sl->direction[0] = 0.f;
-    sl->direction[1] = 0.f;
-    sl->direction[2] = 1.f;
+    slot->direction[0] = 0.f;
+    slot->direction[1] = 0.f;
+    slot->direction[2] = 1.f;
   }
 }
 
@@ -3574,15 +3595,15 @@ struct radiation_packet_line_state {
  * @brief LW energy that waits in a slot: the near bins and the far cells or
  * the reservoir.
  *
- * @param sl The slot.
+ * @param slot The slot.
  * @param constants The #radiation_packet_constants.
  * @return The LW energy that waits in the slot.
  */
 static double radiation_packet_waiting_LW_energy(
-    const struct feedback_isrf_packet_slot_data *sl,
+    const struct feedback_isrf_packet_slot_data *slot,
     const struct radiation_packet_constants *constants) {
   const struct feedback_isrf_packet_slot_band_data *band =
-      &sl->band[ISRF_OPERATOR_LW];
+      &slot->band[ISRF_OPERATOR_LW];
   double waiting = 0.;
   for (int j = 0; j < RADIATION_PACKET_BINS; j++)
     waiting += (double)band->bin_energy[j];
@@ -3621,44 +3642,46 @@ static double radiation_packet_line_harmonic_column(const double dissociating,
   if (!(b5 > 0.)) return 0.;
   /* A sum of 0 means a flushed float sum: the column cannot be recovered. */
   if (!(over_factor > 0.)) over_factor = FLT_MIN;
-  const double f = dissociating / over_factor;
-  if (f >= radiation_h2_shielding_factor_at_zero() *
-               (1. - RADIATION_PACKET_LINE_CLEAR_TOLERANCE))
+  const double shielding_factor = dissociating / over_factor;
+  if (shielding_factor >= radiation_h2_shielding_factor_at_zero() *
+                              (1. - RADIATION_PACKET_LINE_CLEAR_TOLERANCE))
     return 0.;
-  return radiation_h2_shielding_inverse_from(f, alpha, b5, N_guess);
+  return radiation_h2_shielding_inverse_from(shielding_factor, alpha, b5,
+                                             N_guess);
 }
 
 /**
  * @brief Record the H2 line state of a slot before its merge.
  *
- * @param sl The slot.
+ * @param slot The slot.
  * @param fd The feedback data of the merging particle, whose fit is used.
  * @param constants The #radiation_packet_constants.
  * @param st (return) The state.
  */
 static void radiation_packet_line_begin(
-    const struct feedback_isrf_packet_slot_data *sl,
+    const struct feedback_isrf_packet_slot_data *slot,
     const struct feedback_part_data *fd,
     const struct radiation_packet_constants *constants,
     struct radiation_packet_line_state *st) {
-  st->waiting = radiation_packet_waiting_LW_energy(sl, constants);
-  st->held = (double)sl->band[ISRF_OPERATOR_LW].energy;
-  st->held_dissociating = st->held * (double)sl->H2_transmission;
-  st->held_column = sl->H2_column;
+  st->waiting = radiation_packet_waiting_LW_energy(slot, constants);
+  st->held = (double)slot->band[ISRF_OPERATOR_LW].energy;
+  st->held_dissociating = st->held * (double)slot->H2_transmission;
+  st->held_column = slot->H2_column;
   st->held_over_factor = 0.;
   if (st->held_dissociating > 0.) {
     const double b5 = fd->H2_line_width_km_s;
-    const double f = b5 > 0. && st->held_column > 0.
-                         ? radiation_h2_shielding_factor(
-                               st->held_column, fd->H2_shielding_exponent, b5)
-                         : radiation_h2_shielding_factor_at_zero();
-    st->held_over_factor = st->held_dissociating / f;
+    const double shielding_factor =
+        b5 > 0. && st->held_column > 0.
+            ? radiation_h2_shielding_factor(st->held_column,
+                                            fd->H2_shielding_exponent, b5)
+            : radiation_h2_shielding_factor_at_zero();
+    st->held_over_factor = st->held_dissociating / shielding_factor;
   }
-  st->held_shift = st->held_dissociating * (double)sl->H2_velocity_shift;
-  st->waiting_dissociating = sl->H2_waiting_dissociating_energy;
-  st->waiting_over_factor = sl->H2_waiting_energy_over_factor;
-  st->waiting_shift = sl->H2_waiting_velocity_sum;
-  st->saturated = !(sl->H2_waiting_energy_over_factor < FLT_MAX) ||
+  st->held_shift = st->held_dissociating * (double)slot->H2_velocity_shift;
+  st->waiting_dissociating = slot->H2_waiting_dissociating_energy;
+  st->waiting_over_factor = slot->H2_waiting_energy_over_factor;
+  st->waiting_shift = slot->H2_waiting_velocity_sum;
+  st->saturated = !(slot->H2_waiting_energy_over_factor < FLT_MAX) ||
                   !(st->held_over_factor < (double)FLT_MAX);
 }
 
@@ -3676,19 +3699,19 @@ static void radiation_packet_line_begin(
  * (#radiation_packet_line_harmonic_column). A saturated sum gives the column
  * cap, and held light with nothing released keeps its column.
  *
- * @param sl The slot.
+ * @param slot The slot.
  * @param fd The feedback data of the merging particle, whose fit is used.
  * @param constants The #radiation_packet_constants.
  * @param st The state before the merge.
  */
 static void radiation_packet_line_end(
-    struct feedback_isrf_packet_slot_data *sl,
+    struct feedback_isrf_packet_slot_data *slot,
     const struct feedback_part_data *fd,
     const struct radiation_packet_constants *constants,
     const struct radiation_packet_line_state *st) {
 
-  const double left = radiation_packet_waiting_LW_energy(sl, constants);
-  const double energy = (double)sl->band[ISRF_OPERATOR_LW].energy;
+  const double left = radiation_packet_waiting_LW_energy(slot, constants);
+  const double energy = (double)slot->band[ISRF_OPERATOR_LW].energy;
 
   double released_share = 0.;
   double left_share = 0.;
@@ -3706,43 +3729,44 @@ static void radiation_packet_line_end(
       st->held_shift + st->waiting_shift * released_share;
 
   if (left > 0.) {
-    sl->H2_waiting_dissociating_energy = st->waiting_dissociating * left_share;
-    sl->H2_waiting_energy_over_factor =
+    slot->H2_waiting_dissociating_energy =
+        st->waiting_dissociating * left_share;
+    slot->H2_waiting_energy_over_factor =
         st->saturated ? FLT_MAX
                       : radiation_packet_add_saturated(
                             0.f, st->waiting_over_factor * left_share);
-    sl->H2_waiting_velocity_sum = st->waiting_shift * left_share;
+    slot->H2_waiting_velocity_sum = st->waiting_shift * left_share;
   } else {
-    sl->H2_waiting_dissociating_energy = 0.;
-    sl->H2_waiting_energy_over_factor = 0.f;
-    sl->H2_waiting_velocity_sum = 0.;
+    slot->H2_waiting_dissociating_energy = 0.;
+    slot->H2_waiting_energy_over_factor = 0.f;
+    slot->H2_waiting_velocity_sum = 0.;
   }
 
-  double t = 1.;
-  double N = 0.;
-  double dv = 0.;
+  double transmission = 1.;
+  double column = 0.;
+  double velocity_shift = 0.;
   if (energy > 0.) {
-    t = released_dissociating / energy;
-    if (!(t > 0.)) t = 0.;
-    if (t > (double)constants->LW_dissociating_factor_max)
-      t = (double)constants->LW_dissociating_factor_max;
+    transmission = released_dissociating / energy;
+    if (!(transmission > 0.)) transmission = 0.;
+    if (transmission > (double)constants->LW_dissociating_factor_max)
+      transmission = (double)constants->LW_dissociating_factor_max;
     if (!(released_dissociating > 0.)) {
-      N = RADIATION_H2_SHIELDING_COLUMN_CAP_CM2;
+      column = RADIATION_H2_SHIELDING_COLUMN_CAP_CM2;
     } else {
-      dv = released_shift / released_dissociating;
+      velocity_shift = released_shift / released_dissociating;
       if (!(released_waiting > 0.))
-        N = st->held_column;
+        column = st->held_column;
       else if (st->saturated || !(released_over_factor < (double)FLT_MAX))
-        N = RADIATION_H2_SHIELDING_COLUMN_CAP_CM2;
+        column = RADIATION_H2_SHIELDING_COLUMN_CAP_CM2;
       else
-        N = radiation_packet_line_harmonic_column(
+        column = radiation_packet_line_harmonic_column(
             released_dissociating, released_over_factor,
             fd->H2_shielding_exponent, fd->H2_line_width_km_s, st->held_column);
     }
   }
-  sl->H2_transmission = (float)t;
-  sl->H2_column = (float)N;
-  sl->H2_velocity_shift = (float)dv;
+  slot->H2_transmission = (float)transmission;
+  slot->H2_column = (float)column;
+  slot->H2_velocity_shift = (float)velocity_shift;
 }
 
 /**
@@ -3764,18 +3788,19 @@ void radiation_packet_line_refit(struct part *p, const float old_alpha,
   const double alpha = fd->H2_shielding_exponent;
   const double b5 = fd->H2_line_width_km_s;
   for (int s = 0; s < RADIATION_PACKET_SLOTS; s++) {
-    struct feedback_isrf_packet_slot_data *sl =
+    struct feedback_isrf_packet_slot_data *slot =
         &p->feedback_data.isrf_packet.slot[s];
-    const double A = sl->H2_waiting_dissociating_energy;
-    const double B = sl->H2_waiting_energy_over_factor;
+    const double A = slot->H2_waiting_dissociating_energy;
+    const double B = slot->H2_waiting_energy_over_factor;
     if (!(A > 0.) || !(B > 0.) || !(B < (double)FLT_MAX)) continue;
-    const double N =
+    const double column =
         radiation_packet_line_harmonic_column(A, B, old_alpha, old_b5, 0.);
-    if (!(N > 0.)) continue;
-    const double f = b5 > 0. ? radiation_h2_shielding_factor(N, alpha, b5)
-                             : radiation_h2_shielding_factor_at_zero();
-    sl->H2_waiting_energy_over_factor =
-        radiation_packet_add_saturated(0.f, A / f);
+    if (!(column > 0.)) continue;
+    const double shielding_factor =
+        b5 > 0. ? radiation_h2_shielding_factor(column, alpha, b5)
+                : radiation_h2_shielding_factor_at_zero();
+    slot->H2_waiting_energy_over_factor =
+        radiation_packet_add_saturated(0.f, A / shielding_factor);
   }
 }
 
@@ -3789,7 +3814,7 @@ void radiation_packet_line_refit(struct part *p, const float old_alpha,
  * `1/n` of itself to each of `n` merges. Without a speed limit every share
  * arrives in bin 0, the arrived light.
  *
- * @param sl The slot.
+ * @param slot The slot.
  * @param ti_current Time of the merge, the end of the particle's last step.
  * @param ti_begin Time of the previous merge, the start of the light held now.
  * @param time_base Physical length of one integer time step. Under cosmology
@@ -3798,20 +3823,20 @@ void radiation_packet_line_refit(struct part *p, const float old_alpha,
  * @param salt Salt of the roundings of the slot (#radiation_packet_salt).
  */
 static void radiation_packet_merge_slot_unlimited(
-    struct feedback_isrf_packet_slot_data *sl, const integertime_t ti_current,
+    struct feedback_isrf_packet_slot_data *slot, const integertime_t ti_current,
     const integertime_t ti_begin, const double time_base,
     const struct cosmology *cosmo, const uint32_t salt) {
 
   float release = 1.f;
-  if (sl->reservoir_end_ti > ti_current) {
+  if (slot->reservoir_end_ti > ti_current) {
     const integertime_t ti_since_merge = ti_current - ti_begin;
     double t_rem;
     double dt;
     if (cosmo != NULL) {
-      t_rem = cosmology_get_delta_time(cosmo, ti_begin, sl->reservoir_end_ti);
+      t_rem = cosmology_get_delta_time(cosmo, ti_begin, slot->reservoir_end_ti);
       dt = cosmology_get_delta_time(cosmo, ti_begin, ti_current);
     } else {
-      t_rem = (double)(sl->reservoir_end_ti - ti_begin) * time_base;
+      t_rem = (double)(slot->reservoir_end_ti - ti_begin) * time_base;
       dt = (double)ti_since_merge * time_base;
     }
 
@@ -3822,7 +3847,7 @@ static void radiation_packet_merge_slot_unlimited(
      cutoff releases the whole reservoir, and its origin sum with it. */
   int partial = release < 1.f;
   for (int b = 0; b < ISRF_OPERATOR_COUNT && partial; b++) {
-    const float res_photons = sl->band[b].reservoir_photons;
+    const float res_photons = slot->band[b].reservoir_photons;
     if (res_photons > 0.f &&
         res_photons * release < RADIATION_PACKET_MIN_PHOTONS)
       partial = 0;
@@ -3830,7 +3855,7 @@ static void radiation_packet_merge_slot_unlimited(
 
   double released_weight = 0.0;
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
-    struct feedback_isrf_packet_slot_band_data *band = &sl->band[b];
+    struct feedback_isrf_packet_slot_band_data *band = &slot->band[b];
     float res_energy = band->reservoir_energy;
     float res_photons = band->reservoir_photons;
     if (partial) {
@@ -3863,20 +3888,20 @@ static void radiation_packet_merge_slot_unlimited(
      offset component is below FLT_MIN and would flush to zero. */
   double offset[3];
   for (int k = 0; k < 3; k++) {
-    double res_offset = sl->reservoir_origin_offset[k];
+    double res_offset = slot->reservoir_origin_offset[k];
     if (partial) {
       res_offset *= (double)release;
-      sl->reservoir_origin_offset[k] -= res_offset;
+      slot->reservoir_origin_offset[k] -= res_offset;
     } else {
-      sl->reservoir_origin_offset[k] = 0.0;
+      slot->reservoir_origin_offset[k] = 0.0;
     }
 
-    offset[k] = sl->arrived_origin_offset[k] + res_offset;
-    sl->arrived_origin_offset[k] = 0.0;
+    offset[k] = slot->arrived_origin_offset[k] + res_offset;
+    slot->arrived_origin_offset[k] = 0.0;
   }
 
   if (!(released_weight > 0.0)) return;
-  radiation_packet_set_origin(sl, offset, released_weight);
+  radiation_packet_set_origin(slot, offset, released_weight);
 }
 
 /**
@@ -3888,7 +3913,7 @@ static void radiation_packet_merge_slot_unlimited(
  * or any far cell once the particle has a known step, releases all of it at
  * its stored latest time (#radiation_packet_add_to_far).
  *
- * @param sl The slot.
+ * @param slot The slot.
  * @param budget The budget of the particle, per band.
  * @param c The far cell.
  * @param far_end End of the far cell on the previous lattice.
@@ -3899,38 +3924,38 @@ static void radiation_packet_merge_slot_unlimited(
  * packet, summed (#radiation_packet_origin_weight).
  */
 static void radiation_packet_release_far_cell(
-    struct feedback_isrf_packet_slot_data *sl,
+    struct feedback_isrf_packet_slot_data *slot,
     struct feedback_isrf_packet_band_data budget[ISRF_OPERATOR_COUNT],
     const int c, const integertime_t far_end, const integertime_t old_width,
     const double now, const uint32_t salt, double *released_weight) {
 
   float cell_total = 0.f;
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++)
-    cell_total += sl->band[b].far_energy[c];
+    cell_total += slot->band[b].far_energy[c];
   if (!(cell_total > 0.f)) return;
 
   const double end = (double)far_end;
-  const float last_below = radiation_packet_far_last_below(sl, c);
+  const float last_below = radiation_packet_far_last_below(slot, c);
   const double last = radiation_packet_time_below_end(end, last_below);
-  const int single = radiation_packet_far_has_interval(sl, c);
+  const int single = radiation_packet_far_has_interval(slot, c);
   const double first =
-      single ? radiation_packet_time_below_end(end, sl->far_first_below[c])
+      single ? radiation_packet_time_below_end(end, slot->far_first_below[c])
              : last;
   if (last_below >= 0.f && now >= end && now < last)
     radiation_packet_diagnostic(radiation_packet_diagnostic_past_end_due,
                                 (double)cell_total);
 
-  double f = 0.;
+  double elapsed_fraction = 0.;
   if (now >= last)
-    f = 1.;
+    elapsed_fraction = 1.;
   else if (single && last > first && now > first)
-    f = (now - first) / (last - first);
+    elapsed_fraction = (now - first) / (last - first);
 
   double f_b[ISRF_OPERATOR_COUNT];
   int all = 1;
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
-    struct feedback_isrf_packet_slot_band_data *band = &sl->band[b];
-    double fb = f;
+    struct feedback_isrf_packet_slot_band_data *band = &slot->band[b];
+    double fb = elapsed_fraction;
     const double cell_photons = (double)band->far_photons[c];
     /* A part below the cutoff waits. A remainder below the cutoff is
        absorbed with the release, as it cannot be kept. The part that
@@ -3944,9 +3969,10 @@ static void radiation_packet_release_far_cell(
             &budget[b], (double)band->far_energy[c] * (1. - fb),
             cell_photons * (1. - fb));
         fb = 1.;
-        band->far_energy[c] =
-            radiation_packet_round_down((double)band->far_energy[c] * f);
-        band->far_photons[c] = radiation_packet_round_down(cell_photons * f);
+        band->far_energy[c] = radiation_packet_round_down(
+            (double)band->far_energy[c] * elapsed_fraction);
+        band->far_photons[c] =
+            radiation_packet_round_down(cell_photons * elapsed_fraction);
       }
     }
 
@@ -3957,7 +3983,7 @@ static void radiation_packet_release_far_cell(
   double cell_weight = 0.0;
   double cell_energy = 0.0;
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
-    struct feedback_isrf_packet_slot_band_data *band = &sl->band[b];
+    struct feedback_isrf_packet_slot_band_data *band = &slot->band[b];
     float re = band->far_energy[c];
     float rp = band->far_photons[c];
     if (f_b[b] < 1.) {
@@ -3984,11 +4010,11 @@ static void radiation_packet_release_far_cell(
   }
 
   if (all) {
-    sl->far_first_below[c] = 0.f;
-    sl->far_last_below[c] = 0.f;
-  } else if (single && f > 0.) {
+    slot->far_first_below[c] = 0.f;
+    slot->far_last_below[c] = 0.f;
+  } else if (single && elapsed_fraction > 0.) {
     /* What is left arrives evenly from now to the same end. */
-    sl->far_first_below[c] = radiation_packet_round_down(end - now);
+    slot->far_first_below[c] = radiation_packet_round_down(end - now);
   }
 }
 
@@ -3996,19 +4022,19 @@ static void radiation_packet_release_far_cell(
  * @brief Origin weight of all the light that waits in a slot, in the near bins
  * and the far cells of every band.
  *
- * @param sl The slot.
+ * @param slot The slot.
  */
 static double radiation_packet_waiting_weight(
-    const struct feedback_isrf_packet_slot_data *sl) {
+    const struct feedback_isrf_packet_slot_data *slot) {
 
   double weight = 0.;
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
     for (int j = 0; j < RADIATION_PACKET_BINS; j++)
-      weight +=
-          radiation_packet_origin_weight(b, (double)sl->band[b].bin_energy[j]);
+      weight += radiation_packet_origin_weight(
+          b, (double)slot->band[b].bin_energy[j]);
     for (int c = 0; c < RADIATION_PACKET_FAR_CELLS; c++)
-      weight +=
-          radiation_packet_origin_weight(b, (double)sl->band[b].far_energy[c]);
+      weight += radiation_packet_origin_weight(
+          b, (double)slot->band[b].far_energy[c]);
   }
   return weight;
 }
@@ -4023,14 +4049,14 @@ static double radiation_packet_waiting_weight(
  * light of one source delay that of another in the same slot. Its origin is the
  * mean origin of everything that waited in the slot.
  *
- * @param sl The slot.
+ * @param slot The slot.
  * @param budget The budget of the particle, per band.
  * @param old The lattices of the previous step.
  * @param ti_current Time of the merge, the end of the particle's last step.
  * @param salt Salt of the roundings of the slot (#radiation_packet_salt).
  */
 static void radiation_packet_merge_slot_limited(
-    struct feedback_isrf_packet_slot_data *sl,
+    struct feedback_isrf_packet_slot_data *slot,
     struct feedback_isrf_packet_band_data budget[ISRF_OPERATOR_COUNT],
     const struct radiation_packet_lattice *old, const integertime_t ti_current,
     const uint32_t salt) {
@@ -4041,9 +4067,9 @@ static void radiation_packet_merge_slot_limited(
   /* The arrived origin sum holds the weight of all the light that waits, so the
      weight is counted before any of it is absorbed. A band whose whole bin or
      cell is below the cutoff is absorbed before anything else. */
-  const double pending_weight = radiation_packet_waiting_weight(sl);
+  const double pending_weight = radiation_packet_waiting_weight(slot);
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
-    struct feedback_isrf_packet_slot_band_data *band = &sl->band[b];
+    struct feedback_isrf_packet_slot_band_data *band = &slot->band[b];
     for (int j = 0; j < n; j++)
       radiation_packet_absorb_below_cutoff(&band->bin_energy[j],
                                            &band->bin_photons[j], &budget[b]);
@@ -4061,7 +4087,7 @@ static void radiation_packet_merge_slot_limited(
 
     double weight = 0.0;
     for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
-      struct feedback_isrf_packet_slot_band_data *band = &sl->band[b];
+      struct feedback_isrf_packet_slot_band_data *band = &slot->band[b];
       const uint32_t bin_salt = radiation_packet_salt_index(salt, (uint32_t)j) ^
                                 ((uint32_t)b * RADIATION_PACKET_HASH_MIX_1);
       band->energy = radiation_packet_add_stochastic(
@@ -4078,10 +4104,10 @@ static void radiation_packet_merge_slot_limited(
 
   /* The far cells. */
   for (int c = 0; c < RADIATION_PACKET_FAR_CELLS; c++)
-    radiation_packet_release_far_cell(sl, budget, c, old->far_end[c],
+    radiation_packet_release_far_cell(slot, budget, c, old->far_end[c],
                                       old->width, now, salt, &released_weight);
 
-  const double left_weight = radiation_packet_waiting_weight(sl);
+  const double left_weight = radiation_packet_waiting_weight(slot);
 
   /* Origin: the mean origin of everything that waited. The rest of the sum is
      scaled, not formed by subtraction: when nearly all the light leaves, the
@@ -4091,16 +4117,16 @@ static void radiation_packet_merge_slot_limited(
     const double released_fraction = fmin(1., released_weight / pending_weight);
     const double kept_fraction = left_weight / pending_weight;
     for (int k = 0; k < 3; k++) {
-      offset[k] = sl->arrived_origin_offset[k] * released_fraction;
-      sl->arrived_origin_offset[k] *= kept_fraction;
+      offset[k] = slot->arrived_origin_offset[k] * released_fraction;
+      slot->arrived_origin_offset[k] *= kept_fraction;
     }
   }
 
   if (!(left_weight > 0.))
-    for (int k = 0; k < 3; k++) sl->arrived_origin_offset[k] = 0.0;
+    for (int k = 0; k < 3; k++) slot->arrived_origin_offset[k] = 0.0;
 
   if (!(released_weight > 0.0)) return;
-  radiation_packet_set_origin(sl, offset, released_weight);
+  radiation_packet_set_origin(slot, offset, released_weight);
 }
 
 #ifdef SWIFT_DEBUG_CHECKS_ISRF
@@ -4108,24 +4134,24 @@ static void radiation_packet_merge_slot_limited(
  * @brief Count the light that waits in a particle at its merge, in the near
  * bins, the far cells, and the last far cell without an arrival time.
  *
- * @param pk The packet.
+ * @param packet The packet.
  * @param old_width Width of the near bins before the merge.
  * @param old_scale Far scale before the merge.
  */
 static void radiation_packet_diagnostic_waiting(
-    const struct feedback_isrf_packet_data *pk, const integertime_t old_width,
-    const int old_scale) {
+    const struct feedback_isrf_packet_data *packet,
+    const integertime_t old_width, const int old_scale) {
   double far = 0.;
   double near = 0.;
   double overflow_energy = 0.;
   for (int s = 0; s < RADIATION_PACKET_SLOTS; s++)
     for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
       for (int j = 0; j < RADIATION_PACKET_BINS; j++)
-        near += (double)pk->slot[s].band[b].bin_energy[j];
+        near += (double)packet->slot[s].band[b].bin_energy[j];
       for (int c = 0; c < RADIATION_PACKET_FAR_CELLS; c++) {
-        far += (double)pk->slot[s].band[b].far_energy[c];
-        if (radiation_packet_far_last_below(&pk->slot[s], c) < 0.f)
-          overflow_energy += (double)pk->slot[s].band[b].far_energy[c];
+        far += (double)packet->slot[s].band[b].far_energy[c];
+        if (radiation_packet_far_last_below(&packet->slot[s], c) < 0.f)
+          overflow_energy += (double)packet->slot[s].band[b].far_energy[c];
       }
     }
   if (near > 0.)
@@ -4141,8 +4167,8 @@ static void radiation_packet_diagnostic_waiting(
 }
 #else
 INLINE static void radiation_packet_diagnostic_waiting(
-    const struct feedback_isrf_packet_data *pk, const integertime_t old_width,
-    const int old_scale) {}
+    const struct feedback_isrf_packet_data *packet,
+    const integertime_t old_width, const int old_scale) {}
 #endif
 
 /**
@@ -4169,77 +4195,78 @@ void radiation_packet_merge(
     const double time_base, const struct cosmology *cosmo,
     const struct radiation_packet_constants *constants) {
 
-  struct feedback_isrf_packet_data *pk = &p->feedback_data.isrf_packet;
+  struct feedback_isrf_packet_data *packet = &p->feedback_data.isrf_packet;
   const uint32_t salt = radiation_packet_salt(p->id, ti_current);
 
-  radiation_packet_check_occupied(pk, p->id);
+  radiation_packet_check_occupied(packet, p->id);
 #ifdef SWIFT_DEBUG_CHECKS
-  if (!radiation_packet_is_empty(pk))
+  if (!radiation_packet_is_empty(packet))
     error("Particle %lld still holds a packet at its merge.", p->id);
 #endif
 
   /* The last merge, read before the step fields are overwritten. It lies
      before the start of the time bin when a cut shortened the step. */
   integertime_t ti_last_merge = ti_current - ti_step;
-  if (pk->has_merged_step)
-    ti_last_merge = min(ti_last_merge, pk->step_end_ti - pk->step_ti);
+  if (packet->has_merged_step)
+    ti_last_merge = min(ti_last_merge, packet->step_end_ti - packet->step_ti);
 
-  if (ti_step > 0) pk->has_merged_step = 1;
+  if (ti_step > 0) packet->has_merged_step = 1;
 
   const int with_dissociating =
       feedback_part_tracks_LW_dissociating(&p->feedback_data);
 
   if (!constants->light_speed_limited) {
-    pk->step_end_ti = ti_current + ti_step;
-    pk->step_ti = ti_step;
+    packet->step_end_ti = ti_current + ti_step;
+    packet->step_ti = ti_step;
 
     for (int s = 0; s < RADIATION_PACKET_SLOTS; s++) {
       struct radiation_packet_line_state line;
       if (with_dissociating)
-        radiation_packet_line_begin(&pk->slot[s], &p->feedback_data, constants,
-                                    &line);
+        radiation_packet_line_begin(&packet->slot[s], &p->feedback_data,
+                                    constants, &line);
 
       radiation_packet_merge_slot_unlimited(
-          &pk->slot[s], ti_current, ti_last_merge, time_base, cosmo,
+          &packet->slot[s], ti_current, ti_last_merge, time_base, cosmo,
           radiation_packet_salt_index(salt, (uint32_t)s));
-      radiation_packet_check_slot_direction(&pk->slot[s], s,
+      radiation_packet_check_slot_direction(&packet->slot[s], s,
                                             constants->octant_frame);
 
       if (with_dissociating)
-        radiation_packet_line_end(&pk->slot[s], &p->feedback_data, constants,
-                                  &line);
+        radiation_packet_line_end(&packet->slot[s], &p->feedback_data,
+                                  constants, &line);
     }
 
-    radiation_packet_refresh_occupied(pk);
+    radiation_packet_refresh_occupied(packet);
     return;
   }
 
-  const struct radiation_packet_lattice old = radiation_packet_lattice_save(pk);
+  const struct radiation_packet_lattice old =
+      radiation_packet_lattice_save(packet);
 
-  radiation_packet_diagnostic_waiting(pk, old.width, old.scale);
+  radiation_packet_diagnostic_waiting(packet, old.width, old.scale);
 
   for (int s = 0; s < RADIATION_PACKET_SLOTS; s++) {
     struct radiation_packet_line_state line;
     if (with_dissociating)
-      radiation_packet_line_begin(&pk->slot[s], &p->feedback_data, constants,
-                                  &line);
+      radiation_packet_line_begin(&packet->slot[s], &p->feedback_data,
+                                  constants, &line);
 
     radiation_packet_merge_slot_limited(
-        &pk->slot[s], pk->band, &old, ti_current,
+        &packet->slot[s], packet->band, &old, ti_current,
         radiation_packet_salt_index(salt, (uint32_t)s));
-    radiation_packet_check_slot_direction(&pk->slot[s], s,
+    radiation_packet_check_slot_direction(&packet->slot[s], s,
                                           constants->octant_frame);
 
     if (with_dissociating)
-      radiation_packet_line_end(&pk->slot[s], &p->feedback_data, constants,
+      radiation_packet_line_end(&packet->slot[s], &p->feedback_data, constants,
                                 &line);
   }
 
-  pk->step_end_ti = ti_current + ti_step;
-  pk->step_ti = ti_step;
-  radiation_packet_regrid(pk, &old, -1., 0., salt);
+  packet->step_end_ti = ti_current + ti_step;
+  packet->step_ti = ti_step;
+  radiation_packet_regrid(packet, &old, -1., 0., salt);
 
-  radiation_packet_refresh_occupied(pk);
+  radiation_packet_refresh_occupied(packet);
 }
 
 /**
@@ -4262,17 +4289,18 @@ void radiation_packet_set_first_step(
     const integertime_t ti_end,
     const struct radiation_packet_constants *constants) {
 
-  struct feedback_isrf_packet_data *pk = &p->feedback_data.isrf_packet;
-  if (!constants->light_speed_limited || pk->step_ti > 0 || ti_step <= 0)
+  struct feedback_isrf_packet_data *packet = &p->feedback_data.isrf_packet;
+  if (!constants->light_speed_limited || packet->step_ti > 0 || ti_step <= 0)
     return;
 
-  const struct radiation_packet_lattice old = radiation_packet_lattice_save(pk);
+  const struct radiation_packet_lattice old =
+      radiation_packet_lattice_save(packet);
 
-  pk->step_end_ti = ti_end;
-  pk->step_ti = ti_step;
-  radiation_packet_regrid(pk, &old, -1., 0.,
+  packet->step_end_ti = ti_end;
+  packet->step_ti = ti_step;
+  radiation_packet_regrid(packet, &old, -1., 0.,
                           radiation_packet_salt(p->id, ti_current));
-  radiation_packet_refresh_occupied(pk);
+  radiation_packet_refresh_occupied(packet);
 }
 
 /**
@@ -4359,7 +4387,7 @@ void radiation_packet_end_gradient(
     struct part *p, const float a, const float speed_of_light, const float dt,
     const float tau, const struct radiation_packet_constants *constants) {
 
-  struct feedback_isrf_packet_data *pk = &p->feedback_data.isrf_packet;
+  struct feedback_isrf_packet_data *packet = &p->feedback_data.isrf_packet;
   const float m = hydro_get_mass(p);
 
   /* An unset frame would send every share to one slot. Checked once per
@@ -4371,7 +4399,7 @@ void radiation_packet_end_gradient(
     error("The octant frame is unset (norm %e) at the step of particle %lld.",
           frame_norm, p->id);
 
-  radiation_packet_check_occupied(pk, p->id);
+  radiation_packet_check_occupied(packet, p->id);
 
   double field_energy[ISRF_OPERATOR_COUNT];
   double field_photons[ISRF_OPERATOR_COUNT];
@@ -4385,50 +4413,50 @@ void radiation_packet_end_gradient(
   }
 
   for (int s = 0; s < RADIATION_PACKET_SLOTS; s++) {
-    struct feedback_isrf_packet_slot_data *sl = &pk->slot[s];
-    if (sl->weight_sum > 0.f) {
-      sl->forward_advance /= sl->weight_sum;
+    struct feedback_isrf_packet_slot_data *slot = &packet->slot[s];
+    if (slot->weight_sum > 0.f) {
+      slot->forward_advance /= slot->weight_sum;
 
       float factor = 0.f;
       if (dt > 0.f && m > 0.f)
-        factor = a * sl->forward_advance / (m * speed_of_light * dt);
+        factor = a * slot->forward_advance / (m * speed_of_light * dt);
 
       for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
-        field_energy[b] += (double)(sl->band[b].energy * factor);
-        field_photons[b] += (double)(sl->band[b].photons * factor);
+        field_energy[b] += (double)(slot->band[b].energy * factor);
+        field_photons[b] += (double)(slot->band[b].photons * factor);
       }
       if (with_dissociating) {
-        const double dissociating = (double)sl->band[ISRF_OPERATOR_LW].energy *
-                                    (double)sl->H2_transmission *
-                                    (double)factor;
+        const double dissociating =
+            (double)slot->band[ISRF_OPERATOR_LW].energy *
+            (double)slot->H2_transmission * (double)factor;
         field_dissociating += dissociating;
-        field_column_sum += dissociating * (double)sl->H2_column;
+        field_column_sum += dissociating * (double)slot->H2_column;
       }
       continue;
     }
 
-    sl->forward_advance = 0.f;
+    slot->forward_advance = 0.f;
     for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
-      struct feedback_isrf_packet_slot_band_data *band = &sl->band[b];
-      radiation_packet_budget_escaped(&pk->band[b], (double)band->energy,
+      struct feedback_isrf_packet_slot_band_data *band = &slot->band[b];
+      radiation_packet_budget_escaped(&packet->band[b], (double)band->energy,
                                       (double)band->photons);
       band->energy = 0.f;
       band->photons = 0.f;
     }
 
-    pk->occupied_slots &=
+    packet->occupied_slots &=
         (radiation_packet_mask_t) ~((radiation_packet_mask_t)1u << s);
   }
 
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
-    pk->band[b].field_energy = radiation_packet_read_mean(
-        pk->band[b].field_energy, (float)field_energy[b], dt, tau);
-    pk->band[b].field_photons = radiation_packet_read_mean(
-        pk->band[b].field_photons, (float)field_photons[b], dt, tau);
+    packet->band[b].field_energy = radiation_packet_read_mean(
+        packet->band[b].field_energy, (float)field_energy[b], dt, tau);
+    packet->band[b].field_photons = radiation_packet_read_mean(
+        packet->band[b].field_photons, (float)field_photons[b], dt, tau);
   }
   if (with_dissociating) {
-    pk->field_dissociating_energy = radiation_packet_read_mean(
-        pk->field_dissociating_energy, (float)field_dissociating, dt, tau);
+    packet->field_dissociating_energy = radiation_packet_read_mean(
+        packet->field_dissociating_energy, (float)field_dissociating, dt, tau);
     p->feedback_data.LW_line_H2_column =
         field_dissociating > 0. ? (float)(field_column_sum / field_dissociating)
                                 : 0.f;
@@ -4446,31 +4474,31 @@ void radiation_packet_end_gradient(
  */
 void radiation_packet_end_force(struct part *p) {
 
-  struct feedback_isrf_packet_data *pk = &p->feedback_data.isrf_packet;
+  struct feedback_isrf_packet_data *packet = &p->feedback_data.isrf_packet;
   float w_self;
   kernel_eval(0.f, &w_self);
   const float mw = hydro_get_mass(p) * w_self;
-  const float norm = 1.f / (pk->ngb_field_weight_sum + mw);
+  const float norm = 1.f / (packet->ngb_field_weight_sum + mw);
 
-  radiation_packet_check_occupied(pk, p->id);
+  radiation_packet_check_occupied(packet, p->id);
 
-  pk->occupied_slots = 0;
+  packet->occupied_slots = 0;
   for (int s = 0; s < RADIATION_PACKET_SLOTS; s++)
     for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
-      pk->slot[s].band[b].energy = 0.f;
-      pk->slot[s].band[b].photons = 0.f;
+      packet->slot[s].band[b].energy = 0.f;
+      packet->slot[s].band[b].photons = 0.f;
     }
 
-  pk->ngb_mean_field_dissociating_energy =
-      (pk->ngb_mean_field_dissociating_energy +
-       (double)mw * (double)pk->field_dissociating_energy) *
+  packet->ngb_mean_field_dissociating_energy =
+      (packet->ngb_mean_field_dissociating_energy +
+       (double)mw * (double)packet->field_dissociating_energy) *
       (double)norm;
 
   if (p->feedback_data.ISRF_log_mean_transmission_input)
     radiation_packet_gather_ln_transmission(mw, p, p);
 
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
-    struct feedback_isrf_packet_band_data *band = &pk->band[b];
+    struct feedback_isrf_packet_band_data *band = &packet->band[b];
     band->ngb_mean_field_energy =
         (band->ngb_mean_field_energy + mw * band->field_energy) * norm;
     band->ngb_mean_field_photons =
@@ -4533,28 +4561,29 @@ radiation_packet_dissociating_from_transmission(const struct part *p,
 void radiation_packet_couple_field(
     struct part *p, const struct radiation_packet_constants *constants) {
 
-  const struct feedback_isrf_packet_data *pk = &p->feedback_data.isrf_packet;
+  const struct feedback_isrf_packet_data *packet =
+      &p->feedback_data.isrf_packet;
   const int own = constants->cooling_reads_own_field;
 
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++)
     p->feedback_data.isrf_moment[radiation_isrf_operator_owner[b]].u =
-        own ? (double)pk->band[b].field_energy
-            : (double)pk->band[b].ngb_mean_field_energy;
+        own ? (double)packet->band[b].field_energy
+            : (double)packet->band[b].ngb_mean_field_energy;
 
   p->feedback_data.isrf_moment[ISRF_MOMENT_LW_PHOTON].u =
-      own ? (double)pk->band[ISRF_OPERATOR_LW].field_photons
-          : (double)pk->band[ISRF_OPERATOR_LW].ngb_mean_field_photons;
+      own ? (double)packet->band[ISRF_OPERATOR_LW].field_photons
+          : (double)packet->band[ISRF_OPERATOR_LW].ngb_mean_field_photons;
 
   /* The LW sum is in float and can flush to 0 where the double sum does not:
      the lines remove light, they never add it, and no star has a factor above
      the bound. */
   const double lw =
-      own ? (double)pk->band[ISRF_OPERATOR_LW].field_energy
-          : (double)pk->band[ISRF_OPERATOR_LW].ngb_mean_field_energy;
+      own ? (double)packet->band[ISRF_OPERATOR_LW].field_energy
+          : (double)packet->band[ISRF_OPERATOR_LW].ngb_mean_field_energy;
   const double dissociating_max =
       (double)constants->LW_dissociating_factor_max * lw;
-  double dissociating = own ? (double)pk->field_dissociating_energy
-                            : pk->ngb_mean_field_dissociating_energy;
+  double dissociating = own ? (double)packet->field_dissociating_energy
+                            : packet->ngb_mean_field_dissociating_energy;
   if (constants->cooling_dissociating_input !=
       radiation_dissociating_input_kernel_mean)
     dissociating = radiation_packet_dissociating_from_transmission(
@@ -4633,8 +4662,8 @@ void radiation_packet_check_star_cones(const struct spart *sp,
   int n_edge_only = 0;
   int n_diff = 0;
   long long id_diff = 0;
-  double dS = 0.0;
-  double S_d_sum = 0.0;
+  double max_relative_weight_difference = 0.0;
+  double cone_weight_delivered_sum = 0.0;
 
   for (int c = 0; c < RADIATION_PACKET_EMISSION_CONES; c++) {
     const int n = sp->feedback_data.radiation.packet.cone_count[c];
@@ -4642,21 +4671,24 @@ void radiation_packet_check_star_cones(const struct spart *sp,
     const long long id = sp->feedback_data.radiation.packet.cone_id_sum[c];
     const long long id_d =
         sp->feedback_data.radiation.packet.cone_id_sum_delivered[c];
-    const double S = sp->feedback_data.radiation.packet.cone_weight[c];
-    const double S_d =
+    const double cone_weight =
+        sp->feedback_data.radiation.packet.cone_weight[c];
+    const double cone_weight_delivered =
         sp->feedback_data.radiation.packet.cone_weight_delivered[c];
 
     n_receivers += n;
 
-    if (!(S > 0.0)) {
+    if (!(cone_weight > 0.0)) {
       n_empty++;
       if (sp->feedback_data.radiation.packet.cone_edge_count[c] > 0)
         n_edge_only++;
     } else {
-      dS = fmax(dS, fabs(S_d - S) / S);
+      max_relative_weight_difference =
+          fmax(max_relative_weight_difference,
+               fabs(cone_weight_delivered - cone_weight) / cone_weight);
     }
 
-    S_d_sum += S_d;
+    cone_weight_delivered_sum += cone_weight_delivered;
     /* The worst membership difference: the largest count difference, else
        a swap at the same count. */
     if (abs(n - n_d) > abs(n_diff) ||
@@ -4668,7 +4700,7 @@ void radiation_packet_check_star_cones(const struct spart *sp,
 
   /* The delivered shares are those of the feedback loop's weight sum. */
   const double accounted =
-      star_gas_global_share(S_d_sum,
+      star_gas_global_share(cone_weight_delivered_sum,
                             sp->feedback_data.radiation.packet.cone_weight,
                             floor, RADIATION_PACKET_EMISSION_CONES) +
       star_gas_escape_fraction(sp->feedback_data.radiation.packet.cone_weight,
@@ -4683,7 +4715,8 @@ void radiation_packet_check_star_cones(const struct spart *sp,
       "difference %e, h %e and %e, membership difference %d gas (ID sum %lld, "
       "density minus feedback loop), PE energy %e, delivered fraction minus "
       "one %e.",
-      sp->id, ti_current, n_receivers, n_empty, n_edge_only, dS,
+      sp->id, ti_current, n_receivers, n_empty, n_edge_only,
+      max_relative_weight_difference,
       sp->feedback_data.radiation.packet.h_density,
       sp->feedback_data.radiation.packet.h_feedback, n_diff, id_diff, E_PE,
       accounted - 1.0);
