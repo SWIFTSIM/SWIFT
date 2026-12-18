@@ -597,7 +597,6 @@ void stellar_evolution_compute_discrete_feedback_properties(
    stellar winds without mass-loss). A single star is always checked: its
    yields are looked up at the birth mass, while winds of earlier steps have
    already lowered its mass. */
-  float ejected_mass_scale = 1.f;
   if (sp->feedback_data.winds.mass_ejected != 0.0 ||
       sp->star_type == single_star) {
     /* The `stellar_evolution_wind_apply_ejected_mass(...)` function has
@@ -609,7 +608,6 @@ void stellar_evolution_compute_discrete_feedback_properties(
           "[%lli]. The mass ejected during discrete SN : %e, is bigger than "
           "the remaining mass after the stellar winds mass-loss : %e",
           sp->id, sp->feedback_data.supernovae.mass_ejected, sp->mass);
-      ejected_mass_scale = sp->mass / sp->feedback_data.supernovae.mass_ejected;
       sp->feedback_data.supernovae.mass_ejected = sp->mass;
     }
   }
@@ -629,11 +627,10 @@ void stellar_evolution_compute_discrete_feedback_properties(
       supernovae_ii_get_ejected_mass_fraction_non_processed_from_raw(&sm->snii,
                                                                      log_m_avg);
 
-  /* Set the yields. The yield fractions refer to the progenitor mass: when the
-     ejecta are limited to the remaining mass, the metals shrink alike. */
+  /* Set the yields */
   chemistry_set_star_supernovae_ejected_yields(
-      sp, m_avg * ejected_mass_scale, non_processed, number_snii, number_snia,
-      snii_yields, snia_yields, phys_const);
+      sp, m_avg, non_processed, number_snii, number_snia, snii_yields,
+      snia_yields, phys_const);
 }
 
 /**
