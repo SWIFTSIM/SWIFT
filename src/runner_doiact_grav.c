@@ -204,9 +204,9 @@ static INLINE void runner_dopair_grav_pp_full_no_cache(
       error("Adding forces to an un-initialised gpart.");
 #endif
 
-    const float x_i = gpi->x[0];
-    const float y_i = gpi->x[1];
-    const float z_i = gpi->x[2];
+    const double x_i = gpi->x[0];
+    const double y_i = gpi->x[1];
+    const double z_i = gpi->x[2];
     const float h_i = gravity_get_softening(gpi, grav_props);
 
     /* Local accumulators for the acceleration and potential */
@@ -215,7 +215,7 @@ static INLINE void runner_dopair_grav_pp_full_no_cache(
     /* Now, we can start the interactions for that particle */
 
     /* Distance to the Multipole */
-    const float CoM_j[3] = {multi_j->CoM[0], multi_j->CoM[1], multi_j->CoM[2]};
+    const double CoM_j[3] = {multi_j->CoM[0], multi_j->CoM[1], multi_j->CoM[2]};
     const float dx_multi = CoM_j[0] - x_i;
     const float dy_multi = CoM_j[1] - y_i;
     const float dz_multi = CoM_j[2] - z_i;
@@ -270,9 +270,9 @@ static INLINE void runner_dopair_grav_pp_full_no_cache(
           if (gpart_is_inhibited(gpj, e)) continue;
 
           /* Get info about j */
-          const float x_j = gpj->x[0];
-          const float y_j = gpj->x[1];
-          const float z_j = gpj->x[2];
+          const double x_j = gpj->x[0];
+          const double y_j = gpj->x[1];
+          const double z_j = gpj->x[2];
           const float mass_j = gpj->mass;
           const float h_j = gravity_get_softening(gpj, grav_props);
 
@@ -340,9 +340,9 @@ static INLINE void runner_dopair_grav_pp_full_no_cache(
           if (gpart_foreign_is_inhibited(gpj, e)) continue;
 
           /* Get info about j */
-          const float x_j = gpj->x[0];
-          const float y_j = gpj->x[1];
-          const float z_j = gpj->x[2];
+          const double x_j = gpj->x[0];
+          const double y_j = gpj->x[1];
+          const double z_j = gpj->x[2];
           const float mass_j = gpj->mass;
           const float h_j = gravity_get_softening_foreign(gpj, grav_props);
 
@@ -437,7 +437,7 @@ static INLINE void runner_dopair_grav_pp_truncated_no_cache(
     struct gpart *restrict gparts_i, const int gcount_i,
     const struct gpart *restrict gparts_j,
     const struct gpart_foreign *gparts_foreign_j, const int gcount_j,
-    const float dim[3], const struct engine *e,
+    const double dim[3], const struct engine *e,
     const struct gravity_props *grav_props, struct gravity_cache *cache_i,
     struct cell *ci, const struct cell *cj,
     const struct gravity_tensors *multi_j) {
@@ -475,9 +475,9 @@ static INLINE void runner_dopair_grav_pp_truncated_no_cache(
       error("Adding forces to an un-initialised gpart.");
 #endif
 
-    const float x_i = gpi->x[0];
-    const float y_i = gpi->x[1];
-    const float z_i = gpi->x[2];
+    const double x_i = gpi->x[0];
+    const double y_i = gpi->x[1];
+    const double z_i = gpi->x[2];
     const float h_i = gravity_get_softening(gpi, grav_props);
 
     /* Local accumulators for the acceleration and potential */
@@ -485,16 +485,11 @@ static INLINE void runner_dopair_grav_pp_truncated_no_cache(
 
     /* Now, we can start the interactions for that particle */
 
-    /* Distance to the Multipole */
-    const float CoM_j[3] = {multi_j->CoM[0], multi_j->CoM[1], multi_j->CoM[2]};
-    float dx_multi = CoM_j[0] - x_i;
-    float dy_multi = CoM_j[1] - y_i;
-    float dz_multi = CoM_j[2] - z_i;
-
-    /* Apply periodic BCs */
-    dx_multi = nearestf(dx_multi, dim[0]);
-    dy_multi = nearestf(dy_multi, dim[1]);
-    dz_multi = nearestf(dz_multi, dim[2]);
+    /* Distance to the Multipole, with periodic BCs applied */
+    const double CoM_j[3] = {multi_j->CoM[0], multi_j->CoM[1], multi_j->CoM[2]};
+    const float dx_multi = nearest(CoM_j[0] - x_i, dim[0]);
+    const float dy_multi = nearest(CoM_j[1] - y_i, dim[1]);
+    const float dz_multi = nearest(CoM_j[2] - z_i, dim[2]);
 
     const float r2_multi =
         dx_multi * dx_multi + dy_multi * dy_multi + dz_multi * dz_multi;
@@ -546,22 +541,16 @@ static INLINE void runner_dopair_grav_pp_truncated_no_cache(
           if (gpart_is_inhibited(gpj, e)) continue;
 
           /* Get info about j */
-          const float x_j = gpj->x[0];
-          const float y_j = gpj->x[1];
-          const float z_j = gpj->x[2];
+          const double x_j = gpj->x[0];
+          const double y_j = gpj->x[1];
+          const double z_j = gpj->x[2];
           const float mass_j = gpj->mass;
           const float h_j = gravity_get_softening(gpj, grav_props);
 
-          /* Compute the pairwise distance.
-             Note: no need for box wrap here! This is non-periodic */
-          float dx = x_j - x_i;
-          float dy = y_j - y_i;
-          float dz = z_j - z_i;
-
-          /* Correct for periodic BCs */
-          dx = nearestf(dx, dim[0]);
-          dy = nearestf(dy, dim[1]);
-          dz = nearestf(dz, dim[2]);
+          /* Compute the pairwise distance, with periodic BCs applied */
+          const float dx = nearest(x_j - x_i, dim[0]);
+          const float dy = nearest(y_j - y_i, dim[1]);
+          const float dz = nearest(z_j - z_i, dim[2]);
 
           const float r2 = dx * dx + dy * dy + dz * dz;
 
@@ -622,22 +611,16 @@ static INLINE void runner_dopair_grav_pp_truncated_no_cache(
           if (gpart_foreign_is_inhibited(gpj, e)) continue;
 
           /* Get info about j */
-          const float x_j = gpj->x[0];
-          const float y_j = gpj->x[1];
-          const float z_j = gpj->x[2];
+          const double x_j = gpj->x[0];
+          const double y_j = gpj->x[1];
+          const double z_j = gpj->x[2];
           const float mass_j = gpj->mass;
           const float h_j = gravity_get_softening_foreign(gpj, grav_props);
 
-          /* Compute the pairwise distance.
-             Note: no need for box wrap here! This is non-periodic */
-          float dx = x_j - x_i;
-          float dy = y_j - y_i;
-          float dz = z_j - z_i;
-
-          /* Correct for periodic BCs */
-          dx = nearestf(dx, dim[0]);
-          dy = nearestf(dy, dim[1]);
-          dz = nearestf(dz, dim[2]);
+          /* Compute the pairwise distance, with periodic BCs applied */
+          const float dx = nearest(x_j - x_i, dim[0]);
+          const float dy = nearest(y_j - y_i, dim[1]);
+          const float dz = nearest(z_j - z_i, dim[2]);
 
           const float r2 = dx * dx + dy * dy + dz * dz;
 
@@ -1431,9 +1414,21 @@ void runner_dopair_grav_pp(struct runner *r, struct cell *ci, struct cell *cj,
   struct gravity_cache *const ci_cache = &r->ci_gravity_cache;
   struct gravity_cache *const cj_cache = &r->cj_gravity_cache;
 
-  /* Shift to apply to the particles in each cell */
-  const double shift_i[3] = {0., 0., 0.};
-  const double shift_j[3] = {0., 0., 0.};
+  /* Shift to apply to the particles in each cell. We use the centre of ci
+   * as the common origin such that the positions cast to float keep their
+   * precision wherever the cells are in the box. */
+  const double shift_i[3] = {ci->loc[0] + 0.5 * ci->width[0],
+                             ci->loc[1] + 0.5 * ci->width[1],
+                             ci->loc[2] + 0.5 * ci->width[2]};
+  double shift_j[3] = {shift_i[0], shift_i[1], shift_i[2]};
+
+  /* In periodic runs, use the image of cj that is the closest to ci */
+  if (periodic) {
+    for (int k = 0; k < 3; ++k) {
+      const double dx = cj->loc[k] + 0.5 * cj->width[k] - shift_i[k];
+      shift_j[k] += dx - nearest(dx, e->s->dim[k]);
+    }
+  }
 
   /* Recover the multipole info and shift the CoM locations */
   const float rmax_i = ci->grav.multipole->r_max;
@@ -1646,8 +1641,7 @@ void runner_dopair_grav_pp_no_cache(struct runner *r, struct cell *restrict ci,
   /* Recover some useful constants */
   const struct engine *e = r->e;
   const int periodic = e->mesh->periodic;
-  const float dim[3] = {(float)e->mesh->dim[0], (float)e->mesh->dim[1],
-                        (float)e->mesh->dim[2]};
+  const double dim[3] = {e->mesh->dim[0], e->mesh->dim[1], e->mesh->dim[2]};
 
   /* Record activity status */
   const int ci_active =
