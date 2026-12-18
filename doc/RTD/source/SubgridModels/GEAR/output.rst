@@ -423,16 +423,16 @@ With ``ISRF_propagation: 1`` and a build configured with ``--enable-isrf-debuggi
      - Comoving distance from the origin of the packet to the particle, per slot
      - [U_L]
      - Diagnostic. Gas.
-   * - ``PacketSlotInboxEnergies``, ``PacketSlotInboxDirections``
-     - Energy and direction in the inbox of each slot
+   * - ``PacketSlotArrivedEnergies``, ``PacketSlotArrivedDirections``
+     - Energy and direction that arrived in each slot
      - [U_M U_L^2 U_T^{-2}], none
      - Diagnostic. Gas.
-   * - ``PacketInboxEnergies``, ``PacketInboxPhotonNumbers``
+   * - ``PacketArrivedEnergies``, ``PacketArrivedPhotonNumbers``
      - Energy received since the last step of the particle
      - [U_M U_L^2 U_T^{-2}]
      - Budget. Gas.
    * - ``PacketReservoirEnergies``, ``PacketReservoirPhotonNumbers``
-     - Energy that waits beyond the arrival bins of the inbox
+     - Energy that waits beyond the arrival bins
      - [U_M U_L^2 U_T^{-2}]
      - Budget. Gas.
    * - ``PacketHeldEnergies``, ``PacketHeldPhotonNumbers``
