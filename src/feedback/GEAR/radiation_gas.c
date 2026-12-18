@@ -233,11 +233,11 @@ static double radiation_get_part_ionized_mean_molecular_weight(
     const struct radiation_gas_context *gas, const struct part *p,
     const struct xpart *xp) {
 
-#if defined(COOLING_GRACKLE_MODE) && COOLING_GRACKLE_MODE == 0
-  return gas->hydro_props->mu_ionised;
-#else
+  const double mu_held =
+      cooling_get_held_gas_mean_molecular_weight_subgrid(gas->hydro_props);
+  if (mu_held > 0.) return mu_held;
+
   return radiation_get_part_mean_molecular_weight(gas, p, xp);
-#endif
 }
 
 /**

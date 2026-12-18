@@ -471,6 +471,44 @@ INLINE static double cooling_get_H2_mass_fraction_subgrid(
 }
 
 /**
+ * @brief Mean molecular weight of a particle held ionized by the HII model,
+ * for a cooling network that tracks no species.
+ *
+ * Such a network reads the weight from the energy, which places gas held
+ * below 10^4 K on the hydrogen ionization plateau. Held gas is photoionized,
+ * not collisionally ionized, so it keeps the ionized weight.
+ *
+ * @param hydro_props The #hydro_props.
+ * @return The ionized weight in Grackle mode 0, else 0: the species give it.
+ */
+INLINE static double cooling_get_held_gas_mean_molecular_weight_subgrid(
+    const struct hydro_props *hydro_props) {
+#if defined(COOLING_GRACKLE_MODE) && COOLING_GRACKLE_MODE == 0 && \
+    !defined(IONIZATION_FEEDBACK_DEBUG_NO_COOLING)
+  return hydro_props->mu_ionised;
+#else
+  return 0.;
+#endif
+}
+
+/**
+ * @brief Mean molecular weight to read the temperature of a tagged particle
+ * with, see #cooling_get_held_gas_mean_molecular_weight_subgrid.
+ *
+ * @param hydro_props The #hydro_props.
+ * @param p Pointer to the particle data.
+ * @param xp Pointer to the extended particle data.
+ * @return The weight if the particle is tagged as ionized and the network
+ *         needs it, else 0.
+ */
+INLINE static double cooling_get_tagged_part_mean_molecular_weight_subgrid(
+    const struct hydro_props *hydro_props, const struct part *p,
+    const struct xpart *xp) {
+  if (!radiation_is_part_tagged_as_ionized(p, xp)) return 0.;
+  return cooling_get_held_gas_mean_molecular_weight_subgrid(hydro_props);
+}
+
+/**
  * @brief Cache this step's HII eligibility temperature and mean molecular
  * weight on the particle (struct part's feedback_data.T_eligibility and
  * mu_eligibility).
@@ -500,10 +538,15 @@ INLINE static void cooling_cache_eligibility_temperature_subgrid(
     const struct xpart *xp, const double u) {
 #if defined(WITH_MPI) && defined(GEAR_SUBGRID_RADIATION_HII)
 #if COOLING_NETWORK == 0
-  const double mu = cooling_get_equilibrium_mean_molecular_weight(
-      u, hydro_get_physical_density(p, cosmo),
-      chemistry_get_total_metal_mass_fraction_for_cooling(p), -1., phys_const,
-      hydro_props, cooling);
+  const double mu_tagged =
+      cooling_get_tagged_part_mean_molecular_weight_subgrid(hydro_props, p, xp);
+  const double mu =
+      mu_tagged > 0.
+          ? mu_tagged
+          : cooling_get_equilibrium_mean_molecular_weight(
+                u, hydro_get_physical_density(p, cosmo),
+                chemistry_get_total_metal_mass_fraction_for_cooling(p), -1.,
+                phys_const, hydro_props, cooling);
 #else
   const double mu = cooling_get_mean_molecular_weight(
       phys_const, us, cosmo, hydro_props, cooling, p, xp);
@@ -699,6 +742,33 @@ INLINE static void cooling_cache_neutral_H_fraction_subgrid(
  * @return Always 0.
  */
 INLINE static double cooling_get_H2_mass_fraction_subgrid(
+    const struct xpart *xp) {
+  return 0.;
+}
+
+/**
+ * @brief Held-gas mean molecular weight. Always 0 here: this subgrid model
+ * has no HII.
+ *
+ * @param hydro_props The #hydro_props.
+ * @return 0.
+ */
+INLINE static double cooling_get_held_gas_mean_molecular_weight_subgrid(
+    const struct hydro_props *hydro_props) {
+  return 0.;
+}
+
+/**
+ * @brief Mean molecular weight of a tagged particle. Always 0 here: this
+ * subgrid model has no HII.
+ *
+ * @param hydro_props The #hydro_props.
+ * @param p Pointer to the particle data.
+ * @param xp Pointer to the extended particle data.
+ * @return 0.
+ */
+INLINE static double cooling_get_tagged_part_mean_molecular_weight_subgrid(
+    const struct hydro_props *hydro_props, const struct part *p,
     const struct xpart *xp) {
   return 0.;
 }

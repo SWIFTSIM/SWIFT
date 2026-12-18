@@ -269,7 +269,10 @@ $\mu_{\rm ionised}=4/(8-5(1-X_H))$ for every tagged particle, with $X_H$ the
 hydrogen mass fraction of the hydrodynamics (\code{SPH:H\_mass\_fraction},
 default 0.752), which gives 0.592. The band weight of mode 0 uses the
 \code{HydrogenFractionByMass} of the cooling instead, so two different values of
-the two keys leave a mismatch of order one per cent.
+the two keys leave a mismatch of order one per cent. Mode 0 also reads the
+temperature of a tagged particle with $\mu_{\rm ionised}$. Its plateau at
+$10^4\,$K describes collisional ionization, which held gas lacks: the gas is
+photoionized and sits at $T_{\rm ion}$, which can be below $10^4\,$K.
 
 \paragraph{Limit.} The temperature depends on $Z$ alone. Eq.~\ref{eq:ionizedgastemperature}
 does not follow the photon rate or the spectrum of the star, and it does not
