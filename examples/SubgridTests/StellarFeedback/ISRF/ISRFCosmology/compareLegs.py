@@ -2,7 +2,7 @@
 """Print the energy budget of the light of the star, per band, for one or more runs.
 
 Each entry is the sum over the particles of the last snapshot, as a fraction of the energy the star
-has emitted: light still in flight (held, inbox and reservoir), absorbed by dust, redshifted by the
+has emitted: light still in flight (held, arrived and reservoir), absorbed by dust, redshifted by the
 expansion, lost with no downstream neighbour, escaped from the star without reaching gas. The residual closes the
 budget: it is zero up to float32 rounding, so the script exits with status 1 if |residual| exceeds 1e-6 in any
 band of any run, or if any row is not finite. PE is the photoelectric band (6 to 11.2 eV), LW the Lyman-Werner band (11.2 to 13.6 eV).
@@ -19,7 +19,7 @@ RESIDUAL_BAR = 1e-6
 
 GAS = (
     "PacketHeldEnergies",
-    "PacketInboxEnergies",
+    "PacketArrivedEnergies",
     "PacketReservoirEnergies",
     "PacketAbsorbedEnergies",
     "PacketEscapedEnergies",
@@ -53,7 +53,7 @@ def budget(run):
         sys.exit(f"{run}: the star emitted no finite light.")
     inflight = (
         gas["PacketHeldEnergies"]
-        + gas["PacketInboxEnergies"]
+        + gas["PacketArrivedEnergies"]
         + gas["PacketReservoirEnergies"]
     )
     rows = {

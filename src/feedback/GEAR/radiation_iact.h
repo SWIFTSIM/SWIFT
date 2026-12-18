@@ -247,7 +247,7 @@ __attribute__((always_inline)) INLINE static void radiation_pressure_apply(
  * @param r Comoving distance between the two particles, floored.
  * @param weight Kernel weight of the gas particle in the star's feedback.
  * @param Delta_t Time over which the star radiates.
- * @param si The (star) particle (not updated).
+ * @param si The (star) particle. Updated only by the debug counters.
  * @param pj The gas particle.
  * @param xpj The extended data of the gas particle, or NULL for a foreign
  * copy.

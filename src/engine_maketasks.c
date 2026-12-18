@@ -5032,7 +5032,7 @@ static void engine_radiation_chain_hii_tag_recvs(struct engine *e) {
       /* recv_part_hii_tag does an unlocked read-modify-write
        * of owner's local parts (feedback_unpack_hii_tag_report), racing
        * this rank's own hii_ionization_feedback, which writes the same
-       * particles under cell locks (feedback_common.c). Anchor behind
+       * particles under cell locks (radiation_hii.c). Anchor behind
        * every local hii_ionization_feedback that covers owner, once,
        * ahead of the chain's first recv; the chain already orders every
        * later recv in the group after this one. */

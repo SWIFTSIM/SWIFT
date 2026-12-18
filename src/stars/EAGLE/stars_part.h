@@ -62,15 +62,6 @@ struct spart {
   /*! Particle smoothing length. */
   float h;
 
-  /*! Particle ionization radius / gamma_k. Unused by this stellar model;
-   * kept as a stub so generic space-level code (e.g. space_regrid.c,
-   * space_split.c) can read it unconditionally across all stars flavours. */
-  float h_hii;
-
-  /*! HII search length / gamma_k that a search stopped by the neighbour
-   * cell margin asks the next passes and rebuilds to cover. */
-  float h_hii_request;
-
   struct {
 
     /* Number of neighbours. */

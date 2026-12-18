@@ -397,7 +397,7 @@ The remaining fields are gas fields registered by the GEAR feedback module's own
 
 .. _gear_output_isrf_packet:
 
-With ``ISRF_propagation: 1`` and a build configured with ``--enable-isrf-debugging-checks`` (see :ref:`gear_radiation`) the transport writes more fields, all zero otherwise. A build without that option writes none of the ``Packet*`` fields. Every two-component field holds the PE band, then the Lyman-Werner band. "Ledger" fields close the energy budget of a run: they are the only way to check energy conservation from a snapshot. "Diagnostic" fields are for debugging the transport and are not needed for science. Switch fields off with the output selection (see :ref:`Output_selection_label`); the names carry the particle type as a suffix, for example ``PacketSlotDirections_Gas``. With 12 slots, the diagnostic and duplicate gas fields take 464 bytes per gas particle and the ledger gas fields 144 bytes, against 24 bytes for the three fields above (all double precision). The slot fields (432 bytes) scale with the number of slots.
+With ``ISRF_propagation: 1`` and a build configured with ``--enable-isrf-debugging-checks`` (see :ref:`gear_radiation`) the transport writes more fields, all zero otherwise. A build without that option writes none of the ``Packet*`` fields. Every two-component field holds the PE band, then the Lyman-Werner band. "Budget" fields close the energy budget of a run: they are the only way to check energy conservation from a snapshot. "Diagnostic" fields are for debugging the transport and are not needed for science. Switch fields off with the output selection (see :ref:`Output_selection_label`); the names carry the particle type as a suffix, for example ``PacketSlotDirections_Gas``. With 12 slots, the diagnostic and duplicate gas fields take 464 bytes per gas particle and the budget gas fields 144 bytes, against 24 bytes for the three fields above (all double precision). The slot fields (432 bytes) scale with the number of slots.
 
 .. list-table::
    :header-rows: 1
@@ -423,46 +423,46 @@ With ``ISRF_propagation: 1`` and a build configured with ``--enable-isrf-debuggi
      - Comoving distance from the origin of the packet to the particle, per slot
      - [U_L]
      - Diagnostic. Gas.
-   * - ``PacketSlotInboxEnergies``, ``PacketSlotInboxDirections``
-     - Energy and direction in the inbox of each slot
+   * - ``PacketSlotArrivedEnergies``, ``PacketSlotArrivedDirections``
+     - Energy and direction that arrived in each slot
      - [U_M U_L^2 U_T^{-2}], none
      - Diagnostic. Gas.
-   * - ``PacketInboxEnergies``, ``PacketInboxPhotonNumbers``
+   * - ``PacketArrivedEnergies``, ``PacketArrivedPhotonNumbers``
      - Energy received since the last step of the particle
      - [U_M U_L^2 U_T^{-2}]
-     - Ledger. Gas.
+     - Budget. Gas.
    * - ``PacketReservoirEnergies``, ``PacketReservoirPhotonNumbers``
-     - Energy that waits beyond the arrival bins of the inbox
+     - Energy that waits beyond the arrival bins
      - [U_M U_L^2 U_T^{-2}]
-     - Ledger. Gas.
+     - Budget. Gas.
    * - ``PacketHeldEnergies``, ``PacketHeldPhotonNumbers``
      - Energy held for sending this step; zero between steps
      - [U_M U_L^2 U_T^{-2}]
-     - Ledger. Gas.
+     - Budget. Gas.
    * - ``PacketAbsorbedEnergies``, ``PacketEscapedEnergies``, ``PacketRedshiftedEnergies`` and the ``...PhotonNumbers`` twins
      - Cumulative energy absorbed by dust, left with no downstream neighbour, and removed by the cosmological expansion
      - [U_M U_L^2 U_T^{-2}]
-     - Ledger. Gas.
+     - Budget. Gas.
    * - ``PacketEmittedEnergies``, ``PacketEscapedEnergies``, ``PacketRemovedEnergies``, ``PacketInheritedEnergies`` and the ``...PhotonNumbers`` twins
      - Cumulative energy emitted, put in empty emission cones, removed with a swallowed gas particle and inherited, per star
      - [U_M U_L^2 U_T^{-2}]
-     - Ledger. Star.
+     - Budget. Star.
    * - ``PacketRemovedEnergies``, ``PacketInheritedEnergies`` and the ``...PhotonNumbers`` twins
      - As for stars
      - [U_M U_L^2 U_T^{-2}]
-     - Ledger. Sink.
+     - Budget. Sink.
 
 The photon-number fields are in energy units: the photon number times the lower edge energy of the band (6.0 eV for PE, 11.2 eV for Lyman-Werner).
 
-Gas that leaves a box with open faces is deleted together with the light it holds, so no particle field keeps its ledger. The run total of that light is written instead to the header of the snapshot, in the group ``SubgridScheme``, by a build with ``--enable-isrf-debugging-checks``. Each of the four attributes has two components (PE band, then Lyman-Werner band), is summed over the MPI ranks and is in snapshot units. ``PacketLeftBoxEscapedEnergies`` and ``PacketLeftBoxEscapedPhotonNumbers`` hold the light in flight in the gas when it left, which the energy balance counts as escaped. ``PacketLeftBoxInheritedEnergies`` and ``PacketLeftBoxInheritedPhotonNumbers`` hold the absorbed, escaped and redshifted light that the departed particles had already booked. Add them to the sums of the particle ledger fields to close the budget of a run with open faces.
+Gas that leaves a box with open faces is deleted together with the light it holds, so no particle field keeps its budget. The run total of that light is written instead to the header of the snapshot, in the group ``SubgridScheme``, by a build with ``--enable-isrf-debugging-checks``. Each of the four attributes has two components (PE band, then Lyman-Werner band), is summed over the MPI ranks and is in snapshot units. ``PacketLeftBoxEscapedEnergies`` and ``PacketLeftBoxEscapedPhotonNumbers`` hold the light in flight in the gas when it left, which the energy balance counts as escaped. ``PacketLeftBoxInheritedEnergies`` and ``PacketLeftBoxInheritedPhotonNumbers`` hold the absorbed, escaped and redshifted light that the departed particles had already booked. Add them to the sums of the particle budget fields to close the budget of a run with open faces.
 
-Stars and sinks that leave a box with open faces, and gas that a black hole swallows, also take their ledgers with them. The same header holds their run totals, with the same conventions:
+Stars and sinks that leave a box with open faces, and gas that a black hole swallows, also take their budgets with them. The same header holds their run totals, with the same conventions:
 
 * ``PacketStarsLeftBoxEmittedEnergies`` and ``PacketStarsLeftBoxEmittedPhotonNumbers``: the light emitted by the stars that left. Add them to the emitted side of the budget.
 * ``PacketStarsLeftBoxEscapedEnergies`` and ``PacketStarsLeftBoxEscapedPhotonNumbers``: the light of their empty emission cones.
-* ``PacketStarsLeftBoxRemovedEnergies``, ``PacketStarsLeftBoxInheritedEnergies`` and the matching ``PhotonNumbers``: the ledgers of the gas these stars formed from.
-* ``PacketSinksLeftBoxRemovedEnergies``, ``PacketSinksLeftBoxInheritedEnergies`` and the matching ``PhotonNumbers``: the ledgers of the sinks that left.
-* ``PacketSwallowedByBlackHolesRemovedEnergies``, ``PacketSwallowedByBlackHolesInheritedEnergies`` and the matching ``PhotonNumbers``: the light in flight in the gas that black holes swallowed, and the ledgers of that gas.
+* ``PacketStarsLeftBoxRemovedEnergies``, ``PacketStarsLeftBoxInheritedEnergies`` and the matching ``PhotonNumbers``: the budgets of the gas these stars formed from.
+* ``PacketSinksLeftBoxRemovedEnergies``, ``PacketSinksLeftBoxInheritedEnergies`` and the matching ``PhotonNumbers``: the budgets of the sinks that left.
+* ``PacketSwallowedByBlackHolesRemovedEnergies``, ``PacketSwallowedByBlackHolesInheritedEnergies`` and the matching ``PhotonNumbers``: the light in flight in the gas that black holes swallowed, and the budgets of that gas.
 
 All but the emitted pair go to the booked side of the budget.
 

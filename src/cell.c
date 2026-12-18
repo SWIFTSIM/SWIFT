@@ -695,8 +695,7 @@ void cell_sanitize(struct cell *c, int treated) {
         sparts[i].h = upper_h_max;
         sparts[i].depth_h = c->depth;
       }
-      if (sparts[i].h_hii == 0.f || sparts[i].h_hii > upper_h_max)
-        sparts[i].h_hii = upper_h_max;
+      stars_cap_hii_radius(&sparts[i], upper_h_max);
     }
   }
 

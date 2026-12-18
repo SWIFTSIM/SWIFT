@@ -268,11 +268,44 @@ static enum interpolate_boundary_condition radiation_parse_edge_policy(
 }
 
 /**
+ * @brief Read one field's edge_policy_<field>_below/above attribute pair and
+ * parse it, see radiation_parse_edge_policy().
+ *
+ * @param group_id Open HDF5 "Data/Radiation" group id.
+ * @param field_name The <field> of the attribute names.
+ * @param gating_dataset The dataset the pair belongs to, or NULL if the pair
+ * is always required. A pair of a missing dataset is not read.
+ * @return The mass-axis #interpolate_boundary_condition, or
+ * #boundary_condition_error if the gating dataset is missing.
+ */
+static enum interpolate_boundary_condition radiation_read_edge_policy(
+    hid_t group_id, const char *field_name, const char *gating_dataset) {
+
+  if (gating_dataset != NULL &&
+      H5Lexists(group_id, gating_dataset, H5P_DEFAULT) <= 0)
+    return boundary_condition_error;
+
+  char below_attribute[64], above_attribute[64];
+  snprintf(below_attribute, sizeof(below_attribute), "edge_policy_%s_below",
+           field_name);
+  snprintf(above_attribute, sizeof(above_attribute), "edge_policy_%s_above",
+           field_name);
+
+  char below[16], above[16];
+  radiation_read_string_attribute(group_id, below_attribute, below,
+                                  sizeof(below));
+  radiation_read_string_attribute(group_id, above_attribute, above,
+                                  sizeof(above));
+
+  return radiation_parse_edge_policy(below, above, field_name);
+}
+
+/**
  * @brief Read the grid metadata of the Data/Radiation group.
  *
  * Reads "dimensionality" ("M" or "M,Z"), the "m0"/"dm"/"nm" mass grid and,
  * for "M,Z", "nz", "Metallicity" and the mass-axis edge_policy_* attributes,
- * see radiation_parse_edge_policy(). The edge_policy_* of L_PE, L_LW and Teff
+ * see radiation_read_edge_policy(). The edge_policy_* of L_PE, L_LW and Teff
  * are read only if their dataset exists.
  *
  * @param group_id Open HDF5 "Data/Radiation" group id.
@@ -317,7 +350,7 @@ void radiation_read_grid_metadata(hid_t group_id,
 
     grid->metallicity = (float *)malloc(sizeof(float) * grid->n_metallicity);
     if (grid->metallicity == NULL)
-      error("Failed to allocate the RAD metallicity grid.");
+      error("Failed to allocate the radiation table metallicity grid.");
 
     io_read_array_dataset(group_id, "Metallicity", FLOAT, grid->metallicity,
                           grid->n_metallicity);
@@ -337,75 +370,28 @@ void radiation_read_grid_metadata(hid_t group_id,
             i, (double)grid->metallicity[i], (double)grid->metallicity[i - 1]);
     }
 
-    char luminosity_below[16], luminosity_above[16];
-    char q_h_below[16], q_h_above[16];
-    char mean_excess_energy_below[16], mean_excess_energy_above[16];
-    radiation_read_string_attribute(group_id, "edge_policy_luminosity_below",
-                                    luminosity_below, sizeof(luminosity_below));
-    radiation_read_string_attribute(group_id, "edge_policy_luminosity_above",
-                                    luminosity_above, sizeof(luminosity_above));
-    radiation_read_string_attribute(group_id, "edge_policy_q_h_below",
-                                    q_h_below, sizeof(q_h_below));
-    radiation_read_string_attribute(group_id, "edge_policy_q_h_above",
-                                    q_h_above, sizeof(q_h_above));
-    radiation_read_string_attribute(
-        group_id, "edge_policy_mean_excess_energy_below",
-        mean_excess_energy_below, sizeof(mean_excess_energy_below));
-    radiation_read_string_attribute(
-        group_id, "edge_policy_mean_excess_energy_above",
-        mean_excess_energy_above, sizeof(mean_excess_energy_above));
+    grid->edge_policy_luminosity =
+        radiation_read_edge_policy(group_id, "luminosity", NULL);
+    grid->edge_policy_q_h = radiation_read_edge_policy(group_id, "q_h", NULL);
+    grid->edge_policy_mean_excess_energy =
+        radiation_read_edge_policy(group_id, "mean_excess_energy", NULL);
 
-    grid->edge_policy_luminosity = radiation_parse_edge_policy(
-        luminosity_below, luminosity_above, "luminosity");
-    grid->edge_policy_q_h =
-        radiation_parse_edge_policy(q_h_below, q_h_above, "q_h");
-    grid->edge_policy_dot_e_excess = radiation_parse_edge_policy(
-        mean_excess_energy_below, mean_excess_energy_above,
-        "mean_excess_energy");
-
-    /* Teff is optional: older tables carry neither dataset nor attributes. */
-    grid->edge_policy_teff = boundary_condition_error;
-    if (H5Lexists(group_id, "Teff", H5P_DEFAULT) > 0) {
-      char teff_below[16], teff_above[16];
-      radiation_read_string_attribute(group_id, "edge_policy_teff_below",
-                                      teff_below, sizeof(teff_below));
-      radiation_read_string_attribute(group_id, "edge_policy_teff_above",
-                                      teff_above, sizeof(teff_above));
-      grid->edge_policy_teff =
-          radiation_parse_edge_policy(teff_below, teff_above, "teff");
-    }
-
-    /* L_PE/L_LW are optional, see #with_ISRF: guard on the dataset so an old
-       table still loads. */
-    grid->edge_policy_l_pe = boundary_condition_error;
-    if (H5Lexists(group_id, "L_PE", H5P_DEFAULT) > 0) {
-      char l_pe_below[16], l_pe_above[16];
-      radiation_read_string_attribute(group_id, "edge_policy_l_pe_below",
-                                      l_pe_below, sizeof(l_pe_below));
-      radiation_read_string_attribute(group_id, "edge_policy_l_pe_above",
-                                      l_pe_above, sizeof(l_pe_above));
-      grid->edge_policy_l_pe =
-          radiation_parse_edge_policy(l_pe_below, l_pe_above, "l_pe");
-    }
-
-    grid->edge_policy_l_lw = boundary_condition_error;
-    if (H5Lexists(group_id, "L_LW", H5P_DEFAULT) > 0) {
-      char l_lw_below[16], l_lw_above[16];
-      radiation_read_string_attribute(group_id, "edge_policy_l_lw_below",
-                                      l_lw_below, sizeof(l_lw_below));
-      radiation_read_string_attribute(group_id, "edge_policy_l_lw_above",
-                                      l_lw_above, sizeof(l_lw_above));
-      grid->edge_policy_l_lw =
-          radiation_parse_edge_policy(l_lw_below, l_lw_above, "l_lw");
-    }
+    /* Teff, L_PE and L_LW are optional, see #with_ISRF: guard on the dataset
+       so an older table still loads. */
+    grid->edge_policy_effective_temperature =
+        radiation_read_edge_policy(group_id, "teff", "Teff");
+    grid->edge_policy_luminosity_PE =
+        radiation_read_edge_policy(group_id, "l_pe", "L_PE");
+    grid->edge_policy_luminosity_LW =
+        radiation_read_edge_policy(group_id, "l_lw", "L_LW");
   } else if (strcmp(grid->dimensionality, "M") == 0) {
     grid->is_2d = 0;
     grid->edge_policy_luminosity = boundary_condition_error;
     grid->edge_policy_q_h = boundary_condition_error;
-    grid->edge_policy_dot_e_excess = boundary_condition_error;
-    grid->edge_policy_teff = boundary_condition_error;
-    grid->edge_policy_l_pe = boundary_condition_error;
-    grid->edge_policy_l_lw = boundary_condition_error;
+    grid->edge_policy_mean_excess_energy = boundary_condition_error;
+    grid->edge_policy_effective_temperature = boundary_condition_error;
+    grid->edge_policy_luminosity_PE = boundary_condition_error;
+    grid->edge_policy_luminosity_LW = boundary_condition_error;
   } else {
     error(
         "Data/Radiation has an unrecognised 'dimensionality' attribute "
@@ -554,13 +540,15 @@ static float *radiation_read_cgs_array(hid_t group_id, const char *dataset_name,
 
   double *data_cgs = (double *)malloc(sizeof(double) * count);
   if (data_cgs == NULL)
-    error("Failed to allocate the RAD yields for %s.", dataset_name);
+    error("Failed to allocate the radiation table yields for %s.",
+          dataset_name);
 
   io_read_array_dataset(group_id, dataset_name, DOUBLE, data_cgs, count);
 
   float *data = (float *)malloc(sizeof(float) * count);
   if (data == NULL)
-    error("Failed to allocate the RAD yields for %s.", dataset_name);
+    error("Failed to allocate the radiation table yields for %s.",
+          dataset_name);
 
   /* log10(internal value) = log10(cgs value) - log_conversion */
   const double log_conversion = log10(conversion_factor) + log10(extra_scaling);
@@ -639,10 +627,10 @@ enum radiation_table_conversion {
 
   /*! Spectral photon rate at the PE band lower edge, times its squared edge
       energy: comparable to the PE band emission rate. */
-  radiation_conversion_power_pe_edge,
+  radiation_conversion_power_PE_edge,
 
-  /*! Same as #radiation_conversion_power_pe_edge for the LW band. */
-  radiation_conversion_power_lw_edge,
+  /*! Same as #radiation_conversion_power_PE_edge for the LW band. */
+  radiation_conversion_power_LW_edge,
 
   /*! The dataset is kept in its own (cgs or Myr) units. */
   radiation_conversion_none,
@@ -656,19 +644,20 @@ enum radiation_table_condition {
   /*! Every table. */
   radiation_table_always,
 
-  /*! Only if the group carries a Teff dataset (#radiation.has_teff). */
-  radiation_table_if_teff,
+  /*! Only if the group carries a Teff dataset
+      (#radiation.has_effective_temperature). */
+  radiation_table_if_effective_temperature,
 
   /*! Only with the ISRF (#radiation.with_ISRF). */
   radiation_table_if_ISRF,
 
   /*! Only if the group carries the PE photon energy datasets
-      (#radiation.has_mean_photon_energy_pe). */
-  radiation_table_if_mean_photon_energy_pe,
+      (#radiation.has_mean_photon_energy_PE). */
+  radiation_table_if_mean_photon_energy_PE,
 
   /*! Only with the population dissociation factor and its datasets
-      (#radiation.has_l_lw_dissociating). */
-  radiation_table_if_lw_dissociating,
+      (#radiation.has_luminosity_LW_dissociating). */
+  radiation_table_if_LW_dissociating,
 };
 
 /**
@@ -726,11 +715,11 @@ static double radiation_table_conversion_factor(
       return units_cgs_conversion_factor(us, UNIT_CONV_PHOTONS_PER_TIME);
     case radiation_conversion_temperature:
       return units_cgs_conversion_factor(us, UNIT_CONV_TEMPERATURE);
-    case radiation_conversion_power_pe_edge:
+    case radiation_conversion_power_PE_edge:
       return units_cgs_conversion_factor(us, UNIT_CONV_POWER) /
              (RADIATION_PE_BAND_LOWER_EDGE_CGS *
               RADIATION_PE_BAND_LOWER_EDGE_CGS);
-    case radiation_conversion_power_lw_edge:
+    case radiation_conversion_power_LW_edge:
       return units_cgs_conversion_factor(us, UNIT_CONV_POWER) /
              (RADIATION_LW_BAND_LOWER_EDGE_CGS *
               RADIATION_LW_BAND_LOWER_EDGE_CGS);
@@ -797,20 +786,176 @@ static float *radiation_read_integrated_array(hid_t group_id,
 }
 
 /**
+ * @brief What building the tables of one dataset needs, shared by the 1D and
+ * the 2D build.
+ */
+struct radiation_table_build_inputs {
+
+  /*! Open HDF5 "Data/Radiation" group id. */
+  hid_t group_id;
+
+  /*! The dataset to build. */
+  const struct radiation_table_dataset *dataset;
+
+  /*! The group's grid metadata. */
+  const struct radiation_grid_metadata *grid;
+
+  /*! Factor from the table's units to internal units. */
+  double conversion_factor;
+
+  /*! Number of points of the output mass grid. */
+  int interpolation_size;
+
+  /*! log10 of the output mass-grid bounds. */
+  float log_mass_min_out;
+  float log_mass_max_out;
+
+  /*! The raw table in the #radiation struct (1D or 2D, they share a union). */
+  void *raw;
+
+  /*! The integrated table, or NULL if the dataset has none. */
+  void *integrated;
+
+  /*! Mass-axis boundary condition of the raw table. */
+  enum interpolate_boundary_condition boundary_condition_mass;
+};
+
+/**
+ * @brief Build the raw and integrated tables of a 1D (mass only) dataset.
+ *
+ * @param inputs The #radiation_table_build_inputs.
+ */
+static void radiation_build_tables_1d(
+    const struct radiation_table_build_inputs *inputs) {
+
+  const struct radiation_grid_metadata *grid = inputs->grid;
+  const char *dataset_name = inputs->dataset->name;
+
+  float *log_data = (float *)malloc(sizeof(float) * grid->n_mass);
+  if (log_data == NULL)
+    error("Failed to allocate the radiation table log-value yields for %s.",
+          dataset_name);
+  float *data = radiation_read_cgs_array(
+      inputs->group_id, dataset_name, (hsize_t)grid->n_mass,
+      inputs->conversion_factor, inputs->dataset->extra_scaling,
+      inputs->dataset->units, log_data);
+
+  interpolate_1d_init(inputs->raw, inputs->log_mass_min_out,
+                      inputs->log_mass_max_out, inputs->interpolation_size,
+                      grid->log_mass_min, grid->mass_step, grid->n_mass,
+                      log_data, boundary_condition_const);
+  free(data);
+  free(log_data);
+
+  if (inputs->integrated == NULL) return;
+
+  /* The integrated table is read from the precomputed integral, see
+     radiation_build_tables(). */
+  float *integrated_data = radiation_read_integrated_array(
+      inputs->group_id, dataset_name, (hsize_t)grid->n_mass,
+      inputs->conversion_factor, inputs->dataset->extra_scaling,
+      inputs->dataset->units);
+
+  interpolate_1d_init(inputs->integrated, inputs->log_mass_min_out,
+                      inputs->log_mass_max_out, inputs->interpolation_size,
+                      grid->log_mass_min, grid->mass_step, grid->n_mass,
+                      integrated_data, boundary_condition_const);
+
+  free(integrated_data);
+}
+
+/**
+ * @brief Build the raw and integrated tables of a 2D (mass and metallicity)
+ * dataset.
+ *
+ * @param inputs The #radiation_table_build_inputs.
+ */
+static void radiation_build_tables_2d(
+    const struct radiation_table_build_inputs *inputs) {
+
+  const struct radiation_grid_metadata *grid = inputs->grid;
+  const char *dataset_name = inputs->dataset->name;
+
+  const hsize_t count = (hsize_t)grid->n_mass * (hsize_t)grid->n_metallicity;
+  float *log_data = (float *)malloc(sizeof(float) * count);
+  if (log_data == NULL)
+    error("Failed to allocate the radiation table 2D log-value yields for %s.",
+          dataset_name);
+  float *data = radiation_read_cgs_array(
+      inputs->group_id, dataset_name, count, inputs->conversion_factor,
+      inputs->dataset->extra_scaling, inputs->dataset->units, log_data);
+
+  float *log_z_nodes = (float *)malloc(sizeof(float) * grid->n_metallicity);
+  if (log_z_nodes == NULL)
+    error("Failed to allocate the radiation table 2D log10(Z) axis for %s.",
+          dataset_name);
+  for (int i = 0; i < grid->n_metallicity; i++)
+    log_z_nodes[i] = log10f(grid->metallicity[i]);
+
+  /* interpolate_2d_init() takes a double source array. */
+  double *log_data_double = (double *)malloc(sizeof(double) * count);
+  if (log_data_double == NULL)
+    error("Failed to allocate the radiation table 2D log-value yields for %s.",
+          dataset_name);
+  for (hsize_t i = 0; i < count; i++) log_data_double[i] = (double)log_data[i];
+
+  interpolate_2d_init(
+      inputs->raw, log_z_nodes, grid->n_metallicity, log_z_nodes,
+      grid->n_metallicity, inputs->log_mass_min_out, inputs->log_mass_max_out,
+      inputs->interpolation_size, grid->log_mass_min, grid->mass_step,
+      grid->n_mass, log_data_double, boundary_condition_const,
+      inputs->boundary_condition_mass);
+
+  free(log_data_double);
+  free(log_data);
+  free(data);
+
+  if (inputs->integrated == NULL) {
+    free(log_z_nodes);
+    return;
+  }
+
+  /* The integrated table is read from the precomputed integral, see
+     radiation_build_tables(). */
+  float *integrated_data = radiation_read_integrated_array(
+      inputs->group_id, dataset_name, count, inputs->conversion_factor,
+      inputs->dataset->extra_scaling, inputs->dataset->units);
+
+  double *integrated_data_double = (double *)malloc(sizeof(double) * count);
+  if (integrated_data_double == NULL)
+    error("Failed to allocate the radiation table 2D integrated yields for %s.",
+          dataset_name);
+  for (hsize_t i = 0; i < count; i++)
+    integrated_data_double[i] = (double)integrated_data[i];
+
+  /* Both axes clamp. */
+  interpolate_2d_init(inputs->integrated, log_z_nodes, grid->n_metallicity,
+                      log_z_nodes, grid->n_metallicity,
+                      inputs->log_mass_min_out, inputs->log_mass_max_out,
+                      inputs->interpolation_size, grid->log_mass_min,
+                      grid->mass_step, grid->n_mass, integrated_data_double,
+                      boundary_condition_const, boundary_condition_const);
+
+  free(integrated_data_double);
+  free(integrated_data);
+  free(log_z_nodes);
+}
+
+/**
  * @brief Build the raw and IMF-integrated interpolation tables of one
  * Data/Radiation quantity, for a 1D or 2D table.
  *
- * The raw table holds log10(value) so that the linear interpolators act as
- * log-log ones: every raw getter must exponentiate the result. The
+ * The raw table holds log10(value in internal units, pychem-floored) so that
+ * the linear interpolators act as log-log ones: every raw getter must
+ * exponentiate the result. The
  * integrated table stays in linear space. It is read from the table's
  * "Integrated_<dataset name>" dataset (number-weighted, cumulative from
  * Mmin) and shares the output-grid bounds of the raw 2D table, so a
  * two-point subtraction query never sees a Z-axis mismatch. The 2D
  * metallicity axis uses the "Metallicity" nodes and is linear in log10(Z).
- * The raw table holds log10(value in internal units), pychem-floored. The
- * mass-axis boundary condition of the 2D raw table comes from the dataset's
- * edge policy (a 1D table, the integrated tables and the metallicity axis
- * always clamp).
+ * The mass-axis boundary condition of the 2D raw table comes from the
+ * dataset's edge policy (a 1D table, the integrated tables and the
+ * metallicity axis always clamp).
  *
  * @param group_id Open HDF5 "Data/Radiation" group id.
  * @param dataset The #radiation_table_dataset to build.
@@ -825,130 +970,33 @@ static void radiation_build_tables(
     const struct radiation_grid_metadata *grid, const struct stellar_model *sm,
     const struct unit_system *us, struct radiation *rad) {
 
-  const char *dataset_name = dataset->name;
-  const double conversion_factor =
-      radiation_table_conversion_factor(dataset->conversion, us);
-  const double extra_scaling = dataset->extra_scaling;
-  const char *expected_units = dataset->units;
-  const int interpolation_size_mass = rad->interpolation_size;
+  char *integrated_slot = dataset->integrated_offset == RADIATION_NO_OFFSET
+                              ? NULL
+                              : (char *)rad + dataset->integrated_offset;
 
-  /* The 1D and 2D tables of a quantity share a union, so one offset serves
-     both. */
-  char *raw = (char *)rad + dataset->raw_offset;
-  char *integrated = dataset->integrated_offset == RADIATION_NO_OFFSET
-                         ? NULL
-                         : (char *)rad + dataset->integrated_offset;
-  struct interpolation_1d *raw_1d =
-      grid->is_2d ? NULL : (struct interpolation_1d *)raw;
-  struct interpolation_1d *integrated_1d =
-      grid->is_2d ? NULL : (struct interpolation_1d *)integrated;
-  struct interpolation_2d *raw_2d =
-      grid->is_2d ? (struct interpolation_2d *)raw : NULL;
-  struct interpolation_2d *integrated_2d =
-      grid->is_2d ? (struct interpolation_2d *)integrated : NULL;
-  const enum interpolate_boundary_condition boundary_condition_mass =
-      dataset->edge_policy_offset == RADIATION_NO_OFFSET
-          ? boundary_condition_const
-          : *(const enum interpolate_boundary_condition
-                  *)((const char *)grid + dataset->edge_policy_offset);
+  const struct radiation_table_build_inputs inputs = {
+      .group_id = group_id,
+      .dataset = dataset,
+      .grid = grid,
+      .conversion_factor =
+          radiation_table_conversion_factor(dataset->conversion, us),
+      .interpolation_size = rad->interpolation_size,
+      .log_mass_min_out = log10f(sm->imf.mass_min),
+      .log_mass_max_out = log10f(sm->imf.mass_max),
+      /* The 1D and 2D tables of a quantity share a union, so one offset
+         serves both. */
+      .raw = (char *)rad + dataset->raw_offset,
+      .integrated = integrated_slot,
+      .boundary_condition_mass =
+          dataset->edge_policy_offset == RADIATION_NO_OFFSET
+              ? boundary_condition_const
+              : *(const enum interpolate_boundary_condition
+                      *)((const char *)grid + dataset->edge_policy_offset)};
 
-  const float log_mass_min_out = log10f(sm->imf.mass_min);
-  const float log_mass_max_out = log10f(sm->imf.mass_max);
-
-  if (grid->is_2d) {
-
-    const hsize_t count = (hsize_t)grid->n_mass * (hsize_t)grid->n_metallicity;
-    float *log_data = (float *)malloc(sizeof(float) * count);
-    if (log_data == NULL)
-      error("Failed to allocate the RAD 2D log-value yields for %s.",
-            dataset_name);
-    float *data = radiation_read_cgs_array(group_id, dataset_name, count,
-                                           conversion_factor, extra_scaling,
-                                           expected_units, log_data);
-
-    float *log_z_nodes = (float *)malloc(sizeof(float) * grid->n_metallicity);
-    if (log_z_nodes == NULL)
-      error("Failed to allocate the RAD 2D log10(Z) axis for %s.",
-            dataset_name);
-    for (int i = 0; i < grid->n_metallicity; i++)
-      log_z_nodes[i] = log10f(grid->metallicity[i]);
-
-    /* interpolate_2d_init() takes a double source array. */
-    double *log_data_double = (double *)malloc(sizeof(double) * count);
-    if (log_data_double == NULL)
-      error("Failed to allocate the RAD 2D log-value yields for %s.",
-            dataset_name);
-    for (hsize_t i = 0; i < count; i++)
-      log_data_double[i] = (double)log_data[i];
-
-    interpolate_2d_init(raw_2d, log_z_nodes, grid->n_metallicity, log_z_nodes,
-                        grid->n_metallicity, log_mass_min_out, log_mass_max_out,
-                        interpolation_size_mass, grid->log_mass_min,
-                        grid->mass_step, grid->n_mass, log_data_double,
-                        boundary_condition_const, boundary_condition_mass);
-
-    free(log_data_double);
-    free(log_data);
-    free(data);
-
-    if (integrated_2d == NULL) {
-      free(log_z_nodes);
-      return;
-    }
-
-    /* integrated_2d is read from the precomputed integral, see above. */
-    float *integrated_data = radiation_read_integrated_array(
-        group_id, dataset_name, count, conversion_factor, extra_scaling,
-        expected_units);
-
-    double *integrated_data_double = (double *)malloc(sizeof(double) * count);
-    if (integrated_data_double == NULL)
-      error("Failed to allocate the RAD 2D integrated yields for %s.",
-            dataset_name);
-    for (hsize_t i = 0; i < count; i++)
-      integrated_data_double[i] = (double)integrated_data[i];
-
-    /* Both axes clamp. */
-    interpolate_2d_init(integrated_2d, log_z_nodes, grid->n_metallicity,
-                        log_z_nodes, grid->n_metallicity, log_mass_min_out,
-                        log_mass_max_out, interpolation_size_mass,
-                        grid->log_mass_min, grid->mass_step, grid->n_mass,
-                        integrated_data_double, boundary_condition_const,
-                        boundary_condition_const);
-
-    free(integrated_data_double);
-    free(integrated_data);
-    free(log_z_nodes);
-    return;
-  }
-
-  float *log_data = (float *)malloc(sizeof(float) * grid->n_mass);
-  if (log_data == NULL)
-    error("Failed to allocate the RAD log-value yields for %s.", dataset_name);
-  float *data = radiation_read_cgs_array(
-      group_id, dataset_name, (hsize_t)grid->n_mass, conversion_factor,
-      extra_scaling, expected_units, log_data);
-
-  interpolate_1d_init(raw_1d, log_mass_min_out, log_mass_max_out,
-                      interpolation_size_mass, grid->log_mass_min,
-                      grid->mass_step, grid->n_mass, log_data,
-                      boundary_condition_const);
-  free(data);
-  free(log_data);
-
-  if (integrated_1d == NULL) return;
-
-  /* integrated_1d is read from the precomputed integral, see above. */
-  float *integrated_data = radiation_read_integrated_array(
-      group_id, dataset_name, (hsize_t)grid->n_mass, conversion_factor,
-      extra_scaling, expected_units);
-
-  interpolate_1d_init(integrated_1d, log_mass_min_out, log_mass_max_out,
-                      interpolation_size_mass, grid->log_mass_min,
-                      grid->mass_step, grid->n_mass, integrated_data,
-                      boundary_condition_const);
-
-  free(integrated_data);
+  if (grid->is_2d)
+    radiation_build_tables_2d(&inputs);
+  else
+    radiation_build_tables_1d(&inputs);
 }
 
 /**
@@ -1052,44 +1100,47 @@ static const struct radiation_table_dataset radiation_table_datasets[] = {
                             edge_policy_q_h, 0., radiation_table_always),
     RADIATION_TABLE_DATASET("DotEExcess", radiation_conversion_photons_per_time,
                             RADIATION_DOT_N_ION_TABLE_SCALING, "erg/s",
-                            dot_E_excess, edge_policy_dot_e_excess, 0.,
+                            dot_E_excess, edge_policy_mean_excess_energy, 0.,
                             radiation_table_always),
     RADIATION_TABLE_DATASET_RAW_ONLY(
-        "Teff", radiation_conversion_temperature, "K", raw.teff,
-        offsetof(struct radiation_grid_metadata, edge_policy_teff),
-        radiation_table_if_teff),
+        "Teff", radiation_conversion_temperature, "K",
+        raw.effective_temperature,
+        offsetof(struct radiation_grid_metadata,
+                 edge_policy_effective_temperature),
+        radiation_table_if_effective_temperature),
     RADIATION_TABLE_DATASET("L_PE", radiation_conversion_power, 1., "erg/s",
-                            l_pe, edge_policy_l_pe, 0.,
+                            luminosity_PE, edge_policy_luminosity_PE, 0.,
                             radiation_table_if_ISRF),
     RADIATION_TABLE_DATASET("L_LW", radiation_conversion_power, 1., "erg/s",
-                            l_lw, edge_policy_l_lw, 0.,
+                            luminosity_LW, edge_policy_luminosity_LW, 0.,
                             radiation_table_if_ISRF),
     RADIATION_TABLE_DATASET("L_LW_dissociating", radiation_conversion_power, 1.,
-                            "erg/s", l_lw_dissociating, edge_policy_l_lw, 0.,
-                            radiation_table_if_lw_dissociating),
+                            "erg/s", luminosity_LW_dissociating,
+                            edge_policy_luminosity_LW, 0.,
+                            radiation_table_if_LW_dissociating),
     RADIATION_TABLE_DATASET(
-        "SpectralPhotonRateAtPEEdge", radiation_conversion_power_pe_edge, 1.,
-        "1/s/erg", l_edge_pe, edge_policy_l_pe, RADIATION_PE_BAND_LOWER_EDGE_EV,
-        radiation_table_if_ISRF),
+        "SpectralPhotonRateAtPEEdge", radiation_conversion_power_PE_edge, 1.,
+        "1/s/erg", edge_photon_rate_PE, edge_policy_luminosity_PE,
+        RADIATION_PE_BAND_LOWER_EDGE_EV, radiation_table_if_ISRF),
     RADIATION_TABLE_DATASET(
-        "SpectralPhotonRateAtLWEdge", radiation_conversion_power_lw_edge, 1.,
-        "1/s/erg", l_edge_lw, edge_policy_l_lw, RADIATION_LW_BAND_LOWER_EDGE_EV,
-        radiation_table_if_ISRF),
+        "SpectralPhotonRateAtLWEdge", radiation_conversion_power_LW_edge, 1.,
+        "1/s/erg", edge_photon_rate_LW, edge_policy_luminosity_LW,
+        RADIATION_LW_BAND_LOWER_EDGE_EV, radiation_table_if_ISRF),
     RADIATION_TABLE_DATASET_RAW_ONLY(
         "MeanPhotonEnergyLW", radiation_conversion_none, "erg",
-        raw.mean_photon_energy_lw, RADIATION_NO_OFFSET, radiation_table_always),
+        raw.mean_photon_energy_LW, RADIATION_NO_OFFSET, radiation_table_always),
     RADIATION_TABLE_DATASET_RAW_ONLY(
         "Integrated_MeanPhotonEnergyLW", radiation_conversion_none, "erg",
-        integrated.mean_photon_energy_lw, RADIATION_NO_OFFSET,
+        integrated.mean_photon_energy_LW, RADIATION_NO_OFFSET,
         radiation_table_always),
     RADIATION_TABLE_DATASET_RAW_ONLY(
         "MeanPhotonEnergyPE", radiation_conversion_none, "erg",
-        raw.mean_photon_energy_pe, RADIATION_NO_OFFSET,
-        radiation_table_if_mean_photon_energy_pe),
+        raw.mean_photon_energy_PE, RADIATION_NO_OFFSET,
+        radiation_table_if_mean_photon_energy_PE),
     RADIATION_TABLE_DATASET_RAW_ONLY(
         "Integrated_MeanPhotonEnergyPE", radiation_conversion_none, "erg",
-        integrated.mean_photon_energy_pe, RADIATION_NO_OFFSET,
-        radiation_table_if_mean_photon_energy_pe),
+        integrated.mean_photon_energy_PE, RADIATION_NO_OFFSET,
+        radiation_table_if_mean_photon_energy_PE),
 };
 
 /**
@@ -1103,37 +1154,37 @@ static const struct radiation_table_dataset radiation_table_datasets[] = {
  * @param rad The #radiation model, with both LW tables built.
  * @return The bound, at least 1.
  */
-static float radiation_compute_lw_dissociating_factor_max(
+static float radiation_compute_LW_dissociating_factor_max(
     const struct radiation *rad) {
 
   double f_max = 1.;
-  const float *raw_lw, *raw_diss, *int_lw, *int_diss;
+  const float *raw_LW, *raw_diss, *int_LW, *int_diss;
   int n_rows, n_mass;
   if (rad->is_2d) {
-    raw_lw = rad->raw.l_lw_2d.data;
-    raw_diss = rad->raw.l_lw_dissociating_2d.data;
-    int_lw = rad->integrated.l_lw_2d.data;
-    int_diss = rad->integrated.l_lw_dissociating_2d.data;
-    n_rows = rad->integrated.l_lw_2d.Nx;
-    n_mass = rad->integrated.l_lw_2d.Ny;
+    raw_LW = rad->raw.luminosity_LW_2d.data;
+    raw_diss = rad->raw.luminosity_LW_dissociating_2d.data;
+    int_LW = rad->integrated.luminosity_LW_2d.data;
+    int_diss = rad->integrated.luminosity_LW_dissociating_2d.data;
+    n_rows = rad->integrated.luminosity_LW_2d.Nx;
+    n_mass = rad->integrated.luminosity_LW_2d.Ny;
   } else {
-    raw_lw = rad->raw.l_lw.data;
-    raw_diss = rad->raw.l_lw_dissociating.data;
-    int_lw = rad->integrated.l_lw.data;
-    int_diss = rad->integrated.l_lw_dissociating.data;
+    raw_LW = rad->raw.luminosity_LW.data;
+    raw_diss = rad->raw.luminosity_LW_dissociating.data;
+    int_LW = rad->integrated.luminosity_LW.data;
+    int_diss = rad->integrated.luminosity_LW_dissociating.data;
     n_rows = 1;
-    n_mass = rad->integrated.l_lw.N;
+    n_mass = rad->integrated.luminosity_LW.N;
   }
 
   for (int k = 0; k < n_rows * n_mass; k++)
-    f_max = fmax(f_max, exp10((double)raw_diss[k] - (double)raw_lw[k]));
+    f_max = fmax(f_max, exp10((double)raw_diss[k] - (double)raw_LW[k]));
 
   for (int i = 0; i < n_rows; i++) {
     for (int j = 0; j + 1 < n_mass; j++) {
       const int k = i * n_mass + j;
-      const double d_lw = (double)int_lw[k + 1] - (double)int_lw[k];
+      const double d_LW = (double)int_LW[k + 1] - (double)int_LW[k];
       const double d_diss = (double)int_diss[k + 1] - (double)int_diss[k];
-      if (d_lw > 0. && d_diss > 0.) f_max = fmax(f_max, d_diss / d_lw);
+      if (d_LW > 0. && d_diss > 0.) f_max = fmax(f_max, d_diss / d_LW);
     }
   }
   return (float)f_max;
@@ -1154,7 +1205,7 @@ static float radiation_compute_lw_dissociating_factor_max(
  * @param group_id Open HDF5 "Data/Radiation" group id.
  * @param sm The #stellar_model.
  */
-static void radiation_check_lw_dissociating_reference(
+static void radiation_check_LW_dissociating_reference(
     hid_t group_id, const struct stellar_model *sm) {
 
   if (H5Aexists(group_id, "h2_dissociation_reference") <= 0)
@@ -1175,26 +1226,26 @@ static void radiation_check_lw_dissociating_reference(
 }
 
 /**
- * @brief Set #radiation.lw_dissociating_factor_max from the built
+ * @brief Set #radiation.LW_dissociating_factor_max from the built
  * L_LW_dissociating and L_LW tables, and warn about a bound above 3.
  *
  * @param rad The #radiation model, with both LW tables built.
  * @param sm The #stellar_model.
  */
-static void radiation_set_lw_dissociating_factor_max(
+static void radiation_set_LW_dissociating_factor_max(
     struct radiation *rad, const struct stellar_model *sm) {
 
-  rad->lw_dissociating_factor_max =
-      radiation_compute_lw_dissociating_factor_max(rad);
+  rad->LW_dissociating_factor_max =
+      radiation_compute_LW_dissociating_factor_max(rad);
 
   /* A larger bound weakens the clamps on the line transmission. */
-  if (rad->lw_dissociating_factor_max >
+  if (rad->LW_dissociating_factor_max >
           RADIATION_LW_DISSOCIATING_FACTOR_WARNING_LIMIT &&
       engine_rank == 0)
     warning(
         "'%s': L_LW_dissociating / L_LW reaches %.6g. Check the table: a "
         "stellar LW spectrum gives at most about 1.4.",
-        sm->yields_table, (double)rad->lw_dissociating_factor_max);
+        sm->yields_table, (double)rad->LW_dissociating_factor_max);
 }
 
 /**
@@ -1327,7 +1378,8 @@ void radiation_read_main_sequence_lifetime_inverse_array(
   float *log_z_nodes = (float *)malloc(sizeof(float) * grid->n_metallicity);
   if (log_z_nodes == NULL)
     error(
-        "Failed to allocate the RAD MainSequenceLifetimeInverse log10(Z) "
+        "Failed to allocate the radiation table MainSequenceLifetimeInverse "
+        "log10(Z) "
         "axis.");
   for (int i = 0; i < grid->n_metallicity; i++)
     log_z_nodes[i] = log10f(grid->metallicity[i]);
@@ -1341,7 +1393,8 @@ void radiation_read_main_sequence_lifetime_inverse_array(
   float *log_data = (float *)malloc(sizeof(float) * count);
   if (log_data == NULL)
     error(
-        "Failed to allocate the RAD MainSequenceLifetimeInverse log-value "
+        "Failed to allocate the radiation table MainSequenceLifetimeInverse "
+        "log-value "
         "buffer.");
   float *data = radiation_read_cgs_array(
       group_id, "MainSequenceLifetimeInverse", count, 1., 1., "Msun", log_data);
@@ -1349,7 +1402,8 @@ void radiation_read_main_sequence_lifetime_inverse_array(
   double *log_data_double = (double *)malloc(sizeof(double) * count);
   if (log_data_double == NULL)
     error(
-        "Failed to allocate the RAD MainSequenceLifetimeInverse log-value "
+        "Failed to allocate the radiation table MainSequenceLifetimeInverse "
+        "log-value "
         "double buffer.");
   for (hsize_t i = 0; i < count; i++) log_data_double[i] = (double)log_data[i];
 
@@ -1368,13 +1422,14 @@ void radiation_read_main_sequence_lifetime_inverse_array(
   hbool_t *excluded = (hbool_t *)malloc(sizeof(hbool_t) * count);
   if (excluded == NULL)
     error(
-        "Failed to allocate the RAD MainSequenceLifetimeInverseExcluded "
+        "Failed to allocate the radiation table "
+        "MainSequenceLifetimeInverseExcluded "
         "buffer.");
   io_read_array_dataset(group_id, "MainSequenceLifetimeInverseExcluded", BOOL,
                         excluded, count);
 
   double *age = (double *)malloc(sizeof(double) * na);
-  if (age == NULL) error("Failed to allocate the RAD Age buffer.");
+  if (age == NULL) error("Failed to allocate the radiation table Age buffer.");
   io_read_array_dataset(group_id, "Age", DOUBLE, age, na);
 
   for (int z = 0; z < grid->n_metallicity; z++) {
@@ -1444,7 +1499,228 @@ static void radiation_open_data_group(const char *filename, hid_t *file_id,
 }
 
 /**
- * @brief Read the RAD yields from the table.
+ * @brief Stop the run, naming the missing ones, if a required dataset is
+ * absent from the Data/Radiation group.
+ *
+ * @param group_id Open HDF5 "Data/Radiation" group id.
+ * @param yields_table The yields table filename, for the message.
+ * @param subject What is incomplete, e.g. "Data/Radiation", for the message.
+ * @param dataset_names The names of the required datasets.
+ * @param n_names The number of names.
+ */
+static void radiation_require_datasets(hid_t group_id, const char *yields_table,
+                                       const char *subject,
+                                       const char *const *dataset_names,
+                                       const int n_names) {
+
+  char missing[256] = "";
+  for (int i = 0; i < n_names; i++) {
+    if (H5Lexists(group_id, dataset_names[i], H5P_DEFAULT) > 0) continue;
+    strncat(missing, " '", sizeof(missing) - strlen(missing) - 1);
+    strncat(missing, dataset_names[i], sizeof(missing) - strlen(missing) - 1);
+    strncat(missing, "'", sizeof(missing) - strlen(missing) - 1);
+  }
+
+  if (missing[0] != '\0')
+    error(
+        "'%s': %s group is missing%s. Regenerate the table with pychem's "
+        "pychem_generate_hdf5_parameters on its own chimieparam file.",
+        yields_table, subject, missing);
+}
+
+/**
+ * @brief Check the datasets the run needs: the ISRF ones only if the ISRF is
+ * on.
+ *
+ * @param group_id Open HDF5 "Data/Radiation" group id.
+ * @param rad The #radiation model, with #with_ISRF set.
+ * @param yields_table The yields table filename, for the messages.
+ */
+static void radiation_check_required_datasets(hid_t group_id,
+                                              const struct radiation *rad,
+                                              const char *yields_table) {
+
+  if (rad->with_ISRF) {
+    const char *isrf_subject =
+        "GEARFeedback:with_interstellar_radiation_field is on but this "
+        "Data/Radiation";
+
+    const char *const luminosity_datasets[] = {
+        "L_PE", "L_LW", "Integrated_L_PE", "Integrated_L_LW"};
+    radiation_require_datasets(group_id, yields_table, isrf_subject,
+                               luminosity_datasets, 4);
+
+    const char *const edge_photon_rate_datasets[] = {
+        "SpectralPhotonRateAtPEEdge", "SpectralPhotonRateAtLWEdge",
+        "Integrated_SpectralPhotonRateAtPEEdge",
+        "Integrated_SpectralPhotonRateAtLWEdge"};
+    radiation_require_datasets(group_id, yields_table, isrf_subject,
+                               edge_photon_rate_datasets, 4);
+  }
+
+  const char *const mean_photon_energy_datasets[] = {
+      "MeanPhotonEnergyLW", "Integrated_MeanPhotonEnergyLW"};
+  radiation_require_datasets(group_id, yields_table, "Data/Radiation",
+                             mean_photon_energy_datasets, 2);
+}
+
+/**
+ * @brief Stop the run if the table's mass grid does not cover the IMF's mass
+ * range.
+ *
+ * A star outside the grid would silently get the nearest edge's value. The
+ * tolerance of half a grid cell absorbs float rounding of the two
+ * independently computed bounds.
+ *
+ * @param grid The #radiation_grid_metadata of the table.
+ * @param sm The #stellar_model, for the IMF and the table filename.
+ */
+static void radiation_check_mass_grid_covers_imf(
+    const struct radiation_grid_metadata *grid,
+    const struct stellar_model *sm) {
+
+  const float log_mass_min_imf = log10f(sm->imf.mass_min);
+  const float log_mass_max_imf = log10f(sm->imf.mass_max);
+  const double log_mass_max_table =
+      (double)grid->log_mass_min + (grid->n_mass - 1) * (double)grid->mass_step;
+  const double tol = 0.5 * (double)grid->mass_step;
+
+  if ((double)log_mass_min_imf < (double)grid->log_mass_min - tol ||
+      (double)log_mass_max_imf > log_mass_max_table + tol) {
+    error(
+        "'%s': Data/Radiation's native mass grid [%.4g, %.4g] Msun does not "
+        "cover the IMF's mass range [%.4g, %.4g] Msun. A star outside the "
+        "table's own range would silently receive the nearest edge's "
+        "photon budget (boundary_condition_const) instead of its own "
+        "value. Regenerate the table over (at least) the IMF's mass range "
+        "with pychem, or adjust the IMF's own mass_min/mass_max to fit "
+        "inside the table.",
+        sm->yields_table, (double)exp10(grid->log_mass_min),
+        (double)exp10(log_mass_max_table), (double)sm->imf.mass_min,
+        (double)sm->imf.mass_max);
+  }
+}
+
+/**
+ * @brief Set the flags of the optional datasets the table carries.
+ *
+ * Without Teff every star reports 0. Without L_LW_dissociating every star
+ * keeps the factor 1. Only the ISRF packet transport needs the mean photon
+ * energy of the PE band, and it checks for it.
+ *
+ * @param rad (output) The #radiation model whose flags are set.
+ * @param group_id Open HDF5 "Data/Radiation" group id.
+ * @param sm The #stellar_model, for the messages.
+ */
+static void radiation_read_optional_dataset_flags(
+    struct radiation *rad, hid_t group_id, const struct stellar_model *sm) {
+
+  rad->has_effective_temperature =
+      (char)(H5Lexists(group_id, "Teff", H5P_DEFAULT) > 0);
+
+  if (rad->with_ISRF && rad->with_LW_population_dissociation) {
+    rad->has_luminosity_LW_dissociating =
+        (char)(H5Lexists(group_id, "L_LW_dissociating", H5P_DEFAULT) > 0 &&
+               H5Lexists(group_id, "Integrated_L_LW_dissociating",
+                         H5P_DEFAULT) > 0);
+    if (rad->has_luminosity_LW_dissociating)
+      radiation_check_LW_dissociating_reference(group_id, sm);
+    else if (engine_rank == 0)
+      warning(
+          "'%s' has no L_LW_dissociating and Integrated_L_LW_dissociating: "
+          "GEARFeedback:ISRF_LW_population_dissociation is on, but the stars "
+          "of this table dissociate H2 at the constant rate per unit LW "
+          "energy.",
+          sm->yields_table);
+  }
+
+  rad->has_mean_photon_energy_PE =
+      (char)(H5Lexists(group_id, "MeanPhotonEnergyPE", H5P_DEFAULT) > 0 &&
+             H5Lexists(group_id, "Integrated_MeanPhotonEnergyPE", H5P_DEFAULT) >
+                 0);
+}
+
+/**
+ * @brief Build the tables of every dataset whose condition holds.
+ *
+ * The datasets the ISRF and the mean photon energy of the LW band need were
+ * checked to exist before.
+ *
+ * @param rad The #radiation model whose tables are filled.
+ * @param group_id Open HDF5 "Data/Radiation" group id.
+ * @param grid The #radiation_grid_metadata of the table.
+ * @param sm The #stellar_model.
+ * @param us The unit system.
+ */
+static void radiation_build_all_tables(
+    struct radiation *rad, hid_t group_id,
+    const struct radiation_grid_metadata *grid, const struct stellar_model *sm,
+    const struct unit_system *us) {
+
+  const int n_datasets =
+      sizeof(radiation_table_datasets) / sizeof(radiation_table_datasets[0]);
+  for (int i = 0; i < n_datasets; i++) {
+    const struct radiation_table_dataset *dataset =
+        &radiation_table_datasets[i];
+
+    switch (dataset->condition) {
+      case radiation_table_always:
+        break;
+      case radiation_table_if_effective_temperature:
+        if (!rad->has_effective_temperature) continue;
+        break;
+      case radiation_table_if_ISRF:
+        if (!rad->with_ISRF) continue;
+        break;
+      case radiation_table_if_mean_photon_energy_PE:
+        if (!rad->has_mean_photon_energy_PE) continue;
+        break;
+      case radiation_table_if_LW_dissociating:
+        if (!rad->has_luminosity_LW_dissociating) continue;
+        break;
+    }
+
+    if (dataset->provenance_lower_edge_ev > 0.)
+      radiation_check_band_edge_provenance(group_id, dataset->name,
+                                           dataset->provenance_lower_edge_ev);
+
+    radiation_build_tables(group_id, dataset, grid, sm, us, rad);
+  }
+}
+
+/**
+ * @brief Stop the run if the table that was rebuilt on restart differs from
+ * the one of the dumped run.
+ *
+ * @param rad The #radiation model, rebuilt from the table.
+ * @param yields_table The yields table filename, for the message.
+ * @param has_luminosity_LW_dissociating_before Whether the dumped run's table
+ * had L_LW_dissociating.
+ * @param LW_dissociating_factor_max_before The dumped run's dissociation
+ * factor bound.
+ */
+static void radiation_check_table_unchanged_since_restart(
+    const struct radiation *rad, const char *yields_table,
+    const char has_luminosity_LW_dissociating_before,
+    const float LW_dissociating_factor_max_before) {
+
+  if (rad->has_luminosity_LW_dissociating ==
+          has_luminosity_LW_dissociating_before &&
+      rad->LW_dissociating_factor_max == LW_dissociating_factor_max_before)
+    return;
+
+  error(
+      "'%s' changed since the restart files were written: "
+      "L_LW_dissociating present %d -> %d, dissociation factor bound %.9g "
+      "-> %.9g. Restart with the same table, or rerun from the ICs.",
+      yields_table, (int)has_luminosity_LW_dissociating_before,
+      (int)rad->has_luminosity_LW_dissociating,
+      (double)LW_dissociating_factor_max_before,
+      (double)rad->LW_dissociating_factor_max);
+}
+
+/**
+ * @brief Read the radiation table yields.
  *
  * The tables are in internal units, except for a 2D table:
  * raw.main_sequence_lifetime_2d stays in Myr and
@@ -1474,27 +1750,15 @@ void radiation_read_data(struct radiation *rad, struct swift_params *params,
     }
   }
 
-  /* radiation_zero_pointers() clears these, which are needed below: save and
-     restore them. */
-  const int interpolation_size_before = rad->interpolation_size;
-  const int n_HII_pixels_before = rad->n_HII_pixels;
-  /* with_ISRF is saved for the same reason. */
-  const char with_ISRF_before = rad->with_ISRF;
-  const char with_LW_population_dissociation_before =
-      rad->with_LW_population_dissociation;
   /* On restart, the values of the dumped run, which #feedback_props keeps. */
-  const char has_l_lw_dissociating_before = rad->has_l_lw_dissociating;
-  const float lw_dissociating_factor_max_before =
-      rad->lw_dissociating_factor_max;
+  const char has_luminosity_LW_dissociating_before =
+      rad->has_luminosity_LW_dissociating;
+  const float LW_dissociating_factor_max_before =
+      rad->LW_dissociating_factor_max;
 
   /* Zero every table so that radiation_clean() is safe whichever of the 1D
      and 2D variants is built. */
-  radiation_zero_pointers(rad);
-
-  rad->interpolation_size = interpolation_size_before;
-  rad->n_HII_pixels = n_HII_pixels_before;
-  rad->with_ISRF = with_ISRF_before;
-  rad->with_LW_population_dissociation = with_LW_population_dissociation_before;
+  radiation_reset_loaded_table(rad);
 
   hid_t file_id, group_id;
   radiation_open_data_group(sm->yields_table, &file_id, &group_id);
@@ -1505,101 +1769,12 @@ void radiation_read_data(struct radiation *rad, struct swift_params *params,
 
   radiation_read_table_identity(rad, group_id, &grid);
 
-  /* The ISRF needs L_PE, L_LW and their integrated datasets. */
-  if (rad->with_ISRF) {
-    const int has_l_pe = H5Lexists(group_id, "L_PE", H5P_DEFAULT) > 0;
-    const int has_l_lw = H5Lexists(group_id, "L_LW", H5P_DEFAULT) > 0;
-    const int has_integrated_l_pe =
-        H5Lexists(group_id, "Integrated_L_PE", H5P_DEFAULT) > 0;
-    const int has_integrated_l_lw =
-        H5Lexists(group_id, "Integrated_L_LW", H5P_DEFAULT) > 0;
-    if (!(has_l_pe && has_l_lw && has_integrated_l_pe && has_integrated_l_lw)) {
-      error(
-          "'%s': GEARFeedback:with_interstellar_radiation_field is on but this "
-          "Data/Radiation group is missing%s%s%s%s. Regenerate the table "
-          "with pychem's pychem_generate_hdf5_parameters on its own "
-          "chimieparam file.",
-          sm->yields_table, has_l_pe ? "" : " 'L_PE'",
-          has_l_lw ? "" : " 'L_LW'",
-          has_integrated_l_pe ? "" : " 'Integrated_L_PE'",
-          has_integrated_l_lw ? "" : " 'Integrated_L_LW'");
-    }
-  }
-
-  /* The band-edge datasets are required, like the datasets above. */
-  if (rad->with_ISRF) {
-    const int has_l_edge_pe =
-        H5Lexists(group_id, "SpectralPhotonRateAtPEEdge", H5P_DEFAULT) > 0;
-    const int has_l_edge_lw =
-        H5Lexists(group_id, "SpectralPhotonRateAtLWEdge", H5P_DEFAULT) > 0;
-    const int has_integrated_l_edge_pe =
-        H5Lexists(group_id, "Integrated_SpectralPhotonRateAtPEEdge",
-                  H5P_DEFAULT) > 0;
-    const int has_integrated_l_edge_lw =
-        H5Lexists(group_id, "Integrated_SpectralPhotonRateAtLWEdge",
-                  H5P_DEFAULT) > 0;
-    if (!(has_l_edge_pe && has_l_edge_lw && has_integrated_l_edge_pe &&
-          has_integrated_l_edge_lw)) {
-      error(
-          "'%s': GEARFeedback:with_interstellar_radiation_field is on but "
-          "this Data/Radiation group is missing%s%s%s%s. Regenerate the "
-          "table with pychem's pychem_generate_hdf5_parameters on its own "
-          "chimieparam file.",
-          sm->yields_table,
-          has_l_edge_pe ? "" : " 'SpectralPhotonRateAtPEEdge'",
-          has_l_edge_lw ? "" : " 'SpectralPhotonRateAtLWEdge'",
-          has_integrated_l_edge_pe ? ""
-                                   : " 'Integrated_SpectralPhotonRateAtPEEdge'",
-          has_integrated_l_edge_lw
-              ? ""
-              : " 'Integrated_SpectralPhotonRateAtLWEdge'");
-    }
-  }
-
-  /* Required for every table. */
-  {
-    const int has_mean_photon_energy_lw =
-        H5Lexists(group_id, "MeanPhotonEnergyLW", H5P_DEFAULT) > 0;
-    const int has_integrated_mean_photon_energy_lw =
-        H5Lexists(group_id, "Integrated_MeanPhotonEnergyLW", H5P_DEFAULT) > 0;
-    if (!(has_mean_photon_energy_lw && has_integrated_mean_photon_energy_lw)) {
-      error(
-          "'%s': Data/Radiation group is missing%s%s. Regenerate the table "
-          "with pychem's pychem_generate_hdf5_parameters on its own "
-          "chimieparam file.",
-          sm->yields_table,
-          has_mean_photon_energy_lw ? "" : " 'MeanPhotonEnergyLW'",
-          has_integrated_mean_photon_energy_lw
-              ? ""
-              : " 'Integrated_MeanPhotonEnergyLW'");
-    }
-  }
+  radiation_check_required_datasets(group_id, rad, sm->yields_table);
 
   /* A no-op on a table without precomputed IMF-integrated datasets. */
   radiation_check_imf_consistency(group_id, sm);
 
-  /* Table-coverage check: a star outside the table's mass grid would
-     silently get the nearest edge's value. The tolerance of half a grid cell
-     absorbs float rounding of the two independently computed bounds. */
-  const float log_mass_min_imf = log10f(sm->imf.mass_min);
-  const float log_mass_max_imf = log10f(sm->imf.mass_max);
-  const double log_mass_max_table =
-      (double)grid.log_mass_min + (grid.n_mass - 1) * (double)grid.mass_step;
-  const double tol = 0.5 * (double)grid.mass_step;
-  if ((double)log_mass_min_imf < (double)grid.log_mass_min - tol ||
-      (double)log_mass_max_imf > log_mass_max_table + tol) {
-    error(
-        "'%s': Data/Radiation's native mass grid [%.4g, %.4g] Msun does not "
-        "cover the IMF's mass range [%.4g, %.4g] Msun. A star outside the "
-        "table's own range would silently receive the nearest edge's "
-        "photon budget (boundary_condition_const) instead of its own "
-        "value. Regenerate the table over (at least) the IMF's mass range "
-        "with pychem, or adjust the IMF's own mass_min/mass_max to fit "
-        "inside the table.",
-        sm->yields_table, (double)exp10(grid.log_mass_min),
-        (double)exp10(log_mass_max_table), (double)sm->imf.mass_min,
-        (double)sm->imf.mass_max);
-  }
+  radiation_check_mass_grid_covers_imf(&grid, sm);
 
   if (rad->is_2d && engine_rank == 0) {
     message(
@@ -1609,78 +1784,17 @@ void radiation_read_data(struct radiation *rad, struct swift_params *params,
         sm->yields_table);
   }
 
-  /* Optional: without Teff every star reports 0. */
-  rad->has_teff = (char)(H5Lexists(group_id, "Teff", H5P_DEFAULT) > 0);
+  radiation_read_optional_dataset_flags(rad, group_id, sm);
 
-  /* Optional: without it every star keeps the factor 1. */
-  if (rad->with_ISRF && rad->with_LW_population_dissociation) {
-    rad->has_l_lw_dissociating =
-        (char)(H5Lexists(group_id, "L_LW_dissociating", H5P_DEFAULT) > 0 &&
-               H5Lexists(group_id, "Integrated_L_LW_dissociating",
-                         H5P_DEFAULT) > 0);
-    if (rad->has_l_lw_dissociating)
-      radiation_check_lw_dissociating_reference(group_id, sm);
-    else if (engine_rank == 0)
-      warning(
-          "'%s' has no L_LW_dissociating and Integrated_L_LW_dissociating: "
-          "GEARFeedback:ISRF_LW_population_dissociation is on, but the stars "
-          "of this table dissociate H2 at the constant rate per unit LW "
-          "energy.",
-          sm->yields_table);
-  }
+  radiation_build_all_tables(rad, group_id, &grid, sm, us);
 
-  /* Optional: only the ISRF packet transport needs it, and checks for it. */
-  rad->has_mean_photon_energy_pe =
-      (char)(H5Lexists(group_id, "MeanPhotonEnergyPE", H5P_DEFAULT) > 0 &&
-             H5Lexists(group_id, "Integrated_MeanPhotonEnergyPE", H5P_DEFAULT) >
-                 0);
+  if (rad->has_luminosity_LW_dissociating)
+    radiation_set_LW_dissociating_factor_max(rad, sm);
 
-  /* The ISRF and the mean photon energy LW datasets were validated above to
-     exist. */
-  const int n_datasets =
-      sizeof(radiation_table_datasets) / sizeof(radiation_table_datasets[0]);
-  for (int i = 0; i < n_datasets; i++) {
-    const struct radiation_table_dataset *dataset =
-        &radiation_table_datasets[i];
-
-    switch (dataset->condition) {
-      case radiation_table_always:
-        break;
-      case radiation_table_if_teff:
-        if (!rad->has_teff) continue;
-        break;
-      case radiation_table_if_ISRF:
-        if (!rad->with_ISRF) continue;
-        break;
-      case radiation_table_if_mean_photon_energy_pe:
-        if (!rad->has_mean_photon_energy_pe) continue;
-        break;
-      case radiation_table_if_lw_dissociating:
-        if (!rad->has_l_lw_dissociating) continue;
-        break;
-    }
-
-    if (dataset->provenance_lower_edge_ev > 0.)
-      radiation_check_band_edge_provenance(group_id, dataset->name,
-                                           dataset->provenance_lower_edge_ev);
-
-    radiation_build_tables(group_id, dataset, &grid, sm, us, rad);
-  }
-
-  if (rad->has_l_lw_dissociating)
-    radiation_set_lw_dissociating_factor_max(rad, sm);
-
-  if (restart &&
-      (rad->has_l_lw_dissociating != has_l_lw_dissociating_before ||
-       rad->lw_dissociating_factor_max != lw_dissociating_factor_max_before))
-    error(
-        "'%s' changed since the restart files were written: "
-        "L_LW_dissociating present %d -> %d, dissociation factor bound %.9g "
-        "-> %.9g. Restart with the same table, or rerun from the ICs.",
-        sm->yields_table, (int)has_l_lw_dissociating_before,
-        (int)rad->has_l_lw_dissociating,
-        (double)lw_dissociating_factor_max_before,
-        (double)rad->lw_dissociating_factor_max);
+  if (restart)
+    radiation_check_table_unchanged_since_restart(
+        rad, sm->yields_table, has_luminosity_LW_dissociating_before,
+        LW_dissociating_factor_max_before);
 
   /* These datasets exist only for 2D tables. */
   if (grid.is_2d) {

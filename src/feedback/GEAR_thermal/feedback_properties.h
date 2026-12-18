@@ -184,9 +184,9 @@ struct feedback_props {
 
   /*! Band-edge weights lambda_E(PE), lambda_E(LW), lambda_N(LW). Never 0 or
    * 1. */
-  double band_edge_weight_pe;
-  double band_edge_weight_lw;
-  double band_edge_photon_weight_lw;
+  double band_edge_weight_PE;
+  double band_edge_weight_LW;
+  double band_edge_photon_weight_LW;
 
   /*! Active #isrf_dust_extinction_path_mechanism. */
   char ISRF_dust_extinction_path_mechanism;
@@ -733,7 +733,7 @@ __attribute__((always_inline)) INLINE static void feedback_props_init(
 
   /* Announce the H2 photodissociation coefficient, once per run (not for the
      first-stars model). */
-  radiation_set_lw_photon_energy_cgs(&fp->stellar_model.rad,
+  radiation_set_LW_photon_energy_cgs(&fp->stellar_model.rad,
                                      &fp->stellar_model);
 
   /* Announce the band-edge weights. */
@@ -919,18 +919,18 @@ __attribute__((always_inline)) INLINE static void feedback_props_init_isrf(
     /* The tables are already read. A model without the datasets keeps the
        factor 1 for its stars. */
     const struct radiation *rad_main = &fp->stellar_model.rad;
-    if (rad_main->has_l_lw_dissociating) {
+    if (rad_main->has_luminosity_LW_dissociating) {
       packet_constants->LW_population_track = 1;
       packet_constants->LW_dissociating_factor_max =
-          rad_main->lw_dissociating_factor_max;
+          rad_main->LW_dissociating_factor_max;
     }
     if (fp->metallicity_max_first_stars != -1) {
       const struct radiation *rad_first = &fp->stellar_model_first_stars.rad;
-      if (rad_first->has_l_lw_dissociating) {
+      if (rad_first->has_luminosity_LW_dissociating) {
         packet_constants->LW_population_track = 1;
         packet_constants->LW_dissociating_factor_max =
             max(packet_constants->LW_dissociating_factor_max,
-                rad_first->lw_dissociating_factor_max);
+                rad_first->LW_dissociating_factor_max);
       }
     }
     if (!(packet_constants->LW_dissociating_factor_max >= 1.f))
@@ -1118,9 +1118,9 @@ __attribute__((always_inline)) INLINE static void feedback_props_init_isrf(
         error("GEARFeedback:ISRF_packet_cone_power must be >= 1 (got %g).",
               fp->ISRF_packet_constants.cone_power);
       /* Stars emit energy and photon number from one spectrum per band. */
-      if (!fp->stellar_model.rad.has_mean_photon_energy_pe ||
+      if (!fp->stellar_model.rad.has_mean_photon_energy_PE ||
           (fp->metallicity_max_first_stars != -1 &&
-           !fp->stellar_model_first_stars.rad.has_mean_photon_energy_pe))
+           !fp->stellar_model_first_stars.rad.has_mean_photon_energy_PE))
         error(
             "GEARFeedback:ISRF_propagation: 1 needs the datasets "
             "MeanPhotonEnergyPE and Integrated_MeanPhotonEnergyPE in the "
