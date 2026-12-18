@@ -89,6 +89,25 @@ static float feedback_compute_spart_HII_timestep(
 }
 
 /**
+ * @brief The stellar model of a star: the first-stars tables when its iron
+ * mass fraction is below the first-stars threshold, the regular tables
+ * otherwise. With a single set of tables the threshold is negative.
+ *
+ * @param sp The #spart.
+ * @param feedback_props The #feedback_props.
+ * @return The #stellar_model of the star.
+ */
+static const struct stellar_model *feedback_get_stellar_model(
+    const struct spart *sp, const struct feedback_props *feedback_props) {
+  const float iron_fraction =
+      chemistry_get_star_total_iron_mass_fraction_for_feedback(sp);
+
+  return iron_fraction < feedback_props->metallicity_max_first_stars
+             ? &feedback_props->stellar_model_first_stars
+             : &feedback_props->stellar_model;
+}
+
+/**
  * @brief Physics limits of the time-step of a star: its SNII window, its
  * winds, its time to the first SNII and its HII rebuild cap.
  *
@@ -125,14 +144,10 @@ void feedback_get_spart_timestep_limits(
     return;
   }
 
-  /* The table choice follows feedback_will_do_feedback(), the lifetime
-     metallicity follows the SN trigger of the stellar evolution. */
-  const float iron_fraction =
-      chemistry_get_star_total_iron_mass_fraction_for_feedback(sp);
+  /* The lifetime metallicity follows the SN trigger of the stellar
+     evolution. */
   const struct stellar_model *sm =
-      iron_fraction < feedback_props->metallicity_max_first_stars
-          ? &feedback_props->stellar_model_first_stars
-          : &feedback_props->stellar_model;
+      feedback_get_stellar_model(sp, feedback_props);
   const float metallicity =
       chemistry_get_star_total_metal_mass_fraction_for_feedback(sp);
 
@@ -235,16 +250,8 @@ void feedback_will_do_feedback(
   if (sp->birth_scale_factor < 0.0 || sp->birth_time < 0.0 || sp->time_bin == 0)
     return;
 
-  /* Pick the correct table. (if only one table, threshold is < 0) */
-  const float metal =
-      chemistry_get_star_total_iron_mass_fraction_for_feedback(sp);
-  const float threshold = feedback_props->metallicity_max_first_stars;
-
-  /* If metal < threshold, then  sp is a first star particle. */
-  const int is_first_star = metal < threshold;
   const struct stellar_model *model =
-      is_first_star ? &feedback_props->stellar_model_first_stars
-                    : &feedback_props->stellar_model;
+      feedback_get_stellar_model(sp, feedback_props);
 
   /* Compute the times */
   double star_age_beg_step = 0;
