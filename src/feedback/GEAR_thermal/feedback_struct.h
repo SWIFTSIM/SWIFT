@@ -443,6 +443,19 @@ struct feedback_isrf_packet_slot_band_data {
   };
 };
 
+/*! One of the two time stamps of a far arrival cell: either a time or, when
+    the cell holds a shape, bits of the packed shape of its light. The rule
+    for a shaped cell is in #far_first_below.
+ */
+union feedback_isrf_packet_far_stamp {
+
+  /*! Distance below the end of the cell, rounded so that the time is later. */
+  float time_below_end;
+
+  /*! The bits of the packed shape. */
+  uint32_t shape_bits;
+};
+
 /**
  * @brief One reception slot of a gas particle: the light that arrived from one
  * cell of the fixed frame, with one direction and origin for all bands.
@@ -524,19 +537,22 @@ struct feedback_isrf_packet_slot_data {
           time of its light, when the cell holds the light of one share, which
           arrives evenly between this time and the one of #far_last_below. A
           negative value marks a cell that holds the light of several shares,
-          or of a particle with a known step. Rounded so that the time is
-          later. For a particle with a known step, this and #far_last_below
-          hold the shape of the light over the sub-steps of the cell as bits
-          (sign bit set, top four exponent bits zero; see radiation_packet.c).
-       */
-      float far_first_below[RADIATION_PACKET_FAR_CELLS];
+          or a shape. Rounded so that the time is later. A cell holds a shape,
+          the light over its sub-steps as bits in this and #far_last_below
+          (sign bit set, top four exponent bits zero), only when the step of
+          the particle is known, the light does not arrive past the end of
+          the cell or is negligible, and the cell is empty or already shaped
+          (see radiation_packet.c). */
+      union feedback_isrf_packet_far_stamp
+          far_first_below[RADIATION_PACKET_FAR_CELLS];
 
       /*! Distance from the end of each far cell down to the latest arrival
           time of its light, rounded so that the time is later. Negative for
           light that arrives beyond the end of the last cell, which then leaves
           as one pulse. Bits of the shape for a shaped cell. Valid for a cell
           that holds energy. */
-      float far_last_below[RADIATION_PACKET_FAR_CELLS];
+      union feedback_isrf_packet_far_stamp
+          far_last_below[RADIATION_PACKET_FAR_CELLS];
     };
   };
 };
