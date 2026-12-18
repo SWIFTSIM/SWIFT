@@ -287,21 +287,21 @@ struct radiation {
           Mmin-to-m difference both are read with) is lambda_E(PE) - 1.
           Read from pychem's "SpectralPhotonRateAtPEEdge" dataset (required
           whenever #with_ISRF is on). */
-      struct interpolation_1d l_edge_pe;
+      struct interpolation_1d edge_photon_rate_PE;
 
-      /*! #l_edge_pe, mass x metallicity variant. */
-      struct interpolation_2d l_edge_pe_2d;
+      /*! #edge_photon_rate_PE, mass x metallicity variant. */
+      struct interpolation_2d edge_photon_rate_PE_2d;
     };
 
     union {
       /*! LW band lower-edge (11.2 eV) spectral photon rate dQ/dE, PRE-
           MULTIPLIED by #RADIATION_LW_BAND_LOWER_EDGE_CGS^2 and unit-
-          converted like #l_lw. See #l_edge_pe; read from pychem's
+          converted like #l_lw. See #edge_photon_rate_PE; read from pychem's
           "SpectralPhotonRateAtLWEdge" dataset. */
-      struct interpolation_1d l_edge_lw;
+      struct interpolation_1d edge_photon_rate_LW;
 
-      /*! #l_edge_lw, mass x metallicity variant. */
-      struct interpolation_2d l_edge_lw_2d;
+      /*! #edge_photon_rate_LW, mass x metallicity variant. */
+      struct interpolation_2d edge_photon_rate_LW_2d;
     };
 
     union {
@@ -414,23 +414,23 @@ struct radiation {
     union {
       /*! IMF-integrated PE band lower-edge spectral photon rate, from
           pychem's "Integrated_SpectralPhotonRateAtPEEdge" dataset,
-          pre-multiplied/unit-converted like #raw.l_edge_pe. Linear
+          pre-multiplied/unit-converted like #raw.edge_photon_rate_PE. Linear
           (un-logged), like #l_pe above: zero at Mmin by construction, so a
           consumer reads any window as a difference, exactly like #l_pe. */
-      struct interpolation_1d l_edge_pe;
+      struct interpolation_1d edge_photon_rate_PE;
 
-      /*! #l_edge_pe, mass x metallicity variant. */
-      struct interpolation_2d l_edge_pe_2d;
+      /*! #edge_photon_rate_PE, mass x metallicity variant. */
+      struct interpolation_2d edge_photon_rate_PE_2d;
     };
 
     union {
       /*! IMF-integrated LW band lower-edge spectral photon rate, from
           pychem's "Integrated_SpectralPhotonRateAtLWEdge" dataset. See
-          #l_edge_pe. */
-      struct interpolation_1d l_edge_lw;
+          #edge_photon_rate_PE. */
+      struct interpolation_1d edge_photon_rate_LW;
 
-      /*! #l_edge_lw, mass x metallicity variant. */
-      struct interpolation_2d l_edge_lw_2d;
+      /*! #edge_photon_rate_LW, mass x metallicity variant. */
+      struct interpolation_2d edge_photon_rate_LW_2d;
     };
 
     union {

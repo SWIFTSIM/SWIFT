@@ -1069,12 +1069,12 @@ static const struct radiation_table_dataset radiation_table_datasets[] = {
                             radiation_table_if_lw_dissociating),
     RADIATION_TABLE_DATASET(
         "SpectralPhotonRateAtPEEdge", radiation_conversion_power_pe_edge, 1.,
-        "1/s/erg", l_edge_pe, edge_policy_l_pe, RADIATION_PE_BAND_LOWER_EDGE_EV,
-        radiation_table_if_ISRF),
+        "1/s/erg", edge_photon_rate_PE, edge_policy_l_pe,
+        RADIATION_PE_BAND_LOWER_EDGE_EV, radiation_table_if_ISRF),
     RADIATION_TABLE_DATASET(
         "SpectralPhotonRateAtLWEdge", radiation_conversion_power_lw_edge, 1.,
-        "1/s/erg", l_edge_lw, edge_policy_l_lw, RADIATION_LW_BAND_LOWER_EDGE_EV,
-        radiation_table_if_ISRF),
+        "1/s/erg", edge_photon_rate_LW, edge_policy_l_lw,
+        RADIATION_LW_BAND_LOWER_EDGE_EV, radiation_table_if_ISRF),
     RADIATION_TABLE_DATASET_RAW_ONLY(
         "MeanPhotonEnergyLW", radiation_conversion_none, "erg",
         raw.mean_photon_energy_lw, RADIATION_NO_OFFSET, radiation_table_always),
@@ -1528,29 +1528,31 @@ void radiation_read_data(struct radiation *rad, struct swift_params *params,
 
   /* The band-edge datasets are required, like the datasets above. */
   if (rad->with_ISRF) {
-    const int has_l_edge_pe =
+    const int has_edge_photon_rate_PE =
         H5Lexists(group_id, "SpectralPhotonRateAtPEEdge", H5P_DEFAULT) > 0;
-    const int has_l_edge_lw =
+    const int has_edge_photon_rate_LW =
         H5Lexists(group_id, "SpectralPhotonRateAtLWEdge", H5P_DEFAULT) > 0;
-    const int has_integrated_l_edge_pe =
+    const int has_integrated_edge_photon_rate_PE =
         H5Lexists(group_id, "Integrated_SpectralPhotonRateAtPEEdge",
                   H5P_DEFAULT) > 0;
-    const int has_integrated_l_edge_lw =
+    const int has_integrated_edge_photon_rate_LW =
         H5Lexists(group_id, "Integrated_SpectralPhotonRateAtLWEdge",
                   H5P_DEFAULT) > 0;
-    if (!(has_l_edge_pe && has_l_edge_lw && has_integrated_l_edge_pe &&
-          has_integrated_l_edge_lw)) {
+    if (!(has_edge_photon_rate_PE && has_edge_photon_rate_LW &&
+          has_integrated_edge_photon_rate_PE &&
+          has_integrated_edge_photon_rate_LW)) {
       error(
           "'%s': GEARFeedback:with_interstellar_radiation_field is on but "
           "this Data/Radiation group is missing%s%s%s%s. Regenerate the "
           "table with pychem's pychem_generate_hdf5_parameters on its own "
           "chimieparam file.",
           sm->yields_table,
-          has_l_edge_pe ? "" : " 'SpectralPhotonRateAtPEEdge'",
-          has_l_edge_lw ? "" : " 'SpectralPhotonRateAtLWEdge'",
-          has_integrated_l_edge_pe ? ""
-                                   : " 'Integrated_SpectralPhotonRateAtPEEdge'",
-          has_integrated_l_edge_lw
+          has_edge_photon_rate_PE ? "" : " 'SpectralPhotonRateAtPEEdge'",
+          has_edge_photon_rate_LW ? "" : " 'SpectralPhotonRateAtLWEdge'",
+          has_integrated_edge_photon_rate_PE
+              ? ""
+              : " 'Integrated_SpectralPhotonRateAtPEEdge'",
+          has_integrated_edge_photon_rate_LW
               ? ""
               : " 'Integrated_SpectralPhotonRateAtLWEdge'");
     }

@@ -828,10 +828,10 @@ void radiation_restore(struct radiation *rad, FILE *stream,
 void radiation_clean(struct radiation *rad);
 void radiation_zero_pointers(struct radiation *rad);
 
-float radiation_get_luminosities_from_integral(const struct radiation *rad,
-                                               float log_m1, float log_m2);
-float radiation_get_luminosities_from_raw(const struct radiation *rad,
-                                          float log_m);
+float radiation_get_bolometric_luminosity_from_integral(
+    const struct radiation *rad, float log_m1, float log_m2);
+float radiation_get_bolometric_luminosity_from_raw(const struct radiation *rad,
+                                                   float log_m);
 double radiation_get_ionization_rate_from_integral(const struct radiation *rad,
                                                    float log_m1, float log_m2);
 double radiation_get_ionization_rate_from_raw(const struct radiation *rad,
@@ -842,17 +842,16 @@ double radiation_get_mean_excess_photon_energy_HI_from_raw(
     const struct radiation *rad, float log_m);
 
 float radiation_get_log_metallicity(float Z);
-float radiation_get_luminosities_from_raw_2d(const struct radiation *rad,
-                                             float log_z, float log_m);
+float radiation_get_bolometric_luminosity_from_raw_2d(
+    const struct radiation *rad, float log_z, float log_m);
 double radiation_get_ionization_rate_from_raw_2d(const struct radiation *rad,
                                                  float log_z, float log_m,
                                                  float star_age_myr);
 double radiation_get_mean_excess_photon_energy_HI_from_raw_2d(
     const struct radiation *rad, float log_z, float log_m, float star_age_myr);
 
-float radiation_get_luminosities_from_integral_2d(const struct radiation *rad,
-                                                  float log_z, float log_m1,
-                                                  float log_m2);
+float radiation_get_bolometric_luminosity_from_integral_2d(
+    const struct radiation *rad, float log_z, float log_m1, float log_m2);
 double radiation_get_ionization_rate_from_integral_2d(
     const struct radiation *rad, float log_z, float log_m1, float log_m2);
 double radiation_get_mean_excess_photon_energy_HI_from_integral_2d(
@@ -902,12 +901,12 @@ float radiation_get_population_luminosity_pe(const struct radiation *rad,
 float radiation_get_population_luminosity_lw(const struct radiation *rad,
                                              float log_z, float log_m1,
                                              float log_m2);
-float radiation_get_population_luminosity_edge_pe(const struct radiation *rad,
-                                                  float log_z, float log_m1,
-                                                  float log_m2);
-float radiation_get_population_luminosity_edge_lw(const struct radiation *rad,
-                                                  float log_z, float log_m1,
-                                                  float log_m2);
+float radiation_get_population_edge_photon_rate_PE(const struct radiation *rad,
+                                                   float log_z, float log_m1,
+                                                   float log_m2);
+float radiation_get_population_edge_photon_rate_LW(const struct radiation *rad,
+                                                   float log_z, float log_m1,
+                                                   float log_m2);
 double radiation_get_mean_photon_energy_lw_from_integral(
     const struct radiation *rad, float log_m);
 double radiation_get_mean_photon_energy_lw_from_integral_2d(
@@ -933,13 +932,13 @@ float radiation_get_single_star_LW_dissociating_factor(
 float radiation_get_population_LW_dissociating_factor(
     const struct radiation *rad, float log_z, float log_m1, float log_m2);
 
-float radiation_get_luminosity_edge_pe_from_integral(
+float radiation_get_edge_photon_rate_PE_from_integral(
     const struct radiation *rad, float log_m1, float log_m2);
-float radiation_get_luminosity_edge_pe_from_integral_2d(
+float radiation_get_edge_photon_rate_PE_from_integral_2d(
     const struct radiation *rad, float log_z, float log_m1, float log_m2);
-float radiation_get_luminosity_edge_lw_from_integral(
+float radiation_get_edge_photon_rate_LW_from_integral(
     const struct radiation *rad, float log_m1, float log_m2);
-float radiation_get_luminosity_edge_lw_from_integral_2d(
+float radiation_get_edge_photon_rate_LW_from_integral_2d(
     const struct radiation *rad, float log_z, float log_m1, float log_m2);
 
 void radiation_read_data(struct radiation *rad, struct swift_params *params,

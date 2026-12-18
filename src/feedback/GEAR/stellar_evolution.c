@@ -1567,9 +1567,9 @@ static void stellar_evolution_compute_radiation_spart(
       const float log_z = radiation_get_log_metallicity(metallicity);
 
       /* Luminosity is never MS-lifetime capped, matching the individual-
-         star asymmetry (radiation_get_luminosities_from_raw_2d()'s own
+         star asymmetry (radiation_get_bolometric_luminosity_from_raw_2d()'s own
          doxygen). */
-      L_bol = radiation_get_luminosities_from_integral_2d(
+      L_bol = radiation_get_bolometric_luminosity_from_integral_2d(
           &sm->rad, log_z, log10f(m_min), log10f(m_sup));
 
       dot_N_ion = radiation_get_ionization_rate_from_integral_2d(
@@ -1579,8 +1579,8 @@ static void stellar_evolution_compute_radiation_spart(
               &sm->rad, log_z, log10f(m_min), log10f(m_sup_capped));
     } else {
       /* Now get the IMF averaged quantities per unit mass _in M_sun_ */
-      L_bol = radiation_get_luminosities_from_integral(&sm->rad, log10f(m_min),
-                                                       log10f(m_sup));
+      L_bol = radiation_get_bolometric_luminosity_from_integral(
+          &sm->rad, log10f(m_min), log10f(m_sup));
       dot_N_ion = radiation_get_ionization_rate_from_integral(
           &sm->rad, log10f(m_min), log10f(m_sup));
       mean_excess_photon_energy_HI =

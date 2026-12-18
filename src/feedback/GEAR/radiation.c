@@ -70,12 +70,12 @@ void radiation_set_band_edge_coefficients(struct feedback_props *fb_props,
                        RADIATION_LW_PHOTON_ENERGY_REFERENCE_METALLICITY)
                  : 0.f;
 
-  const double l_edge_pe =
-      radiation_get_population_luminosity_edge_pe(rad, log_z, log_m1, log_m2);
+  const double edge_photon_rate_PE =
+      radiation_get_population_edge_photon_rate_PE(rad, log_z, log_m1, log_m2);
   const double l_pe =
       radiation_get_population_luminosity_pe(rad, log_z, log_m1, log_m2);
-  const double l_edge_lw =
-      radiation_get_population_luminosity_edge_lw(rad, log_z, log_m1, log_m2);
+  const double edge_photon_rate_LW =
+      radiation_get_population_edge_photon_rate_LW(rad, log_z, log_m1, log_m2);
   const double l_lw =
       radiation_get_population_luminosity_lw(rad, log_z, log_m1, log_m2);
   const double mean_e_lw_cgs =
@@ -86,10 +86,10 @@ void radiation_set_band_edge_coefficients(struct feedback_props *fb_props,
    * still reported below. */
   if (l_pe <= 0. || l_lw <= 0.) return;
 
-  /* E_lo^2 is already folded into l_edge_pe/lw at read time: do not
+  /* E_lo^2 is already folded into edge_photon_rate_PE/lw at read time: do not
    * reapply it. */
-  const double lambda_e_pe_minus_one = l_edge_pe / l_pe;
-  const double lambda_e_lw_minus_one = l_edge_lw / l_lw;
+  const double lambda_e_pe_minus_one = edge_photon_rate_PE / l_pe;
+  const double lambda_e_lw_minus_one = edge_photon_rate_LW / l_lw;
 
   /* Numerator guard: a nonzero L_b with a zero edge term means the spectral
    * library does not reach the band edge. The ratio is then grey, which is
@@ -387,8 +387,8 @@ void radiation_restore(struct radiation *rad, FILE *stream,
   X(l_pe)                         \
   X(l_lw)                         \
   X(l_lw_dissociating)            \
-  X(l_edge_pe)                    \
-  X(l_edge_lw)                    \
+  X(edge_photon_rate_PE)          \
+  X(edge_photon_rate_LW)          \
   X(mean_photon_energy_lw)        \
   X(mean_photon_energy_pe)
 

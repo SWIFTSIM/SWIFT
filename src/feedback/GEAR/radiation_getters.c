@@ -153,8 +153,8 @@ __attribute__((always_inline)) INLINE static float radiation_integral_window_2d(
  * @param log_m2 The upper mass in log.
  * @return The bolometric luminosity.
  */
-float radiation_get_luminosities_from_integral(const struct radiation *rad,
-                                               float log_m1, float log_m2) {
+float radiation_get_bolometric_luminosity_from_integral(
+    const struct radiation *rad, float log_m1, float log_m2) {
 
   radiation_check_dimensionality(rad, /*expect_2d=*/0, __func__);
   return radiation_integral_window_1d(&rad->integrated.luminosities, log_m1,
@@ -172,8 +172,8 @@ float radiation_get_luminosities_from_integral(const struct radiation *rad,
  * @param log_m The mass in log.
  * @return The bolometric luminosity, internal units.
  */
-float radiation_get_luminosities_from_raw(const struct radiation *rad,
-                                          float log_m) {
+float radiation_get_bolometric_luminosity_from_raw(const struct radiation *rad,
+                                                   float log_m) {
   radiation_check_dimensionality(rad, /*expect_2d=*/0, __func__);
   return (float)exp10(interpolate_1d(&rad->raw.luminosities, log_m));
 }
@@ -289,8 +289,8 @@ double radiation_get_mean_excess_photon_energy_HI_from_raw(
  * @brief Get the non-IMF-integrated bolometric luminosity at a given mass and
  * metallicity, from a 2D ("M,Z") table.
  *
- * Mirrors #radiation_get_luminosities_from_raw. It is not capped by the
- * main-sequence lifetime: a post-main-sequence star stays luminous, so
+ * Mirrors #radiation_get_bolometric_luminosity_from_raw. It is not capped by
+ * the main-sequence lifetime: a post-main-sequence star stays luminous, so
  * truncating radiation pressure at TAMS would be worse than over-extending
  * the averaged L_bol.
  *
@@ -300,8 +300,8 @@ double radiation_get_mean_excess_photon_energy_HI_from_raw(
  * @param log_m The mass in log.
  * @return The bolometric luminosity, internal units.
  */
-float radiation_get_luminosities_from_raw_2d(const struct radiation *rad,
-                                             float log_z, float log_m) {
+float radiation_get_bolometric_luminosity_from_raw_2d(
+    const struct radiation *rad, float log_z, float log_m) {
   radiation_check_dimensionality(rad, /*expect_2d=*/1, __func__);
   return (float)exp10(interpolate_2d(&rad->raw.luminosities_2d, log_z, log_m));
 }
@@ -396,8 +396,8 @@ double radiation_get_mean_excess_photon_energy_HI_from_raw_2d(
  * @brief Get the IMF-averaged bolometric luminosity per mass, at a given
  * metallicity, from a 2D ("M,Z") table.
  *
- * Mirrors #radiation_get_luminosities_from_integral. Below the table's native
- * mass floor the integrated table is flat at 0, so the subtraction stays
+ * Mirrors #radiation_get_bolometric_luminosity_from_integral. Below the table's
+ * native mass floor the integrated table is flat at 0, so the subtraction stays
  * exact. The top-edge query is nudged by #radiation_nudge_mass_edge_2d.
  *
  * @param rad The #radiation model.
@@ -406,9 +406,8 @@ double radiation_get_mean_excess_photon_energy_HI_from_raw_2d(
  * @param log_m2 The upper mass in log.
  * @return The bolometric luminosity.
  */
-float radiation_get_luminosities_from_integral_2d(const struct radiation *rad,
-                                                  float log_z, float log_m1,
-                                                  float log_m2) {
+float radiation_get_bolometric_luminosity_from_integral_2d(
+    const struct radiation *rad, float log_z, float log_m1, float log_m2) {
   radiation_check_dimensionality(rad, /*expect_2d=*/1, __func__);
   return radiation_integral_window_2d(&rad->integrated.luminosities_2d, log_z,
                                       log_m1, log_m2);
@@ -418,7 +417,7 @@ float radiation_get_luminosities_from_integral_2d(const struct radiation *rad,
  * @brief Get the IMF-averaged ionization rate per mass at a given metallicity,
  * from a 2D ("M,Z") table.
  *
- * See #radiation_get_luminosities_from_integral_2d for the 2D caveats.
+ * See #radiation_get_bolometric_luminosity_from_integral_2d for the 2D caveats.
  *
  *
  * @param rad The #radiation model.
@@ -447,8 +446,9 @@ double radiation_get_ionization_rate_from_integral_2d(
  * 13.6 eV HI threshold, at a given metallicity, from a 2D ("M,Z") table.
  *
  * Mirrors #radiation_get_mean_excess_photon_energy_HI_from_integral, including
- * its degenerate-ratio guard. See #radiation_get_luminosities_from_integral_2d
- * for the shared 2D caveats.
+ * its degenerate-ratio guard. See
+ * #radiation_get_bolometric_luminosity_from_integral_2d for the shared 2D
+ * caveats.
  *
  * @param rad The #radiation model.
  * @param log_z The metallicity in log10 (see #radiation_get_log_metallicity).
@@ -535,9 +535,9 @@ float radiation_get_main_sequence_lifetime_inverse_mass_2d(
 float radiation_get_star_luminosity(const struct radiation *rad, float log_m,
                                     float log_z) {
   if (rad->is_2d) {
-    return radiation_get_luminosities_from_raw_2d(rad, log_z, log_m);
+    return radiation_get_bolometric_luminosity_from_raw_2d(rad, log_z, log_m);
   }
-  return radiation_get_luminosities_from_raw(rad, log_m);
+  return radiation_get_bolometric_luminosity_from_raw(rad, log_m);
 }
 
 /**
@@ -757,7 +757,7 @@ float radiation_get_star_teff(const struct radiation *rad, float log_m,
 
 /**
  * @brief Get the non-IMF-integrated PE band emission rate at a given mass,
- * from a 1D table. See #radiation_get_luminosities_from_raw.
+ * from a 1D table. See #radiation_get_bolometric_luminosity_from_raw.
  *
  * @param rad The #radiation model.
  * @param log_m The mass in log.
@@ -771,7 +771,8 @@ float radiation_get_luminosity_pe_from_raw(const struct radiation *rad,
 
 /**
  * @brief Get the non-IMF-integrated PE band emission rate at a given mass and
- * metallicity, from a 2D table. See #radiation_get_luminosities_from_raw_2d.
+ * metallicity, from a 2D table. See
+ * #radiation_get_bolometric_luminosity_from_raw_2d.
  *
  * @param rad The #radiation model.
  * @param log_z The metallicity in log10 (see #radiation_get_log_metallicity).
@@ -870,7 +871,7 @@ float radiation_get_luminosity_pe_from_integral(const struct radiation *rad,
  * @brief Get the IMF-averaged PE band emission rate per mass at a given
  * metallicity, from a 2D table.
  *
- * See #radiation_get_luminosities_from_integral_2d.
+ * See #radiation_get_bolometric_luminosity_from_integral_2d.
  *
  * @param rad The #radiation model.
  * @param log_z The metallicity in log10 (see #radiation_get_log_metallicity).
@@ -1021,11 +1022,11 @@ float radiation_get_population_LW_dissociating_factor(
  * @return E_lo(PE)^2 * (IMF-averaged dQ/dE at the PE edge), internal power
  * units.
  */
-float radiation_get_luminosity_edge_pe_from_integral(
+float radiation_get_edge_photon_rate_PE_from_integral(
     const struct radiation *rad, float log_m1, float log_m2) {
   radiation_check_dimensionality(rad, /*expect_2d=*/0, __func__);
-  return radiation_integral_window_1d(&rad->integrated.l_edge_pe, log_m1,
-                                      log_m2);
+  return radiation_integral_window_1d(&rad->integrated.edge_photon_rate_PE,
+                                      log_m1, log_m2);
 }
 
 /**
@@ -1041,16 +1042,16 @@ float radiation_get_luminosity_edge_pe_from_integral(
  * @return E_lo(PE)^2 * (IMF-averaged dQ/dE at the PE edge), internal power
  * units.
  */
-float radiation_get_luminosity_edge_pe_from_integral_2d(
+float radiation_get_edge_photon_rate_PE_from_integral_2d(
     const struct radiation *rad, float log_z, float log_m1, float log_m2) {
   radiation_check_dimensionality(rad, /*expect_2d=*/1, __func__);
-  return radiation_integral_window_2d(&rad->integrated.l_edge_pe_2d, log_z,
-                                      log_m1, log_m2);
+  return radiation_integral_window_2d(&rad->integrated.edge_photon_rate_PE_2d,
+                                      log_z, log_m1, log_m2);
 }
 
 /**
  * @brief Get the IMF-averaged LW band lower-edge spectral photon rate, from a
- * 1D table. See #radiation_get_luminosity_edge_pe_from_integral.
+ * 1D table. See #radiation_get_edge_photon_rate_PE_from_integral.
  *
  * @param rad The #radiation model.
  * @param log_m1 The lower mass in log.
@@ -1058,18 +1059,18 @@ float radiation_get_luminosity_edge_pe_from_integral_2d(
  * @return E_lo(LW)^2 * (IMF-averaged dQ/dE at the LW edge), internal power
  * units.
  */
-float radiation_get_luminosity_edge_lw_from_integral(
+float radiation_get_edge_photon_rate_LW_from_integral(
     const struct radiation *rad, float log_m1, float log_m2) {
   radiation_check_dimensionality(rad, /*expect_2d=*/0, __func__);
-  return radiation_integral_window_1d(&rad->integrated.l_edge_lw, log_m1,
-                                      log_m2);
+  return radiation_integral_window_1d(&rad->integrated.edge_photon_rate_LW,
+                                      log_m1, log_m2);
 }
 
 /**
  * @brief Get the IMF-averaged LW band lower-edge spectral photon rate, at a
  * given metallicity, from a 2D table.
  *
- * See #radiation_get_luminosity_edge_pe_from_integral_2d.
+ * See #radiation_get_edge_photon_rate_PE_from_integral_2d.
  *
  * @param rad The #radiation model.
  * @param log_z The metallicity in log10 (see #radiation_get_log_metallicity).
@@ -1078,11 +1079,11 @@ float radiation_get_luminosity_edge_lw_from_integral(
  * @return E_lo(LW)^2 * (IMF-averaged dQ/dE at the LW edge), internal power
  * units.
  */
-float radiation_get_luminosity_edge_lw_from_integral_2d(
+float radiation_get_edge_photon_rate_LW_from_integral_2d(
     const struct radiation *rad, float log_z, float log_m1, float log_m2) {
   radiation_check_dimensionality(rad, /*expect_2d=*/1, __func__);
-  return radiation_integral_window_2d(&rad->integrated.l_edge_lw_2d, log_z,
-                                      log_m1, log_m2);
+  return radiation_integral_window_2d(&rad->integrated.edge_photon_rate_LW_2d,
+                                      log_z, log_m1, log_m2);
 }
 
 /**
@@ -1127,7 +1128,7 @@ float radiation_get_population_luminosity_lw(const struct radiation *rad,
 /**
  * @brief Get the IMF-averaged PE band lower-edge spectral photon rate,
  * dispatching on #rad->is_2d. See
- * #radiation_get_luminosity_edge_pe_from_integral.
+ * #radiation_get_edge_photon_rate_PE_from_integral.
  *
  * @param rad The #radiation model.
  * @param log_z The metallicity in log10, used only by a 2D table.
@@ -1136,19 +1137,19 @@ float radiation_get_population_luminosity_lw(const struct radiation *rad,
  * @return E_lo(PE)^2 * (IMF-averaged dQ/dE at the PE edge), internal power
  * units.
  */
-float radiation_get_population_luminosity_edge_pe(const struct radiation *rad,
-                                                  float log_z, float log_m1,
-                                                  float log_m2) {
+float radiation_get_population_edge_photon_rate_PE(const struct radiation *rad,
+                                                   float log_z, float log_m1,
+                                                   float log_m2) {
   if (rad->is_2d)
-    return radiation_get_luminosity_edge_pe_from_integral_2d(rad, log_z, log_m1,
-                                                             log_m2);
-  return radiation_get_luminosity_edge_pe_from_integral(rad, log_m1, log_m2);
+    return radiation_get_edge_photon_rate_PE_from_integral_2d(rad, log_z,
+                                                              log_m1, log_m2);
+  return radiation_get_edge_photon_rate_PE_from_integral(rad, log_m1, log_m2);
 }
 
 /**
  * @brief Get the IMF-averaged LW band lower-edge spectral photon rate,
  * dispatching on #rad->is_2d. See
- * #radiation_get_luminosity_edge_lw_from_integral.
+ * #radiation_get_edge_photon_rate_LW_from_integral.
  *
  * @param rad The #radiation model.
  * @param log_z The metallicity in log10, used only by a 2D table.
@@ -1157,13 +1158,13 @@ float radiation_get_population_luminosity_edge_pe(const struct radiation *rad,
  * @return E_lo(LW)^2 * (IMF-averaged dQ/dE at the LW edge), internal power
  * units.
  */
-float radiation_get_population_luminosity_edge_lw(const struct radiation *rad,
-                                                  float log_z, float log_m1,
-                                                  float log_m2) {
+float radiation_get_population_edge_photon_rate_LW(const struct radiation *rad,
+                                                   float log_z, float log_m1,
+                                                   float log_m2) {
   if (rad->is_2d)
-    return radiation_get_luminosity_edge_lw_from_integral_2d(rad, log_z, log_m1,
-                                                             log_m2);
-  return radiation_get_luminosity_edge_lw_from_integral(rad, log_m1, log_m2);
+    return radiation_get_edge_photon_rate_LW_from_integral_2d(rad, log_z,
+                                                              log_m1, log_m2);
+  return radiation_get_edge_photon_rate_LW_from_integral(rad, log_m1, log_m2);
 }
 
 /**
