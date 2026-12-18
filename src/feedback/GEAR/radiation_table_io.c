@@ -317,7 +317,7 @@ void radiation_read_grid_metadata(hid_t group_id,
 
     grid->metallicity = (float *)malloc(sizeof(float) * grid->n_metallicity);
     if (grid->metallicity == NULL)
-      error("Failed to allocate the RAD metallicity grid.");
+      error("Failed to allocate the radiation table metallicity grid.");
 
     io_read_array_dataset(group_id, "Metallicity", FLOAT, grid->metallicity,
                           grid->n_metallicity);
@@ -359,7 +359,7 @@ void radiation_read_grid_metadata(hid_t group_id,
         luminosity_below, luminosity_above, "luminosity");
     grid->edge_policy_q_h =
         radiation_parse_edge_policy(q_h_below, q_h_above, "q_h");
-    grid->edge_policy_dot_e_excess = radiation_parse_edge_policy(
+    grid->edge_policy_mean_excess_energy = radiation_parse_edge_policy(
         mean_excess_energy_below, mean_excess_energy_above,
         "mean_excess_energy");
 
@@ -408,7 +408,7 @@ void radiation_read_grid_metadata(hid_t group_id,
     grid->is_2d = 0;
     grid->edge_policy_luminosity = boundary_condition_error;
     grid->edge_policy_q_h = boundary_condition_error;
-    grid->edge_policy_dot_e_excess = boundary_condition_error;
+    grid->edge_policy_mean_excess_energy = boundary_condition_error;
     grid->edge_policy_effective_temperature = boundary_condition_error;
     grid->edge_policy_luminosity_PE = boundary_condition_error;
     grid->edge_policy_luminosity_LW = boundary_condition_error;
@@ -560,13 +560,15 @@ static float *radiation_read_cgs_array(hid_t group_id, const char *dataset_name,
 
   double *data_cgs = (double *)malloc(sizeof(double) * count);
   if (data_cgs == NULL)
-    error("Failed to allocate the RAD yields for %s.", dataset_name);
+    error("Failed to allocate the radiation table yields for %s.",
+          dataset_name);
 
   io_read_array_dataset(group_id, dataset_name, DOUBLE, data_cgs, count);
 
   float *data = (float *)malloc(sizeof(float) * count);
   if (data == NULL)
-    error("Failed to allocate the RAD yields for %s.", dataset_name);
+    error("Failed to allocate the radiation table yields for %s.",
+          dataset_name);
 
   /* log10(internal value) = log10(cgs value) - log_conversion */
   const double log_conversion = log10(conversion_factor) + log10(extra_scaling);
@@ -867,15 +869,16 @@ static void radiation_build_tables(
     const hsize_t count = (hsize_t)grid->n_mass * (hsize_t)grid->n_metallicity;
     float *log_data = (float *)malloc(sizeof(float) * count);
     if (log_data == NULL)
-      error("Failed to allocate the RAD 2D log-value yields for %s.",
-            dataset_name);
+      error(
+          "Failed to allocate the radiation table 2D log-value yields for %s.",
+          dataset_name);
     float *data = radiation_read_cgs_array(group_id, dataset_name, count,
                                            conversion_factor, extra_scaling,
                                            expected_units, log_data);
 
     float *log_z_nodes = (float *)malloc(sizeof(float) * grid->n_metallicity);
     if (log_z_nodes == NULL)
-      error("Failed to allocate the RAD 2D log10(Z) axis for %s.",
+      error("Failed to allocate the radiation table 2D log10(Z) axis for %s.",
             dataset_name);
     for (int i = 0; i < grid->n_metallicity; i++)
       log_z_nodes[i] = log10f(grid->metallicity[i]);
@@ -883,8 +886,9 @@ static void radiation_build_tables(
     /* interpolate_2d_init() takes a double source array. */
     double *log_data_double = (double *)malloc(sizeof(double) * count);
     if (log_data_double == NULL)
-      error("Failed to allocate the RAD 2D log-value yields for %s.",
-            dataset_name);
+      error(
+          "Failed to allocate the radiation table 2D log-value yields for %s.",
+          dataset_name);
     for (hsize_t i = 0; i < count; i++)
       log_data_double[i] = (double)log_data[i];
 
@@ -910,8 +914,9 @@ static void radiation_build_tables(
 
     double *integrated_data_double = (double *)malloc(sizeof(double) * count);
     if (integrated_data_double == NULL)
-      error("Failed to allocate the RAD 2D integrated yields for %s.",
-            dataset_name);
+      error(
+          "Failed to allocate the radiation table 2D integrated yields for %s.",
+          dataset_name);
     for (hsize_t i = 0; i < count; i++)
       integrated_data_double[i] = (double)integrated_data[i];
 
@@ -931,7 +936,8 @@ static void radiation_build_tables(
 
   float *log_data = (float *)malloc(sizeof(float) * grid->n_mass);
   if (log_data == NULL)
-    error("Failed to allocate the RAD log-value yields for %s.", dataset_name);
+    error("Failed to allocate the radiation table log-value yields for %s.",
+          dataset_name);
   float *data = radiation_read_cgs_array(
       group_id, dataset_name, (hsize_t)grid->n_mass, conversion_factor,
       extra_scaling, expected_units, log_data);
@@ -1059,7 +1065,7 @@ static const struct radiation_table_dataset radiation_table_datasets[] = {
                             edge_policy_q_h, 0., radiation_table_always),
     RADIATION_TABLE_DATASET("DotEExcess", radiation_conversion_photons_per_time,
                             RADIATION_DOT_N_ION_TABLE_SCALING, "erg/s",
-                            dot_E_excess, edge_policy_dot_e_excess, 0.,
+                            dot_E_excess, edge_policy_mean_excess_energy, 0.,
                             radiation_table_always),
     RADIATION_TABLE_DATASET_RAW_ONLY(
         "Teff", radiation_conversion_temperature, "K",
@@ -1337,7 +1343,8 @@ void radiation_read_main_sequence_lifetime_inverse_array(
   float *log_z_nodes = (float *)malloc(sizeof(float) * grid->n_metallicity);
   if (log_z_nodes == NULL)
     error(
-        "Failed to allocate the RAD MainSequenceLifetimeInverse log10(Z) "
+        "Failed to allocate the radiation table MainSequenceLifetimeInverse "
+        "log10(Z) "
         "axis.");
   for (int i = 0; i < grid->n_metallicity; i++)
     log_z_nodes[i] = log10f(grid->metallicity[i]);
@@ -1351,7 +1358,8 @@ void radiation_read_main_sequence_lifetime_inverse_array(
   float *log_data = (float *)malloc(sizeof(float) * count);
   if (log_data == NULL)
     error(
-        "Failed to allocate the RAD MainSequenceLifetimeInverse log-value "
+        "Failed to allocate the radiation table MainSequenceLifetimeInverse "
+        "log-value "
         "buffer.");
   float *data = radiation_read_cgs_array(
       group_id, "MainSequenceLifetimeInverse", count, 1., 1., "Msun", log_data);
@@ -1359,7 +1367,8 @@ void radiation_read_main_sequence_lifetime_inverse_array(
   double *log_data_double = (double *)malloc(sizeof(double) * count);
   if (log_data_double == NULL)
     error(
-        "Failed to allocate the RAD MainSequenceLifetimeInverse log-value "
+        "Failed to allocate the radiation table MainSequenceLifetimeInverse "
+        "log-value "
         "double buffer.");
   for (hsize_t i = 0; i < count; i++) log_data_double[i] = (double)log_data[i];
 
@@ -1378,13 +1387,14 @@ void radiation_read_main_sequence_lifetime_inverse_array(
   hbool_t *excluded = (hbool_t *)malloc(sizeof(hbool_t) * count);
   if (excluded == NULL)
     error(
-        "Failed to allocate the RAD MainSequenceLifetimeInverseExcluded "
+        "Failed to allocate the radiation table "
+        "MainSequenceLifetimeInverseExcluded "
         "buffer.");
   io_read_array_dataset(group_id, "MainSequenceLifetimeInverseExcluded", BOOL,
                         excluded, count);
 
   double *age = (double *)malloc(sizeof(double) * na);
-  if (age == NULL) error("Failed to allocate the RAD Age buffer.");
+  if (age == NULL) error("Failed to allocate the radiation table Age buffer.");
   io_read_array_dataset(group_id, "Age", DOUBLE, age, na);
 
   for (int z = 0; z < grid->n_metallicity; z++) {

@@ -215,7 +215,7 @@ struct radiation_grid_metadata {
 
   /*! Mass-axis boundary condition for "DotEExcess" (2D only). It may differ
       from #edge_policy_q_h. */
-  enum interpolate_boundary_condition edge_policy_dot_e_excess;
+  enum interpolate_boundary_condition edge_policy_mean_excess_energy;
 
   /*! Mass-axis boundary condition for "Teff" (2D only, if present). */
   enum interpolate_boundary_condition edge_policy_effective_temperature;
