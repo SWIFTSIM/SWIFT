@@ -4010,7 +4010,7 @@ called in \code{radiation\_packet\_star\_emit\_body}
 number follow from the fraction (:1499-1504), then the delivery (:1530-1546). The
 star zeroes its cone sums before the density loop
 (\code{radiation\_packet\_init\_star\_cones}, \code{radiation\_packet.h:1318-1339},
-called at \code{src/feedback/GEAR\_thermal/feedback.c:548}).
+called at \code{src/feedback/GEAR\_thermal/feedback.c:561}).
 
 \paragraph{Redshift and band-edge transfer (Sec.~\ref{sec:packet-transfer}).}
 The constants are set at start-up by \code{radiation\_packet\_startup}
@@ -4039,7 +4039,7 @@ $\kappa_b$ is \code{isrf\_operator[b].kappa} of the receiver
 (\code{feedback\_struct.h:113-116}), set by
 \code{radiation\_snapshot\_part\_propagation} (\code{radiation\_isrf.c:224-231}).
 That function runs at each drift of the particle, through
-\code{feedback\_reset\_part} (\code{src/feedback/GEAR\_thermal/feedback.c:427-433},
+\code{feedback\_reset\_part} (\code{src/feedback/GEAR\_thermal/feedback.c:440-445},
 called at \code{src/cell\_drift.c:381}).
 The hop path, Eq.~\eqref{eq:packet-path} first line, is at
 \code{radiation\_packet.h:1111}, with $a$ applied at the call, :1183; the star
@@ -4323,7 +4323,7 @@ a sink is \code{feedback\_isrf\_packet\_removed\_data}
 (\code{feedback\_struct.h:1204-1257}). The emission is booked by
 \code{radiation\_packet\_star\_book\_emission}
 (\code{radiation\_packet.c:4702-4733}), called at
-\code{src/feedback/GEAR\_thermal/feedback.c:616}. The removal is
+\code{src/feedback/GEAR\_thermal/feedback.c:629}. The removal is
 \code{radiation\_packet\_book\_removed\_gas} (\code{radiation\_packet.c:1896-1935},
 the inherited sum with the redshift budget at :1930-1933). It is reached from
 \code{feedback\_book\_removed\_gas\_to\_spart},
