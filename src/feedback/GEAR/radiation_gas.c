@@ -669,6 +669,70 @@ radiation_get_photoionization_rate_coefficient_from_flux_HI(
   return sigma_HI * ionizing_flux_HI;
 }
 
+#ifdef SWIFT_DEBUG_CHECKS
+/*! Tag releases of this rank, the same summed over the ranks at the end of
+    each step, and that sum at the last report. Doubles, so that the ranks sum
+    them in one reduction. Cumulative since the run or its last restart. */
+static double radiation_tag_release_local[radiation_tag_release_cause_count];
+static double radiation_tag_release_total[radiation_tag_release_cause_count];
+static double
+    radiation_tag_release_last_report[radiation_tag_release_cause_count];
+
+/**
+ * @brief Count one release of a photoionized tag. Thread-safe.
+ *
+ * @param cause Why the tag was released.
+ */
+void radiation_count_tag_release(enum radiation_tag_release_cause cause) {
+  atomic_add_d(&radiation_tag_release_local[cause], 1.);
+}
+
+/**
+ * @brief Tag releases of this rank since the run or its last restart.
+ *
+ * @param cause Why the tags were released.
+ * @return The number of releases of that cause.
+ */
+double radiation_get_tag_release_count(enum radiation_tag_release_cause cause) {
+  return radiation_tag_release_local[cause];
+}
+
+/**
+ * @brief Sum the tag releases of all the ranks. Collective.
+ */
+void radiation_tag_release_reduce(void) {
+#ifdef WITH_MPI
+  if (MPI_Allreduce(radiation_tag_release_local, radiation_tag_release_total,
+                    radiation_tag_release_cause_count, MPI_DOUBLE, MPI_SUM,
+                    MPI_COMM_WORLD) != MPI_SUCCESS)
+    error("Failed to aggregate the HII tag releases.");
+#else
+  memcpy(radiation_tag_release_total, radiation_tag_release_local,
+         sizeof(radiation_tag_release_total));
+#endif
+}
+
+/**
+ * @brief Print the HII tag releases of the run when a step added some.
+ * Rank 0 only.
+ */
+void radiation_tag_release_report(void) {
+
+  static const char *const cause_names[radiation_tag_release_cause_count] = {
+      "heated", "expired while held", "expired rate-coupled"};
+
+  for (int i = 0; i < radiation_tag_release_cause_count; i++) {
+    const double added =
+        radiation_tag_release_total[i] - radiation_tag_release_last_report[i];
+    if (added > 0.)
+      message("HII tag releases, %s: %.0f cumulative (+%.0f this step).",
+              cause_names[i], radiation_tag_release_total[i], added);
+  }
+  memcpy(radiation_tag_release_last_report, radiation_tag_release_total,
+         sizeof(radiation_tag_release_last_report));
+}
+#endif /* SWIFT_DEBUG_CHECKS */
+
 #endif /* GEAR_SUBGRID_RADIATION_HII */
 
 /**

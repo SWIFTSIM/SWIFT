@@ -1036,7 +1036,8 @@ static struct radiation_hii_coverage_stats radiation_hii_coverage;
 static struct radiation_hii_coverage_stats radiation_hii_coverage_last_report;
 
 /**
- * @brief Sum the HII coverage stops of all the ranks. Collective.
+ * @brief Sum the HII coverage stops, and in debugging builds the HII tag
+ * releases, of all the ranks. Collective.
  */
 void feedback_radiation_hii_coverage_reduce(void) {
 #ifdef WITH_MPI
@@ -1048,6 +1049,7 @@ void feedback_radiation_hii_coverage_reduce(void) {
 #else
   radiation_hii_coverage = radiation_hii_coverage_local;
 #endif
+  radiation_tag_release_reduce();
 }
 
 void runner_hii_collect_next_pass(struct engine *e) {
@@ -1086,8 +1088,8 @@ void runner_hii_check_pass_step(const struct engine *e) {
 #endif
 
 /**
- * @brief Print the HII coverage stops of the run when a step added some.
- * Rank 0 only.
+ * @brief Print the HII coverage stops, and in debugging builds the HII tag
+ * releases, of the run when a step added some. Rank 0 only.
  */
 void feedback_radiation_hii_coverage_report(void) {
 
@@ -1133,6 +1135,8 @@ void feedback_radiation_hii_coverage_report(void) {
         cov->growth_limit_photons - cov_last->growth_limit_photons);
   if (new_coverage_stops || new_one_probe_stops || new_growth_limit_stops)
     radiation_hii_coverage_last_report = *cov;
+
+  radiation_tag_release_report();
 }
 
 /**
