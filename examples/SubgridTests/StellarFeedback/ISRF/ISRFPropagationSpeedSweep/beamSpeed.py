@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Measure the speed of the pulse of light in one or more runs, as a fraction of the set light speed.
 
-The pulse position is the energy centroid of the light in flight (inbox, reservoir and held energy of the
+The pulse position is the energy centroid of the light in flight (arrived, reservoir and held energy of the
 PE band) along the beam direction. The speed is the advance of the centroid between two snapshots over their
 time difference, divided by the set speed (the fraction of c of the run). With two runs the script also prints
 the ratio of the second to the first and exits with status 1 if it differs from 1 by more than --bar (default 0.05,
@@ -20,7 +20,7 @@ import h5py
 import numpy as np
 
 C_KMS = 299792.458
-FIELDS = ("PacketInboxEnergies", "PacketReservoirEnergies", "PacketHeldEnergies")
+FIELDS = ("PacketArrivedEnergies", "PacketReservoirEnergies", "PacketHeldEnergies")
 
 
 def centroid(path, geometry):

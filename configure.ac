@@ -3144,10 +3144,11 @@ AC_DEFINE_UNQUOTED([RADIATION_PACKET_SLOTS], [$with_isrf_packet_slots], [Number 
 
 # Debugging data of the GEAR ISRF packet transport: the energy ledgers of gas,
 # stars and sinks, their snapshot fields, the snapshot fields that duplicate or
-# expose the transport state, and the arrival counters with their message.
+# expose the transport state, the arrival counters with their message, and the
+# far share counters of the placed light with their warning.
 AC_ARG_ENABLE([isrf-debugging-checks],
    [AS_HELP_STRING([--enable-isrf-debugging-checks],
-     [Keep the ISRF packet energy ledgers, the debugging snapshot fields and the arrival counter message @<:@yes/no@:>@]
+     [Keep the ISRF packet energy ledgers, the debugging snapshot fields, the arrival counter message and the far share counters @<:@yes/no@:>@]
    )],
    [enable_isrf_debugging_checks="$enableval"],
    [enable_isrf_debugging_checks="no"]
@@ -3261,6 +3262,7 @@ if test "$with_subgrid_radiation_hii" = "yes"; then
 fi
 if test "$with_subgrid_radiation_isrf" = "yes"; then
    AC_DEFINE([GEAR_SUBGRID_RADIATION_ISRF], [1], [GEAR subgrid local LW/PE radiation field])
+   AC_DEFINE([FEEDBACK_NEEDS_SYMMETRIC_MPI_FORCE], [1], [The feedback model books the share of a foreign sender into each local receiver, on the receiver's rank])
    with_subgrid_radiation_name="$with_subgrid_radiation_name isrf"
 fi
 if test -n "$with_subgrid_radiation_name"; then

@@ -19,6 +19,7 @@
 #ifndef SWIFT_GEAR_STARS_H
 #define SWIFT_GEAR_STARS_H
 
+#include "cell_stars.h"
 #include "feedback.h"
 #include "minmax.h"
 #include "stars_timestep.h"
@@ -213,6 +214,43 @@ __attribute__((always_inline)) INLINE static void stars_first_init_spart(
   sp->h_hii = 0.0;
   sp->h_hii_request = 0.f;
   stars_init_spart(sp);
+}
+
+/**
+ * @brief Length / gamma_k the radiation search of a star must cover: its HII
+ * radius, or the larger search its last HII pass requested.
+ *
+ * @param sp The #spart.
+ */
+__attribute__((always_inline)) INLINE static float stars_get_hii_search_length(
+    const struct spart *sp) {
+  return sp->h_hii_request > sp->h_hii ? sp->h_hii_request : sp->h_hii;
+}
+
+/**
+ * @brief Cap the HII radius of a star at the largest radius its cell allows.
+ *
+ * An unset radius (zero) is set to the cap.
+ *
+ * @param sp The #spart.
+ * @param upper_h_max The largest smoothing length the cell allows.
+ */
+__attribute__((always_inline)) INLINE static void stars_cap_hii_radius(
+    struct spart *sp, const float upper_h_max) {
+  if (sp->h_hii == 0.f || sp->h_hii > upper_h_max) sp->h_hii = upper_h_max;
+}
+
+/**
+ * @brief Factor the top-level cell grid applies to the star radiation term:
+ * the HII search safety factor when HII regions are built, 1 otherwise.
+ */
+__attribute__((always_inline)) INLINE static float
+stars_get_grid_radiation_factor(void) {
+#ifdef GEAR_SUBGRID_RADIATION_HII
+  return radiation_search_radius_factor;
+#else
+  return 1.f;
+#endif
 }
 
 /**

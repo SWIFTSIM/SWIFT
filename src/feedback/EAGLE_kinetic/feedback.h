@@ -186,7 +186,7 @@ __attribute__((always_inline)) INLINE static float feedback_get_part_u_LW(
  * @param p The #part to query.
  */
 __attribute__((always_inline)) INLINE static float
-feedback_get_part_u_LW_PHOTON(const struct part *p) {
+feedback_get_part_u_LW_photon(const struct part *p) {
   return 0.f;
 }
 
@@ -208,30 +208,30 @@ __attribute__((always_inline)) INLINE static float feedback_get_star_HII_mass(
  *
  * @param sp The #spart to query.
  */
-__attribute__((always_inline)) INLINE static double feedback_get_star_L_PE(
-    const struct spart *sp) {
+__attribute__((always_inline)) INLINE static double
+feedback_get_star_luminosity_PE(const struct spart *sp) {
   return 0.;
 }
 
 /**
  * @brief Star's current Lyman-Werner-band luminosity, see
- * #feedback_get_star_L_PE.
+ * #feedback_get_star_luminosity_PE.
  *
  * @param sp The #spart to query.
  */
-__attribute__((always_inline)) INLINE static double feedback_get_star_L_LW(
-    const struct spart *sp) {
+__attribute__((always_inline)) INLINE static double
+feedback_get_star_luminosity_LW(const struct spart *sp) {
   return 0.;
 }
 
 /**
  * @brief Star's photospheric effective temperature, see
- * #feedback_get_star_L_PE.
+ * #feedback_get_star_luminosity_PE.
  *
  * @param sp The #spart to query.
  */
-__attribute__((always_inline)) INLINE static float feedback_get_star_teff(
-    const struct spart *sp) {
+__attribute__((always_inline)) INLINE static float
+feedback_get_star_effective_temperature(const struct spart *sp) {
   return 0.f;
 }
 
@@ -641,7 +641,7 @@ __attribute__((always_inline)) INLINE static void
 feedback_radiation_transport_end_of_run(const struct engine *e) {}
 
 /**
- * @brief No-op: this model has no radiation transport ledger to reduce.
+ * @brief No-op: this model has no radiation transport budget to reduce.
  *
  * @param e The #engine.
  */
