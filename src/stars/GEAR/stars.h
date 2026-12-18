@@ -216,6 +216,30 @@ __attribute__((always_inline)) INLINE static void stars_first_init_spart(
 }
 
 /**
+ * @brief Length / gamma_k the radiation search of a star must cover: its HII
+ * radius, or the larger search its last HII pass requested.
+ *
+ * @param sp The #spart.
+ */
+__attribute__((always_inline)) INLINE static float stars_get_hii_search_length(
+    const struct spart *sp) {
+  return sp->h_hii_request > sp->h_hii ? sp->h_hii_request : sp->h_hii;
+}
+
+/**
+ * @brief Cap the HII radius of a star at the largest radius its cell allows.
+ *
+ * An unset radius (zero) is set to the cap.
+ *
+ * @param sp The #spart.
+ * @param upper_h_max The largest smoothing length the cell allows.
+ */
+__attribute__((always_inline)) INLINE static void stars_cap_hii_radius(
+    struct spart *sp, const float upper_h_max) {
+  if (sp->h_hii == 0.f || sp->h_hii > upper_h_max) sp->h_hii = upper_h_max;
+}
+
+/**
  * @brief Predict additional particle fields forward in time when drifting
  *
  * @param sp The particle

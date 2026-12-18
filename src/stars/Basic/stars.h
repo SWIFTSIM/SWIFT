@@ -87,8 +87,6 @@ __attribute__((always_inline)) INLINE static void stars_first_init_spart(
     struct spart *sp, const struct stars_props *stars_properties,
     const int with_cosmology, const double scale_factor, const double time) {
   sp->time_bin = 0;
-  sp->h_hii = 0.0;
-  sp->h_hii_request = 0.f;
 }
 
 /**
@@ -108,6 +106,25 @@ __attribute__((always_inline)) INLINE static void stars_init_spart(
   sp->density.wcount = 0.f;
   sp->density.wcount_dh = 0.f;
 }
+
+/**
+ * @brief Length the radiation search of a star must cover: none for this model.
+ *
+ * @param sp The #spart.
+ */
+__attribute__((always_inline)) INLINE static float stars_get_hii_search_length(
+    const struct spart *sp) {
+  return 0.f;
+}
+
+/**
+ * @brief Cap the HII radius of a star: this model has none.
+ *
+ * @param sp The #spart.
+ * @param upper_h_max The largest smoothing length the cell allows.
+ */
+__attribute__((always_inline)) INLINE static void stars_cap_hii_radius(
+    struct spart *sp, const float upper_h_max) {}
 
 /**
  * @brief Predict additional particle fields forward in time when drifting
