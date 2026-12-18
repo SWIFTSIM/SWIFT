@@ -3042,6 +3042,68 @@ INLINE static void radiation_packet_diagnostic_placed(
 #endif
 
 /**
+ * @brief Fraction of a share that has arrived by the end of each piece.
+ *
+ * A pulse (a last arrival time that is not after the first) lies wholly in the
+ * first piece that ends at or after it.
+ *
+ * @param first First arrival time of the share.
+ * @param last Last arrival time of the share.
+ * @param piece_end The ends of the near bins and the far cells of the receiver
+ * (#radiation_packet_piece_ends).
+ * @param cumulative_fraction (return) The fraction in the pieces 0 to `j`, for
+ * each `j`, and in all pieces and beyond them for the last entry.
+ */
+static void radiation_packet_cumulative_fractions(
+    const double first, const double last,
+    const double piece_end[RADIATION_PACKET_PIECES],
+    double cumulative_fraction[RADIATION_PACKET_PIECES + 1]) {
+
+  const int n = RADIATION_PACKET_PIECES;
+
+  if (!(last > first)) {
+    int j = 0;
+    while (j < n && piece_end[j] < first) j++;
+    for (int i = 0; i <= n; i++) cumulative_fraction[i] = i >= j ? 1. : 0.;
+  } else {
+    /* A piece that ends at or after the last arrival holds the rest exactly:
+       under -freciprocal-math the quotient can be one rounding below 1. */
+    const double length = last - first;
+    for (int i = 0; i < n; i++)
+      cumulative_fraction[i] =
+          piece_end[i] >= last
+              ? 1.
+              : fmin(1., fmax(0., (fmin(last, piece_end[i]) - first) / length));
+    cumulative_fraction[n] = 1.;
+  }
+}
+
+/**
+ * @brief Add the light that a placing put in the bins and cells to the totals
+ * of the step. A placing again of waiting light is not counted.
+ *
+ * @param placing What was placed, see #radiation_packet_placing.
+ * @param placed Energy placed.
+ * @param placed_far Energy placed in the far cells.
+ */
+static void radiation_packet_count_placed(
+    const enum radiation_packet_placing placing, const double placed,
+    const double placed_far) {
+  if (placing == radiation_packet_placing_again || !(placed > 0.)) return;
+
+  struct radiation_packet_placed *mine = radiation_packet_placed_record();
+  if (placing == radiation_packet_placing_known_step) {
+    mine->all += placed;
+    mine->far += placed_far;
+    mine->count += 1.;
+  } else {
+    mine->unknown_all += placed;
+    mine->unknown_far += placed_far;
+    mine->unknown_count += 1.;
+  }
+}
+
+/**
  * @brief Put a share into the arrival bins and cells of a slot, on the
  * current lattices of the receiver.
  *
@@ -3091,23 +3153,9 @@ static void radiation_packet_place(
     share_energy += fabs((double)energy[b]);
   const int is_negligible = known_step && share_energy < negligible_energy;
 
-  /* Cumulative fraction of the share in the pieces 0..j, and beyond (j = n). */
   double cumulative_fraction[RADIATION_PACKET_PIECES + 1];
-  if (!(last > first)) {
-    int j = 0;
-    while (j < n && piece_end[j] < first) j++;
-    for (int i = 0; i <= n; i++) cumulative_fraction[i] = i >= j ? 1. : 0.;
-  } else {
-    /* A piece that ends at or after the last arrival holds the rest exactly:
-       under -freciprocal-math the quotient can be one rounding below 1. */
-    const double length = last - first;
-    for (int i = 0; i < n; i++)
-      cumulative_fraction[i] =
-          piece_end[i] >= last
-              ? 1.
-              : fmin(1., fmax(0., (fmin(last, piece_end[i]) - first) / length));
-    cumulative_fraction[n] = 1.;
-  }
+  radiation_packet_cumulative_fractions(first, last, piece_end,
+                                        cumulative_fraction);
 
   int last_piece = n;
   for (int i = 0; i <= n; i++)
@@ -3172,18 +3220,7 @@ static void radiation_packet_place(
     }
   }
 
-  if (placing != radiation_packet_placing_again && placed > 0.) {
-    struct radiation_packet_placed *mine = radiation_packet_placed_record();
-    if (placing == radiation_packet_placing_known_step) {
-      mine->all += placed;
-      mine->far += placed_far;
-      mine->count += 1.;
-    } else {
-      mine->unknown_all += placed;
-      mine->unknown_far += placed_far;
-      mine->unknown_count += 1.;
-    }
-  }
+  radiation_packet_count_placed(placing, placed, placed_far);
 }
 
 /*! The near and far lattices of a packet at one moment: the end of bin 0, the
@@ -3243,6 +3280,89 @@ static double radiation_packet_negligible_energy(
 }
 
 /**
+ * @brief Does the light of a bin or a cell count when the far cells are
+ * fitted: is it not zero, and not negligible?
+ *
+ * @param energy Energy per band.
+ * @param photons Photon number per band.
+ * @param negligible_energy Energy below which light is negligible
+ * (#radiation_packet_negligible_energy).
+ */
+static int radiation_packet_light_counts(
+    const float energy[ISRF_OPERATOR_COUNT],
+    const float photons[ISRF_OPERATOR_COUNT], const double negligible_energy) {
+  float absolute_sum = 0.f;
+  float absolute_energy = 0.f;
+  for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
+    absolute_sum += fabsf(energy[b]) + fabsf(photons[b]);
+    absolute_energy += fabsf(energy[b]);
+  }
+  return absolute_sum != 0.f && (double)absolute_energy >= negligible_energy;
+}
+
+/**
+ * @brief The latest arrival time of all the light that waits in a particle and
+ * of a share about to be placed.
+ *
+ * @param packet The packet of the particle.
+ * @param old The lattices that the waiting light is stored on.
+ * @param extra_last Last arrival time of the share, or a negative value for
+ * none.
+ * @param extra_energy Energy of the share, summed over the bands.
+ * @param negligible_energy Energy below which light is negligible
+ * (#radiation_packet_negligible_energy).
+ * @param known_step Does the particle have a known step?
+ * @param pending (return) Is there any light, in the share or waiting?
+ * @return The time, or a negative value if no light counts.
+ */
+static double radiation_packet_latest_waiting_arrival(
+    const struct feedback_isrf_packet_data *packet,
+    const struct radiation_packet_lattice *old, const double extra_last,
+    const double extra_energy, const double negligible_energy,
+    const int known_step, int *pending) {
+
+  double need = extra_energy < negligible_energy ? -1. : extra_last;
+  *pending = extra_last >= 0.;
+
+  for (int s = 0; s < RADIATION_PACKET_SLOTS; s++) {
+    const struct feedback_isrf_packet_slot_data *slot = &packet->slot[s];
+    if (!radiation_packet_slot_is_pending(slot)) continue;
+    *pending = 1;
+
+    for (int j = 0; j < RADIATION_PACKET_BINS; j++) {
+      float energy[ISRF_OPERATOR_COUNT];
+      float photons[ISRF_OPERATOR_COUNT];
+      for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
+        energy[b] = slot->band[b].bin_energy[j];
+        photons[b] = slot->band[b].bin_photons[j];
+      }
+      if (radiation_packet_light_counts(energy, photons, negligible_energy))
+        need = fmax(need, (double)(old->first + (integertime_t)j * old->width) -
+                              (double)slot->bin_stamp_below_end[j]);
+    }
+
+    for (int c = 0; c < RADIATION_PACKET_FAR_CELLS; c++) {
+      float energy[ISRF_OPERATOR_COUNT];
+      float photons[ISRF_OPERATOR_COUNT];
+      for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
+        energy[b] = slot->band[b].far_energy[c];
+        photons[b] = slot->band[b].far_photons[c];
+      }
+
+      const double latest = (double)old->far_end[c] -
+                            (double)radiation_packet_far_last_below(slot, c);
+
+      /* Light that arrives after the end of the time line never arrives. */
+      if (radiation_packet_light_counts(energy, photons, negligible_energy) &&
+          !(known_step && latest >= (double)max_nr_timesteps))
+        need = fmax(need, latest);
+    }
+  }
+
+  return need;
+}
+
+/**
  * @brief Move the waiting light of a particle to the lattices of its new step
  * and, when needed, to another far scale.
  *
@@ -3277,44 +3397,10 @@ static void radiation_packet_regrid(struct feedback_isrf_packet_data *packet,
       known_step ? radiation_packet_negligible_energy(packet, extra_energy)
                  : 0.;
 
-  /* The latest arrival time of everything that waits. */
-  double need = extra_energy < negligible_energy ? -1. : extra_last;
-  int pending = extra_last >= 0.;
-  for (int s = 0; s < RADIATION_PACKET_SLOTS; s++) {
-    const struct feedback_isrf_packet_slot_data *slot = &packet->slot[s];
-    if (!radiation_packet_slot_is_pending(slot)) continue;
-    pending = 1;
-    for (int j = 0; j < n; j++) {
-      float absolute_sum = 0.f;
-      float absolute_energy = 0.f;
-      for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
-        absolute_sum += fabsf(slot->band[b].bin_energy[j]) +
-                        fabsf(slot->band[b].bin_photons[j]);
-        absolute_energy += fabsf(slot->band[b].bin_energy[j]);
-      }
-      if (absolute_sum != 0.f && (double)absolute_energy >= negligible_energy)
-        need = fmax(need, (double)(old->first + (integertime_t)j * old->width) -
-                              (double)slot->bin_stamp_below_end[j]);
-    }
-
-    for (int c = 0; c < RADIATION_PACKET_FAR_CELLS; c++) {
-      float absolute_sum = 0.f;
-      float absolute_energy = 0.f;
-      for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
-        absolute_sum += fabsf(slot->band[b].far_energy[c]) +
-                        fabsf(slot->band[b].far_photons[c]);
-        absolute_energy += fabsf(slot->band[b].far_energy[c]);
-      }
-
-      const double latest = (double)old->far_end[c] -
-                            (double)radiation_packet_far_last_below(slot, c);
-
-      /* Light that arrives after the end of the time line never arrives. */
-      if (absolute_sum != 0.f && (double)absolute_energy >= negligible_energy &&
-          !(known_step && latest >= (double)max_nr_timesteps))
-        need = fmax(need, latest);
-    }
-  }
+  int pending;
+  const double need = radiation_packet_latest_waiting_arrival(
+      packet, old, extra_last, extra_energy, negligible_energy, known_step,
+      &pending);
 
   const int base_scale =
       known_step ? min(RADIATION_PACKET_FAR_SCALE, limit) : 0;
