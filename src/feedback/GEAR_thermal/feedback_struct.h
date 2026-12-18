@@ -542,7 +542,7 @@ struct feedback_isrf_packet_slot_data {
           (sign bit set, top four exponent bits zero), only when the step of
           the particle is known, the light does not arrive past the end of
           the cell or is negligible, and the cell is empty or already shaped
-          (see radiation_packet.c). */
+          (see radiation_packet_arrival.c). */
       union feedback_isrf_packet_far_stamp
           far_first_below[RADIATION_PACKET_FAR_CELLS];
 

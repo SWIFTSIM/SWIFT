@@ -50,7 +50,7 @@ receiver; l [pc] the weighted mean advance r mu of the hops of one particle; E
 (dimensionless) the energy of a particle in units of the energy emitted per step.
   1. Hop weight from sender i to receiver j: V_j W(r_ij / (gamma H)) mu^p / H^3, with W
      the Wendland C2 kernel, H = max(h_i, h_j), for r_ij < gamma h_i or gamma h_j and
-     mu > 1e-3 (radiation_packet.c, hop weights). The weights of one sender are
+     mu > 1e-3 (radiation_packet_geometry.c, hop weights). The weights of one sender are
      normalised to 1 and form the matrix Phi.
   2. Emission per step: the gas with r < 0.95 gamma h_s gets the tent weight
      V (1 - r / (0.95 gamma h_s)) (star_gas_weights.h). The weights are summed in the 12
