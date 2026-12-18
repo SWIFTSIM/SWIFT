@@ -1328,7 +1328,7 @@ transport and do not depend on how fast the light moves.
 \end{itemize}
 
 \textbf{In the code.} The delivery without transport is in
-\code{src/feedback/GEAR/radiation\_iact.h:260-280}.
+\code{src/feedback/GEAR/radiation\_iact.h:263-329}.
 
 A star books the light of its step at the end of the step. With a limited
 speed, the window in which the light arrives is set in
@@ -3816,7 +3816,7 @@ dataset.
 
 \paragraph{Without transport (Sec.~\ref{sec:isrf-problem}).} The local
 deposit with $e^{-\kappa_b\ell}$ is in \code{radiation\_iact.h}
-(\code{src/feedback/GEAR/radiation\_iact.h:264-313}), with the path
+(\code{src/feedback/GEAR/radiation\_iact.h:279-315}), with the path
 \code{radiation\_get\_comoving\_extinction\_path} and the factors
 \code{radiation\_get\_part\_ISRF\_extinction\_factors}
 (\code{src/feedback/GEAR/radiation\_isrf\_extinction.h:68-111}, :206-222). The switch
@@ -3985,12 +3985,12 @@ loop of the star calls \code{radiation\_packet\_star\_density}
 \code{src/feedback/GEAR\_thermal/feedback\_iact.h:79}), which adds the weight
 to \code{cone\_weight[c]} (\code{radiation\_packet.h:1435}) and the gas to the sums of
 Eq.~\eqref{eq:h2-star-end} (\code{radiation\_packet\_star\_gather\_H2}, :1384-1395;
-fields at \code{feedback\_struct.h:1202-1207}). The first hop reads their ratio
+fields at \code{feedback\_struct.h:1208-1215}). The first hop reads their ratio
 from \code{radiation\_packet\_star\_H2\_column\_per\_length}
 (\code{radiation\_packet.h:1407-1414}). The feedback loop
 calls \code{radiation\_packet\_star\_emit}, which selects
 \code{radiation\_packet\_star\_emit\_body} by the population factor
-(\code{radiation\_packet.h:1463-1547}, called at \code{src/feedback/GEAR/radiation\_iact.h:262}). Both loops take $c$,
+(\code{radiation\_packet.h:1463-1547}, called at \code{src/feedback/GEAR/radiation\_iact.h:277}). Both loops take $c$,
 $q$ and $w_j$ from \code{radiation\_packet\_star\_gas\_weight}
 (\code{radiation\_packet.c:1811-1832}). The cell is
 \code{radiation\_packet\_emission\_cone} (\code{radiation\_packet.c:1760-1791}).
@@ -4025,7 +4025,7 @@ Eqs.~\eqref{eq:packet-zeta}--\eqref{eq:packet-redshift-N} are
 The path is multiplied by $a$ by the callers (\code{radiation\_packet.h:1183}
 for a hop, :1534 for a star). $H$ comes from \code{runner\_iact\_isrf\_packet\_hop}
 (\code{radiation\_propagation\_iact.h:249-253}, :287-301) and from
-\code{radiation\_iact.h:262}.
+\code{radiation\_iact.h:277}.
 
 \paragraph{Dust absorption (Secs.~\ref{sec:packet-absorption}, \ref{sec:packet-absorb-summary}).} All of it is
 in \code{radiation\_packet\_deliver\_share} (\code{radiation\_packet.h:836-945}), with
@@ -4178,7 +4178,7 @@ $\mathcal S_r<1$, the dissociating energy $e_s\mathcal T_s$ of each such share
 is below that value too. The move of Eq.~\eqref{eq:h2-refit} is
 \code{radiation\_packet\_line\_refit} (\code{radiation\_packet.c:3879-3899}). The snapshot stores
 $\Sigma^{\rm own}$ of Eq.~\eqref{eq:h2-own} as \code{LWLineH2ColumnDensities}
-(\code{src/feedback/GEAR\_thermal/feedback\_io.h:547-552}), with the unit
+(\code{src/feedback/GEAR\_thermal/feedback\_io.h:569-574}), with the unit
 attribute of an inverse area, which gives cm$^{-2}$ in cgs units.
 
 The own fields of Eq.~\eqref{eq:h2-own} are formed at the end of the gradient
@@ -4187,7 +4187,7 @@ is at :4518, and the weights and sums are at :4524-4529. The running mean of
 the dissociating field is at :4554-4555. $\Sigma^{\rm own}$ is at :4556-4558,
 stored in \code{LW\_line\_H2\_column} (\code{feedback\_struct.h:835}). The
 snapshot field \code{LWLineH2ColumnDensities} is declared at
-\code{feedback\_io.h:547-552}. Its converter (:400-407) multiplies by the square
+\code{feedback\_io.h:569-574}. Its converter (:400-407) multiplies by the square
 of the length unit, so that the inverse-area unit attribute gives cm$^{-2}$.
 Only the snapshot reads it.
 
@@ -4320,7 +4320,7 @@ a sink is \code{feedback\_isrf\_packet\_removed\_data}
 (\code{feedback\_struct.h:624-638}). The emission and escape of a star are
 \code{emitted\_energy}, \code{emitted\_photons}, \code{escaped\_energy} and
 \code{escaped\_photons} in the \code{packet} struct of the star
-(\code{feedback\_struct.h:1196-1249}). The emission is booked by
+(\code{feedback\_struct.h:1204-1257}). The emission is booked by
 \code{radiation\_packet\_star\_book\_emission}
 (\code{radiation\_packet.c:4702-4733}), called at
 \code{src/feedback/GEAR\_thermal/feedback.c:616}. The removal is
