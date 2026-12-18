@@ -59,6 +59,7 @@ static void setup_pair(struct cell *ci, struct cell *cj, float dmin,
 #define test_expansion_factor 1.1f
 #define test_expansion_tries 5
 
+#ifdef STARS_GEAR
 /**
  * @brief Outcome of one modelled HII pass of a star that finds no gas.
  */
@@ -539,6 +540,8 @@ static void test_one_probe_on_covered_radius(void) {
         out.radius, fired);
   }
 }
+
+#endif /* STARS_GEAR */
 
 int main(int argc, char *argv[]) {
   (void)argc;
@@ -1417,8 +1420,10 @@ int main(int argc, char *argv[]) {
           "one axis.");
   }
 
+#ifdef STARS_GEAR
   test_clamped_search_request();
   test_one_probe_on_covered_radius();
+#endif
 
   return 0;
 }

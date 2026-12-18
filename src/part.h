@@ -150,17 +150,6 @@ struct threadpool;
 #error "Invalid choice of star particle"
 #endif
 
-/**
- * @brief Length / gamma_k the radiation search of a star must cover: its HII
- * radius, or the larger search its last HII pass requested.
- *
- * @param sp The #spart.
- */
-__attribute__((always_inline)) INLINE static float stars_get_hii_search_length(
-    const struct spart *sp) {
-  return sp->h_hii_request > sp->h_hii ? sp->h_hii_request : sp->h_hii;
-}
-
 /* Import the right black hole particle definition */
 #if defined(BLACK_HOLES_NONE)
 #include "./black_holes/Default/black_holes_part.h"
