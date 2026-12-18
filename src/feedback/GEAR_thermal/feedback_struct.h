@@ -443,6 +443,20 @@ struct feedback_isrf_packet_slot_band_data {
   };
 };
 
+/*! One of the two time stamps of a far arrival cell. A cell that holds the
+    light of one share, or of a share without a known step, keeps the stamp as
+    a time. A cell of a particle with a known step reuses the bytes of both
+    stamps for the packed shape of its light, as bits (see radiation_packet.c).
+ */
+union feedback_isrf_packet_far_stamp {
+
+  /*! Distance below the end of the cell, rounded so that the time is later. */
+  float time_below_end;
+
+  /*! The bits of the packed shape. */
+  uint32_t shape_bits;
+};
+
 /**
  * @brief One reception slot of a gas particle: the light that arrived from one
  * cell of the fixed frame, with one direction and origin for all bands.
@@ -529,14 +543,16 @@ struct feedback_isrf_packet_slot_data {
           hold the shape of the light over the sub-steps of the cell as bits
           (sign bit set, top four exponent bits zero; see radiation_packet.c).
        */
-      float far_first_below[RADIATION_PACKET_FAR_CELLS];
+      union feedback_isrf_packet_far_stamp
+          far_first_below[RADIATION_PACKET_FAR_CELLS];
 
       /*! Distance from the end of each far cell down to the latest arrival
           time of its light, rounded so that the time is later. Negative for
           light that arrives beyond the end of the last cell, which then leaves
           as one pulse. Bits of the shape for a shaped cell. Valid for a cell
           that holds energy. */
-      float far_last_below[RADIATION_PACKET_FAR_CELLS];
+      union feedback_isrf_packet_far_stamp
+          far_last_below[RADIATION_PACKET_FAR_CELLS];
     };
   };
 };
