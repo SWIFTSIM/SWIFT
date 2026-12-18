@@ -167,7 +167,6 @@ float radiation_get_bolometric_luminosity_from_integral(
  * #rad->raw.luminosities holds log10(luminosity), which is exponentiated back
  * here. Luminosity is never 0, so no underflow case arises.
  *
- *
  * @param rad The #radiation model.
  * @param log_m The mass in log.
  * @return The bolometric luminosity, internal units.
@@ -206,7 +205,6 @@ double radiation_get_ionization_rate_from_integral(const struct radiation *rad,
  * exactly 0.0f, which depends on the unit system. See
  * radiation_read_cgs_array() for the floor value.
  *
- *
  * @param rad The #radiation model.
  * @param log_m The mass in log.
  * @return The ionization rate, internal units.
@@ -225,7 +223,6 @@ double radiation_get_ionization_rate_from_raw(const struct radiation *rad,
  *
  * It is the ratio of the integrated dot_E_excess and dot_N_ion tables, taken on
  * the scaled values: the common scaling cancels, leaving cgs erg.
- *
  *
  * @param rad The #radiation model.
  * @param log_m1 The lower mass in log.
@@ -294,7 +291,6 @@ double radiation_get_mean_excess_photon_energy_HI_from_raw(
  * truncating radiation pressure at TAMS would be worse than over-extending
  * the averaged L_bol.
  *
- *
  * @param rad The #radiation model.
  * @param log_z The metallicity in log10 (see #radiation_get_log_metallicity).
  * @param log_m The mass in log.
@@ -309,7 +305,6 @@ float radiation_get_bolometric_luminosity_from_raw_2d(
 /**
  * @brief Return whether a star has evolved past MainSequenceLifetime(Z, M) in
  * the 2D ("M,Z") table. Used to cap Q_H and DotEExcess to 0.
- *
  *
  * @param rad The #radiation model (must hold an active 2D table).
  * @param log_z The metallicity in log10 (see #radiation_get_log_metallicity).
@@ -418,7 +413,6 @@ float radiation_get_bolometric_luminosity_from_integral_2d(
  * from a 2D ("M,Z") table.
  *
  * See #radiation_get_bolometric_luminosity_from_integral_2d for the 2D caveats.
- *
  *
  * @param rad The #radiation model.
  * @param log_z The metallicity in log10 (see #radiation_get_log_metallicity).
