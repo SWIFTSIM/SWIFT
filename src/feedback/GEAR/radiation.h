@@ -76,10 +76,10 @@
 #define RADIATION_MU_H 1.4
 
 /*! Dust cross-section per hydrogen nucleon, cm^2: PE (6-11.2 eV) and
-    Lyman-Werner (11.2-13.6 eV). The LW value is from Kim et al. 2023, Table 3.
-    The origin of the PE value is not recorded: Table 3 gives 8.6e-22 (used in
-    src/cooling/geajay/cooling_io.h), 4.4 per cent below 9e-22. */
-#define RADIATION_SIGMA_D_PE_CGS 9e-22
+    Lyman-Werner (11.2-13.6 eV). Both values are from Kim et al. 2023,
+    Table 3. The PE value is also the default of the geajay dust background
+    (src/cooling/geajay/cooling_io.h). */
+#define RADIATION_SIGMA_D_PE_CGS 8.6e-22
 #define RADIATION_SIGMA_D_LW_CGS 1.5e-21
 
 /*! Grackle's solar metal mass fraction (SolarMetalFractionByMass), used to
