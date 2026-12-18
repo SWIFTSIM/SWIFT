@@ -59,7 +59,30 @@ static void setup_pair(struct cell *ci, struct cell *cj, float dmin,
 #define test_expansion_factor 1.1f
 #define test_expansion_tries 5
 
-#ifdef STARS_GEAR
+/**
+ * @brief The two HII radii of a star that the search-stop tests need.
+ *
+ * Local to the test, so that the tests run for every star model.
+ */
+struct test_star_radii {
+
+  /*! HII radius of the star. */
+  float h_hii;
+
+  /*! Larger search the last HII pass requested. */
+  float h_hii_request;
+};
+
+/**
+ * @brief The radius the radiation search of a star must cover, as
+ * stars_get_hii_search_length() gives it for the GEAR model.
+ *
+ * @param star The radii of the star.
+ */
+static float test_search_length(const struct test_star_radii *star) {
+  return max(star->h_hii, star->h_hii_request);
+}
+
 /**
  * @brief Outcome of one modelled HII pass of a star that finds no gas.
  */
@@ -322,11 +345,11 @@ static void test_clamped_search_request(void) {
   /* A starved star near a face, sharing its leaf with a large region: the
    * shared start radius lies close to the coverage, and only the covered
    * radius stops it. */
-  struct spart region, starved;
-  bzero(&region, sizeof(struct spart));
-  bzero(&starved, sizeof(struct spart));
+  struct test_star_radii region, starved;
+  bzero(&region, sizeof(struct test_star_radii));
+  bzero(&starved, sizeof(struct test_star_radii));
   region.h_hii = 1.2f * to_h;
-  starved.h = 0.01f;
+  const float starved_h = 0.01f;
 
   for (int with_request = 0; with_request < 2; with_request++) {
 
@@ -338,10 +361,10 @@ static void test_clamped_search_request(void) {
     starved.h_hii_request = 0.f;
     int fired = 0;
     for (int pass = 0; pass < 20; pass++) {
-      const float h_leaf = max(stars_get_hii_search_length(&region),
-                               stars_get_hii_search_length(&starved));
+      const float h_leaf =
+          max(test_search_length(&region), test_search_length(&starved));
       const float start = radiation_search_radius_factor * kernel_gamma *
-                          max(h_leaf, starved.h);
+                          max(h_leaf, starved_h);
       const struct test_pass out =
           run_empty_pass(start, covered, 10.f, 0, with_request);
       if (out.stop != hii_search_stop_covered_radius)
@@ -350,8 +373,8 @@ static void test_clamped_search_request(void) {
             "%d.",
             out.stop);
       starved.h_hii_request = out.h_request;
-      level.stars.h_hii_max = max(stars_get_hii_search_length(&region),
-                                  stars_get_hii_search_length(&starved));
+      level.stars.h_hii_max =
+          max(test_search_length(&region), test_search_length(&starved));
       if (cell_need_rebuild_for_radiation_pair(&level, &partner)) {
         fired = pass + 1;
         break;
@@ -386,17 +409,17 @@ static void test_clamped_search_request(void) {
     int fired = 0;
     enum hii_search_stop stop = hii_search_grow;
     for (int pass = 0; pass < 20; pass++) {
-      const float h_leaf = max(stars_get_hii_search_length(&region),
-                               stars_get_hii_search_length(&starved));
+      const float h_leaf =
+          max(test_search_length(&region), test_search_length(&starved));
       const float start = radiation_search_radius_factor * kernel_gamma *
-                          max(h_leaf, starved.h);
+                          max(h_leaf, starved_h);
       const float reach = old_rule ? old_stop_radius(start, &leaf) : covered;
       const struct test_pass out = run_empty_pass(start, reach, 10.f, 0, 1);
       stop = out.stop;
       last_request = out.h_request;
       starved.h_hii_request = out.h_request;
-      level.stars.h_hii_max = max(stars_get_hii_search_length(&region),
-                                  stars_get_hii_search_length(&starved));
+      level.stars.h_hii_max =
+          max(test_search_length(&region), test_search_length(&starved));
       if (cell_need_rebuild_for_radiation_pair(&level, &partner)) {
         fired = pass + 1;
         break;
@@ -451,16 +474,24 @@ static void test_clamped_search_request(void) {
     message("Probe on the covered radius at %.3f: requested radius %.3f.",
             probe.radius, probe.h_request / to_h);
   }
+}
 
-  /* The helper reads the larger of the region and the request. */
-  starved.h_hii = 0.3f;
-  starved.h_hii_request = 0.f;
-  if (stars_get_hii_search_length(&starved) != 0.3f)
+#ifdef STARS_GEAR
+/**
+ * @brief The GEAR getter reads the larger of the HII radius and the request.
+ */
+static void test_gear_search_length(void) {
+
+  struct spart star;
+  bzero(&star, sizeof(struct spart));
+  star.h_hii = 0.3f;
+  if (stars_get_hii_search_length(&star) != 0.3f)
     error("Search length ignores h_hii.");
-  starved.h_hii_request = 0.7f;
-  if (stars_get_hii_search_length(&starved) != 0.7f)
+  star.h_hii_request = 0.7f;
+  if (stars_get_hii_search_length(&star) != 0.7f)
     error("Search length ignores h_hii_request.");
 }
+#endif /* STARS_GEAR */
 
 /**
  * @brief A star holding gas whose claim walk starts within one expansion of
@@ -494,15 +525,15 @@ static void test_one_probe_on_covered_radius(void) {
         "the level width %g.",
         start, covered / test_expansion_factor, covered, pair_dmin);
 
-  struct spart star;
-  bzero(&star, sizeof(struct spart));
+  struct test_star_radii star;
+  bzero(&star, sizeof(struct test_star_radii));
   star.h_hii = held_radius * kernel_gamma_inv;
 
   for (int old_order = 0; old_order < 2; old_order++) {
     const test_stop_rule rule =
         old_order ? old_order_search_stop : runner_hii_search_stop;
     star.h_hii_request = 0.f;
-    level.stars.h_hii_max = stars_get_hii_search_length(&star);
+    level.stars.h_hii_max = test_search_length(&star);
     if (cell_need_rebuild_for_radiation_pair(&level, &partner))
       error("Test setup error: the held gas alone triggers a rebuild.");
 
@@ -511,7 +542,7 @@ static void test_one_probe_on_covered_radius(void) {
     for (int pass = 0; pass < 20; pass++) {
       out = run_empty_pass_with_rule(rule, start, covered, 10.f, 3, 1);
       star.h_hii_request = out.h_request;
-      level.stars.h_hii_max = stars_get_hii_search_length(&star);
+      level.stars.h_hii_max = test_search_length(&star);
       if (cell_need_rebuild_for_radiation_pair(&level, &partner)) {
         fired = pass + 1;
         break;
@@ -540,8 +571,6 @@ static void test_one_probe_on_covered_radius(void) {
         out.radius, fired);
   }
 }
-
-#endif /* STARS_GEAR */
 
 int main(int argc, char *argv[]) {
   (void)argc;
@@ -1420,9 +1449,10 @@ int main(int argc, char *argv[]) {
           "one axis.");
   }
 
-#ifdef STARS_GEAR
   test_clamped_search_request();
   test_one_probe_on_covered_radius();
+#ifdef STARS_GEAR
+  test_gear_search_length();
 #endif
 
   return 0;
