@@ -828,6 +828,7 @@ void radiation_restore(struct radiation *rad, FILE *stream,
                        const char with_radiation);
 void radiation_clean(struct radiation *rad);
 void radiation_zero_pointers(struct radiation *rad);
+void radiation_reset_loaded_table(struct radiation *rad);
 
 float radiation_get_bolometric_luminosity_from_integral(
     const struct radiation *rad, float log_m1, float log_m2);

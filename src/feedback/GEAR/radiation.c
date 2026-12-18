@@ -423,22 +423,21 @@ void radiation_clean(struct radiation *rad) {
 }
 
 /**
- * @brief Zero a #radiation struct so radiation_clean() and the printers are
- * safe. Getters must check #is_active first.
+ * @brief Forget the loaded table of a #radiation struct: its tables, flags
+ * and identity. The run configuration (#interpolation_size, #n_HII_pixels,
+ * #with_ISRF, #with_LW_population_dissociation) is kept.
+ *
+ * Nothing is freed.
  *
  * @param rad The #radiation.
  */
-void radiation_zero_pointers(struct radiation *rad) {
+void radiation_reset_loaded_table(struct radiation *rad) {
 
   rad->is_active = 0;
   rad->is_2d = 0;
-  rad->interpolation_size = 0;
-  rad->n_HII_pixels = 0;
   rad->age_max_myr = 0.f;
-  rad->with_ISRF = 0;
   rad->has_effective_temperature = 0;
   rad->has_mean_photon_energy_PE = 0;
-  rad->with_LW_population_dissociation = 0;
   rad->has_luminosity_LW_dissociating = 0;
   rad->LW_dissociating_factor_max = 1.f;
   for (int i = 0; i < RADIATION_TABLE_SOURCE_COUNT; i++)
@@ -455,4 +454,20 @@ void radiation_zero_pointers(struct radiation *rad) {
      after a restart the bytes are another process's heap addresses. */
   memset(&rad->raw, 0, sizeof(rad->raw));
   memset(&rad->integrated, 0, sizeof(rad->integrated));
+}
+
+/**
+ * @brief Zero a #radiation struct so radiation_clean() and the printers are
+ * safe. Getters must check #is_active first.
+ *
+ * @param rad The #radiation.
+ */
+void radiation_zero_pointers(struct radiation *rad) {
+
+  radiation_reset_loaded_table(rad);
+
+  rad->interpolation_size = 0;
+  rad->n_HII_pixels = 0;
+  rad->with_ISRF = 0;
+  rad->with_LW_population_dissociation = 0;
 }

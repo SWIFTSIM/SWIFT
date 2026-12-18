@@ -1565,6 +1565,161 @@ static void radiation_check_required_datasets(hid_t group_id,
 }
 
 /**
+ * @brief Stop the run if the table's mass grid does not cover the IMF's mass
+ * range.
+ *
+ * A star outside the grid would silently get the nearest edge's value. The
+ * tolerance of half a grid cell absorbs float rounding of the two
+ * independently computed bounds.
+ *
+ * @param grid The #radiation_grid_metadata of the table.
+ * @param sm The #stellar_model, for the IMF and the table filename.
+ */
+static void radiation_check_mass_grid_covers_imf(
+    const struct radiation_grid_metadata *grid,
+    const struct stellar_model *sm) {
+
+  const float log_mass_min_imf = log10f(sm->imf.mass_min);
+  const float log_mass_max_imf = log10f(sm->imf.mass_max);
+  const double log_mass_max_table =
+      (double)grid->log_mass_min + (grid->n_mass - 1) * (double)grid->mass_step;
+  const double tol = 0.5 * (double)grid->mass_step;
+
+  if ((double)log_mass_min_imf < (double)grid->log_mass_min - tol ||
+      (double)log_mass_max_imf > log_mass_max_table + tol) {
+    error(
+        "'%s': Data/Radiation's native mass grid [%.4g, %.4g] Msun does not "
+        "cover the IMF's mass range [%.4g, %.4g] Msun. A star outside the "
+        "table's own range would silently receive the nearest edge's "
+        "photon budget (boundary_condition_const) instead of its own "
+        "value. Regenerate the table over (at least) the IMF's mass range "
+        "with pychem, or adjust the IMF's own mass_min/mass_max to fit "
+        "inside the table.",
+        sm->yields_table, (double)exp10(grid->log_mass_min),
+        (double)exp10(log_mass_max_table), (double)sm->imf.mass_min,
+        (double)sm->imf.mass_max);
+  }
+}
+
+/**
+ * @brief Set the flags of the optional datasets the table carries.
+ *
+ * Without Teff every star reports 0. Without L_LW_dissociating every star
+ * keeps the factor 1. Only the ISRF packet transport needs the mean photon
+ * energy of the PE band, and it checks for it.
+ *
+ * @param rad (output) The #radiation model whose flags are set.
+ * @param group_id Open HDF5 "Data/Radiation" group id.
+ * @param sm The #stellar_model, for the messages.
+ */
+static void radiation_read_optional_dataset_flags(
+    struct radiation *rad, hid_t group_id, const struct stellar_model *sm) {
+
+  rad->has_effective_temperature =
+      (char)(H5Lexists(group_id, "Teff", H5P_DEFAULT) > 0);
+
+  if (rad->with_ISRF && rad->with_LW_population_dissociation) {
+    rad->has_luminosity_LW_dissociating =
+        (char)(H5Lexists(group_id, "L_LW_dissociating", H5P_DEFAULT) > 0 &&
+               H5Lexists(group_id, "Integrated_L_LW_dissociating",
+                         H5P_DEFAULT) > 0);
+    if (rad->has_luminosity_LW_dissociating)
+      radiation_check_LW_dissociating_reference(group_id, sm);
+    else if (engine_rank == 0)
+      warning(
+          "'%s' has no L_LW_dissociating and Integrated_L_LW_dissociating: "
+          "GEARFeedback:ISRF_LW_population_dissociation is on, but the stars "
+          "of this table dissociate H2 at the constant rate per unit LW "
+          "energy.",
+          sm->yields_table);
+  }
+
+  rad->has_mean_photon_energy_PE =
+      (char)(H5Lexists(group_id, "MeanPhotonEnergyPE", H5P_DEFAULT) > 0 &&
+             H5Lexists(group_id, "Integrated_MeanPhotonEnergyPE", H5P_DEFAULT) >
+                 0);
+}
+
+/**
+ * @brief Build the tables of every dataset whose condition holds.
+ *
+ * The datasets the ISRF and the mean photon energy of the LW band need were
+ * checked to exist before.
+ *
+ * @param rad The #radiation model whose tables are filled.
+ * @param group_id Open HDF5 "Data/Radiation" group id.
+ * @param grid The #radiation_grid_metadata of the table.
+ * @param sm The #stellar_model.
+ * @param us The unit system.
+ */
+static void radiation_build_all_tables(
+    struct radiation *rad, hid_t group_id,
+    const struct radiation_grid_metadata *grid, const struct stellar_model *sm,
+    const struct unit_system *us) {
+
+  const int n_datasets =
+      sizeof(radiation_table_datasets) / sizeof(radiation_table_datasets[0]);
+  for (int i = 0; i < n_datasets; i++) {
+    const struct radiation_table_dataset *dataset =
+        &radiation_table_datasets[i];
+
+    switch (dataset->condition) {
+      case radiation_table_always:
+        break;
+      case radiation_table_if_effective_temperature:
+        if (!rad->has_effective_temperature) continue;
+        break;
+      case radiation_table_if_ISRF:
+        if (!rad->with_ISRF) continue;
+        break;
+      case radiation_table_if_mean_photon_energy_PE:
+        if (!rad->has_mean_photon_energy_PE) continue;
+        break;
+      case radiation_table_if_LW_dissociating:
+        if (!rad->has_luminosity_LW_dissociating) continue;
+        break;
+    }
+
+    if (dataset->provenance_lower_edge_ev > 0.)
+      radiation_check_band_edge_provenance(group_id, dataset->name,
+                                           dataset->provenance_lower_edge_ev);
+
+    radiation_build_tables(group_id, dataset, grid, sm, us, rad);
+  }
+}
+
+/**
+ * @brief Stop the run if the table that was rebuilt on restart differs from
+ * the one of the dumped run.
+ *
+ * @param rad The #radiation model, rebuilt from the table.
+ * @param yields_table The yields table filename, for the message.
+ * @param has_luminosity_LW_dissociating_before Whether the dumped run's table
+ * had L_LW_dissociating.
+ * @param LW_dissociating_factor_max_before The dumped run's dissociation
+ * factor bound.
+ */
+static void radiation_check_table_unchanged_since_restart(
+    const struct radiation *rad, const char *yields_table,
+    const char has_luminosity_LW_dissociating_before,
+    const float LW_dissociating_factor_max_before) {
+
+  if (rad->has_luminosity_LW_dissociating ==
+          has_luminosity_LW_dissociating_before &&
+      rad->LW_dissociating_factor_max == LW_dissociating_factor_max_before)
+    return;
+
+  error(
+      "'%s' changed since the restart files were written: "
+      "L_LW_dissociating present %d -> %d, dissociation factor bound %.9g "
+      "-> %.9g. Restart with the same table, or rerun from the ICs.",
+      yields_table, (int)has_luminosity_LW_dissociating_before,
+      (int)rad->has_luminosity_LW_dissociating,
+      (double)LW_dissociating_factor_max_before,
+      (double)rad->LW_dissociating_factor_max);
+}
+
+/**
  * @brief Read the radiation table yields.
  *
  * The tables are in internal units, except for a 2D table:
@@ -1595,14 +1750,6 @@ void radiation_read_data(struct radiation *rad, struct swift_params *params,
     }
   }
 
-  /* radiation_zero_pointers() clears these, which are needed below: save and
-     restore them. */
-  const int interpolation_size_before = rad->interpolation_size;
-  const int n_HII_pixels_before = rad->n_HII_pixels;
-  /* with_ISRF is saved for the same reason. */
-  const char with_ISRF_before = rad->with_ISRF;
-  const char with_LW_population_dissociation_before =
-      rad->with_LW_population_dissociation;
   /* On restart, the values of the dumped run, which #feedback_props keeps. */
   const char has_luminosity_LW_dissociating_before =
       rad->has_luminosity_LW_dissociating;
@@ -1611,12 +1758,7 @@ void radiation_read_data(struct radiation *rad, struct swift_params *params,
 
   /* Zero every table so that radiation_clean() is safe whichever of the 1D
      and 2D variants is built. */
-  radiation_zero_pointers(rad);
-
-  rad->interpolation_size = interpolation_size_before;
-  rad->n_HII_pixels = n_HII_pixels_before;
-  rad->with_ISRF = with_ISRF_before;
-  rad->with_LW_population_dissociation = with_LW_population_dissociation_before;
+  radiation_reset_loaded_table(rad);
 
   hid_t file_id, group_id;
   radiation_open_data_group(sm->yields_table, &file_id, &group_id);
@@ -1632,28 +1774,7 @@ void radiation_read_data(struct radiation *rad, struct swift_params *params,
   /* A no-op on a table without precomputed IMF-integrated datasets. */
   radiation_check_imf_consistency(group_id, sm);
 
-  /* Table-coverage check: a star outside the table's mass grid would
-     silently get the nearest edge's value. The tolerance of half a grid cell
-     absorbs float rounding of the two independently computed bounds. */
-  const float log_mass_min_imf = log10f(sm->imf.mass_min);
-  const float log_mass_max_imf = log10f(sm->imf.mass_max);
-  const double log_mass_max_table =
-      (double)grid.log_mass_min + (grid.n_mass - 1) * (double)grid.mass_step;
-  const double tol = 0.5 * (double)grid.mass_step;
-  if ((double)log_mass_min_imf < (double)grid.log_mass_min - tol ||
-      (double)log_mass_max_imf > log_mass_max_table + tol) {
-    error(
-        "'%s': Data/Radiation's native mass grid [%.4g, %.4g] Msun does not "
-        "cover the IMF's mass range [%.4g, %.4g] Msun. A star outside the "
-        "table's own range would silently receive the nearest edge's "
-        "photon budget (boundary_condition_const) instead of its own "
-        "value. Regenerate the table over (at least) the IMF's mass range "
-        "with pychem, or adjust the IMF's own mass_min/mass_max to fit "
-        "inside the table.",
-        sm->yields_table, (double)exp10(grid.log_mass_min),
-        (double)exp10(log_mass_max_table), (double)sm->imf.mass_min,
-        (double)sm->imf.mass_max);
-  }
+  radiation_check_mass_grid_covers_imf(&grid, sm);
 
   if (rad->is_2d && engine_rank == 0) {
     message(
@@ -1663,80 +1784,17 @@ void radiation_read_data(struct radiation *rad, struct swift_params *params,
         sm->yields_table);
   }
 
-  /* Optional: without Teff every star reports 0. */
-  rad->has_effective_temperature =
-      (char)(H5Lexists(group_id, "Teff", H5P_DEFAULT) > 0);
+  radiation_read_optional_dataset_flags(rad, group_id, sm);
 
-  /* Optional: without it every star keeps the factor 1. */
-  if (rad->with_ISRF && rad->with_LW_population_dissociation) {
-    rad->has_luminosity_LW_dissociating =
-        (char)(H5Lexists(group_id, "L_LW_dissociating", H5P_DEFAULT) > 0 &&
-               H5Lexists(group_id, "Integrated_L_LW_dissociating",
-                         H5P_DEFAULT) > 0);
-    if (rad->has_luminosity_LW_dissociating)
-      radiation_check_LW_dissociating_reference(group_id, sm);
-    else if (engine_rank == 0)
-      warning(
-          "'%s' has no L_LW_dissociating and Integrated_L_LW_dissociating: "
-          "GEARFeedback:ISRF_LW_population_dissociation is on, but the stars "
-          "of this table dissociate H2 at the constant rate per unit LW "
-          "energy.",
-          sm->yields_table);
-  }
-
-  /* Optional: only the ISRF packet transport needs it, and checks for it. */
-  rad->has_mean_photon_energy_PE =
-      (char)(H5Lexists(group_id, "MeanPhotonEnergyPE", H5P_DEFAULT) > 0 &&
-             H5Lexists(group_id, "Integrated_MeanPhotonEnergyPE", H5P_DEFAULT) >
-                 0);
-
-  /* The ISRF and the mean photon energy LW datasets were validated above to
-     exist. */
-  const int n_datasets =
-      sizeof(radiation_table_datasets) / sizeof(radiation_table_datasets[0]);
-  for (int i = 0; i < n_datasets; i++) {
-    const struct radiation_table_dataset *dataset =
-        &radiation_table_datasets[i];
-
-    switch (dataset->condition) {
-      case radiation_table_always:
-        break;
-      case radiation_table_if_effective_temperature:
-        if (!rad->has_effective_temperature) continue;
-        break;
-      case radiation_table_if_ISRF:
-        if (!rad->with_ISRF) continue;
-        break;
-      case radiation_table_if_mean_photon_energy_PE:
-        if (!rad->has_mean_photon_energy_PE) continue;
-        break;
-      case radiation_table_if_LW_dissociating:
-        if (!rad->has_luminosity_LW_dissociating) continue;
-        break;
-    }
-
-    if (dataset->provenance_lower_edge_ev > 0.)
-      radiation_check_band_edge_provenance(group_id, dataset->name,
-                                           dataset->provenance_lower_edge_ev);
-
-    radiation_build_tables(group_id, dataset, &grid, sm, us, rad);
-  }
+  radiation_build_all_tables(rad, group_id, &grid, sm, us);
 
   if (rad->has_luminosity_LW_dissociating)
     radiation_set_LW_dissociating_factor_max(rad, sm);
 
-  if (restart &&
-      (rad->has_luminosity_LW_dissociating !=
-           has_luminosity_LW_dissociating_before ||
-       rad->LW_dissociating_factor_max != LW_dissociating_factor_max_before))
-    error(
-        "'%s' changed since the restart files were written: "
-        "L_LW_dissociating present %d -> %d, dissociation factor bound %.9g "
-        "-> %.9g. Restart with the same table, or rerun from the ICs.",
-        sm->yields_table, (int)has_luminosity_LW_dissociating_before,
-        (int)rad->has_luminosity_LW_dissociating,
-        (double)LW_dissociating_factor_max_before,
-        (double)rad->LW_dissociating_factor_max);
+  if (restart)
+    radiation_check_table_unchanged_since_restart(
+        rad, sm->yields_table, has_luminosity_LW_dissociating_before,
+        LW_dissociating_factor_max_before);
 
   /* These datasets exist only for 2D tables. */
   if (grid.is_2d) {
