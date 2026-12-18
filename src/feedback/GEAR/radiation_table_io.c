@@ -268,11 +268,44 @@ static enum interpolate_boundary_condition radiation_parse_edge_policy(
 }
 
 /**
+ * @brief Read one field's edge_policy_<field>_below/above attribute pair and
+ * parse it, see radiation_parse_edge_policy().
+ *
+ * @param group_id Open HDF5 "Data/Radiation" group id.
+ * @param field_name The <field> of the attribute names.
+ * @param gating_dataset The dataset the pair belongs to, or NULL if the pair
+ * is always required. A pair of a missing dataset is not read.
+ * @return The mass-axis #interpolate_boundary_condition, or
+ * #boundary_condition_error if the gating dataset is missing.
+ */
+static enum interpolate_boundary_condition radiation_read_edge_policy(
+    hid_t group_id, const char *field_name, const char *gating_dataset) {
+
+  if (gating_dataset != NULL &&
+      H5Lexists(group_id, gating_dataset, H5P_DEFAULT) <= 0)
+    return boundary_condition_error;
+
+  char below_attribute[64], above_attribute[64];
+  snprintf(below_attribute, sizeof(below_attribute), "edge_policy_%s_below",
+           field_name);
+  snprintf(above_attribute, sizeof(above_attribute), "edge_policy_%s_above",
+           field_name);
+
+  char below[16], above[16];
+  radiation_read_string_attribute(group_id, below_attribute, below,
+                                  sizeof(below));
+  radiation_read_string_attribute(group_id, above_attribute, above,
+                                  sizeof(above));
+
+  return radiation_parse_edge_policy(below, above, field_name);
+}
+
+/**
  * @brief Read the grid metadata of the Data/Radiation group.
  *
  * Reads "dimensionality" ("M" or "M,Z"), the "m0"/"dm"/"nm" mass grid and,
  * for "M,Z", "nz", "Metallicity" and the mass-axis edge_policy_* attributes,
- * see radiation_parse_edge_policy(). The edge_policy_* of L_PE, L_LW and Teff
+ * see radiation_read_edge_policy(). The edge_policy_* of L_PE, L_LW and Teff
  * are read only if their dataset exists.
  *
  * @param group_id Open HDF5 "Data/Radiation" group id.
@@ -337,73 +370,20 @@ void radiation_read_grid_metadata(hid_t group_id,
             i, (double)grid->metallicity[i], (double)grid->metallicity[i - 1]);
     }
 
-    char luminosity_below[16], luminosity_above[16];
-    char q_h_below[16], q_h_above[16];
-    char mean_excess_energy_below[16], mean_excess_energy_above[16];
-    radiation_read_string_attribute(group_id, "edge_policy_luminosity_below",
-                                    luminosity_below, sizeof(luminosity_below));
-    radiation_read_string_attribute(group_id, "edge_policy_luminosity_above",
-                                    luminosity_above, sizeof(luminosity_above));
-    radiation_read_string_attribute(group_id, "edge_policy_q_h_below",
-                                    q_h_below, sizeof(q_h_below));
-    radiation_read_string_attribute(group_id, "edge_policy_q_h_above",
-                                    q_h_above, sizeof(q_h_above));
-    radiation_read_string_attribute(
-        group_id, "edge_policy_mean_excess_energy_below",
-        mean_excess_energy_below, sizeof(mean_excess_energy_below));
-    radiation_read_string_attribute(
-        group_id, "edge_policy_mean_excess_energy_above",
-        mean_excess_energy_above, sizeof(mean_excess_energy_above));
+    grid->edge_policy_luminosity =
+        radiation_read_edge_policy(group_id, "luminosity", NULL);
+    grid->edge_policy_q_h = radiation_read_edge_policy(group_id, "q_h", NULL);
+    grid->edge_policy_mean_excess_energy =
+        radiation_read_edge_policy(group_id, "mean_excess_energy", NULL);
 
-    grid->edge_policy_luminosity = radiation_parse_edge_policy(
-        luminosity_below, luminosity_above, "luminosity");
-    grid->edge_policy_q_h =
-        radiation_parse_edge_policy(q_h_below, q_h_above, "q_h");
-    grid->edge_policy_mean_excess_energy = radiation_parse_edge_policy(
-        mean_excess_energy_below, mean_excess_energy_above,
-        "mean_excess_energy");
-
-    /* Teff is optional: older tables carry neither dataset nor attributes. */
-    grid->edge_policy_effective_temperature = boundary_condition_error;
-    if (H5Lexists(group_id, "Teff", H5P_DEFAULT) > 0) {
-      char effective_temperature_below[16], effective_temperature_above[16];
-      radiation_read_string_attribute(group_id, "edge_policy_teff_below",
-                                      effective_temperature_below,
-                                      sizeof(effective_temperature_below));
-      radiation_read_string_attribute(group_id, "edge_policy_teff_above",
-                                      effective_temperature_above,
-                                      sizeof(effective_temperature_above));
-      grid->edge_policy_effective_temperature = radiation_parse_edge_policy(
-          effective_temperature_below, effective_temperature_above, "teff");
-    }
-
-    /* L_PE/L_LW are optional, see #with_ISRF: guard on the dataset so an old
-       table still loads. */
-    grid->edge_policy_luminosity_PE = boundary_condition_error;
-    if (H5Lexists(group_id, "L_PE", H5P_DEFAULT) > 0) {
-      char luminosity_PE_below[16], luminosity_PE_above[16];
-      radiation_read_string_attribute(group_id, "edge_policy_l_pe_below",
-                                      luminosity_PE_below,
-                                      sizeof(luminosity_PE_below));
-      radiation_read_string_attribute(group_id, "edge_policy_l_pe_above",
-                                      luminosity_PE_above,
-                                      sizeof(luminosity_PE_above));
-      grid->edge_policy_luminosity_PE = radiation_parse_edge_policy(
-          luminosity_PE_below, luminosity_PE_above, "l_pe");
-    }
-
-    grid->edge_policy_luminosity_LW = boundary_condition_error;
-    if (H5Lexists(group_id, "L_LW", H5P_DEFAULT) > 0) {
-      char luminosity_LW_below[16], luminosity_LW_above[16];
-      radiation_read_string_attribute(group_id, "edge_policy_l_lw_below",
-                                      luminosity_LW_below,
-                                      sizeof(luminosity_LW_below));
-      radiation_read_string_attribute(group_id, "edge_policy_l_lw_above",
-                                      luminosity_LW_above,
-                                      sizeof(luminosity_LW_above));
-      grid->edge_policy_luminosity_LW = radiation_parse_edge_policy(
-          luminosity_LW_below, luminosity_LW_above, "l_lw");
-    }
+    /* Teff, L_PE and L_LW are optional, see #with_ISRF: guard on the dataset
+       so an older table still loads. */
+    grid->edge_policy_effective_temperature =
+        radiation_read_edge_policy(group_id, "teff", "Teff");
+    grid->edge_policy_luminosity_PE =
+        radiation_read_edge_policy(group_id, "l_pe", "L_PE");
+    grid->edge_policy_luminosity_LW =
+        radiation_read_edge_policy(group_id, "l_lw", "L_LW");
   } else if (strcmp(grid->dimensionality, "M") == 0) {
     grid->is_2d = 0;
     grid->edge_policy_luminosity = boundary_condition_error;
