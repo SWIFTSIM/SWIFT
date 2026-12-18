@@ -53,6 +53,7 @@ static double radiation_packet_weight_energy[ISRF_OPERATOR_COUNT] = {1.0, 1.0};
 static double radiation_packet_weight_photon_LW = 0.0;
 static int radiation_packet_redshift_is_set = 0;
 
+/* Set once at start-up by radiation_packet_set_light_speed(). */
 static double radiation_packet_arrival_per_length = 0.0;
 double radiation_packet_limit_speed = 0.0;
 static int radiation_packet_ticks_are_ln_a = 0;
