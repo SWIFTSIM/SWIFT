@@ -185,6 +185,15 @@ __attribute__((always_inline)) INLINE static void stars_cap_hii_radius(
     struct spart *sp, const float upper_h_max) {}
 
 /**
+ * @brief Factor the top-level cell grid applies to the star radiation term:
+ * 1 for this model, as it has no radiation search.
+ */
+__attribute__((always_inline)) INLINE static float
+stars_get_grid_radiation_factor(void) {
+  return 1.f;
+}
+
+/**
  * @brief Predict additional particle fields forward in time when drifting
  *
  * @param sp The particle

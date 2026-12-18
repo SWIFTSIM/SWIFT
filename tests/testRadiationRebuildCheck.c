@@ -1108,6 +1108,13 @@ int main(int argc, char *argv[]) {
    * cell_need_rebuild_for_stars_pair() separately bounds it by the unfactored,
    * unexempted stars.h_max alone (8c).
    *
+   * 8a and 8b run only in HII builds (IONIZATION_FEEDBACK_LOOP). The
+   * criterion always applies radiation_search_radius_factor, but the grid
+   * applies it only where HII regions exist
+   * (stars_get_grid_radiation_factor()), which is also the only place
+   * radiation pair tasks, and so the criterion, are ever reached. Without
+   * HII the two disagree for a window of h_hii that no task can hit.
+   *
    * Geometry of a two-star HII run: a periodic box of 0.16 with
    * Scheduler:max_top_level_cells 4 and the default min_top_level_cells 3,
    * so the grid sits at cdim = {4,4,4} with dmin = 0.04. cell_min and
@@ -1171,6 +1178,7 @@ int main(int argc, char *argv[]) {
             maxtcells, cd);
     }
 
+#ifdef IONIZATION_FEEDBACK_LOOP
     /* Case 8a: h_hii-driven, h_max held small (0.01, well below the sweep
      * range) so max(h_hii_max, h_max) == h_hii_max throughout. */
     {
@@ -1265,6 +1273,11 @@ int main(int argc, char *argv[]) {
             "non-exempt demand; the sweep range no longer exercises the "
             "invariant it is meant to check.");
     }
+#else
+    message(
+        "Cases 8a and 8b skipped: no HII regions in this build, so the "
+        "grid does not apply the radiation factor the criterion uses.");
+#endif /* IONIZATION_FEEDBACK_LOOP */
 
     /* Case 8c: the SAME invariant as 8a/8b, but for
      * cell_need_rebuild_for_stars_pair() -- unfactored, uncapped, and
