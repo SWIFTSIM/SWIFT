@@ -61,6 +61,28 @@ extern int engine_max_sparts_per_ghost;
 extern int engine_star_resort_task_depth;
 extern int engine_max_parts_per_cooling;
 
+#ifdef WITH_MPI
+/**
+ * @brief Get the MPI tag of a local cell when sent to a given node.
+ *
+ * This is the offset of the cell's top-level tree in the stream of cells sent
+ * to that node plus the cell's depth-first index within that tree. The
+ * receiving node works out the same number when it unpacks the cell.
+ *
+ * @param e The #engine.
+ * @param c The local #cell.
+ * @param nodeID The ID of the receiving node.
+ *
+ * @return The tag.
+ */
+static int engine_get_cell_mpi_tag(const struct engine *e, const struct cell *c,
+                                   const int nodeID) {
+  const int cid = c->top - e->s->cells_top;
+  const struct proxy *p = &e->proxies[e->proxy_ind[nodeID]];
+  return p->tag_offsets[cid] + c->mpi.tag;
+}
+#endif
+
 /**
  * @brief Add send tasks for the gravity pairs to a hierarchy of cells.
  *
@@ -96,9 +118,7 @@ void engine_addtasks_send_gravity(struct engine *e, struct cell *ci,
   struct scheduler *s = &e->sched;
   const int nodeID = cj->nodeID;
 
-  const int cid = ci->top - e->s->cells_top;
-  const struct proxy *p = &e->proxies[e->proxy_ind[nodeID]];
-  const int tag = p->tag_offsets[cid] + ci->mpi.tag;
+  const int tag = engine_get_cell_mpi_tag(e, ci, nodeID);
 
   /* Early abort (are we below the level where tasks are)? */
   if (!cell_get_flag(ci, cell_flag_has_tasks)) return;
@@ -221,9 +241,7 @@ void engine_addtasks_send_hydro(struct engine *e, struct cell *ci,
   struct scheduler *s = &e->sched;
   const int nodeID = cj->nodeID;
 
-  const int cid = ci->top - e->s->cells_top;
-  const struct proxy *p = &e->proxies[e->proxy_ind[nodeID]];
-  const int tag = p->tag_offsets[cid] + ci->mpi.tag;
+  const int tag = engine_get_cell_mpi_tag(e, ci, nodeID);
 
   /* Early abort (are we below the level where tasks are)? */
   if (!cell_get_flag(ci, cell_flag_has_tasks)) return;
@@ -418,9 +436,7 @@ void engine_addtasks_send_stars(struct engine *e, struct cell *ci,
   struct scheduler *s = &e->sched;
   const int nodeID = cj->nodeID;
 
-  const int cid = ci->top - e->s->cells_top;
-  const struct proxy *p = &e->proxies[e->proxy_ind[nodeID]];
-  const int tag = p->tag_offsets[cid] + ci->mpi.tag;
+  const int tag = engine_get_cell_mpi_tag(e, ci, nodeID);
 
   /* Early abort (are we below the level where tasks are)? */
   if (!cell_get_flag(ci, cell_flag_has_tasks)) return;
@@ -535,9 +551,7 @@ void engine_addtasks_send_black_holes(struct engine *e, struct cell *ci,
   struct scheduler *s = &e->sched;
   const int nodeID = cj->nodeID;
 
-  const int cid = ci->top - e->s->cells_top;
-  const struct proxy *p = &e->proxies[e->proxy_ind[nodeID]];
-  const int tag = p->tag_offsets[cid] + ci->mpi.tag;
+  const int tag = engine_get_cell_mpi_tag(e, ci, nodeID);
 
   /* Early abort (are we below the level where tasks are)? */
   if (!cell_get_flag(ci, cell_flag_has_tasks)) return;
@@ -3785,11 +3799,9 @@ void engine_addtasks_send_mapper(void *map_data, int num_elements,
 
     if (!cell_is_empty(ci)) {
       /* Add the timestep exchange task */
-      const int cid = ci->top - e->s->cells_top;
-      const struct proxy *p = &e->proxies[e->proxy_ind[cj->nodeID]];
-      struct task *tend =
-          scheduler_addtask(&e->sched, task_type_send, task_subtype_tend,
-                            p->tag_offsets[cid] + ci->mpi.tag, 0, ci, cj);
+      struct task *tend = scheduler_addtask(
+          &e->sched, task_type_send, task_subtype_tend,
+          engine_get_cell_mpi_tag(e, ci, cj->nodeID), 0, ci, cj);
       scheduler_addunlock(&e->sched, ci->timestep_collect, tend);
       engine_addlink(e, &ci->mpi.send, tend);
 
