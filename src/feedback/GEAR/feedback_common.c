@@ -213,14 +213,14 @@ void feedback_will_do_feedback(
   radiation_packet_check_star_cones(sp, ti_current);
 
   /* Zero the energy of supernovae */
-  sp->feedback_data.supernovae.energy_ejected = 0;
-  sp->feedback_data.winds.energy_ejected = 0;
+  sp->feedback_data.supernovae.energy_ejected = 0.f;
+  sp->feedback_data.winds.energy_ejected = 0.f;
 
   /* A per-step budget like the energies above. The stellar evolution writes it
      only on a step that ejects, so a dead star would otherwise offer its last
      ejection to the gas on every later step. */
-  sp->feedback_data.supernovae.mass_ejected = 0;
-  sp->feedback_data.winds.mass_ejected = 0;
+  sp->feedback_data.supernovae.mass_ejected = 0.f;
+  sp->feedback_data.winds.mass_ejected = 0.f;
 
   sp->feedback_data.will_do_feedback = 0;
   radiation_set_star_will_do_HII_ionization(sp, 0);
@@ -228,7 +228,7 @@ void feedback_will_do_feedback(
   /* The early returns below skip
      stellar_evolution_compute_radiation_and_winds_*, so a dead star would
      keep kicking gas neighbours with its last L_bol (radiation pressure). */
-  radiation_set_star_bolometric_luminosity(sp, 0);
+  radiation_set_star_bolometric_luminosity(sp, 0.0);
 
   /* Quit if the birth_scale_factor or birth_time is negative.
      No Feedback event for the initial fake step. */
