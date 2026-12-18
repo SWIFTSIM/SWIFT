@@ -179,7 +179,7 @@ __attribute__((always_inline)) INLINE static float stars_get_hii_search_length(
  * @brief Cap the HII radius of a star: this model has none.
  *
  * @param sp The #spart.
- * @param upper_h_max The cap, in units of the smoothing length.
+ * @param upper_h_max The largest smoothing length the cell allows.
  */
 __attribute__((always_inline)) INLINE static void stars_cap_hii_radius(
     struct spart *sp, const float upper_h_max) {}
