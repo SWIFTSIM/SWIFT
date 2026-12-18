@@ -43,6 +43,9 @@
 #include <math.h>
 #include <strings.h>
 
+static void feedback_update_part_events(struct part *p, struct xpart *xp,
+                                        const struct engine *e);
+
 /**
  * @brief Update the properties of the particle due to a supernovae.
  *
@@ -53,15 +56,29 @@
 void feedback_update_part(struct part *p, struct xpart *xp,
                           const struct engine *e) {
 
-  /* Did the particle receive an event? delta_mass is tested on its own:
-     ejecta can arrive with no hit flag set, and the mass must still be
-     applied. Ionised gas is not an event: the cooling heats it through the
-     kicks, and copying the kicked energy into the drifted one here would make
-     the latter depend on how often the cell is drifted. */
-  if (!xp->feedback_data.hit_by_SN && !xp->feedback_data.hit_by_winds &&
-      !radiation_is_part_kicked_by_pressure(xp) &&
-      xp->feedback_data.delta_mass == 0.f)
-    return;
+  const float initial_mass = hydro_get_mass(p);
+
+  /* delta_mass is tested on its own: ejecta can arrive with no hit flag set,
+     and the mass must still be applied. Only events write the energy here:
+     the cooling sets the energy of ionised gas through the kicks. */
+  if (xp->feedback_data.hit_by_SN || xp->feedback_data.hit_by_winds ||
+      xp->feedback_data.delta_mass != 0.f)
+    feedback_update_part_events(p, xp, e);
+
+  /* The radiation momentum acts on the mass before the events. */
+  feedback_update_part_radiation(p, xp, e, initial_mass);
+}
+
+/**
+ * @brief Update the properties of the particle due to the supernovae and the
+ * stellar winds.
+ *
+ * @param p The #part to consider.
+ * @param xp The #xpart to consider.
+ * @param e The #engine.
+ */
+static void feedback_update_part_events(struct part *p, struct xpart *xp,
+                                        const struct engine *e) {
 
   const struct cosmology *cosmo = e->cosmology;
   const struct pressure_floor_props *pressure_floor = e->pressure_floor_props;
@@ -139,10 +156,6 @@ void feedback_update_part(struct part *p, struct xpart *xp,
   xp->feedback_data.delta_p_hubble_work = 0.0f;
   xp->feedback_data.number_SN = 0;
   xp->feedback_data.number_winds = 0;
-
-  /*----------------------------------------*/
-  /* Update the radiation fields */
-  feedback_update_part_radiation(p, xp, e, old_mass);
 
   /* Update the wind fields */
   xp->feedback_data.hit_by_SN = 0;
