@@ -443,10 +443,9 @@ struct feedback_isrf_packet_slot_band_data {
   };
 };
 
-/*! One of the two time stamps of a far arrival cell. A cell that holds the
-    light of one share, or of a share without a known step, keeps the stamp as
-    a time. A cell of a particle with a known step reuses the bytes of both
-    stamps for the packed shape of its light, as bits (see radiation_packet.c).
+/*! One of the two time stamps of a far arrival cell: either a time or, when
+    the cell holds a shape, bits of the packed shape of its light. The rule
+    for a shaped cell is in #far_first_below.
  */
 union feedback_isrf_packet_far_stamp {
 
@@ -538,11 +537,12 @@ struct feedback_isrf_packet_slot_data {
           time of its light, when the cell holds the light of one share, which
           arrives evenly between this time and the one of #far_last_below. A
           negative value marks a cell that holds the light of several shares,
-          or of a particle with a known step. Rounded so that the time is
-          later. For a particle with a known step, this and #far_last_below
-          hold the shape of the light over the sub-steps of the cell as bits
-          (sign bit set, top four exponent bits zero; see radiation_packet.c).
-       */
+          or a shape. Rounded so that the time is later. A cell holds a shape,
+          the light over its sub-steps as bits in this and #far_last_below
+          (sign bit set, top four exponent bits zero), only when the step of
+          the particle is known, the light does not arrive past the end of
+          the cell or is negligible, and the cell is empty or already shaped
+          (see radiation_packet.c). */
       union feedback_isrf_packet_far_stamp
           far_first_below[RADIATION_PACKET_FAR_CELLS];
 

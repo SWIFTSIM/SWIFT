@@ -3307,7 +3307,7 @@ static double radiation_packet_negligible_energy(
  * @param negligible_energy Energy below which light is negligible
  * (#radiation_packet_negligible_energy).
  */
-static int radiation_packet_light_counts(
+static int radiation_packet_light_is_significant(
     const float energy[ISRF_OPERATOR_COUNT],
     const float photons[ISRF_OPERATOR_COUNT], const double negligible_energy) {
   float absolute_sum = 0.f;
@@ -3355,7 +3355,8 @@ static double radiation_packet_latest_waiting_arrival(
         energy[b] = slot->band[b].bin_energy[j];
         photons[b] = slot->band[b].bin_photons[j];
       }
-      if (radiation_packet_light_counts(energy, photons, negligible_energy))
+      if (radiation_packet_light_is_significant(energy, photons,
+                                                negligible_energy))
         need = fmax(need, (double)(old->first + (integertime_t)j * old->width) -
                               (double)slot->bin_stamp_below_end[j]);
     }
@@ -3372,7 +3373,8 @@ static double radiation_packet_latest_waiting_arrival(
                             (double)radiation_packet_far_last_below(slot, c);
 
       /* Light that arrives after the end of the time line never arrives. */
-      if (radiation_packet_light_counts(energy, photons, negligible_energy) &&
+      if (radiation_packet_light_is_significant(energy, photons,
+                                                negligible_energy) &&
           !(known_step && latest >= (double)max_nr_timesteps))
         need = fmax(need, latest);
     }
