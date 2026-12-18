@@ -1005,6 +1005,16 @@ struct feedback_xpart_data {
 
     /*! Momentum received from radiation pressure */
     float delta_p[3];
+
+    /*! Sum over the events of the signed radial momentum received over the
+        lifetime of the particle (physical, scalar: isotropic kicks would
+        else cancel). Signed, so a negative sum reveals an inverted kick that
+        max_kick_velocity cannot show. */
+    float cumulative_momentum;
+
+    /*! Largest kick velocity magnitude of a single event received over the
+        lifetime of the particle (physical). */
+    float max_kick_velocity;
   } radiation;
 #endif
 

@@ -489,6 +489,27 @@ __attribute__((always_inline)) INLINE static int feedback_write_particles(
       "subgrid model?");
 #endif
 
+#ifdef GEAR_SUBGRID_RADIATION_PRESSURE
+  list[num++] = io_make_physical_output_field(
+      "CumulativeMomentumFromRadiationPressure", FLOAT, 1, UNIT_CONV_MOMENTUM,
+      0.f, xparts, feedback_data.radiation.cumulative_momentum,
+      /*can convert to comoving=*/0,
+      "Cumulative signed delta_p per event from radiation pressure over "
+      "this particle's lifetime (scalar sum, not vector: isotropic kicks "
+      "would else cancel). Signed on purpose: a negative value flags a "
+      "sign-inverted kick that MaxKickVelocityFromRadiationPressure cannot "
+      "show. Exactly 0 when GEARFeedback:with_radiation_pressure is off.");
+
+  list[num++] = io_make_physical_output_field(
+      "MaxKickVelocityFromRadiationPressure", FLOAT, 1, UNIT_CONV_SPEED, 0.f,
+      xparts, feedback_data.radiation.max_kick_velocity,
+      /*can convert to comoving=*/0,
+      "Largest single-event kick velocity magnitude this particle received "
+      "from radiation pressure (outflow diagnostic; cannot show a "
+      "sign-inverted kick, see CumulativeMomentumFromRadiationPressure for "
+      "that). Exactly 0 when GEARFeedback:with_radiation_pressure is off.");
+#endif
+
 #ifdef GEAR_SUBGRID_RADIATION_ISRF
   list[num++] = io_make_output_field_convert_part(
       "PESpecificEnergies", DOUBLE, 1, UNIT_CONV_ENERGY_PER_UNIT_MASS, 0.f,

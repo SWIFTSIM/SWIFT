@@ -34,7 +34,6 @@
 #include "radiation.h"
 #include "radiation_packet.h"
 #include "timestep_sync_part.h"
-#include "tracers.h"
 
 #ifdef GEAR_SUBGRID_RADIATION_ISRF
 #include "radiation_isrf_extinction.h"
@@ -206,11 +205,12 @@ __attribute__((always_inline)) INLINE static void radiation_pressure_apply(
           delta_p_rad * dx[i] / r * cosmo->a;
     }
 
-    /* Tracer. The kick velocity is a magnitude because
-       MaxKickVelocityFromRadiationPressure is a running maximum from 0;
-       the cumulative momentum carries the sign. */
-    tracers_after_radiation_pressure_feedback_part(xpj, delta_p_rad,
-                                                   fabsf(delta_p_rad / mj));
+    /* The kick velocity is a magnitude because it is a running maximum from
+       0; the cumulative momentum carries the sign. */
+    xpj->feedback_data.radiation.cumulative_momentum += delta_p_rad;
+    xpj->feedback_data.radiation.max_kick_velocity =
+        max(xpj->feedback_data.radiation.max_kick_velocity,
+            fabsf(delta_p_rad / mj));
 
     /* Required for feedback_update_part_radiation() to apply the momentum. */
     xpj->feedback_data.hit_by_radiation = 1;
