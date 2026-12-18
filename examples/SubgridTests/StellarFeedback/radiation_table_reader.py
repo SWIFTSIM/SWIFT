@@ -41,7 +41,7 @@ actually runs, not pychem's own generation-time interpolation convention:
   ``interpolate_1d_init()``/``interpolate_1d()`` are linear interpolators,
   unchanged, fed log10(value) (floored at :data:`LOG_FLOOR`, matching
   ``radiation.c``'s ``RADIATION_LOG_FLOOR_CGS`` bit-for-bit) instead of the
-  raw physical value, and ``radiation_get_luminosities_from_raw()`` /
+  raw physical value, and ``radiation_get_bolometric_luminosity_from_raw()`` /
   ``_ionization_rate_from_raw()`` / ``_mean_excess_photon_energy_HI_from_raw()``
   each exponentiate the interpolated result back before returning. Ported
   here as :func:`_safe_log10` before :func:`_resample_1d`, and ``10 **
@@ -476,7 +476,7 @@ def _interp_1d(
 class RadiationTable:
     """Read a GEAR yields_table's Data/Radiation group and interpolate it.
 
-    Reproduces ``radiation_get_luminosities_from_raw()`` /
+    Reproduces ``radiation_get_bolometric_luminosity_from_raw()`` /
     ``radiation_get_ionization_rate_from_raw()`` /
     ``radiation_get_mean_excess_photon_energy_HI_from_raw()``
     (src/feedback/GEAR/radiation.c), in plain CGS.
@@ -593,7 +593,7 @@ class RadiationTable:
     def luminosity_erg_s(self, mass_msun: float) -> float:
         """Return the bolometric luminosity of a single star, cgs erg/s.
 
-        Mirrors ``radiation_get_luminosities_from_raw()``:
+        Mirrors ``radiation_get_bolometric_luminosity_from_raw()``:
         ``exp10(interpolate_1d(log10-valued table))``. No zero-passthrough
         is applied: Luminosity is never 0 in this table.
 

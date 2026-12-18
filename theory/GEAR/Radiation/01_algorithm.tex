@@ -117,7 +117,7 @@ identical in form to Hu et al.'s $N_H\beta n_H$ (their $N_H$ is called
 Smith et al.'s $R_{\rm rec}=\beta m \rho (X_H/m_p)^2$. 
 
 \paragraph{Implementation.} The candidate filter is \code{feedback\_part\_can\_be\_ionized}
-(\code{src/feedback/GEAR/feedback\_common.c:641-675}).
+(\code{src/feedback/GEAR/radiation\_hii.c:173-207}).
 
 \subsubsection{Claim Cost vs.\ Maintenance Rate}
 
@@ -259,6 +259,21 @@ rates.
 Neither Hu et al.\ nor Smith et al.\ have a metallicity-dependent floor
 at all: both simply clamp ionized gas to a flat $10^4\,$K.
 
+The energy follows from the temperature through the mean molecular weight,
+$u_{\rm ion} = k_{\rm B}T_{\rm ion}/[(\gamma-1)\,\mu\,m_{\rm p}]$. With
+tracked species, $\mu$ is the particle's own. Grackle mode 0 tracks no
+species and derives $\mu$ from the energy, so a neutral particle would be
+priced at $\mu_{\rm neutral}\approx1.23$ and held at half the energy of ionized gas
+at the same temperature. Mode 0 therefore uses the ionized value,
+$\mu_{\rm ionised}=4/(8-5(1-X_H))$ for every tagged particle, with $X_H$ the
+hydrogen mass fraction of the hydrodynamics (\code{SPH:H\_mass\_fraction},
+default 0.752), which gives 0.592. The band weight of mode 0 uses the
+\code{HydrogenFractionByMass} of the cooling instead, so two different values of
+the two keys leave a mismatch of order one per cent. Mode 0 also reads the
+temperature of a tagged particle with $\mu_{\rm ionised}$. Its plateau at
+$10^4\,$K describes collisional ionization, which held gas lacks: the gas is
+photoionized and sits at $T_{\rm ion}$, which can be below $10^4\,$K.
+
 \paragraph{Limit.} The temperature depends on $Z$ alone. Eq.~\ref{eq:ionizedgastemperature}
 does not follow the photon rate or the spectrum of the star, and it does not
 apply to gas denser than $10^6$ hydrogen atoms per cm$^3$.
@@ -320,9 +335,12 @@ energy of held gas is the forced $u_{\rm new}$ of the previous step, and the
 heating of a shock that reaches the gas this step is only in $du/dt$. A
 supernova that heats gas directly raises $u_{\rm physical}$ itself; both
 cases release the tag. The ratio sits above the largest jump of $u_{\rm
-new}$ between two steps of held gas: a factor 2.1 when the equilibrium mean
-molecular weight of Grackle mode 0 switches between 1.23 and 0.59 at the same
-$T_{\rm ion}$.
+new}$ between two steps of held gas. A held particle always uses the
+ionized mean molecular weight in Grackle mode 0, so $u_{\rm new}$ does not
+jump with the energy of the particle. In modes 1 to 3 the first held step is
+priced before the hydrogen is set ionized, with the neutral weight; the next
+step uses the weight of the species (about 0.65 with helium neutral). The jump
+is a factor of about 1.9, below 3.
 
 \paragraph{Limit: released gas.} A released particle is claimed again only
 once it is cold enough to be a candidate ($T \le 1.01\times10^4\,$K). Until
@@ -702,13 +720,14 @@ limit. The tree reach is compared, not $r_{\rm cov}$: $r_{\rm cov}$ grows
 when the star drifts away from a face of the same cell, and a carry on that
 growth would pile up the photons of every pass. In a tree that cannot widen
 a star therefore carries at most once. Each pass therefore
-closes the ledger issued plus carried in equals spent plus escaped plus
+closes the budget issued plus carried in equals spent plus escaped plus
 carried out. A pass with no photons to issue and a gas-free skip both
 return before the budget opens, so they keep the carry. Birth, death and the end of
 the HII age window clear it. With
 \code{GEARFeedback:HII\_carry\_photons\_at\_coverage\_stop}$\,=0$ the photons
-of a stopped pass escape. The step log reports the carried and released
-passes and the photons released at coverage stops. Photons left at a
+of a stopped pass escape. A build with \code{--enable-debugging-checks} reports
+in the step log the carried and released passes and the photons released at
+coverage stops. Photons left at a
 one-probe, tries or ceiling stop are counted apart
 (Section~\ref{sec:hii-claim-start}). Photons left at any other stop escape
 uncounted there, carried ones included, and so does a carry cleared at death
@@ -716,10 +735,10 @@ or at the end of the age window.
 
 \paragraph{Implementation.} The nominal cadence and its floor are
 \code{feedback\_get\_star\_HII\_nominal\_interval}
-(\code{src/feedback/GEAR/feedback\_common.c:1137-1148}). The issued
+(\code{src/feedback/GEAR/radiation\_hii.c:665-676}). The issued
 interval, the skips and the tag gap are set in
 \code{runner\_hii\_open\_star\_pass}
-(\code{src/runner\_radiation\_feedback.c:782-877}).
+(\code{src/runner\_radiation\_feedback.c:783-878}).
 
 \subsubsection{Sequential Spend Within a Pass}
 
@@ -811,8 +830,8 @@ they are identical, not because the code enforces it.
 
 \paragraph{Implementation.} The per-star rebuild schedule is decided in
 \code{feedback\_will\_do\_HII\_ionization}
-(\code{src/feedback/GEAR/feedback\_common.c:356-411}), from
-\code{HII\_rebuild\_time} at lines 364-374.
+(\code{src/feedback/GEAR/feedback\_common.c:363-418}), from
+\code{HII\_rebuild\_time} at lines 375-381.
 
 \paragraph{Limit: the end time of a tag falls on a pass.} In a step, the
 cooling of a gas particle runs before the HII pass of its star, and both read
@@ -833,7 +852,7 @@ equally spaced in time, and this argument does not apply.
 
 \paragraph{Implementation.} The end time is
 \code{feedback\_hii\_tag\_end\_time}
-(\code{src/feedback/GEAR/feedback\_common.c:729-732}). The interval is
+(\code{src/feedback/GEAR/radiation\_hii.c:261-264}). The interval is
 \code{radiation\_hii\_tag\_interval}
 (\code{src/feedback/GEAR/radiation\_hii.h:316-320}). The expiry test is in
 \code{cooling\_ionize\_part\_subgrid}
@@ -884,7 +903,7 @@ the bound acts in the claim step there too.
 \code{radiation\_hii\_claim\_part\_timestep}
 (\code{src/feedback/GEAR/radiation\_gas.c:539-552}), taken in
 \code{feedback\_compute\_part\_timestep}. The mark of a fresh claim is set
-in \code{feedback\_hii\_claim\_part} (\code{feedback\_common.c:795}) and in
+in \code{feedback\_hii\_claim\_part} (\code{radiation\_hii.c:327}) and in
 \code{feedback\_unpack\_hii\_tag\_report}
 (\code{src/feedback/GEAR\_thermal/feedback.h:241}, \code{:252}), and cleared
 by \code{feedback\_reset\_part} at the drift. The owner's dependency is wired
@@ -974,19 +993,21 @@ $r_{\rm cov}$. Its photons escape.
 
 A star nested in other regions whose front
 lies beyond $1.2\,f^{N_{\rm tries}} r_{\rm held}$ ($1.93\,r_{\rm held}$ with
-the defaults) stops on the tries, and its photons escape. The step log counts
+the defaults) stops on the tries, and its photons escape. A build with
+\code{--enable-debugging-checks} counts
 the coverage stops (carried and released passes, released photons, start radii
 cut to $r_{\rm cov}$) and, apart, the one-probe stops and the tries or ceiling
-stops with photons left, with those photons. The share of the issued photons
+stops with photons left, with those photons, and prints them in the step log.
+The share of the issued photons
 that escape at these stops measures how often the search still falls short. The
 counters are cumulative over the run, are summed over the MPI ranks at the end
 of each step, and start again from zero at a restart: they are not in the
-restart file.
+restart file. A build without the option has no counters and makes no sum.
 
 \paragraph{Implementation.} The gather is in \code{runner\_hii\_maintain\_held\_region}
-(\code{src/runner\_radiation\_feedback.c:921}), exempt from
+(\code{src/runner\_radiation\_feedback.c:922}), exempt from
 \code{feedback\_part\_can\_be\_ionized}
-(\code{src/feedback/GEAR/feedback\_common.c:641-675}). Its reach and
+(\code{src/feedback/GEAR/radiation\_hii.c:173-207}). Its reach and
 Eq.~\eqref{eq:hii-claim-start} are \code{runner\_hii\_held\_search\_radius} and
 \code{runner\_hii\_claim\_start\_radius} (\code{src/runner\_radiation\_feedback.h:185-222}).
 The stop order is \code{runner\_hii\_search\_stop} and the empty-probe count
@@ -997,17 +1018,18 @@ counted in \code{runner\_hii\_count\_held\_by\_other\_star}
 \code{runner\_hii\_probe\_count\_met} (\code{src/runner\_radiation\_feedback.h:403}).
 The carry decision is
 \code{feedback\_carry\_star\_HII\_unspent\_photons}
-(\code{src/feedback/GEAR/feedback\_common.c:1222-1234}). The one-probe stops are
+(\code{src/feedback/GEAR/radiation\_hii.c:747-759}). The one-probe stops are
 counted in \code{runner\_hii\_count\_one\_probe\_stop}
-(\code{src/runner\_radiation\_feedback.c:1199}), the tries and ceiling stops in
-\code{runner\_hii\_count\_growth\_limit\_stop} (\code{:1248}). The counters are summed in
+(\code{src/runner\_radiation\_feedback.c:1239}), the tries and ceiling stops in
+\code{runner\_hii\_count\_growth\_limit\_stop} (\code{:1162}). These helpers and
+the sum exist only with \code{SWIFT\_DEBUG\_CHECKS}. The counters are summed in
 \code{feedback\_radiation\_hii\_coverage\_reduce}, called at
 \code{src/engine\_collect\_end\_of\_step.c:273}, and printed by
 \code{feedback\_radiation\_hii\_coverage\_report}, called at
 \code{src/engine.c:2798}. The charge and renewal are
 \code{feedback\_iact\_HII\_maintain\_ionized\_part}
-(\code{feedback\_common.c:835-904}), called at
-\code{src/runner\_radiation\_feedback.c:998}.
+(\code{radiation\_hii.c:367-435}), called at
+\code{src/runner\_radiation\_feedback.c:999}.
 
 \subsubsection{Maintenance Order: A Receding Front Recedes from the
 Outside In}
@@ -1045,7 +1067,7 @@ same rule governs every pixel a star's maintenance and new-candidate
 spending draw from.
 
 \paragraph{Implementation.} \code{feedback\_iact\_HII\_maintain\_ionized\_part}
-(\code{src/feedback/GEAR/feedback\_common.c:835-904}) passes the pixel index found
+(\code{src/feedback/GEAR/radiation\_hii.c:367-435}) passes the pixel index found
 for the particle's current direction when it was gathered to
 \code{radiation\_consume\_ionizing\_photons}
 (\code{src/feedback/GEAR/radiation\_gas.c:429-442}).

@@ -215,6 +215,26 @@ double radiation_get_part_mean_molecular_weight(
 }
 
 /**
+ * @brief Mean molecular weight of this #part once ionized, to price the energy
+ * it is held at. See #cooling_get_held_gas_mean_molecular_weight_subgrid.
+ *
+ * @param gas The #radiation_gas_context of the run.
+ * @param p The particle.
+ * @param xp The extended data of the particle, or NULL for a foreign copy.
+ * @return Mean molecular weight.
+ */
+static double radiation_get_part_ionized_mean_molecular_weight(
+    const struct radiation_gas_context *gas, const struct part *p,
+    const struct xpart *xp) {
+
+  const double mu_held =
+      cooling_get_held_gas_mean_molecular_weight_subgrid(gas->hydro_props);
+  if (mu_held > 0.) return mu_held;
+
+  return radiation_get_part_mean_molecular_weight(gas, p, xp);
+}
+
+/**
  * @brief Specific internal energy of this #part once ionized: the minimum of
  * the energy to fully ionize it and the energy at the fit temperature.
  *
@@ -239,7 +259,8 @@ double radiation_get_part_ionized_internal_energy(
   const double Delta_u_ionized = N_H * E_ion / hydro_get_mass(p);
 
   const double Z = chemistry_get_total_metal_mass_fraction_for_feedback(p);
-  const double mu = radiation_get_part_mean_molecular_weight(gas, p, xp);
+  const double mu =
+      radiation_get_part_ionized_mean_molecular_weight(gas, p, xp);
 
   const double T_ionized_gas =
       radiation_get_ionized_gas_temperature_K(Z) /
@@ -296,7 +317,8 @@ double radiation_get_part_rate_to_fully_ionize(
   /* Case-B coefficient at the temperature the gas is held at once ionized. */
   const double u_ionized =
       radiation_get_part_ionized_internal_energy(gas, p, xp);
-  const double mu = radiation_get_part_mean_molecular_weight(gas, p, xp);
+  const double mu =
+      radiation_get_part_ionized_mean_molecular_weight(gas, p, xp);
 
   const double T_ionized_K =
       cooling_temperature_from_internal_energy(u_ionized, mu, k_B, m_p) *
@@ -647,6 +669,70 @@ radiation_get_photoionization_rate_coefficient_from_flux_HI(
   return sigma_HI * ionizing_flux_HI;
 }
 
+#ifdef SWIFT_DEBUG_CHECKS
+/*! Tag releases of this rank, the same summed over the ranks at the end of
+    each step, and that sum at the last report. Doubles, so that the ranks sum
+    them in one reduction. Cumulative since the run or its last restart. */
+static double radiation_tag_release_local[radiation_tag_release_cause_count];
+static double radiation_tag_release_total[radiation_tag_release_cause_count];
+static double
+    radiation_tag_release_last_report[radiation_tag_release_cause_count];
+
+/**
+ * @brief Count one release of a photoionized tag. Thread-safe.
+ *
+ * @param cause Why the tag was released.
+ */
+void radiation_count_tag_release(enum radiation_tag_release_cause cause) {
+  atomic_add_d(&radiation_tag_release_local[cause], 1.);
+}
+
+/**
+ * @brief Tag releases of this rank since the run or its last restart.
+ *
+ * @param cause Why the tags were released.
+ * @return The number of releases of that cause.
+ */
+double radiation_get_tag_release_count(enum radiation_tag_release_cause cause) {
+  return radiation_tag_release_local[cause];
+}
+
+/**
+ * @brief Sum the tag releases of all the ranks. Collective.
+ */
+void radiation_tag_release_reduce(void) {
+#ifdef WITH_MPI
+  if (MPI_Allreduce(radiation_tag_release_local, radiation_tag_release_total,
+                    radiation_tag_release_cause_count, MPI_DOUBLE, MPI_SUM,
+                    MPI_COMM_WORLD) != MPI_SUCCESS)
+    error("Failed to aggregate the HII tag releases.");
+#else
+  memcpy(radiation_tag_release_total, radiation_tag_release_local,
+         sizeof(radiation_tag_release_total));
+#endif
+}
+
+/**
+ * @brief Print the HII tag releases of the run when a step added some.
+ * Rank 0 only.
+ */
+void radiation_tag_release_report(void) {
+
+  static const char *const cause_names[radiation_tag_release_cause_count] = {
+      "heated", "expired while held", "expired rate-coupled"};
+
+  for (int i = 0; i < radiation_tag_release_cause_count; i++) {
+    const double added =
+        radiation_tag_release_total[i] - radiation_tag_release_last_report[i];
+    if (added > 0.)
+      message("HII tag releases, %s: %.0f cumulative (+%.0f this step).",
+              cause_names[i], radiation_tag_release_total[i], added);
+  }
+  memcpy(radiation_tag_release_last_report, radiation_tag_release_total,
+         sizeof(radiation_tag_release_last_report));
+}
+#endif /* SWIFT_DEBUG_CHECKS */
+
 #endif /* GEAR_SUBGRID_RADIATION_HII */
 
 /**
@@ -667,7 +753,7 @@ __attribute__((always_inline)) INLINE void radiation_zero_spart_output(
     radiation_set_star_band_luminosity(sp, (enum radiation_isrf_moment)moment,
                                        0.);
 
-  radiation_set_star_teff(sp, 0.f);
+  radiation_set_star_effective_temperature(sp, 0.f);
   radiation_set_ionizing_photon_rate(sp, 0.0, 1);
 }
 

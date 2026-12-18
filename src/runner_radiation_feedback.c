@@ -1028,28 +1028,6 @@ static int runner_hii_maintain_held_region(
   return count_held;
 }
 
-/*! HII coverage stops of this rank, the same summed over the ranks at the
-    end of each step, and that sum at the last report. All cumulative since
-    the run or its last restart: they are not in the restart file. */
-static struct radiation_hii_coverage_stats radiation_hii_coverage_local;
-static struct radiation_hii_coverage_stats radiation_hii_coverage;
-static struct radiation_hii_coverage_stats radiation_hii_coverage_last_report;
-
-/**
- * @brief Sum the HII coverage stops of all the ranks. Collective.
- */
-void feedback_radiation_hii_coverage_reduce(void) {
-#ifdef WITH_MPI
-  if (MPI_Allreduce(
-          &radiation_hii_coverage_local, &radiation_hii_coverage,
-          sizeof(struct radiation_hii_coverage_stats) / sizeof(double),
-          MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD) != MPI_SUCCESS)
-    error("Failed to aggregate the HII coverage stops.");
-#else
-  radiation_hii_coverage = radiation_hii_coverage_local;
-#endif
-}
-
 void runner_hii_collect_next_pass(struct engine *e) {
 
   const struct space *s = e->s;
@@ -1085,9 +1063,112 @@ void runner_hii_check_pass_step(const struct engine *e) {
 }
 #endif
 
+#ifdef SWIFT_DEBUG_CHECKS
 /**
- * @brief Print the HII coverage stops of the run when a step added some.
- * Rank 0 only.
+ * @brief Counts of the HII passes stopped at the edge of the gas the tree
+ * covers, by the one empty probe, or by the tries or the ceiling. Doubles
+ * only, so that the ranks sum them in one reduction.
+ */
+struct radiation_hii_coverage_stats {
+
+  /*! Passes that kept their unspent photons for the next pass. */
+  double carried_passes;
+
+  /*! Passes that released their unspent photons as escaped. */
+  double released_passes;
+
+  /*! Photons released by those passes. Only coverage stops count here:
+      photons left at a one-probe stop count in one_probe_photons, at a tries
+      or ceiling stop in growth_limit_photons; at any other stop, the two
+      full-buffer breaks included, they escape uncounted, carried ones
+      included, and so does a carry cleared at death or at the end of the age
+      window. */
+  double released_photons;
+
+  /*! Claim walks whose start radius was cut to the covered radius. */
+  double start_radius_cuts;
+
+  /*! Passes of a star holding gas that ended on its one empty probe with
+      photons left. */
+  double one_probe_stops;
+
+  /*! Photons left, and escaped, at those stops. */
+  double one_probe_photons;
+
+  /*! Passes stopped by Stars:HII_max_radius_expansion_tries or
+      Stars:HII_max_search_radius with photons left. */
+  double growth_limit_stops;
+
+  /*! Photons left, and escaped, at those stops. */
+  double growth_limit_photons;
+};
+
+/*! HII coverage stops of this rank, the same summed over the ranks at the
+    end of each step, and that sum at the last report. All cumulative since
+    the run or its last restart: they are not in the restart file. */
+static struct radiation_hii_coverage_stats radiation_hii_coverage_local;
+static struct radiation_hii_coverage_stats radiation_hii_coverage;
+static struct radiation_hii_coverage_stats radiation_hii_coverage_last_report;
+
+/**
+ * @brief Sum the HII coverage stops and the HII tag releases of all the
+ * ranks. Collective.
+ */
+void feedback_radiation_hii_coverage_reduce(void) {
+#ifdef WITH_MPI
+  if (MPI_Allreduce(
+          &radiation_hii_coverage_local, &radiation_hii_coverage,
+          sizeof(struct radiation_hii_coverage_stats) / sizeof(double),
+          MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD) != MPI_SUCCESS)
+    error("Failed to aggregate the HII coverage stops.");
+#else
+  radiation_hii_coverage = radiation_hii_coverage_local;
+#endif
+  radiation_tag_release_reduce();
+}
+
+/**
+ * @brief Count a pass stopped at the covered radius, carried or released.
+ * Thread-safe.
+ *
+ * @param si The #spart, after the carry decision.
+ * @param released The photons the decision released, 0 if it kept them.
+ */
+static void runner_hii_count_coverage_stop(const struct spart *si,
+                                           const double released) {
+  struct radiation_hii_coverage_stats *stats = &radiation_hii_coverage_local;
+  if (feedback_get_star_HII_photons_carried(si)) {
+    atomic_add_d(&stats->carried_passes, 1.);
+  } else {
+    atomic_add_d(&stats->released_passes, 1.);
+    atomic_add_d(&stats->released_photons, released);
+  }
+}
+
+/**
+ * @brief Count a claim walk whose start radius was cut to the covered radius.
+ * Thread-safe.
+ */
+static void runner_hii_count_start_radius_cut(void) {
+  atomic_add_d(&radiation_hii_coverage_local.start_radius_cuts, 1.);
+}
+
+/**
+ * @brief Count a pass that the tries or the ceiling stopped with photons left.
+ * Those photons escape. Thread-safe.
+ *
+ * @param si The #spart.
+ */
+static void runner_hii_count_growth_limit_stop(const struct spart *si) {
+  struct radiation_hii_coverage_stats *stats = &radiation_hii_coverage_local;
+  atomic_add_d(&stats->growth_limit_stops, 1.);
+  atomic_add_d(&stats->growth_limit_photons,
+               feedback_get_star_ionization_budget_total(si));
+}
+
+/**
+ * @brief Print the HII coverage stops and the HII tag releases of the run when
+ * a step added some. Rank 0 only.
  */
 void feedback_radiation_hii_coverage_report(void) {
 
@@ -1133,50 +1214,8 @@ void feedback_radiation_hii_coverage_report(void) {
         cov->growth_limit_photons - cov_last->growth_limit_photons);
   if (new_coverage_stops || new_one_probe_stops || new_growth_limit_stops)
     radiation_hii_coverage_last_report = *cov;
-}
 
-/**
- * @brief Keep or release the unspent photons of a pass stopped at the covered
- * radius, and count the outcome.
- *
- * The decision compares tree reaches (cell_radiation_tree_reach()), not stop
- * radii: a stop radius moves with the star, the tree reach only at a rebuild.
- *
- * @param c The working-level #cell holding the star.
- * @param si The #spart.
- * @param feedback_props The #feedback_props.
- * @param stats (return) The coverage-stop counters of this rank.
- * @return The photons released (escaped), 0 if they are kept.
- */
-double runner_hii_carry_at_coverage_stop(
-    const struct cell *c, struct spart *si,
-    const struct feedback_props *feedback_props,
-    struct radiation_hii_coverage_stats *stats) {
-
-#ifdef SWIFT_DEBUG_CHECKS_VERBOSE
-  const float last_tree_reach =
-      feedback_get_star_HII_coverage_stop_tree_reach(si);
-#endif
-
-  const double released = feedback_carry_star_HII_unspent_photons(
-      si, feedback_props, cell_radiation_tree_reach(c));
-
-  const int carried = feedback_get_star_HII_photons_carried(si);
-  if (carried) {
-    atomic_add_d(&stats->carried_passes, 1.);
-  } else {
-    atomic_add_d(&stats->released_passes, 1.);
-    atomic_add_d(&stats->released_photons, released);
-  }
-
-#ifdef SWIFT_DEBUG_CHECKS_VERBOSE
-  message(
-      "Star %lld: tree reach %e (last coverage stop %e), carried %.17g, "
-      "released %.17g.",
-      si->id, cell_radiation_tree_reach(c), last_tree_reach,
-      carried ? feedback_get_star_ionization_budget_total(si) : 0., released);
-#endif
-  return released;
+  radiation_tag_release_report();
 }
 
 /**
@@ -1239,18 +1278,57 @@ static void runner_hii_count_one_probe_stop(struct runner *r, struct cell *c,
         photons_left);
 #endif
 }
+#else
+__attribute__((always_inline)) INLINE static void
+runner_hii_count_coverage_stop(const struct spart *si, const double released) {}
+__attribute__((always_inline)) INLINE static void
+runner_hii_count_start_radius_cut(void) {}
+__attribute__((always_inline)) INLINE static void
+runner_hii_count_growth_limit_stop(const struct spart *si) {}
+__attribute__((always_inline)) INLINE static void
+runner_hii_count_one_probe_stop(struct runner *r, struct cell *c,
+                                struct spart *si, const double *frame,
+                                const float radius, const float covered_radius,
+                                struct hii_neighbor *buffer) {}
+#endif /* SWIFT_DEBUG_CHECKS */
 
 /**
- * @brief Count a pass that the tries or the ceiling stopped with photons left.
- * Those photons escape.
+ * @brief Keep or release the unspent photons of a pass stopped at the covered
+ * radius, and count the outcome in debugging builds.
  *
+ * The decision compares tree reaches (cell_radiation_tree_reach()), not stop
+ * radii: a stop radius moves with the star, the tree reach only at a rebuild.
+ *
+ * @param c The working-level #cell holding the star.
  * @param si The #spart.
+ * @param feedback_props The #feedback_props.
+ * @return The photons released (escaped), 0 if they are kept.
  */
-static void runner_hii_count_growth_limit_stop(const struct spart *si) {
-  struct radiation_hii_coverage_stats *stats = &radiation_hii_coverage_local;
-  atomic_add_d(&stats->growth_limit_stops, 1.);
-  atomic_add_d(&stats->growth_limit_photons,
-               feedback_get_star_ionization_budget_total(si));
+double runner_hii_carry_at_coverage_stop(
+    const struct cell *c, struct spart *si,
+    const struct feedback_props *feedback_props) {
+
+#ifdef SWIFT_DEBUG_CHECKS_VERBOSE
+  const float last_tree_reach =
+      feedback_get_star_HII_coverage_stop_tree_reach(si);
+#endif
+
+  const double released = feedback_carry_star_HII_unspent_photons(
+      si, feedback_props, cell_radiation_tree_reach(c));
+
+  runner_hii_count_coverage_stop(si, released);
+
+#ifdef SWIFT_DEBUG_CHECKS_VERBOSE
+  message(
+      "Star %lld: tree reach %e (last coverage stop %e), carried %.17g, "
+      "released %.17g.",
+      si->id, cell_radiation_tree_reach(c), last_tree_reach,
+      feedback_get_star_HII_photons_carried(si)
+          ? feedback_get_star_ionization_budget_total(si)
+          : 0.,
+      released);
+#endif
+  return released;
 }
 
 /**
@@ -1377,8 +1455,7 @@ static void runner_hii_claim_and_retry(
 
   /* A region whose held gas has flowed out since the last rebuild can start
      beyond the covered radius; the walk then starts at the covered radius. */
-  if (start_radius > covered_radius)
-    atomic_add_d(&radiation_hii_coverage_local.start_radius_cuts, 1.);
+  if (start_radius > covered_radius) runner_hii_count_start_radius_cut();
 
   /* Two ways to leave photons unspent, each with its own retry:
    * 1. The buffer filled up, so candidates within the radius may be left out:
@@ -1463,8 +1540,7 @@ static void runner_hii_claim_and_retry(
             "requesting %e.",
             si->id, dynamic_search_radius, kernel_gamma * si->h_hii_request);
 #endif
-        runner_hii_carry_at_coverage_stop(c, si, feedback_props,
-                                          &radiation_hii_coverage_local);
+        runner_hii_carry_at_coverage_stop(c, si, feedback_props);
       }
       if (stop == hii_search_stop_one_probe)
         runner_hii_count_one_probe_stop(r, c, si, frame, dynamic_search_radius,

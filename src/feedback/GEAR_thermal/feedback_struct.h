@@ -268,9 +268,9 @@ struct radiation_packet_constants {
 
 /*! Width of the far arrival cells of a particle with a known step, as a power
     of two times the step, as long as the waiting light fits. Light beyond the
-    last cell widens them to the smallest power that fits. Faint light does not
-    widen them and does not move the time of other light that waits in the last
-    cell. */
+    last cell widens them to the smallest power that fits. Negligible light does
+   not widen them and does not move the time of other light that waits in the
+   last cell. */
 #ifndef RADIATION_PACKET_FAR_SCALE
 #define RADIATION_PACKET_FAR_SCALE 3
 #endif
@@ -354,11 +354,11 @@ _Static_assert(RADIATION_PACKET_SLOTS <= 8 * sizeof(radiation_packet_mask_t),
 
 /**
  * @brief One band of the own field and, with SWIFT_DEBUG_CHECKS_ISRF, the
- * ledger of a gas particle.
+ * budget of a gas particle.
  *
  * Photon numbers are stored as `N E_lo`, the number times the lower edge photon
  * energy of the band: a raw count overflows a float. The mean photon energy is
- * then `E_lo energy / photons`. Ledger terms are double.
+ * then `E_lo energy / photons`. Budget terms are double.
  */
 struct feedback_isrf_packet_band_data {
 
@@ -443,6 +443,19 @@ struct feedback_isrf_packet_slot_band_data {
   };
 };
 
+/*! One of the two time stamps of a far arrival cell: either a time or, when
+    the cell holds a shape, bits of the packed shape of its light. The rule
+    for a shaped cell is in #far_first_below.
+ */
+union feedback_isrf_packet_far_stamp {
+
+  /*! Distance below the end of the cell, rounded so that the time is later. */
+  float time_below_end;
+
+  /*! The bits of the packed shape. */
+  uint32_t shape_bits;
+};
+
 /**
  * @brief One reception slot of a gas particle: the light that arrived from one
  * cell of the fixed frame, with one direction and origin for all bands.
@@ -458,9 +471,9 @@ struct feedback_isrf_packet_slot_data {
   /*! Comoving distance from the origin to this particle. */
   float origin_distance;
 
-  /*! Sum over the inbox shares of their origin weight (LW energy, PE as a
+  /*! Sum over the arrived shares of their origin weight (LW energy, PE as a
       fallback) times the comoving offset from this particle to their origin. */
-  double inbox_origin_offset[3];
+  double arrived_origin_offset[3];
 
   /*! Sum of the transmission weights over the downstream neighbours, from
       the gradient loop. */
@@ -490,8 +503,8 @@ struct feedback_isrf_packet_slot_data {
 
   /*! Dissociating energy of the waiting LW light: the sum of its energy times
       the transmission of the H2 lines. It is released and dropped with the
-      waiting LW energy. A double: a faint share is below the smallest normal
-      float, which flush-to-zero turns into 0. */
+      waiting LW energy. A double: a negligible share is below the smallest
+     normal float, which flush-to-zero turns into 0. */
   double H2_waiting_dissociating_energy;
 
   /*! Sum over the waiting LW light of its dissociating energy times its
@@ -504,8 +517,8 @@ struct feedback_isrf_packet_slot_data {
       bytes. */
   union {
     struct {
-      /*! Same sum as #inbox_origin_offset, over the reservoir, without a speed
-          limit. */
+      /*! Same sum as #arrived_origin_offset, over the reservoir, without a
+         speed limit. */
       double reservoir_origin_offset[3];
 
       /*! Integer time by which the reservoir is fully released, without a
@@ -515,8 +528,8 @@ struct feedback_isrf_packet_slot_data {
     struct {
       /*! Latest arrival time of the light of each near arrival bin, as the
           distance below the end of the bin. Rounded so that the time is
-          later, never earlier. A faint piece of a particle with a known step
-          takes the time of the bulk (#radiation_packet_join_below_end).
+          later, never earlier. A negligible piece of a particle with a known
+         step takes the time of the bulk (#radiation_packet_join_below_end).
           Valid for a bin that holds energy. */
       float bin_stamp_below_end[RADIATION_PACKET_BINS];
 
@@ -524,30 +537,33 @@ struct feedback_isrf_packet_slot_data {
           time of its light, when the cell holds the light of one share, which
           arrives evenly between this time and the one of #far_last_below. A
           negative value marks a cell that holds the light of several shares,
-          or of a particle with a known step. Rounded so that the time is
-          later. For a particle with a known step, this and #far_last_below
-          hold the shape of the light over the sub-steps of the cell as bits
-          (sign bit set, top four exponent bits zero; see radiation_packet.c).
-       */
-      float far_first_below[RADIATION_PACKET_FAR_CELLS];
+          or a shape. Rounded so that the time is later. A cell holds a shape,
+          the light over its sub-steps as bits in this and #far_last_below
+          (sign bit set, top four exponent bits zero), only when the step of
+          the particle is known, the light does not arrive past the end of
+          the cell or is negligible, and the cell is empty or already shaped
+          (see radiation_packet.c). */
+      union feedback_isrf_packet_far_stamp
+          far_first_below[RADIATION_PACKET_FAR_CELLS];
 
       /*! Distance from the end of each far cell down to the latest arrival
           time of its light, rounded so that the time is later. Negative for
           light that arrives beyond the end of the last cell, which then leaves
           as one pulse. Bits of the shape for a shaped cell. Valid for a cell
           that holds energy. */
-      float far_last_below[RADIATION_PACKET_FAR_CELLS];
+      union feedback_isrf_packet_far_stamp
+          far_last_below[RADIATION_PACKET_FAR_CELLS];
     };
   };
 };
 
 /**
  * @brief Radiation packet of a gas particle: the reception slots, the own field
- * and the ledger.
+ * and the budget.
  */
 struct feedback_isrf_packet_data {
 
-  /*! Per-band field and ledger, indexed by #radiation_isrf_operator. */
+  /*! Per-band field and budget, indexed by #radiation_isrf_operator. */
   struct feedback_isrf_packet_band_data band[ISRF_OPERATOR_COUNT];
 
   /*! Reception slots, indexed by #radiation_packet_slot. */
@@ -562,8 +578,8 @@ struct feedback_isrf_packet_data {
   float field_dissociating_energy;
 
   /*! Kernel mean of #field_dissociating_energy. A double: the sum of
-      weights times faint fields falls below the smallest normal float, which
-      flush-to-zero turns into 0. */
+      weights times negligible fields falls below the smallest normal float,
+     which flush-to-zero turns into 0. */
   double ngb_mean_field_dissociating_energy;
 
   /*! The width of the far arrival cells is the length of the step times two
@@ -602,11 +618,11 @@ struct feedback_isrf_packet_data {
 
 #ifdef SWIFT_DEBUG_CHECKS_ISRF
 /**
- * @brief Packet ledger of the gas that a star or a sink formed from or
+ * @brief Packet budget of the gas that a star or a sink formed from or
  * swallowed, or that left a non-periodic box, per band
  * (#radiation_isrf_operator).
  *
- * The light in flight is booked as escaped, the gas's own ledgers as inherited.
+ * The light in flight is booked as escaped, the gas's own budgets as inherited.
  */
 struct feedback_isrf_packet_removed_data {
 
@@ -616,7 +632,7 @@ struct feedback_isrf_packet_removed_data {
   /*! Photon number in flight when the gas was removed, as `N E_lo`. */
   double removed_photons[ISRF_OPERATOR_COUNT];
 
-  /*! Absorbed, escaped and redshifted energy of the gas's own ledger, carried
+  /*! Absorbed, escaped and redshifted energy of the gas's own budget, carried
       over. */
   double inherited_energy[ISRF_OPERATOR_COUNT];
 
@@ -625,10 +641,10 @@ struct feedback_isrf_packet_removed_data {
 };
 
 /**
- * @brief Packet ledgers of stars, per band (#radiation_isrf_operator): the
- * fields of the star's own ledger, summed.
+ * @brief Packet budgets of stars, per band (#radiation_isrf_operator): the
+ * fields of the star's own budget, summed.
  */
-struct feedback_isrf_packet_star_ledger_data {
+struct feedback_isrf_packet_star_budget_data {
 
   /*! Energy emitted by the stars. */
   double emitted_energy[ISRF_OPERATOR_COUNT];
@@ -642,20 +658,20 @@ struct feedback_isrf_packet_star_ledger_data {
   /*! Emitted photon number that escaped the empty cones, as `N E_lo`. */
   double escaped_photons[ISRF_OPERATOR_COUNT];
 
-  /*! Ledgers of the gas particles the stars were converted from. */
+  /*! Budgets of the gas particles the stars were converted from. */
   struct feedback_isrf_packet_removed_data removed;
 };
 
 /**
- * @brief Box ledger of the particles that took packet light out of the
+ * @brief Box budget of the particles that took packet light out of the
  * simulation, other than the gas that left a non-periodic box.
  */
 struct feedback_isrf_packet_box_data {
 
-  /*! Ledgers of the stars that left a non-periodic box. */
-  struct feedback_isrf_packet_star_ledger_data stars_left_box;
+  /*! Budgets of the stars that left a non-periodic box. */
+  struct feedback_isrf_packet_star_budget_data stars_left_box;
 
-  /*! Ledgers of the sinks that left a non-periodic box. */
+  /*! Budgets of the sinks that left a non-periodic box. */
   struct feedback_isrf_packet_removed_data sinks_left_box;
 
   /*! Packet of the gas swallowed by black holes. */
@@ -1207,7 +1223,7 @@ struct feedback_spart_data {
       /*! Emitted photon number (as `N E_lo`) that escapes the cones. */
       double escaped_photons[ISRF_OPERATOR_COUNT];
 
-      /*! Ledger of the gas particle the star was converted from. */
+      /*! Budget of the gas particle the star was converted from. */
       struct feedback_isrf_packet_removed_data removed;
 #endif
 
@@ -1237,7 +1253,7 @@ struct feedback_spart_data {
     /*! Photospheric effective temperature (internal units), a diagnostic no
         feedback channel uses. For a population particle, the hottest
         surviving star. 0 without a "Teff" table dataset. */
-    float teff;
+    float effective_temperature;
 
     /*! This star's feedback timestep (proper time, internal units), cached once
         per step by feedback_prepare_radiation_feedback. */
@@ -1258,7 +1274,7 @@ struct feedback_spart_data {
 struct feedback_sink_data {
 
 #if defined(GEAR_SUBGRID_RADIATION_ISRF) && defined(SWIFT_DEBUG_CHECKS_ISRF)
-  /*! Packet ledger of the gas the sink formed from and swallowed, and of the
+  /*! Packet budget of the gas the sink formed from and swallowed, and of the
       sinks it merged with. */
   struct feedback_isrf_packet_removed_data isrf_packet;
 #endif

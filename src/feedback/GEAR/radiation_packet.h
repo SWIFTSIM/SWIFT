@@ -119,15 +119,15 @@
 #define RADIATION_PACKET_HASH_SALT 0x85ebca77u
 
 /**
- * @brief Add to the cumulative absorbed ledger of a band. Does nothing without
+ * @brief Add to the cumulative absorbed budget of a band. Does nothing without
  * SWIFT_DEBUG_CHECKS_ISRF.
  *
- * @param l The band of the particle's ledger.
+ * @param l The band of the particle's budget.
  * @param energy Absorbed energy.
  * @param photons Absorbed photon number, as `N E_lo`.
  */
 __attribute__((always_inline)) INLINE static void
-radiation_packet_ledger_absorbed(struct feedback_isrf_packet_band_data *l,
+radiation_packet_budget_absorbed(struct feedback_isrf_packet_band_data *l,
                                  const double energy, const double photons) {
 #ifdef SWIFT_DEBUG_CHECKS_ISRF
   l->absorbed_energy += energy;
@@ -136,15 +136,15 @@ radiation_packet_ledger_absorbed(struct feedback_isrf_packet_band_data *l,
 }
 
 /**
- * @brief Add to the cumulative escaped ledger of a band, see
- * #radiation_packet_ledger_absorbed.
+ * @brief Add to the cumulative escaped budget of a band, see
+ * #radiation_packet_budget_absorbed.
  *
- * @param l The band of the particle's ledger.
+ * @param l The band of the particle's budget.
  * @param energy Escaped energy.
  * @param photons Escaped photon number, as `N E_lo`.
  */
 __attribute__((always_inline)) INLINE static void
-radiation_packet_ledger_escaped(struct feedback_isrf_packet_band_data *l,
+radiation_packet_budget_escaped(struct feedback_isrf_packet_band_data *l,
                                 const double energy, const double photons) {
 #ifdef SWIFT_DEBUG_CHECKS_ISRF
   l->escaped_energy += energy;
@@ -153,15 +153,15 @@ radiation_packet_ledger_escaped(struct feedback_isrf_packet_band_data *l,
 }
 
 /**
- * @brief Add to the cumulative redshifted ledger of a band, see
- * #radiation_packet_ledger_absorbed.
+ * @brief Add to the cumulative redshifted budget of a band, see
+ * #radiation_packet_budget_absorbed.
  *
- * @param l The band of the particle's ledger.
+ * @param l The band of the particle's budget.
  * @param energy Energy removed by the expansion.
  * @param photons Photon number removed by the expansion, as `N E_lo`.
  */
 __attribute__((always_inline)) INLINE static void
-radiation_packet_ledger_redshifted(struct feedback_isrf_packet_band_data *l,
+radiation_packet_budget_redshifted(struct feedback_isrf_packet_band_data *l,
                                    const double energy, const double photons) {
 #ifdef SWIFT_DEBUG_CHECKS_ISRF
   l->redshifted_energy += energy;
@@ -197,18 +197,15 @@ int radiation_packet_star_gas_weight(const struct spart *si,
                                      const integertime_t ti_begin, double d[3],
                                      double *q, double *weight);
 void radiation_packet_startup(const struct engine *e);
-void radiation_packet_far_share_report(const struct engine *e);
-void radiation_packet_far_share_final(const struct engine *e);
-void radiation_packet_far_diagnostics(const struct engine *e);
 void radiation_packet_set_box(const double dim[3], const int periodic);
 void radiation_packet_set_frame_width(const double width);
 void radiation_packet_refresh_frame_width(const struct engine *e);
 double radiation_packet_origin_delivery_weight(
     const float transmitted_energy[ISRF_OPERATOR_COUNT]);
 void radiation_packet_set_redshift(const double speed_of_light,
-                                   const double weight_pe,
-                                   const double weight_lw,
-                                   const double photon_weight_lw);
+                                   const double weight_PE,
+                                   const double weight_LW,
+                                   const double photon_weight_LW);
 void radiation_packet_set_light_speed(const double limit_speed,
                                       const double time_base,
                                       const int cosmological);
@@ -219,17 +216,22 @@ double radiation_packet_arrival_delay_receding(
     const double path_phys, const double H, const double closing_speed,
     const struct radiation_packet_constants *constants);
 integertime_t radiation_packet_bin_end(
-    const struct feedback_isrf_packet_data *pk, const int j);
+    const struct feedback_isrf_packet_data *packet, const int j);
 integertime_t radiation_packet_far_end(
-    const struct feedback_isrf_packet_data *pk, const int c);
+    const struct feedback_isrf_packet_data *packet, const int c);
 int radiation_packet_bin_demand(const double reach, const double q,
                                 const int step_ratio);
-struct threadpool;
-void radiation_packet_far_stock_sum(struct threadpool *tp,
-                                    const struct part *parts, size_t nr_parts,
-                                    double stock[2], long long holders[2]);
 #ifdef SWIFT_DEBUG_CHECKS_ISRF
+struct threadpool;
+void radiation_packet_far_energy_total(struct threadpool *tp,
+                                       const struct part *parts,
+                                       size_t nr_parts,
+                                       double far_energy_total[2],
+                                       long long holders[2]);
 void radiation_packet_step_diagnostics(const struct engine *e);
+void radiation_packet_far_share_report(const struct engine *e);
+void radiation_packet_far_share_final(const struct engine *e);
+void radiation_packet_far_diagnostics(const struct engine *e);
 void radiation_packet_bin_counters(long long *widened, long long *beyond,
                                    long long *clamped);
 void radiation_packet_book_gas_left_box(const struct part *p);
@@ -243,8 +245,8 @@ void radiation_packet_box_total(struct feedback_isrf_packet_box_data *l);
 void radiation_packet_left_box_dump(FILE *stream);
 void radiation_packet_left_box_restore(FILE *stream);
 #endif
-void radiation_packet_deposit(struct feedback_isrf_packet_data *pk,
-                              struct feedback_isrf_packet_slot_data *sl,
+void radiation_packet_deposit(struct feedback_isrf_packet_data *packet,
+                              struct feedback_isrf_packet_slot_data *slot,
                               const float energy[ISRF_OPERATOR_COUNT],
                               const float photons[ISRF_OPERATOR_COUNT],
                               const double first, const double last,
@@ -289,10 +291,10 @@ void radiation_packet_inject_test_beams(
  *
  * A float running sum rounded to the nearest drops the terms below half a
  * step of the sum. The transmission weights and the shares have a long tail
- * of such terms, so both the weight sum and the inbox would come out low and
- * create or lose a fixed fraction of the light in flight per step. Here the
- * exact sum is formed in double and a hash of the bits of the two operands and
- * of a salt is added to the 29 bits that the float cannot hold before they
+ * of such terms, so both the weight sum and the arrived light would come out
+ * low and create or lose a fixed fraction of the light in flight per step. Here
+ * the exact sum is formed in double and a hash of the bits of the two operands
+ * and of a salt is added to the 29 bits that the float cannot hold before they
  * are cut. The hash keeps no state. The salt must change from one add to the
  * next: equal terms into a sum that does not move would otherwise round the
  * same way each time. A sum that a float holds is returned exactly.
@@ -307,12 +309,12 @@ radiation_packet_add_stochastic(const float a, const float b,
   const double sum = (double)a + (double)b;
   uint64_t bits;
   uint32_t ua;
-  uint32_t ub;
+  uint32_t piece_end;
   memcpy(&bits, &sum, sizeof(bits));
   memcpy(&ua, &a, sizeof(ua));
-  memcpy(&ub, &b, sizeof(ub));
+  memcpy(&piece_end, &b, sizeof(piece_end));
 
-  uint32_t h = (ua * RADIATION_PACKET_HASH_GOLDEN) ^ ub ^
+  uint32_t h = (ua * RADIATION_PACKET_HASH_GOLDEN) ^ piece_end ^
                (salt * RADIATION_PACKET_HASH_SALT);
   h ^= h >> 16;
   h *= RADIATION_PACKET_HASH_MIX_1;
@@ -408,26 +410,26 @@ __attribute__((always_inline)) INLINE static float radiation_packet_read_mean(
 /**
  * @brief Does the slot hold no energy in any band?
  *
- * @param sl The slot.
+ * @param slot The slot.
  */
 __attribute__((always_inline)) INLINE static int radiation_packet_slot_is_empty(
-    const struct feedback_isrf_packet_slot_data *sl) {
+    const struct feedback_isrf_packet_slot_data *slot) {
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++)
-    if (sl->band[b].energy != 0.f) return 0;
+    if (slot->band[b].energy != 0.f) return 0;
   return 1;
 }
 
 /**
  * @brief The mask of the slots that hold energy, by scanning them.
  *
- * @param pk The packet.
+ * @param packet The packet.
  */
 __attribute__((always_inline)) INLINE static radiation_packet_mask_t
-radiation_packet_scan_occupied(const struct feedback_isrf_packet_data *pk) {
+radiation_packet_scan_occupied(const struct feedback_isrf_packet_data *packet) {
   radiation_packet_mask_t mask = 0;
 
   for (int s = 0; s < RADIATION_PACKET_SLOTS; s++)
-    if (!radiation_packet_slot_is_empty(&pk->slot[s]))
+    if (!radiation_packet_slot_is_empty(&packet->slot[s]))
       mask |= (radiation_packet_mask_t)((radiation_packet_mask_t)1u << s);
 
   return mask;
@@ -438,34 +440,35 @@ radiation_packet_scan_occupied(const struct feedback_isrf_packet_data *pk) {
  * that writes the held energy of a slot must call this afterwards, or clear
  * the bit of a slot it zeroes.
  *
- * @param pk The packet.
+ * @param packet The packet.
  */
 __attribute__((always_inline)) INLINE static void
-radiation_packet_refresh_occupied(struct feedback_isrf_packet_data *pk) {
-  pk->occupied_slots = radiation_packet_scan_occupied(pk);
+radiation_packet_refresh_occupied(struct feedback_isrf_packet_data *packet) {
+  packet->occupied_slots = radiation_packet_scan_occupied(packet);
 }
 
 #if defined(SWIFT_DEBUG_CHECKS) || defined(SWIFT_DEBUG_CHECKS_ISRF)
 /**
  * @brief Stop if the mask of occupied slots differs from the held energies.
  *
- * @param pk The packet.
+ * @param packet The packet.
  * @param id ID of the particle.
  */
 __attribute__((always_inline)) INLINE static void
-radiation_packet_check_occupied(const struct feedback_isrf_packet_data *pk,
+radiation_packet_check_occupied(const struct feedback_isrf_packet_data *packet,
                                 const long long id) {
-  const radiation_packet_mask_t scanned = radiation_packet_scan_occupied(pk);
-  if (pk->occupied_slots != scanned)
+  const radiation_packet_mask_t scanned =
+      radiation_packet_scan_occupied(packet);
+  if (packet->occupied_slots != scanned)
     error(
         "Particle %lld has the occupied-slot mask %#llx but its held energies "
         "give %#llx.",
-        id, (unsigned long long)pk->occupied_slots,
+        id, (unsigned long long)packet->occupied_slots,
         (unsigned long long)scanned);
 }
 #else
 __attribute__((always_inline)) INLINE static void
-radiation_packet_check_occupied(const struct feedback_isrf_packet_data *pk,
+radiation_packet_check_occupied(const struct feedback_isrf_packet_data *packet,
                                 const long long id) {}
 #endif
 
@@ -482,45 +485,47 @@ __attribute__((always_inline)) INLINE static int radiation_packet_lowest_slot(
 /**
  * @brief Does the particle hold no energy in any band of any slot?
  *
- * @param pk The packet.
+ * @param packet The packet.
  */
 __attribute__((always_inline)) INLINE static int radiation_packet_is_empty(
-    const struct feedback_isrf_packet_data *pk) {
-  return pk->occupied_slots == 0;
+    const struct feedback_isrf_packet_data *packet) {
+  return packet->occupied_slots == 0;
 }
 
 /**
  * @brief Transmission weight of a slot of the sender towards a neighbour, with
- * the weight vector formed on first use and kept in @p dxw for the next slot
+ * the weight vector formed on first use and kept in @p weight_vector for the
+ * next slot
  * (#radiation_packet_weight_vector, #radiation_packet_transmission_weight).
  *
  * @param sender The sender.
  * @param receiver The neighbour.
  * @param dx Comoving vector from the sender to the neighbour.
- * @param dxw (in/out) The weight vector, valid once @p have_dxw is set.
- * @param have_dxw (in/out) Is @p dxw set?
+ * @param weight_vector (in/out) The weight vector, valid once @p
+ * have_weight_vector is set.
+ * @param have_weight_vector (in/out) Is @p weight_vector set?
  * @param h_sender Comoving smoothing length of the sender.
  * @param h_receiver Comoving smoothing length of the neighbour.
  * @param is_receiver_active Is the neighbour active in this step?
  * @param want The part of the reach (#RADIATION_PACKET_REACH_INNER and so on).
- * @param sl The slot of the sender.
+ * @param slot The slot of the sender.
  * @param constants The #radiation_packet_constants.
  * @return The weight.
  */
 __attribute__((always_inline)) INLINE static float radiation_packet_slot_weight(
     const struct part *sender, const struct part *receiver, const float dx[3],
-    float dxw[3], int *have_dxw, const float h_sender, const float h_receiver,
-    const int is_receiver_active, const int want,
-    const struct feedback_isrf_packet_slot_data *sl,
+    float weight_vector[3], int *have_weight_vector, const float h_sender,
+    const float h_receiver, const int is_receiver_active, const int want,
+    const struct feedback_isrf_packet_slot_data *slot,
     const struct radiation_packet_constants *constants) {
-  if (!*have_dxw) {
-    radiation_packet_weight_vector(sender, receiver, dx, dxw);
-    *have_dxw = 1;
+  if (!*have_weight_vector) {
+    radiation_packet_weight_vector(sender, receiver, dx, weight_vector);
+    *have_weight_vector = 1;
   }
 
   return radiation_packet_transmission_weight(
-      dxw, h_sender, h_receiver, is_receiver_active, want, sl->direction,
-      constants->cone_power, hydro_get_mass(receiver),
+      weight_vector, h_sender, h_receiver, is_receiver_active, want,
+      slot->direction, constants->cone_power, hydro_get_mass(receiver),
       receiver->feedback_data.rho_prev);
 }
 
@@ -581,28 +586,29 @@ radiation_packet_gradient_accumulate(
     const struct part *restrict receiver,
     const struct radiation_packet_constants *constants) {
 
-  struct feedback_isrf_packet_data *pk = &sender->feedback_data.isrf_packet;
-  float dxw[3];
-  int have_dxw = 0;
+  struct feedback_isrf_packet_data *packet = &sender->feedback_data.isrf_packet;
+  float weight_vector[3];
+  int have_weight_vector = 0;
 
-  radiation_packet_check_occupied(pk, sender->id);
+  radiation_packet_check_occupied(packet, sender->id);
 
   /* A set-bit walk here changes the rounding of the inlined hydro gradient
    * loop. */
   for (int k = 0; k < RADIATION_PACKET_SLOTS; k++) {
-    struct feedback_isrf_packet_slot_data *sl = &pk->slot[k];
-    if (!((pk->occupied_slots >> k) & 1u)) continue;
+    struct feedback_isrf_packet_slot_data *slot = &packet->slot[k];
+    if (!((packet->occupied_slots >> k) & 1u)) continue;
 
     const float w = radiation_packet_slot_weight(
-        sender, receiver, dx, dxw, &have_dxw, h_sender, h_receiver,
-        is_receiver_active, want, sl, constants);
+        sender, receiver, dx, weight_vector, &have_weight_vector, h_sender,
+        h_receiver, is_receiver_active, want, slot, constants);
     if (w == 0.f) continue;
 
-    sl->weight_sum = radiation_packet_add_stochastic(
-        sl->weight_sum, w,
-        radiation_packet_salt(receiver->id, pk->step_end_ti));
-    sl->forward_advance += w * radiation_packet_hop_advance(
-                                   dx, sl->direction, sl->origin_distance);
+    slot->weight_sum = radiation_packet_add_stochastic(
+        slot->weight_sum, w,
+        radiation_packet_salt(receiver->id, packet->step_end_ti));
+    slot->forward_advance +=
+        w * radiation_packet_hop_advance(dx, slot->direction,
+                                         slot->origin_distance);
   }
 }
 
@@ -646,7 +652,7 @@ radiation_packet_check_deliver(const struct part *restrict receiver,
 
 /**
  * @brief Absorb a share in the dust of the receiver over its path, band by
- * band, and book the absorbed part in the ledger.
+ * band, and book the absorbed part in the budget.
  *
  * A transmitted photon number below #RADIATION_PACKET_MIN_PHOTONS is
  * absorbed with its energy.
@@ -671,7 +677,7 @@ radiation_packet_absorb_in_dust(
   float delivered_energy = 0.f;
 
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
-    struct feedback_isrf_packet_band_data *ledger = &receiver_packet->band[b];
+    struct feedback_isrf_packet_band_data *budget = &receiver_packet->band[b];
 
     const float tau =
         receiver->feedback_data.isrf_operator[b].kappa * path_phys;
@@ -693,7 +699,7 @@ radiation_packet_absorb_in_dust(
     transmitted_energy_b[b] = transmitted_energy;
     transmitted_photons_b[b] = transmitted_photons;
 
-    radiation_packet_ledger_absorbed(ledger, absorbed_energy, absorbed_photons);
+    radiation_packet_budget_absorbed(budget, absorbed_energy, absorbed_photons);
     delivered_energy += transmitted_energy;
   }
 
@@ -731,26 +737,89 @@ radiation_packet_add_saturated(const float sum, const double x) {
  * Nothing changes for a receiver that has no step yet, nor when the light
  * arrives after `E` or all at once.
  *
- * @param pk The packet of the receiver.
+ * @param packet The packet of the receiver.
  * @param first (in/out) First arrival time of the share.
  * @param last (in/out) Last arrival time of the share.
  */
 __attribute__((always_inline)) INLINE static void
-radiation_packet_spread_past_window(const struct feedback_isrf_packet_data *pk,
-                                    double *first, double *last) {
-  if (pk->step_ti <= 0 || !(*last > *first)) return;
+radiation_packet_spread_past_window(
+    const struct feedback_isrf_packet_data *packet, double *first,
+    double *last) {
+  if (packet->step_ti <= 0 || !(*last > *first)) return;
 
-  const double end = (double)radiation_packet_bin_end(pk, 0);
+  const double end = (double)radiation_packet_bin_end(packet, 0);
   if (!(*first < end)) return;
 
   *last = radiation_packet_time_later(end + (*last - *first));
   *first = end;
 }
 
+/*! One share of light for a receiver, with the H2 line state that goes with
+    it. */
+struct radiation_packet_delivery {
+
+  /*! Energy of the share per band, before absorption. */
+  const double *energy;
+
+  /*! Photon number of the share per band, as `N E_lo`. */
+  const double *photons;
+
+  /*! Comoving offset from the receiver to the share's origin. */
+  const float *offset;
+
+  /*! Physical path length over which the share is absorbed. */
+  float path_phys;
+
+  /*! Current Hubble rate. 0 or less for a static box. */
+  float H;
+
+  /*! Is the source's step coarser than the receiver's? */
+  int to_reservoir;
+
+  /*! End of the source's step. Without a speed limit the reservoir is released
+      over it. It also salts the rounding of the sums. */
+  integertime_t source_step_end_ti;
+
+  /*! Integer time at which the first light of the share reaches the receiver.
+      Read only when the speed of the light is limited: the share then waits in
+      its arrival bin (#radiation_packet_deposit) until the receiver's merge at
+      or after the end of the bin. */
+  double arrival;
+
+  /*! Integer time at which the last light of the share reaches the receiver.
+      The light arrives evenly in between. The same as #arrival for a pulse. */
+  double arrival_last;
+
+  /*! Is the dissociating energy tracked, with the transported H2 column or the
+      population factor (#feedback_part_tracks_LW_dissociating)? It is the
+      switch of the receiver, read once by the caller. */
+  int with_dissociating;
+
+  /*! Fraction of the LW light that the H2 lines let through, after the hop,
+      times the dissociation factor of its stars. Read only when
+      #with_dissociating is set. */
+  float line_transmission;
+
+  /*! Velocity shift of the share after the hop. Read only with the transported
+      H2 column. */
+  float line_shift;
+
+  /*! #line_transmission over the shielding factor of the column of the share
+      after the hop, in the fit of the receiver. Read only with the transported
+      H2 column. */
+  double line_energy_over_factor;
+
+  /*! Is the share the light of a star step? With a speed limit and a coarser
+      source, the part of such a share that arrives by the end of the receiver's
+      bin 0 is then moved to just after the last light
+      (#radiation_packet_spread_past_window). */
+  int spread_past;
+};
+
 /**
  * @brief Deliver one share to a receiver: absorb it in dust over the path, then
- * add it to the inbox (the reservoir, if the source has the coarser step) of
- * the slot that holds the direction from the share's origin.
+ * add it to the arrived light (the reservoir, if the source has the coarser
+ * step) of the slot that holds the direction from the share's origin.
  *
  * Dust takes the same fraction of energy and photons, so the mean photon energy
  * of a band is unchanged. The share is split in double: a float product near
@@ -762,84 +831,49 @@ radiation_packet_spread_past_window(const struct feedback_isrf_packet_data *pk,
  *
  * @param receiver The receiver.
  * @param constants The #radiation_packet_constants.
- * @param energy Energy of the share per band, before absorption.
- * @param photons Photon number of the share per band, as `N E_lo`.
- * @param offset Comoving offset from the receiver to the share's origin.
- * @param path_phys Physical path length over which the share is absorbed.
- * @param H Current Hubble rate. 0 or less for a static box.
- * @param to_reservoir Is the source's step coarser than the receiver's?
- * @param source_step_end_ti End of the source's step. Without a speed limit
- * the reservoir is released over it. It also salts the rounding of the sums.
- * @param arrival Integer time at which the first light of the share reaches
- * the receiver. Read only when the speed of the light is limited: the share
- * then waits in its arrival bin (#radiation_packet_deposit) until the
- * receiver's merge at or after the end of the bin.
- * @param arrival_last Integer time at which the last light of the share
- * reaches the receiver. The light arrives evenly in between. The same as
- * @p arrival for a pulse.
- * @param with_dissociating Is the dissociating energy tracked, with the
- * transported H2 column or the population factor
- * (#feedback_part_tracks_LW_dissociating)? It is the switch of the receiver,
- * read once by the caller.
- * @param line_transmission Fraction of the LW light that the H2 lines let
- * through, after the hop, times the dissociation factor of its stars. Read
- * only when @p with_dissociating is set.
- * @param line_shift Velocity shift of the share after the hop. Read only with
- * the transported H2 column.
- * @param line_energy_over_factor @p line_transmission over the shielding
- * factor of the column of the share after the hop, in the fit of the
- * receiver. Read only with the transported H2 column.
- * @param spread_past Is the share the light of a star step? With a speed limit
- * and a coarser source, the part of such a share that arrives by the end of the
- * receiver's bin 0 is then moved to just after the last light
- * (#radiation_packet_spread_past_window).
+ * @param delivery The share and its H2 line state.
  */
 __attribute__((always_inline)) INLINE static void
 radiation_packet_deliver_share(
     struct part *restrict receiver,
     const struct radiation_packet_constants *constants,
-    const double energy[ISRF_OPERATOR_COUNT],
-    const double photons[ISRF_OPERATOR_COUNT], const float offset[3],
-    const float path_phys, const float H, const int to_reservoir,
-    const integertime_t source_step_end_ti, const double arrival,
-    const double arrival_last, const int with_dissociating,
-    const float line_transmission, const float line_shift,
-    const double line_energy_over_factor, const int spread_past) {
+    const struct radiation_packet_delivery *delivery) {
 
 #ifdef SWIFT_DEBUG_CHECKS
   radiation_packet_check_deliver(receiver, constants->octant_frame);
 #endif
 
+  const float *offset = delivery->offset;
   const float from_origin[3] = {-offset[0], -offset[1], -offset[2]};
   struct feedback_isrf_packet_data *receiver_packet =
       &receiver->feedback_data.isrf_packet;
-  struct feedback_isrf_packet_slot_data *sl =
+  struct feedback_isrf_packet_slot_data *slot =
       &receiver_packet
            ->slot[radiation_packet_slot(constants->octant_frame, from_origin)];
 
   /* In a static box the arrays are used as given. */
-  const double *share_energy = energy;
-  const double *share_photons = photons;
+  const double *share_energy = delivery->energy;
+  const double *share_photons = delivery->photons;
   double expanded_energy[ISRF_OPERATOR_COUNT];
   double expanded_photons[ISRF_OPERATOR_COUNT];
   double lost_energy[ISRF_OPERATOR_COUNT];
   double lost_photons[ISRF_OPERATOR_COUNT];
 
-  if (H > 0.f) {
+  if (delivery->H > 0.f) {
     for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
-      expanded_energy[b] = energy[b];
-      expanded_photons[b] = photons[b];
+      expanded_energy[b] = delivery->energy[b];
+      expanded_photons[b] = delivery->photons[b];
     }
 
-    radiation_packet_redshift_share(H, path_phys, expanded_energy,
-                                    expanded_photons, lost_energy,
-                                    lost_photons);
+    radiation_packet_redshift_share(delivery->H, delivery->path_phys,
+                                    expanded_energy, expanded_photons,
+                                    lost_energy, lost_photons);
 
     share_energy = expanded_energy;
     share_photons = expanded_photons;
 
     for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
-      radiation_packet_ledger_redshifted(&receiver_packet->band[b],
+      radiation_packet_budget_redshifted(&receiver_packet->band[b],
                                          lost_energy[b], lost_photons[b]);
     }
   }
@@ -847,61 +881,62 @@ radiation_packet_deliver_share(
   float transmitted_energy_b[ISRF_OPERATOR_COUNT];
   float transmitted_photons_b[ISRF_OPERATOR_COUNT];
   const float delivered_energy = radiation_packet_absorb_in_dust(
-      receiver, share_energy, share_photons, path_phys, transmitted_energy_b,
-      transmitted_photons_b);
+      receiver, share_energy, share_photons, delivery->path_phys,
+      transmitted_energy_b, transmitted_photons_b);
 
-  const uint32_t salt = radiation_packet_share_salt(share_energy, receiver->id,
-                                                    source_step_end_ti);
+  const uint32_t salt = radiation_packet_share_salt(
+      share_energy, receiver->id, delivery->source_step_end_ti);
 
   const double origin_weight =
       radiation_packet_origin_delivery_weight(transmitted_energy_b);
 
-  if (with_dissociating && delivered_energy > 0.f) {
+  if (delivery->with_dissociating && delivered_energy > 0.f) {
     const double lw_energy = (double)transmitted_energy_b[ISRF_OPERATOR_LW];
-    const double dissociating = lw_energy * line_transmission;
-    sl->H2_waiting_dissociating_energy += dissociating;
-    sl->H2_waiting_velocity_sum += dissociating * line_shift;
-    sl->H2_waiting_energy_over_factor = radiation_packet_add_saturated(
-        sl->H2_waiting_energy_over_factor, lw_energy * line_energy_over_factor);
+    const double dissociating = lw_energy * delivery->line_transmission;
+    slot->H2_waiting_dissociating_energy += dissociating;
+    slot->H2_waiting_velocity_sum += dissociating * delivery->line_shift;
+    slot->H2_waiting_energy_over_factor = radiation_packet_add_saturated(
+        slot->H2_waiting_energy_over_factor,
+        lw_energy * delivery->line_energy_over_factor);
   }
 
   if (constants->light_speed_limited) {
     /* The light waits in its arrival bin until the receiver's merge at or
        after the end of the bin. */
-    double first = arrival;
-    double last = arrival_last;
-    if (spread_past && to_reservoir)
+    double first = delivery->arrival;
+    double last = delivery->arrival_last;
+    if (delivery->spread_past && delivery->to_reservoir)
       radiation_packet_spread_past_window(receiver_packet, &first, &last);
 
     if (delivered_energy > 0.f)
-      radiation_packet_deposit(receiver_packet, sl, transmitted_energy_b,
+      radiation_packet_deposit(receiver_packet, slot, transmitted_energy_b,
                                transmitted_photons_b, first, last, salt);
 
     for (int k = 0; k < 3; k++)
-      sl->inbox_origin_offset[k] += origin_weight * offset[k];
-  } else if (to_reservoir) {
+      slot->arrived_origin_offset[k] += origin_weight * offset[k];
+  } else if (delivery->to_reservoir) {
     for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
-      sl->band[b].reservoir_energy = radiation_packet_add_stochastic(
-          sl->band[b].reservoir_energy, transmitted_energy_b[b], salt);
-      sl->band[b].reservoir_photons = radiation_packet_add_stochastic(
-          sl->band[b].reservoir_photons, transmitted_photons_b[b], salt);
+      slot->band[b].reservoir_energy = radiation_packet_add_stochastic(
+          slot->band[b].reservoir_energy, transmitted_energy_b[b], salt);
+      slot->band[b].reservoir_photons = radiation_packet_add_stochastic(
+          slot->band[b].reservoir_photons, transmitted_photons_b[b], salt);
     }
 
     for (int k = 0; k < 3; k++)
-      sl->reservoir_origin_offset[k] += origin_weight * offset[k];
+      slot->reservoir_origin_offset[k] += origin_weight * offset[k];
 
-    if (source_step_end_ti > sl->reservoir_end_ti)
-      sl->reservoir_end_ti = source_step_end_ti;
+    if (delivery->source_step_end_ti > slot->reservoir_end_ti)
+      slot->reservoir_end_ti = delivery->source_step_end_ti;
   } else {
     for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
-      sl->band[b].bin_energy[0] = radiation_packet_add_stochastic(
-          sl->band[b].bin_energy[0], transmitted_energy_b[b], salt);
-      sl->band[b].bin_photons[0] = radiation_packet_add_stochastic(
-          sl->band[b].bin_photons[0], transmitted_photons_b[b], salt);
+      slot->band[b].bin_energy[0] = radiation_packet_add_stochastic(
+          slot->band[b].bin_energy[0], transmitted_energy_b[b], salt);
+      slot->band[b].bin_photons[0] = radiation_packet_add_stochastic(
+          slot->band[b].bin_photons[0], transmitted_photons_b[b], salt);
     }
 
     for (int k = 0; k < 3; k++)
-      sl->inbox_origin_offset[k] += origin_weight * offset[k];
+      slot->arrived_origin_offset[k] += origin_weight * offset[k];
   }
 
 #ifdef SWIFT_DEBUG_CHECKS
@@ -910,52 +945,9 @@ radiation_packet_deliver_share(
 }
 
 /**
- * @brief Deliver one share that is not the light of a star step: the delivery
- * of #radiation_packet_deliver_share without the move of the past part.
- *
- * @param receiver The receiver.
- * @param constants The #radiation_packet_constants.
- * @param energy Energy of the share per band, before absorption.
- * @param photons Photon number of the share per band, as `N E_lo`.
- * @param offset Comoving offset from the receiver to the share's origin.
- * @param path_phys Physical path length over which the share is absorbed.
- * @param H Current Hubble rate. 0 or less for a static box.
- * @param to_reservoir Is the source's step coarser than the receiver's?
- * @param source_step_end_ti End of the source's step.
- * @param arrival Integer time at which the first light of the share reaches
- * the receiver.
- * @param arrival_last Integer time at which the last light of the share
- * reaches the receiver.
- * @param with_dissociating Is the dissociating energy tracked?
- * @param line_transmission Fraction of the LW light that the H2 lines let
- * through. Read only when @p with_dissociating is set.
- * @param line_shift Velocity shift of the share after the hop. Read only with
- * the transported H2 column.
- * @param line_energy_over_factor @p line_transmission over the shielding
- * factor of the column of the share after the hop. Read only with the
- * transported H2 column.
- */
-__attribute__((always_inline)) INLINE static void
-radiation_packet_deliver_with_dissociating(
-    struct part *restrict receiver,
-    const struct radiation_packet_constants *constants,
-    const double energy[ISRF_OPERATOR_COUNT],
-    const double photons[ISRF_OPERATOR_COUNT], const float offset[3],
-    const float path_phys, const float H, const int to_reservoir,
-    const integertime_t source_step_end_ti, const double arrival,
-    const double arrival_last, const int with_dissociating,
-    const float line_transmission, const float line_shift,
-    const double line_energy_over_factor) {
-  radiation_packet_deliver_share(
-      receiver, constants, energy, photons, offset, path_phys, H, to_reservoir,
-      source_step_end_ti, arrival, arrival_last, with_dissociating,
-      line_transmission, line_shift, line_energy_over_factor, 0);
-}
-
-/**
- * @brief Deliver one share that has crossed no H2 (see
- * #radiation_packet_deliver_with_dissociating). Without the transported
- * H2 column it is the delivery of every share.
+ * @brief Deliver one share that has crossed no H2 and is not the light of a
+ * star step. Without the transported H2 column it is the delivery of every
+ * such share.
  *
  * @param receiver The receiver.
  * @param constants The #radiation_packet_constants.
@@ -979,11 +971,23 @@ __attribute__((always_inline)) INLINE static void radiation_packet_deliver(
     const float path_phys, const float H, const int to_reservoir,
     const integertime_t source_step_end_ti, const double arrival,
     const double arrival_last) {
-  radiation_packet_deliver_with_dissociating(
-      receiver, constants, energy, photons, offset, path_phys, H, to_reservoir,
-      source_step_end_ti, arrival, arrival_last,
-      feedback_part_tracks_LW_dissociating(&receiver->feedback_data), 1.f, 0.f,
-      1. / radiation_h2_shielding_factor_at_zero());
+  const struct radiation_packet_delivery delivery = {
+      .energy = energy,
+      .photons = photons,
+      .offset = offset,
+      .path_phys = path_phys,
+      .H = H,
+      .to_reservoir = to_reservoir,
+      .source_step_end_ti = source_step_end_ti,
+      .arrival = arrival,
+      .arrival_last = arrival_last,
+      .with_dissociating =
+          feedback_part_tracks_LW_dissociating(&receiver->feedback_data),
+      .line_transmission = 1.f,
+      .line_shift = 0.f,
+      .line_energy_over_factor = 1. / radiation_h2_shielding_factor_at_zero(),
+      .spread_past = 0};
+  radiation_packet_deliver_share(receiver, constants, &delivery);
 }
 
 /**
@@ -1021,24 +1025,27 @@ __attribute__((always_inline)) INLINE static void radiation_packet_line_hop(
     const float column, const float shift, const double shift_hop,
     const float path_phys, float *t_out, float *shift_out, double *q_out) {
   const struct feedback_part_data *fd = &receiver->feedback_data;
-  double t = transmission;
-  double N = column;
-  double dv = shift;
+  double hop_transmission = transmission;
+  double hop_column = column;
+  double hop_velocity_shift = shift;
   const int restarted =
       constants->LW_population_track
           ? radiation_h2_shielding_shift_keep_factor(
-                &t, &N, &dv, shift_hop, fd->H2_velocity_limit,
-                fd->H2_shielding_exponent, fd->H2_line_width_km_s,
+                &hop_transmission, &hop_column, &hop_velocity_shift, shift_hop,
+                fd->H2_velocity_limit, fd->H2_shielding_exponent,
+                fd->H2_line_width_km_s,
                 (double)constants->LW_dissociating_factor_max)
-          : radiation_h2_shielding_shift(&t, &N, &dv, shift_hop,
+          : radiation_h2_shielding_shift(&hop_transmission, &hop_column,
+                                         &hop_velocity_shift, shift_hop,
                                          fd->H2_velocity_limit);
   const double n_sender = restarted ? 0. : (double)sender_column_per_length;
-  const double f = radiation_h2_shielding_hop_factor(
-      &t, &N, 0.5 * (n_sender + (double)fd->H2_column_per_length) * path_phys,
+  const double hop_shielding_factor = radiation_h2_shielding_hop_factor(
+      &hop_transmission, &hop_column,
+      0.5 * (n_sender + (double)fd->H2_column_per_length) * path_phys,
       fd->H2_shielding_exponent, fd->H2_line_width_km_s);
-  *t_out = (float)t;
-  *shift_out = (float)dv;
-  *q_out = (double)*t_out / f;
+  *t_out = (float)hop_transmission;
+  *shift_out = (float)hop_velocity_shift;
+  *q_out = (double)*t_out / hop_shielding_factor;
 }
 
 /**
@@ -1068,8 +1075,8 @@ radiation_packet_book_share_body(
 
   const struct feedback_isrf_packet_data *sender_packet =
       &sender->feedback_data.isrf_packet;
-  float dxw[3];
-  int have_dxw = 0;
+  float weight_vector[3];
+  int have_weight_vector = 0;
 
   radiation_packet_check_occupied(sender_packet, sender->id);
 
@@ -1081,34 +1088,35 @@ radiation_packet_book_share_body(
   for (radiation_packet_work_mask_t m = sender_packet->occupied_slots; m != 0;
        m &= m - 1) {
     const int k = radiation_packet_lowest_slot(m);
-    const struct feedback_isrf_packet_slot_data *sl = &sender_packet->slot[k];
+    const struct feedback_isrf_packet_slot_data *slot = &sender_packet->slot[k];
 
     const float w = radiation_packet_slot_weight(
-        sender, receiver, dx, dxw, &have_dxw, h_sender, h_receiver,
-        is_receiver_active, want, sl, constants);
+        sender, receiver, dx, weight_vector, &have_weight_vector, h_sender,
+        h_receiver, is_receiver_active, want, slot, constants);
     if (w == 0.f) continue;
 
 #ifdef SWIFT_DEBUG_CHECKS
-    if (!(sl->weight_sum > 0.f))
+    if (!(slot->weight_sum > 0.f))
       error("Particle %lld books a share with weight sum %e in slot %d.",
-            sender->id, sl->weight_sum, k);
+            sender->id, slot->weight_sum, k);
 #endif
 
-    const float fraction = w / sl->weight_sum;
+    const float fraction = w / slot->weight_sum;
 
-    const float d_s = sl->origin_distance;
-    const float offset[3] = {-dx[0] - d_s * sl->direction[0],
-                             -dx[1] - d_s * sl->direction[1],
-                             -dx[2] - d_s * sl->direction[2]};
+    const float origin_distance = slot->origin_distance;
+    const float offset[3] = {-dx[0] - origin_distance * slot->direction[0],
+                             -dx[1] - origin_distance * slot->direction[1],
+                             -dx[2] - origin_distance * slot->direction[2]};
 
-    float path = radiation_packet_hop_advance(dx, sl->direction, d_s);
+    float path =
+        radiation_packet_hop_advance(dx, slot->direction, origin_distance);
     if (path < 0.f) path = 0.f;
 
     double energy[ISRF_OPERATOR_COUNT];
     double photons[ISRF_OPERATOR_COUNT];
     for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
-      energy[b] = (double)sl->band[b].energy * (double)fraction;
-      photons[b] = (double)sl->band[b].photons * (double)fraction;
+      energy[b] = (double)slot->band[b].energy * (double)fraction;
+      photons[b] = (double)slot->band[b].photons * (double)fraction;
     }
 
     /* With a limit, the light of a coarser sender is spread over one step of
@@ -1150,28 +1158,40 @@ radiation_packet_book_share_body(
     /* Without the transported column the share keeps the transmission of its
      * slot. */
     if (population && !with_transported_column) {
-      line_transmission = sl->H2_transmission;
+      line_transmission = slot->H2_transmission;
       line_energy_over_factor =
           (double)line_transmission / radiation_h2_shielding_factor_at_zero();
     }
-    if (with_transported_column && sl->band[ISRF_OPERATOR_LW].energy > 0.f) {
+    if (with_transported_column && slot->band[ISRF_OPERATOR_LW].energy > 0.f) {
       const double closing_speed =
-          ((double)receiver->v[0] - sender->v[0]) * sl->direction[0] +
-          ((double)receiver->v[1] - sender->v[1]) * sl->direction[1] +
-          ((double)receiver->v[2] - sender->v[2]) * sl->direction[2];
+          ((double)receiver->v[0] - sender->v[0]) * slot->direction[0] +
+          ((double)receiver->v[1] - sender->v[1]) * slot->direction[1] +
+          ((double)receiver->v[2] - sender->v[2]) * slot->direction[2];
       const double shift_hop =
           closing_speed / a + (double)H * (double)(a * path);
       radiation_packet_line_hop(
           receiver, constants, sender->feedback_data.H2_column_per_length,
-          sl->H2_transmission, sl->H2_column, sl->H2_velocity_shift, shift_hop,
-          a * path, &line_transmission, &line_shift, &line_energy_over_factor);
+          slot->H2_transmission, slot->H2_column, slot->H2_velocity_shift,
+          shift_hop, a * path, &line_transmission, &line_shift,
+          &line_energy_over_factor);
     }
 
-    radiation_packet_deliver_with_dissociating(
-        receiver, constants, energy, photons, offset, a * path, H,
-        sender->time_bin > receiver->time_bin, source_end_ti, arrival,
-        arrival_last, with_dissociating, line_transmission, line_shift,
-        line_energy_over_factor);
+    const struct radiation_packet_delivery delivery = {
+        .energy = energy,
+        .photons = photons,
+        .offset = offset,
+        .path_phys = a * path,
+        .H = H,
+        .to_reservoir = sender->time_bin > receiver->time_bin,
+        .source_step_end_ti = source_end_ti,
+        .arrival = arrival,
+        .arrival_last = arrival_last,
+        .with_dissociating = with_dissociating,
+        .line_transmission = line_transmission,
+        .line_shift = line_shift,
+        .line_energy_over_factor = line_energy_over_factor,
+        .spread_past = 0};
+    radiation_packet_deliver_share(receiver, constants, &delivery);
   }
 }
 
@@ -1227,14 +1247,14 @@ __attribute__((always_inline)) INLINE static void radiation_packet_book_share(
  */
 __attribute__((always_inline)) INLINE static void
 radiation_packet_reset_field_mean(struct part *p) {
-  struct feedback_isrf_packet_data *pk = &p->feedback_data.isrf_packet;
-  pk->ngb_field_weight_sum = 0.f;
-  pk->ngb_mean_field_dissociating_energy = 0.;
+  struct feedback_isrf_packet_data *packet = &p->feedback_data.isrf_packet;
+  packet->ngb_field_weight_sum = 0.f;
+  packet->ngb_mean_field_dissociating_energy = 0.;
   p->feedback_data.ngb_ln_transmission_sum = 0.f;
   p->feedback_data.ngb_ln_transmission_weight = 0.f;
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
-    pk->band[b].ngb_mean_field_energy = 0.f;
-    pk->band[b].ngb_mean_field_photons = 0.f;
+    packet->band[b].ngb_mean_field_energy = 0.f;
+    packet->band[b].ngb_mean_field_photons = 0.f;
   }
 }
 
@@ -1258,11 +1278,11 @@ __attribute__((always_inline)) INLINE static void radiation_packet_gather_field(
   kernel_eval(u, &w);
   w *= hydro_get_mass(pj);
 
-  struct feedback_isrf_packet_data *pk = &pi->feedback_data.isrf_packet;
-  pk->ngb_field_weight_sum += w;
+  struct feedback_isrf_packet_data *packet = &pi->feedback_data.isrf_packet;
+  packet->ngb_field_weight_sum += w;
 
   if (feedback_part_tracks_LW_dissociating(&pi->feedback_data))
-    pk->ngb_mean_field_dissociating_energy +=
+    packet->ngb_mean_field_dissociating_energy +=
         (double)w *
         (double)pj->feedback_data.isrf_packet.field_dissociating_energy;
 
@@ -1270,15 +1290,15 @@ __attribute__((always_inline)) INLINE static void radiation_packet_gather_field(
     radiation_packet_gather_ln_transmission(w, pi, pj);
 
   for (int b = 0; b < ISRF_OPERATOR_COUNT; b++) {
-    pk->band[b].ngb_mean_field_energy +=
+    packet->band[b].ngb_mean_field_energy +=
         w * pj->feedback_data.isrf_packet.band[b].field_energy;
-    pk->band[b].ngb_mean_field_photons +=
+    packet->band[b].ngb_mean_field_photons +=
         w * pj->feedback_data.isrf_packet.band[b].field_photons;
   }
 }
 
 /**
- * @brief Zero a star's packet emission state and escape ledger, once at the
+ * @brief Zero a star's packet emission state and escape budget, once at the
  * star's creation.
  *
  * @param sp The #spart.
@@ -1429,7 +1449,7 @@ __attribute__((always_inline)) INLINE static void radiation_packet_star_density(
  * @brief #radiation_packet_star_emit for one value of the population factor
  * switch.
  *
- * @param si The star.
+ * @param si The star. Updated only by the debug counters.
  * @param pj The gas neighbour.
  * @param dx Comoving vector from the gas to the star (si - pj).
  * @param Delta_t The star's feedback step.
@@ -1442,9 +1462,8 @@ __attribute__((always_inline)) INLINE static void radiation_packet_star_density(
  */
 __attribute__((always_inline)) INLINE static void
 radiation_packet_star_emit_body(
-    const struct spart *si, struct part *pj, const float dx[3],
-    const float Delta_t, const float a, const float H,
-    const integertime_t ti_current,
+    struct spart *si, struct part *pj, const float dx[3], const float Delta_t,
+    const float a, const float H, const integertime_t ti_current,
     const struct radiation_packet_constants *constants, const int population) {
 
   const integertime_t ti_step = get_integer_timestep(si->time_bin);
@@ -1456,21 +1475,20 @@ radiation_packet_star_emit_body(
       radiation_packet_star_gas_cone(si, pj, dx, ti_current, d, &q, &weight);
   if (!(weight > 0.0)) return;
 
-  const double S = si->feedback_data.radiation.packet.cone_weight[c];
+  const double cone_weight = si->feedback_data.radiation.packet.cone_weight[c];
 
 #ifdef SWIFT_DEBUG_CHECKS
   /* Several feedback tasks of one star may run at once. */
-  struct spart *s_dbg = (struct spart *)si;
-  atomic_inc(&s_dbg->feedback_data.radiation.packet.cone_count_delivered[c]);
-  atomic_add(&s_dbg->feedback_data.radiation.packet.cone_id_sum_delivered[c],
+  atomic_inc(&si->feedback_data.radiation.packet.cone_count_delivered[c]);
+  atomic_add(&si->feedback_data.radiation.packet.cone_id_sum_delivered[c],
              pj->id);
-  atomic_add_d(&s_dbg->feedback_data.radiation.packet.cone_weight_delivered[c],
+  atomic_add_d(&si->feedback_data.radiation.packet.cone_weight_delivered[c],
                weight);
-  atomic_max_f(&s_dbg->feedback_data.radiation.packet.h_feedback, si->h);
+  atomic_max_f(&si->feedback_data.radiation.packet.h_feedback, si->h);
 #endif
 
   /* Possible only if this gas was not a receiver in the density loop. */
-  if (!(S > 0.0)) return;
+  if (!(cone_weight > 0.0)) return;
 
   const double fraction = star_gas_global_share(
       weight, si->feedback_data.radiation.packet.cone_weight,
@@ -1509,13 +1527,23 @@ radiation_packet_star_emit_body(
   /* Without a limit the reservoir spreads the light over the star's next
      step; with one, the arrival times below are used, and the part that
      arrives too early is moved to just after the last light. */
-  radiation_packet_deliver_share(
-      pj, constants, energy, photons, offset, a * r, H,
-      si->time_bin > pj->time_bin, ti_current + ti_step,
-      radiation_packet_time_later((double)(ti_current - ti_step) + delay),
-      radiation_packet_time_later((double)ti_current + delay),
-      with_dissociating, line_transmission, line_shift, line_energy_over_factor,
-      1);
+  const struct radiation_packet_delivery delivery = {
+      .energy = energy,
+      .photons = photons,
+      .offset = offset,
+      .path_phys = a * r,
+      .H = H,
+      .to_reservoir = si->time_bin > pj->time_bin,
+      .source_step_end_ti = ti_current + ti_step,
+      .arrival =
+          radiation_packet_time_later((double)(ti_current - ti_step) + delay),
+      .arrival_last = radiation_packet_time_later((double)ti_current + delay),
+      .with_dissociating = with_dissociating,
+      .line_transmission = line_transmission,
+      .line_shift = line_shift,
+      .line_energy_over_factor = line_energy_over_factor,
+      .spread_past = 1};
+  radiation_packet_deliver_share(pj, constants, &delivery);
 }
 
 /**
@@ -1527,7 +1555,7 @@ radiation_packet_star_emit_body(
  * as in #radiation_packet_book_share, with the same limit on what the copies
  * guarantee.
  *
- * @param si The star.
+ * @param si The star. Updated only by the debug counters.
  * @param pj The gas neighbour.
  * @param dx Comoving vector from the gas to the star (si - pj).
  * @param Delta_t The star's feedback step. It is the step that has just
@@ -1543,9 +1571,8 @@ radiation_packet_star_emit_body(
  * @param constants The #radiation_packet_constants.
  */
 __attribute__((always_inline)) INLINE static void radiation_packet_star_emit(
-    const struct spart *si, struct part *pj, const float dx[3],
-    const float Delta_t, const float a, const float H,
-    const integertime_t ti_current,
+    struct spart *si, struct part *pj, const float dx[3], const float Delta_t,
+    const float a, const float H, const integertime_t ti_current,
     const struct radiation_packet_constants *constants) {
   if (constants->LW_population_track)
     radiation_packet_star_emit_body(si, pj, dx, Delta_t, a, H, ti_current,
@@ -1577,10 +1604,10 @@ void radiation_packet_book_removed_gas_to_sink(const struct part *p,
                                                struct sink *sink);
 
 /**
- * @brief Add the ledger of a swallowed sink to the sink that swallows it.
+ * @brief Add the budget of a swallowed sink to the sink that swallows it.
  *
- * @param l The ledger of the surviving sink.
- * @param l_swallowed The ledger of the swallowed sink.
+ * @param l The budget of the surviving sink.
+ * @param l_swallowed The budget of the swallowed sink.
  */
 __attribute__((always_inline)) INLINE static void radiation_packet_add_removed(
     struct feedback_isrf_packet_removed_data *l,
@@ -1594,7 +1621,7 @@ __attribute__((always_inline)) INLINE static void radiation_packet_add_removed(
 }
 
 /**
- * @brief A sink swallows another: the survivor takes its ledger.
+ * @brief A sink swallows another: the survivor takes its budget.
  *
  * @param si The surviving sink.
  * @param sj The swallowed sink.
@@ -1606,7 +1633,7 @@ __attribute__((always_inline)) INLINE static void radiation_packet_sink_merger(
 }
 
 /**
- * @brief Zero a sink's ledger, at its creation or first initialisation.
+ * @brief Zero a sink's budget, at its creation or first initialisation.
  *
  * @param sink The sink.
  */
@@ -1634,6 +1661,15 @@ radiation_packet_first_init_sink(struct sink *sink) {}
 
 __attribute__((always_inline)) INLINE static void
 radiation_packet_step_diagnostics(const struct engine *e) {}
+
+__attribute__((always_inline)) INLINE static void
+radiation_packet_far_share_report(const struct engine *e) {}
+
+__attribute__((always_inline)) INLINE static void
+radiation_packet_far_share_final(const struct engine *e) {}
+
+__attribute__((always_inline)) INLINE static void
+radiation_packet_far_diagnostics(const struct engine *e) {}
 
 __attribute__((always_inline)) INLINE static void
 radiation_packet_reduce_left_box(const struct engine *e) {}
@@ -1669,15 +1705,6 @@ __attribute__((always_inline)) INLINE static void radiation_packet_startup(
 
 __attribute__((always_inline)) INLINE static void
 radiation_packet_refresh_frame_width(const struct engine *e) {}
-
-__attribute__((always_inline)) INLINE static void
-radiation_packet_far_share_report(const struct engine *e) {}
-
-__attribute__((always_inline)) INLINE static void
-radiation_packet_far_share_final(const struct engine *e) {}
-
-__attribute__((always_inline)) INLINE static void
-radiation_packet_far_diagnostics(const struct engine *e) {}
 
 __attribute__((always_inline)) INLINE static void
 radiation_packet_first_init_star(struct spart *sp) {}

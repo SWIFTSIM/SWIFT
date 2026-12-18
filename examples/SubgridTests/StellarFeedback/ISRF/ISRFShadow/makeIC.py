@@ -17,7 +17,7 @@ M_PROTON = 1.67262192369e-24  # g
 
 # Constants of src/feedback/GEAR/radiation.h (dust cross-section of the PE band,
 # mean molecular weight of the H nuclei, Grackle solar metal fraction).
-SIGMA_D_PE_CGS = 9e-22
+SIGMA_D_PE_CGS = 8.6e-22
 MU_H = 1.4
 Z_SOLAR_GRACKLE = 0.01295
 AMBIENT = 1e-2  # ambient metals in units of the table's solar abundances

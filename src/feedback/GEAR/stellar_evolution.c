@@ -1356,10 +1356,12 @@ static void stellar_evolution_compute_radiation_individual_star(
     if (sm->rad.with_ISRF) {
       radiation_set_star_band_luminosity(
           sp, ISRF_MOMENT_PE,
-          radiation_get_star_luminosity_pe(&sm->rad, log_m, log_z));
+          radiation_get_single_star_band_luminosity(&sm->rad, ISRF_OPERATOR_PE,
+                                                    log_m, log_z));
       radiation_set_star_band_luminosity(
           sp, ISRF_MOMENT_LW,
-          radiation_get_star_luminosity_lw(&sm->rad, log_m, log_z));
+          radiation_get_single_star_band_luminosity(&sm->rad, ISRF_OPERATOR_LW,
+                                                    log_m, log_z));
       radiation_set_star_LW_dissociating_factor(
           sp, radiation_get_single_star_LW_dissociating_factor(&sm->rad, log_m,
                                                                log_z));
@@ -1371,22 +1373,24 @@ static void stellar_evolution_compute_radiation_individual_star(
           radiation_get_star_band_luminosity(sp, ISRF_MOMENT_LW));
 
       /* Photon numbers of the packet transport, from the same spectrum. */
-      if (sm->rad.has_mean_photon_energy_pe) {
+      if (sm->rad.has_mean_photon_energy_PE) {
         radiation_set_star_packet_photon_fraction(
             sp, ISRF_OPERATOR_PE,
-            radiation_get_star_mean_photon_energy_pe(&sm->rad, log_m, log_z));
+            radiation_get_single_star_mean_photon_energy(
+                &sm->rad, ISRF_OPERATOR_PE, log_m, log_z));
         radiation_set_star_packet_photon_fraction(
             sp, ISRF_OPERATOR_LW,
-            radiation_get_star_mean_photon_energy_lw(&sm->rad, log_m, log_z));
+            radiation_get_single_star_mean_photon_energy(
+                &sm->rad, ISRF_OPERATOR_LW, log_m, log_z));
       }
     }
 
     /* Photospheric effective temperature, a diagnostic of the star's
        evolutionary state. Written to the snapshot only; no feedback
        channel reads it. */
-    if (sm->rad.has_teff) {
-      radiation_set_star_teff(sp,
-                              radiation_get_star_teff(&sm->rad, log_m, log_z));
+    if (sm->rad.has_effective_temperature) {
+      radiation_set_star_effective_temperature(
+          sp, radiation_get_star_effective_temperature(&sm->rad, log_m, log_z));
     }
 
     /* For the ionizing band, get the number of photons produced and split
@@ -1567,9 +1571,9 @@ static void stellar_evolution_compute_radiation_spart(
       const float log_z = radiation_get_log_metallicity(metallicity);
 
       /* Luminosity is never MS-lifetime capped, matching the individual-
-         star asymmetry (radiation_get_luminosities_from_raw_2d()'s own
+         star asymmetry (radiation_get_bolometric_luminosity_from_raw_2d()'s own
          doxygen). */
-      L_bol = radiation_get_luminosities_from_integral_2d(
+      L_bol = radiation_get_bolometric_luminosity_from_integral_2d(
           &sm->rad, log_z, log10f(m_min), log10f(m_sup));
 
       dot_N_ion = radiation_get_ionization_rate_from_integral_2d(
@@ -1579,8 +1583,8 @@ static void stellar_evolution_compute_radiation_spart(
               &sm->rad, log_z, log10f(m_min), log10f(m_sup_capped));
     } else {
       /* Now get the IMF averaged quantities per unit mass _in M_sun_ */
-      L_bol = radiation_get_luminosities_from_integral(&sm->rad, log10f(m_min),
-                                                       log10f(m_sup));
+      L_bol = radiation_get_bolometric_luminosity_from_integral(
+          &sm->rad, log10f(m_min), log10f(m_sup));
       dot_N_ion = radiation_get_ionization_rate_from_integral(
           &sm->rad, log10f(m_min), log10f(m_sup));
       mean_excess_photon_energy_HI =
@@ -1596,52 +1600,46 @@ static void stellar_evolution_compute_radiation_spart(
        when with_ISRF is on. Bounded by m_sup_capped like dot_N_ion above: a
        star past its main-sequence lifetime emits nothing. */
     if (sm->rad.with_ISRF) {
-      float L_PE_per_msun, L_LW_per_msun;
       const float log_z = radiation_get_log_metallicity(metallicity);
-      if (sm->rad.is_2d) {
-        L_PE_per_msun = radiation_get_luminosity_pe_from_integral_2d(
-            &sm->rad, log_z, log10f(m_min), log10f(m_sup_capped));
-        L_LW_per_msun = radiation_get_luminosity_lw_from_integral_2d(
-            &sm->rad, log_z, log10f(m_min), log10f(m_sup_capped));
-      } else {
-        L_PE_per_msun = radiation_get_luminosity_pe_from_integral(
-            &sm->rad, log10f(m_min), log10f(m_sup_capped));
-        L_LW_per_msun = radiation_get_luminosity_lw_from_integral(
-            &sm->rad, log10f(m_min), log10f(m_sup_capped));
-      }
+      const float luminosity_PE_per_msun =
+          radiation_get_population_band_luminosity(&sm->rad, ISRF_OPERATOR_PE,
+                                                   log_z, log10f(m_min),
+                                                   log10f(m_sup_capped));
+      const float luminosity_LW_per_msun =
+          radiation_get_population_band_luminosity(&sm->rad, ISRF_OPERATOR_LW,
+                                                   log_z, log10f(m_min),
+                                                   log10f(m_sup_capped));
       /* Convert per-Msun-of-stars-formed to total, exactly like L_bol/
          dot_N_ion above: FATAL if omitted (a missing *m_init factor is
          1e2-1e4x too large across GEAR's stated production mass range and
          would still run to completion with finite, positive,
          plausible-looking numbers). */
       radiation_set_star_band_luminosity(sp, ISRF_MOMENT_PE,
-                                         L_PE_per_msun * m_init);
+                                         luminosity_PE_per_msun * m_init);
       radiation_set_star_band_luminosity(sp, ISRF_MOMENT_LW,
-                                         L_LW_per_msun * m_init);
+                                         luminosity_LW_per_msun * m_init);
       radiation_set_star_LW_dissociating_factor(
           sp, radiation_get_population_LW_dissociating_factor(
                   &sm->rad, log_z, log10f(m_min), log10f(m_sup_capped)));
       /* Direct assignment from the just-set LW entry, not a recomputed
-         L_LW_per_msun * m_init: same reasoning as the discrete path above. */
+         luminosity_LW_per_msun * m_init: same reasoning as the discrete path
+         above. */
       radiation_set_star_band_luminosity(
           sp, ISRF_MOMENT_LW_PHOTON,
           radiation_get_star_band_luminosity(sp, ISRF_MOMENT_LW));
 
       /* The window starts at the IMF's mass_min, so the tabulated ratio of
          cumulative integrals at its upper bound is the window's mean. */
-      if (sm->rad.has_mean_photon_energy_pe) {
+      if (sm->rad.has_mean_photon_energy_PE) {
         const float log_m_cap = log10f(m_sup_capped);
         radiation_set_star_packet_photon_fraction(
             sp, ISRF_OPERATOR_PE,
-            radiation_get_population_mean_photon_energy_pe(&sm->rad, log_z,
-                                                           log_m_cap));
+            radiation_get_population_mean_photon_energy(
+                &sm->rad, ISRF_OPERATOR_PE, log_z, log_m_cap));
         radiation_set_star_packet_photon_fraction(
             sp, ISRF_OPERATOR_LW,
-            sm->rad.is_2d
-                ? radiation_get_mean_photon_energy_lw_from_integral_2d(
-                      &sm->rad, log_z, log_m_cap)
-                : radiation_get_mean_photon_energy_lw_from_integral(&sm->rad,
-                                                                    log_m_cap));
+            radiation_get_population_mean_photon_energy(
+                &sm->rad, ISRF_OPERATOR_LW, log_z, log_m_cap));
       }
     }
 
@@ -1650,14 +1648,15 @@ static void stellar_evolution_compute_radiation_spart(
        a photospheric temperature describes no star), so this reports the
        raw value at m_sup, the upper mass bound of the stars still alive:
        the hottest surviving star of the population. Diagnostic only. */
-    if (sm->rad.has_teff) {
+    if (sm->rad.has_effective_temperature) {
       const float log_m_sup = log10f(m_sup);
-      radiation_set_star_teff(
+      radiation_set_star_effective_temperature(
           sp, sm->rad.is_2d
-                  ? radiation_get_teff_from_raw_2d(
+                  ? radiation_get_effective_temperature_from_raw_2d(
                         &sm->rad, radiation_get_log_metallicity(metallicity),
                         log_m_sup)
-                  : radiation_get_teff_from_raw(&sm->rad, log_m_sup));
+                  : radiation_get_effective_temperature_from_raw(&sm->rad,
+                                                                 log_m_sup));
     }
 
     /* Convert to total ionizing emission rate and split it across the

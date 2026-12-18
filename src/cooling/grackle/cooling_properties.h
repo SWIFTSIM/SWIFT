@@ -93,7 +93,7 @@ struct cooling_function_data {
       instead of flooring the particle's energy directly (see
       cooling_ionize_part_subgrid). Forces use_radiative_transfer on
       internally when set. Branches on this flag, in call order along the
-      feedback/cooling task chain: feedback/GEAR/feedback_common.c
+      feedback/cooling task chain: feedback/GEAR/radiation_hii.c
       (feedback_iact_HII_ionization, freezes Gamma_HI/excess photon energy
       onto the tagged particle, itself frozen unconditionally per star in
       feedback/GEAR/stellar_evolution.c) ->

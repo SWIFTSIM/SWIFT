@@ -40,7 +40,7 @@ struct phys_const;
 struct radiation;
 struct stellar_model;
 
-void radiation_set_lw_photon_energy_cgs(const struct radiation *rad,
+void radiation_set_LW_photon_energy_cgs(const struct radiation *rad,
                                         const struct stellar_model *sm);
 
 /**
