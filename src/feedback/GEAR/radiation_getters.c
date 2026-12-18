@@ -581,7 +581,7 @@ double radiation_get_star_mean_excess_photon_energy_HI(
 
 /**
  * @brief Get a single star's photon-number-weighted mean photon energy of a
- * band at a given mass, from a 1D table. A diagnostic: no rate reads it.
+ * band at a given mass, from a 1D table.
  *
  * Below pychem's LW mass floor the LW value is the band midpoint, 12.4 eV in
  * erg, a placeholder (see #radiation.raw.mean_photon_energy_LW). The PE table
