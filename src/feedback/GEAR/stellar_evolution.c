@@ -318,12 +318,16 @@ int stellar_evolution_compute_integer_number_supernovae(
  */
 void stellar_evolution_sn_apply_ejected_mass(struct spart *restrict sp,
                                              const struct stellar_model *sm) {
+  /* A star left with at most the floor mass has completely exploded. */
+  const double floor_mass = sm->discrete_star_minimal_gravity_mass;
+
   /* If a star is a discrete star */
   if (sp->star_type == single_star) {
-    const int null_mass =
-        (sp->mass == sp->feedback_data.supernovae.mass_ejected);
     const int negative_mass =
-        (sp->mass < sp->feedback_data.supernovae.mass_ejected);
+        (sp->mass + floor_mass < sp->feedback_data.supernovae.mass_ejected);
+    const int null_mass =
+        (!negative_mass &&
+         sp->mass - sp->feedback_data.supernovae.mass_ejected <= floor_mass);
 
     if (null_mass) {
       message("Star %lld (m_star = %e, m_ej = %e) completely exploded!", sp->id,
@@ -332,7 +336,12 @@ void stellar_evolution_sn_apply_ejected_mass(struct spart *restrict sp,
          removed) to preserve its properties, e.g. for IMF sampling checks
          with sinks, but give it a small nonzero mass: the gravity solver
          cannot handle exactly 0. */
-      sp->mass = sm->discrete_star_minimal_gravity_mass;
+      if (sp->feedback_data.supernovae.mass_ejected > sp->mass) {
+        message("Star %lld ejects %e, more than its mass %e", sp->id,
+                sp->feedback_data.supernovae.mass_ejected, sp->mass);
+        sp->feedback_data.supernovae.mass_ejected = sp->mass;
+      }
+      sp->mass = floor_mass;
 
       /* If somehow the star has a negative mass, we have a problem. */
     } else if (negative_mass) {
@@ -358,7 +367,7 @@ void stellar_evolution_sn_apply_ejected_mass(struct spart *restrict sp,
   } else {
     /* Check if we can ejected the required amount of elements. */
     const int negative_mass =
-        (sp->mass <= sp->feedback_data.supernovae.mass_ejected);
+        (sp->mass + floor_mass < sp->feedback_data.supernovae.mass_ejected);
     if (negative_mass) {
       warning(
           "(Continuous star) Negative mass (m_star = %e, m_ej = %e), skipping "
@@ -375,7 +384,13 @@ void stellar_evolution_sn_apply_ejected_mass(struct spart *restrict sp,
       return;
     }
     /* Update the mass */
-    sp->mass -= sp->feedback_data.supernovae.mass_ejected;
+    if (sp->mass - sp->feedback_data.supernovae.mass_ejected <= floor_mass) {
+      sp->feedback_data.supernovae.mass_ejected =
+          min(sp->feedback_data.supernovae.mass_ejected, sp->mass);
+      sp->mass = floor_mass;
+    } else {
+      sp->mass -= sp->feedback_data.supernovae.mass_ejected;
+    }
   }
 }
 
@@ -494,15 +509,14 @@ void stellar_evolution_compute_continuous_feedback_properties(
   if (sp->feedback_data.winds.mass_ejected != 0.0) {
     /* The `stellar_evolution_wind_apply_ejected_mass(...)` function has
        already been called at this stage, verrifying that
-       `sp->feedback_data.winds.mass_ejected` is not bigger than `sp->mass`*/
-    const double mass_minus_winds =
-        sp->mass - sp->feedback_data.winds.mass_ejected;
-    if (sp->feedback_data.supernovae.mass_ejected > mass_minus_winds) {
-      sp->feedback_data.supernovae.mass_ejected = mass_minus_winds;
+       `sp->feedback_data.winds.mass_ejected` is not bigger than `sp->mass`
+       and has removed it from `sp->mass`. */
+    if (sp->feedback_data.supernovae.mass_ejected > sp->mass) {
       message(
-          "[%lld]. The mass ejected during discrete SN : %e, is bigger than "
+          "[%lld]. The mass ejected during SN : %e, is bigger than "
           "the remaining mass after the stellar winds mass-loss : %e",
-          sp->id, sp->feedback_data.supernovae.mass_ejected, mass_minus_winds);
+          sp->id, sp->feedback_data.supernovae.mass_ejected, sp->mass);
+      sp->feedback_data.supernovae.mass_ejected = sp->mass;
     }
   }
 
@@ -580,19 +594,21 @@ void stellar_evolution_compute_discrete_feedback_properties(
    SW + SN mass-loss is negative. No need to check for population types as both
    behave the same way in this case, i.e., expelling all the remaining mass. It
    is checked only if the stellar wind actually ejects mass. (In the case of
-   stellar winds without mass-loss) */
-  if (sp->feedback_data.winds.mass_ejected != 0.0) {
+   stellar winds without mass-loss). A single star is always checked: its
+   yields are looked up at the birth mass, while winds of earlier steps have
+   already lowered its mass. */
+  if (sp->feedback_data.winds.mass_ejected != 0.0 ||
+      sp->star_type == single_star) {
     /* The `stellar_evolution_wind_apply_ejected_mass(...)` function has
        already been called at this stage, verrifying that
-       `sp->feedback_data.winds.mass_ejected` is not bigger than `sp->mass`*/
-    const double mass_minus_winds =
-        sp->mass - sp->feedback_data.winds.mass_ejected;
-    if (sp->feedback_data.supernovae.mass_ejected > mass_minus_winds) {
-      sp->feedback_data.supernovae.mass_ejected = mass_minus_winds;
+       `sp->feedback_data.winds.mass_ejected` is not bigger than `sp->mass`
+       and has removed it from `sp->mass`. */
+    if (sp->feedback_data.supernovae.mass_ejected > sp->mass) {
       message(
           "[%lli]. The mass ejected during discrete SN : %e, is bigger than "
           "the remaining mass after the stellar winds mass-loss : %e",
-          sp->id, sp->feedback_data.supernovae.mass_ejected, mass_minus_winds);
+          sp->id, sp->feedback_data.supernovae.mass_ejected, sp->mass);
+      sp->feedback_data.supernovae.mass_ejected = sp->mass;
     }
   }
 
@@ -1039,6 +1055,16 @@ void stellar_evolution_compute_SN_feedback_individual_star(
   /* If the star has not reached its death time, don't start the firework */
   if (lifetime_myr > star_age_end_step_myr) return;
 
+  /* The star ends its life now, with or without a supernova. Latch it dead
+     here rather than only relying on a later age check. */
+  sp->feedback_data.is_dead = 1;
+
+  /* Only the progenitor mass range of the yields table explodes */
+  const float birth_mass_Msun =
+      sp->sf_data.birth_mass / phys_const->const_solar_mass;
+  if (!supernovae_ii_can_explode(&sm->snii, birth_mass_Msun, birth_mass_Msun))
+    return;
+
   message(
       "(%lld) lifetime_myr=%g %g star_age_beg_step=%g star_age_end_step=%g "
       "(%g)",
@@ -1054,25 +1080,21 @@ void stellar_evolution_compute_SN_feedback_individual_star(
   const int number_snia = 0;
   const int number_snii = 1;
 
-  /* A single star has now had its one core-collapse SN: latch it dead here,
-     at the injection itself, rather than only relying on a later age check. */
-  sp->feedback_data.is_dead = 1;
-
   /* Save the number of supernovae */
   sp->feedback_data.number_snia = number_snia;
   sp->feedback_data.number_snii = number_snii;
 
-  /* Record this star's own SN-event history (single_star always fires
+  /* Record this star's own SN-event history (an exploding single_star fires
      exactly one SNII, never SNIa; see stellar_evolution_evolve_spart()'s
      own population-only counterpart for the SNIa channel). */
   tracers_after_snii_event_spart(sp, number_snii,
                                  sp->feedback_data.enrichment_weight,
                                  with_cosmology, cosmo, time);
 
-  /* this is needed for  stellar_evolution_compute_discrete_feedback_properties
-   */
-  const float m_beg_step = sp->mass / phys_const->const_solar_mass;
-  const float m_end_step = sp->mass / phys_const->const_solar_mass;
+  /* The yields and energy tables are indexed by the progenitor mass, not by
+     the current mass that stellar winds have lowered. */
+  const float m_beg_step = birth_mass_Msun;
+  const float m_end_step = birth_mass_Msun;
   const float m_avg = 0.5 * (m_beg_step + m_end_step);
 
   /* Compute the yields */
