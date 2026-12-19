@@ -1666,6 +1666,38 @@ void runner_dopair_grav_pp_no_cache(struct runner *r, struct cell *restrict ci,
 
   } else {
 
+    /* If we have a single particle to update and the source cell can be
+     * opened, we check whether its multipole can be used. If it can't, we
+     * open the source cell rather than interact with all its particles. */
+    if (ci->grav.count == 1 && cj->split) {
+
+      const struct gpart *gpi = &ci->grav.parts[0];
+      const struct gravity_tensors *multi_j = cj->grav.multipole;
+
+      /* Distance to the Multipole, with periodic BCs applied */
+      double dx = multi_j->CoM[0] - gpi->x[0];
+      double dy = multi_j->CoM[1] - gpi->x[1];
+      double dz = multi_j->CoM[2] - gpi->x[2];
+      if (periodic) {
+        dx = nearest(dx, dim[0]);
+        dy = nearest(dy, dim[1]);
+        dz = nearest(dz, dim[2]);
+      }
+      const float r2 = dx * dx + dy * dy + dz * dz;
+
+      /* Same test as in the P2P functions called below */
+      if (!gravity_M2P_accept(e->gravity_properties, gpi, multi_j, r2,
+                              /*periodic=*/1)) {
+
+        for (int k = 0; k < 8; ++k) {
+          if (cj->progeny[k] != NULL) {
+            runner_dopair_grav_pp_no_cache(r, ci, cj->progeny[k]);
+          }
+        }
+        return;
+      }
+    }
+
     /* Can we use the Newtonian version or do we need the truncated one ? */
     if (!periodic) {
 
