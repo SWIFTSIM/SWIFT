@@ -176,8 +176,8 @@ static void space_split_collect_progeny_multipole(struct cell *c) {
   /* Compute CoM and bulk velocity from all progenies */
   double CoM[3] = {0., 0., 0.};
   double vel[3] = {0., 0., 0.};
-  float max_delta_vel[3] = {0.f, 0.f, 0.f};
-  float min_delta_vel[3] = {0.f, 0.f, 0.f};
+  float max_delta_vel[3] = {-FLT_MAX, -FLT_MAX, -FLT_MAX};
+  float min_delta_vel[3] = {FLT_MAX, FLT_MAX, FLT_MAX};
   double mass = 0.;
 
   for (int k = 0; k < 8; ++k) {
@@ -194,13 +194,24 @@ static void space_split_collect_progeny_multipole(struct cell *c) {
       vel[1] += m->m_pole.vel[1] * m->m_pole.M_000;
       vel[2] += m->m_pole.vel[2] * m->m_pole.M_000;
 
-      max_delta_vel[0] = max(m->m_pole.max_delta_vel[0], max_delta_vel[0]);
-      max_delta_vel[1] = max(m->m_pole.max_delta_vel[1], max_delta_vel[1]);
-      max_delta_vel[2] = max(m->m_pole.max_delta_vel[2], max_delta_vel[2]);
+      /* Empty progenies carry no information about the velocities */
+      if (m->m_pole.M_000 > 0.f) {
+        max_delta_vel[0] = max(m->m_pole.max_delta_vel[0], max_delta_vel[0]);
+        max_delta_vel[1] = max(m->m_pole.max_delta_vel[1], max_delta_vel[1]);
+        max_delta_vel[2] = max(m->m_pole.max_delta_vel[2], max_delta_vel[2]);
 
-      min_delta_vel[0] = min(m->m_pole.min_delta_vel[0], min_delta_vel[0]);
-      min_delta_vel[1] = min(m->m_pole.min_delta_vel[1], min_delta_vel[1]);
-      min_delta_vel[2] = min(m->m_pole.min_delta_vel[2], min_delta_vel[2]);
+        min_delta_vel[0] = min(m->m_pole.min_delta_vel[0], min_delta_vel[0]);
+        min_delta_vel[1] = min(m->m_pole.min_delta_vel[1], min_delta_vel[1]);
+        min_delta_vel[2] = min(m->m_pole.min_delta_vel[2], min_delta_vel[2]);
+      }
+    }
+  }
+
+  /* No velocity range if there was no mass at all */
+  if (mass == 0.) {
+    for (int k = 0; k < 3; ++k) {
+      max_delta_vel[k] = 0.f;
+      min_delta_vel[k] = 0.f;
     }
   }
 

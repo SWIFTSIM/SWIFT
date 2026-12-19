@@ -81,17 +81,23 @@ __attribute__((nonnull)) INLINE static void gravity_drift(
   m->CoM[2] += dz;
 
 #ifdef SWIFT_DEBUG_CHECKS
-  if (m->m_pole.vel[0] > m->m_pole.max_delta_vel[0] * 1.1)
+  if (m->m_pole.vel[0] > m->m_pole.max_delta_vel[0] +
+                             0.1 * fabsf(m->m_pole.max_delta_vel[0]))
     error("Invalid maximal velocity");
-  if (m->m_pole.vel[0] < m->m_pole.min_delta_vel[0] * 1.1)
+  if (m->m_pole.vel[0] < m->m_pole.min_delta_vel[0] -
+                             0.1 * fabsf(m->m_pole.min_delta_vel[0]))
     error("Invalid minimal velocity");
-  if (m->m_pole.vel[1] > m->m_pole.max_delta_vel[1] * 1.1)
+  if (m->m_pole.vel[1] > m->m_pole.max_delta_vel[1] +
+                             0.1 * fabsf(m->m_pole.max_delta_vel[1]))
     error("Invalid maximal velocity");
-  if (m->m_pole.vel[1] < m->m_pole.min_delta_vel[1] * 1.1)
+  if (m->m_pole.vel[1] < m->m_pole.min_delta_vel[1] -
+                             0.1 * fabsf(m->m_pole.min_delta_vel[1]))
     error("Invalid minimal velocity");
-  if (m->m_pole.vel[2] > m->m_pole.max_delta_vel[2] * 1.1)
+  if (m->m_pole.vel[2] > m->m_pole.max_delta_vel[2] +
+                             0.1 * fabsf(m->m_pole.max_delta_vel[2]))
     error("Invalid maximal velocity");
-  if (m->m_pole.vel[2] < m->m_pole.min_delta_vel[2] * 1.1)
+  if (m->m_pole.vel[2] < m->m_pole.min_delta_vel[2] -
+                             0.1 * fabsf(m->m_pole.min_delta_vel[2]))
     error("Invalid minimal velocity");
 #endif
 
@@ -1186,8 +1192,8 @@ __attribute__((nonnull)) INLINE static void gravity_P2M(
 
   /* Prepare some local counters */
   double r_max2 = 0.;
-  float max_delta_vel[3] = {0., 0., 0.};
-  float min_delta_vel[3] = {0., 0., 0.};
+  float max_delta_vel[3] = {-FLT_MAX, -FLT_MAX, -FLT_MAX};
+  float min_delta_vel[3] = {FLT_MAX, FLT_MAX, FLT_MAX};
 
 #if SELF_GRAVITY_MULTIPOLE_ORDER > 0
   /* double M_100 = 0., M_010 = 0., M_001 = 0.; */
