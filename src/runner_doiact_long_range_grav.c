@@ -79,6 +79,24 @@ void runner_do_grav_long_range_non_periodic(struct runner *r, struct cell *ci,
       /* Record that this multipole received a contribution */
       multi_i->pot.interacted = 1;
 
+    } else {
+
+#ifdef SWIFT_DEBUG_CHECKS
+      /* This pair must be handled by a pair task. Verify that it was within
+       * the range searched when the tasks were constructed. */
+      const int delta = e->s->grav_P2P_search_delta_m;
+      for (int k = 0; k < 3; ++k) {
+        const int top_k = top->loc[k] * e->s->iwidth[k];
+        const int cj_k = cj->loc[k] * e->s->iwidth[k];
+        if (abs(cj_k - top_k) > delta) {
+          error(
+              "Pair of top-level cells neither handled by a pair task nor "
+              "by a M-M interaction! (delta=%d)",
+              delta);
+        }
+      }
+#endif
+
     } /* We are in charge of this pair */
   } /* Loop over top-level cells */
 }
@@ -181,6 +199,20 @@ void runner_do_grav_long_range_periodic(struct runner *r, struct cell *ci,
           /* Record that this multipole received a contribution */
           multi_i->pot.interacted = 1;
 
+        } else {
+
+#ifdef SWIFT_DEBUG_CHECKS
+          /* This pair must be handled by a pair task. Verify that it was
+           * within the range searched when the tasks were constructed. */
+          const int delta = s->grav_P2P_search_delta_m;
+          if (abs(ii - top_i) > delta || abs(jj - top_j) > delta ||
+              abs(kk - top_k) > delta) {
+            error(
+                "Pair of top-level cells neither handled by a pair task nor "
+                "by a M-M interaction! (delta=%d)",
+                delta);
+          }
+#endif
         } /* We can interact with this cell */
       } /* Loop over relevant top-level cells (k) */
     } /* Loop over relevant top-level cells (j) */
