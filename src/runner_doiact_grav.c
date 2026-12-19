@@ -1454,12 +1454,14 @@ void runner_dopair_grav_pp(struct runner *r, struct cell *ci, struct cell *cj,
   const int allow_multipole_i = allow_mpole && ci->grav.count > 1;
   const int allow_multipole_j = allow_mpole && cj->grav.count > 1;
 
-  /* Fill the caches */
+  /* Fill the caches
+   * Note: if ci is inactive, no need to check whether it could use the m-pole
+   * in cj so we save time and pretend we don't allow the use of m-poles */
   if (ci->nodeID == e->nodeID) {
-    gravity_cache_populate(e->max_active_bin, allow_multipole_j, periodic, dim,
-                           ci_cache, ci->grav.parts, gcount_i, gcount_padded_i,
-                           shift_i, CoM_j, cj->grav.multipole, ci,
-                           e->gravity_properties);
+    gravity_cache_populate(e->max_active_bin, allow_multipole_j && ci_active,
+                           periodic, dim, ci_cache, ci->grav.parts, gcount_i,
+                           gcount_padded_i, shift_i, CoM_j, cj->grav.multipole,
+                           ci, e->gravity_properties);
   } else {
     gravity_cache_populate_foreign(
         periodic, dim, ci_cache, ci->grav.parts_foreign, gcount_i,
@@ -1467,10 +1469,10 @@ void runner_dopair_grav_pp(struct runner *r, struct cell *ci, struct cell *cj,
   }
 
   if (cj->nodeID == e->nodeID) {
-    gravity_cache_populate(e->max_active_bin, allow_multipole_i, periodic, dim,
-                           cj_cache, cj->grav.parts, gcount_j, gcount_padded_j,
-                           shift_j, CoM_i, ci->grav.multipole, cj,
-                           e->gravity_properties);
+    gravity_cache_populate(e->max_active_bin, allow_multipole_i && cj_active,
+                           periodic, dim, cj_cache, cj->grav.parts, gcount_j,
+                           gcount_padded_j, shift_j, CoM_i, ci->grav.multipole,
+                           cj, e->gravity_properties);
   } else {
     gravity_cache_populate_foreign(
         periodic, dim, cj_cache, cj->grav.parts_foreign, gcount_j,
