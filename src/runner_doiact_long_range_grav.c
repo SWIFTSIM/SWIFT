@@ -148,10 +148,14 @@ void runner_do_grav_long_range_periodic(struct runner *r, struct cell *ci,
   if (d > s->cdim[1] / 2) d = s->cdim[1] / 2;
   if (d > s->cdim[2] / 2) d = s->cdim[2] / 2;
 
+  /* Visit each cell only once when the range covers the whole box */
+  int d_p = d;
+  if (d == s->cdim[0] / 2 && s->cdim[0] % 2 == 0) d_p = d - 1;
+
   /* Loop over plausibly useful cells */
-  for (int ii = top_i - d; ii <= top_i + d; ++ii) {
-    for (int jj = top_j - d; jj <= top_j + d; ++jj) {
-      for (int kk = top_k - d; kk <= top_k + d; ++kk) {
+  for (int ii = top_i - d; ii <= top_i + d_p; ++ii) {
+    for (int jj = top_j - d; jj <= top_j + d_p; ++jj) {
+      for (int kk = top_k - d; kk <= top_k + d_p; ++kk) {
 
         /* Box wrap */
         const int iii = (ii + s->cdim[0]) % s->cdim[0];
