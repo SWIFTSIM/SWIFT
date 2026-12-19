@@ -2957,6 +2957,12 @@ int engine_step(struct engine *e) {
            e->force_checks_only_at_snapshots) ||
           !e->force_checks_only_at_snapshots) {
 
+        /* Make sure all the particles are at the current time
+         * Note that this is not what the regular code would do. Only necessary
+         * particles and multipoles would be drifted */
+        if (!drifted_all)
+          engine_drift_all(e, /*drift_mpole=*/0, /*init_particles=*/1);
+
         /* Do checks */
         gravity_exact_force_compute(e->s, e);
       }
