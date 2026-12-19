@@ -2220,6 +2220,57 @@ void runner_dopair_recursive_grav_pm(struct runner *r, struct cell *ci,
   }
 }
 
+/* #define SWIFT_GRAVITY_ONE_SIDED_MM_ACCEPT */
+
+/**
+ * @brief Can the interaction between two cells be performed using their
+ * multipoles?
+ *
+ * By default, the multipole of each cell has to be accurate enough for the
+ * other one If SWIFT_GRAVITY_ONE_SIDED_MM_ACCEPT is defined, this is only
+ * demanded when both cells are active. If only one of the cells is active,
+ * only the multipole of the other cell needs to be accurate enough for it.
+ *
+ * @param e The #engine.
+ * @param ci The first #cell.
+ * @param cj The other #cell.
+ * @param r2 The square of the distance between the centres of mass of the
+ * two cells.
+ */
+static INLINE int runner_dopair_grav_can_use_mm(const struct engine *e,
+                                                const struct cell *ci,
+                                                const struct cell *cj,
+                                                const double r2) {
+
+  const struct gravity_props *props = e->gravity_properties;
+  const struct gravity_tensors *multi_i = ci->grav.multipole;
+  const struct gravity_tensors *multi_j = cj->grav.multipole;
+  const int periodic = e->mesh->periodic;
+
+#ifdef SWIFT_GRAVITY_ONE_SIDED_MM_ACCEPT
+
+  /* Which of the two cells get updated? */
+  const int do_i = cell_is_active_gravity(ci, e);
+  const int do_j = cell_is_active_gravity(cj, e);
+
+  if (do_i && !do_j) {
+
+    /* Only ci is updated: Can the multipole in cj be used? */
+    return gravity_M2L_accept(props, multi_i, multi_j, r2,
+                              /*use_rebuild_sizes=*/0, periodic);
+  } else if (do_j && !do_i) {
+
+    /* Only cj is updated: Can the multipole in ci be used? */
+    return gravity_M2L_accept(props, multi_j, multi_i, r2,
+                              /*use_rebuild_sizes=*/0, periodic);
+  }
+#endif
+
+  /* Both multipoles must be usable */
+  return gravity_M2L_accept_symmetric(props, multi_i, multi_j, r2,
+                                      /*use_rebuild_sizes=*/0, periodic);
+}
+
 /**
  * @brief Computes the interaction of all the particles in a cell with all the
  * particles of another cell.
@@ -2327,9 +2378,7 @@ void runner_dopair_recursive_grav(struct runner *r, struct cell *ci,
     runner_dopair_grav_pp_no_cache(r, cj, ci);
 
     /* Can we use M-M interactions ? */
-  } else if (gravity_M2L_accept_symmetric(e->gravity_properties, multi_i,
-                                          multi_j, r2,
-                                          /* use_rebuild_sizes=*/0, periodic)) {
+  } else if (runner_dopair_grav_can_use_mm(e, ci, cj, r2)) {
 
     /* Go M-M */
     runner_dopair_grav_mm(r, ci, cj);
