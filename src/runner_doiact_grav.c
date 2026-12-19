@@ -321,9 +321,9 @@ static INLINE void runner_dopair_grav_pp_full_no_cache(
 #ifdef SWIFT_GRAVITY_FORCE_CHECKS
           /* Update the p2p interaction counter */
           accumulate_inc_ll(&gparts_i[i].num_interacted_p2p);
-          accumulate_add_f(&gparts_i[i].a_grav_p2p[0], a_x);
-          accumulate_add_f(&gparts_i[i].a_grav_p2p[1], a_y);
-          accumulate_add_f(&gparts_i[i].a_grav_p2p[2], a_z);
+          accumulate_add_f(&gparts_i[i].a_grav_p2p[0], f_ij * dx);
+          accumulate_add_f(&gparts_i[i].a_grav_p2p[1], f_ij * dy);
+          accumulate_add_f(&gparts_i[i].a_grav_p2p[2], f_ij * dz);
 #endif
         }
 
@@ -388,9 +388,9 @@ static INLINE void runner_dopair_grav_pp_full_no_cache(
 #ifdef SWIFT_GRAVITY_FORCE_CHECKS
           /* Update the p2p interaction counter */
           accumulate_inc_ll(&gparts_i[i].num_interacted_p2p);
-          accumulate_add_f(&gparts_i[i].a_grav_p2p[0], a_x);
-          accumulate_add_f(&gparts_i[i].a_grav_p2p[1], a_y);
-          accumulate_add_f(&gparts_i[i].a_grav_p2p[2], a_z);
+          accumulate_add_f(&gparts_i[i].a_grav_p2p[0], f_ij * dx);
+          accumulate_add_f(&gparts_i[i].a_grav_p2p[1], f_ij * dy);
+          accumulate_add_f(&gparts_i[i].a_grav_p2p[2], f_ij * dz);
 #endif
         }
       }
@@ -592,9 +592,9 @@ static INLINE void runner_dopair_grav_pp_truncated_no_cache(
 #ifdef SWIFT_GRAVITY_FORCE_CHECKS
           /* Update the p2p interaction counter */
           accumulate_inc_ll(&gparts_i[i].num_interacted_p2p);
-          accumulate_add_f(&gparts_i[i].a_grav_p2p[0], a_x);
-          accumulate_add_f(&gparts_i[i].a_grav_p2p[1], a_y);
-          accumulate_add_f(&gparts_i[i].a_grav_p2p[2], a_z);
+          accumulate_add_f(&gparts_i[i].a_grav_p2p[0], f_ij * dx);
+          accumulate_add_f(&gparts_i[i].a_grav_p2p[1], f_ij * dy);
+          accumulate_add_f(&gparts_i[i].a_grav_p2p[2], f_ij * dz);
 #endif
         }
 
@@ -658,9 +658,9 @@ static INLINE void runner_dopair_grav_pp_truncated_no_cache(
 #ifdef SWIFT_GRAVITY_FORCE_CHECKS
           /* Update the p2p interaction counter */
           accumulate_inc_ll(&gparts_i[i].num_interacted_p2p);
-          accumulate_add_f(&gparts_i[i].a_grav_p2p[0], a_x);
-          accumulate_add_f(&gparts_i[i].a_grav_p2p[1], a_y);
-          accumulate_add_f(&gparts_i[i].a_grav_p2p[2], a_z);
+          accumulate_add_f(&gparts_i[i].a_grav_p2p[0], f_ij * dx);
+          accumulate_add_f(&gparts_i[i].a_grav_p2p[1], f_ij * dy);
+          accumulate_add_f(&gparts_i[i].a_grav_p2p[2], f_ij * dz);
 #endif
         }
       }
