@@ -138,7 +138,12 @@ __attribute__((nonnull, pure)) INLINE static int gravity_M2L_accept(
 
   if (props->use_advanced_MAC && props->use_gadget_tolerance) {
 
-    /* Gadget 4 paper -- eq. 36 */
+    /* Gadget 4 paper -- eq. 36
+     *
+     * Note that, unlike Gadget, we use the multipole sizes (r_max) and not
+     * the cell side-lengths. We also demand to be in the converging part of
+     * the Taylor expansion (cond. 3) where Gadget (optionally) forbids
+     * interactions between touching nodes. */
     const int power = SELF_GRAVITY_MULTIPOLE_ORDER - 1;
     const float ratio = integer_powf(rho_max / sqrtf(r2), power);
     const int cond_1 = M_max * ratio < eps * min_a_grav * f_MAC_inv;
@@ -146,7 +151,10 @@ __attribute__((nonnull, pure)) INLINE static int gravity_M2L_accept(
     const int cond_2 =
         props->use_tree_below_softening || max_softening * max_softening < r2;
 
-    return cond_1 && cond_2;
+    /* Condition 3: We are in the converging part of the Taylor expansion */
+    const int cond_3 = rho_sum * rho_sum < r2;
+
+    return cond_1 && cond_2 && cond_3;
 
   } else if (props->use_advanced_MAC && !props->use_gadget_tolerance) {
 
@@ -331,7 +339,12 @@ __attribute__((nonnull, pure)) INLINE static int gravity_M2P_accept(
 
   if (props->use_advanced_MAC && props->use_gadget_tolerance) {
 
-    /* Gadget 4 paper -- eq. 12 */
+    /* Gadget 4 paper -- eq. 12
+     *
+     * Note that, unlike Gadget, we use the multipole size (r_max) and not
+     * the cell side-length. We also demand to be in the converging part of
+     * the Taylor expansion (cond. 3) where Gadget (optionally) uses an
+     * exclusion zone of twice the side-length around the node's centre. */
     const int power = SELF_GRAVITY_MULTIPOLE_ORDER;
     const float ratio = integer_powf(rho_B / sqrtf(r2), power);
     const int cond_1 = B->m_pole.M_000 * ratio < eps * old_a_grav * f_MAC_inv;
@@ -339,7 +352,10 @@ __attribute__((nonnull, pure)) INLINE static int gravity_M2P_accept(
     const int cond_2 =
         props->use_tree_below_softening || max_softening * max_softening < r2;
 
-    return cond_1 && cond_2;
+    /* Condition 3: We are in the converging part of the Taylor expansion */
+    const int cond_3 = rho_B * rho_B < r2;
+
+    return cond_1 && cond_2 && cond_3;
 
   } else if (props->use_advanced_MAC && !props->use_gadget_tolerance) {
 
