@@ -168,10 +168,12 @@ int main(int argc, char *argv[]) {
   cj.grav.ti_end_min = 8;
 
   /* Allocate multipoles */
-  ci.grav.multipole =
-      (struct gravity_tensors *)malloc(sizeof(struct gravity_tensors));
-  cj.grav.multipole =
-      (struct gravity_tensors *)malloc(sizeof(struct gravity_tensors));
+  if (posix_memalign((void **)&ci.grav.multipole, multipole_align,
+                     sizeof(struct gravity_tensors)) != 0)
+    error("Error allocating multipole for cell ci");
+  if (posix_memalign((void **)&cj.grav.multipole, multipole_align,
+                     sizeof(struct gravity_tensors)) != 0)
+    error("Error allocating multipole for cell cj");
   bzero(ci.grav.multipole, sizeof(struct gravity_tensors));
   bzero(cj.grav.multipole, sizeof(struct gravity_tensors));
 
