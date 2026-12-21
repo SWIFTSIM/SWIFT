@@ -1021,7 +1021,10 @@ __attribute__((always_inline)) INLINE static void black_holes_prepare_feedback(
   luminosity = bp->radiative_efficiency * bp->accretion_rate * c * c;
 
   /* The amount of mass the BH is actually swallowing, including the
-     effects of the updated efficiencies. */
+     effects of the updated efficiencies. While radiation is not used for
+     feedback later on if the accretion disc is thick or slim, we still
+     assume it is emitted (and therefore the BH mass update has to reflect
+     that). */
   const double delta_m_real =
       delta_m_0 * (1. - black_hole_radiative_efficiency(bp, props) -
                    black_hole_jet_efficiency(bp, props) -
@@ -1030,10 +1033,18 @@ __attribute__((always_inline)) INLINE static void black_holes_prepare_feedback(
   /* Increase the reservoir */
   bp->jet_reservoir += delta_m_0 * c * c * props->eps_f_jet *
                        black_hole_jet_efficiency(bp, props);
-  bp->energy_reservoir +=
-      delta_m_0 * c * c *
-      (props->epsilon_f * black_hole_radiative_efficiency(bp, props) +
-       black_hole_wind_efficiency(bp, props));
+
+  /* Increase the thermal reservoir. If the BH is in the thin disc state,
+   * we use its radiation (combined with the coupling efficiency) to do
+   * feedback. If it is in the thick or slim disc states, we instead use
+   * winds. */
+  if (bp->accretion_mode == BH_thin_disc) {
+    bp->energy_reservoir += delta_m_0 * c * c * props->epsilon_f *
+                            black_hole_radiative_efficiency(bp, props);
+  } else {
+    bp->energy_reservoir +=
+        delta_m_0 * c * c * (black_hole_wind_efficiency(bp, props));
+  }
 
   /* Update the masses */
   bp->subgrid_mass += delta_m_real;
