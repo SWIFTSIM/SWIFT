@@ -73,6 +73,23 @@ static INLINE void tracers_after_drift(
     const struct cooling_function_data *cooling, const double time) {}
 
 /**
+ * @brief Add the contribution of a period of time to the average SFR of a gas
+ * particle.
+ *
+ * Nothing to do here.
+ *
+ * @param p Pointer to the particle data.
+ * @param xp Pointer to the extended particle data (containing the tracers
+ * struct).
+ * @param time_step_length The length of the period to add
+ * @param tracers_triggers_started Which triggers have started? (array of size
+ * num_snapshot_triggers_part)
+ */
+static INLINE void tracers_update_averaged_SFR(
+    const struct part *p, struct xpart *xp, const double time_step_length,
+    const int *const tracers_triggers_started) {}
+
+/**
  * @brief Update the particle tracers just after its time-step has been
  * computed.
  *
@@ -153,14 +170,16 @@ static INLINE void tracers_after_timestep_bpart(
   /* Accumulate average accretion rate. If averaged_accretion_rate[i] < 0
    * this is the first step after the trigger fired: the stored value is
    * -time_to_remove, so (time_step_length + averaged_accretion_rate[i])
-   * gives only the in-window fraction, using a single consistent rate value
-   * and never going negative. */
+   * gives only the in-window fraction, using a single consistent rate value.
+   * If that is still negative, the step ended before the start of the window
+   * and we only have less time left to remove. */
   for (int i = 0; i < num_snapshot_triggers_bpart; ++i) {
     if (tracers_triggers_started[i]) {
       if (bp->tracers_data.averaged_accretion_rate[i] < 0.f) {
         const double in_window =
             time_step_length + bp->tracers_data.averaged_accretion_rate[i];
-        bp->tracers_data.averaged_accretion_rate[i] = accr_rate * in_window;
+        bp->tracers_data.averaged_accretion_rate[i] =
+            (in_window < 0.) ? in_window : accr_rate * in_window;
       } else {
         bp->tracers_data.averaged_accretion_rate[i] +=
             accr_rate * time_step_length;
@@ -203,14 +222,16 @@ static INLINE void tracers_after_timestep_sink(
    * sentinel: if averaged_SFR[i] < 0 (resp. averaged_accretion_rate[i] < 0)
    * this is the first step after the trigger fired, so the stored value is
    * -time_to_remove and (time_step_length + averaged_*[i]) gives only the
-   * in-window fraction, using a single consistent rate value and never going
-   * negative. */
+   * in-window fraction, using a single consistent rate value. If that is still
+   * negative, the step ended before the start of the window and we only have
+   * less time left to remove. */
   for (int i = 0; i < num_snapshot_triggers_sink; ++i) {
     if (tracers_triggers_started[i]) {
       if (sink->tracers_data.averaged_SFR[i] < 0.f) {
         const double in_window =
             time_step_length + sink->tracers_data.averaged_SFR[i];
-        sink->tracers_data.averaged_SFR[i] = sfr * in_window;
+        sink->tracers_data.averaged_SFR[i] =
+            (in_window < 0.) ? in_window : sfr * in_window;
       } else {
         sink->tracers_data.averaged_SFR[i] += sfr * time_step_length;
       }
@@ -218,7 +239,8 @@ static INLINE void tracers_after_timestep_sink(
       if (sink->tracers_data.averaged_accretion_rate[i] < 0.f) {
         const double in_window =
             time_step_length + sink->tracers_data.averaged_accretion_rate[i];
-        sink->tracers_data.averaged_accretion_rate[i] = accr_rate * in_window;
+        sink->tracers_data.averaged_accretion_rate[i] =
+            (in_window < 0.) ? in_window : accr_rate * in_window;
       } else {
         sink->tracers_data.averaged_accretion_rate[i] +=
             accr_rate * time_step_length;

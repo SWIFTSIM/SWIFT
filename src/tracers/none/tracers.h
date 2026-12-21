@@ -69,6 +69,23 @@ static INLINE void tracers_after_drift(
     const struct cooling_function_data *cooling, const double time) {}
 
 /**
+ * @brief Add the contribution of a period of time to the average SFR of a gas
+ * particle.
+ *
+ * Nothing to do here.
+ *
+ * @param p Pointer to the particle data.
+ * @param xp Pointer to the extended particle data (containing the tracers
+ * struct).
+ * @param time_step_length The length of the period to add
+ * @param tracers_triggers_started Which triggers have started? (array of size
+ * num_snapshot_triggers_part)
+ */
+static INLINE void tracers_update_averaged_SFR(
+    const struct part *p, struct xpart *xp, const double time_step_length,
+    const int *const tracers_triggers_started) {}
+
+/**
  * @brief Update the particle tracers just after its time-step has been
  * computed.
  *

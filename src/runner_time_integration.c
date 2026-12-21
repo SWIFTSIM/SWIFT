@@ -1332,6 +1332,7 @@ void runner_do_limiter(struct runner *r, struct cell *c, int force,
                        const int timer) {
 
   const struct engine *e = r->e;
+  const int with_cosmology = (e->policy & engine_policy_cosmology);
   const int count = c->hydro.count;
   struct part *restrict parts = c->hydro.parts;
   struct xpart *restrict xparts = c->hydro.xparts;
@@ -1424,11 +1425,35 @@ void runner_do_limiter(struct runner *r, struct cell *c, int force,
 
         // message("Limiting particle %lld in cell %lld", p->id, c->cellID);
 
+        /* Properties of the current time-step, computed before
+         * timestep_limit_part changes p->time_bin. */
+        const int was_active = part_is_active(p, e);
+        const integertime_t ti_beg_old =
+            get_integer_time_begin(e->ti_current, p->time_bin);
+
         /* Apply the limiter and get the new end of time-step */
         const integertime_t ti_end_new = timestep_limit_part(p, xp, e);
         const timebin_t new_bin = p->time_bin;
         const integertime_t ti_beg_new =
             ti_end_new - get_integer_timestep(new_bin);
+
+        /* If we interrupted a time-step, update the averaged SFR for the time
+         * between the old and new start of step, as the new step does not cover
+         * it. We do not update the other tracers as the particle may already
+         * have been kicked to the middle of its new step. */
+        if (!was_active && ti_beg_new > ti_beg_old) {
+
+          double elapsed_time;
+          if (with_cosmology) {
+            elapsed_time =
+                cosmology_get_delta_time(e->cosmology, ti_beg_old, ti_beg_new);
+          } else {
+            elapsed_time = (ti_beg_new - ti_beg_old) * e->time_base;
+          }
+
+          tracers_update_averaged_SFR(
+              p, xp, elapsed_time, e->snapshot_recording_triggers_started_part);
+        }
 
         /* Mark this particle has not needing synchronization */
         p->limiter_data.to_be_synchronized = 0;
