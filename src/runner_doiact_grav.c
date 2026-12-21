@@ -1814,15 +1814,13 @@ static INLINE void runner_doself_grav_pp_full(
 
 #ifdef SWIFT_DEBUG_CHECKS
       /* Update the interaction counter if it's not a padded gpart */
-      if (pjd < gcount && pjd != pid &&
-          !gpart_is_inhibited(&gparts[pjd], e))
+      if (pjd < gcount && pjd != pid && !gpart_is_inhibited(&gparts[pjd], e))
         accumulate_inc_ll(&gparts[pid].num_interacted);
 #endif
 
 #ifdef SWIFT_GRAVITY_FORCE_CHECKS
       /* Update the P2P interaction counter if it's not a padded gpart */
-      if (pjd < gcount && pjd != pid &&
-          !gpart_is_inhibited(&gparts[pjd], e))
+      if (pjd < gcount && pjd != pid && !gpart_is_inhibited(&gparts[pjd], e))
         accumulate_inc_ll(&gparts[pid].num_interacted_p2p);
 #endif
     }
@@ -1971,15 +1969,13 @@ static INLINE void runner_doself_grav_pp_truncated(
 
 #ifdef SWIFT_DEBUG_CHECKS
       /* Update the interaction counter if it's not a padded gpart */
-      if (pjd < gcount && pjd != pid &&
-          !gpart_is_inhibited(&gparts[pjd], e))
+      if (pjd < gcount && pjd != pid && !gpart_is_inhibited(&gparts[pjd], e))
         accumulate_inc_ll(&gparts[pid].num_interacted);
 #endif
 
 #ifdef SWIFT_GRAVITY_FORCE_CHECKS
       /* Update the P2P interaction counter if it's not a padded gpart */
-      if (pjd < gcount && pjd != pid &&
-          !gpart_is_inhibited(&gparts[pjd], e))
+      if (pjd < gcount && pjd != pid && !gpart_is_inhibited(&gparts[pjd], e))
         accumulate_inc_ll(&gparts[pid].num_interacted_p2p);
 #endif
     }
