@@ -77,6 +77,45 @@ static INLINE void tracers_after_drift(
     const struct cooling_function_data *cooling, const double time) {}
 
 /**
+ * @brief Add the contribution of a period of time to the average SFR of a gas
+ * particle.
+ *
+ * This is called at the end of a time-step and when the time-step limiter
+ * interrupts one.
+ *
+ * @param p Pointer to the particle data.
+ * @param xp Pointer to the extended particle data (containing the tracers
+ * struct).
+ * @param time_step_length The length of the period to add
+ * @param tracers_triggers_started Which triggers have started? (array of size
+ * num_snapshot_triggers_part)
+ */
+static INLINE void tracers_update_averaged_SFR(
+    const struct part *p, struct xpart *xp, const double time_step_length,
+    const int *const tracers_triggers_started) {
+
+  /* Accumulate average SFR. If averaged_SFR[i] < 0 this is the first step
+   * after the trigger fired: the stored value is -time_to_remove, so
+   * (time_step_length + averaged_SFR[i]) gives only the in-window fraction,
+   * using a single consistent SFR value. If that is still negative, the step
+   * ended before the start of the window and we only have less time left to
+   * remove. */
+  const float sfr = star_formation_get_SFR(p, xp);
+  for (int i = 0; i < num_snapshot_triggers_part; ++i) {
+    if (tracers_triggers_started[i]) {
+      if (xp->tracers_data.averaged_SFR[i] < 0.f) {
+        const float in_window =
+            time_step_length + xp->tracers_data.averaged_SFR[i];
+        xp->tracers_data.averaged_SFR[i] =
+            (in_window < 0.f) ? in_window : sfr * in_window;
+      } else {
+        xp->tracers_data.averaged_SFR[i] += sfr * time_step_length;
+      }
+    }
+  }
+}
+
+/**
  * @brief Update the particle tracers just after its time-step has been
  * computed.
  *
@@ -119,20 +158,9 @@ static INLINE void tracers_after_timestep_part(
     }
   }
 
-  /* Accumulate average SFR. If averaged_SFR[i] < 0 this is the first step
-   * after the trigger fired: the stored value is -time_to_remove, so
-   * (time_step_length + averaged_SFR[i]) gives only the in-window fraction,
-   * using a single consistent SFR value and never going negative. */
-  const float sfr = star_formation_get_SFR(p, xp);
-  for (int i = 0; i < num_snapshot_triggers_part; ++i) {
-    if (tracers_triggers_started[i]) {
-      if (xp->tracers_data.averaged_SFR[i] < 0.f)
-        xp->tracers_data.averaged_SFR[i] =
-            sfr * (time_step_length + xp->tracers_data.averaged_SFR[i]);
-      else
-        xp->tracers_data.averaged_SFR[i] += sfr * time_step_length;
-    }
-  }
+  /* Accumulate average SFR */
+  tracers_update_averaged_SFR(p, xp, time_step_length,
+                              tracers_triggers_started);
 }
 
 /**
@@ -203,16 +231,20 @@ static INLINE void tracers_after_timestep_bpart(
   /* Accumulate average accretion rate. If averaged_accretion_rate[i] < 0 this
    * is the first step after the trigger fired: the stored value is
    * -time_to_remove, so (time_step_length + averaged_accretion_rate[i]) gives
-   * only the in-window fraction, using a single consistent value. */
+   * only the in-window fraction, using a single consistent value. If that is
+   * still negative, the step ended before the start of the window and we only
+   * have less time left to remove. */
   for (int i = 0; i < num_snapshot_triggers_bpart; ++i) {
     if (tracers_triggers_started[i]) {
-      if (bp->tracers_data.averaged_accretion_rate[i] < 0.f)
+      if (bp->tracers_data.averaged_accretion_rate[i] < 0.f) {
+        const float in_window =
+            time_step_length + bp->tracers_data.averaged_accretion_rate[i];
         bp->tracers_data.averaged_accretion_rate[i] =
-            accr_rate *
-            (time_step_length + bp->tracers_data.averaged_accretion_rate[i]);
-      else
+            (in_window < 0.f) ? in_window : accr_rate * in_window;
+      } else {
         bp->tracers_data.averaged_accretion_rate[i] +=
             accr_rate * time_step_length;
+      }
     }
   }
 }
