@@ -1746,7 +1746,7 @@ __attribute__((const)) INLINE static int cell_mesh_distance_is_above_cutoff(
  *
  * @return 1 if the mesh can be used, 0 otherwise.
  */
-int cell_can_use_mesh(struct engine *e, const struct cell *ci,
+int cell_can_use_mesh(const struct engine *e, const struct cell *ci,
                       const struct cell *cj) {
 
   struct space *s = e->s;

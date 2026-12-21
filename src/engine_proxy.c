@@ -64,7 +64,6 @@ int engine_get_proxy_type(const struct engine *e, const struct cell *ci,
   const int with_hydro = (e->policy & engine_policy_hydro);
   const int with_gravity = (e->policy & engine_policy_self_gravity);
   const double theta_crit = e->gravity_properties->theta_crit;
-  const double max_mesh_dist2 = e->mesh->r_cut_max * e->mesh->r_cut_max;
 
   /* Are these cells adjacent or not? Note that this harmlessly assumes
    * periodicity. */
@@ -99,20 +98,21 @@ int engine_get_proxy_type(const struct engine *e, const struct cell *ci,
          interaction and hence require a proxy as this pair of cells
          cannot rely on just an M2L calculation. */
 
-      /* Minimal distance between any two points in the cells */
-      const double min_dist_CoM2 =
-          cell_min_dist2_same_size(ci, cj, s->periodic, s->dim);
-
-      /* Are we beyond the distance where the truncated forces are 0
-       * but not too far such that M2L can be used? */
       if (s->periodic) {
 
-        if ((min_dist_CoM2 < max_mesh_dist2) &&
-            !(4. * r_max * r_max < theta_crit * theta_crit * min_dist_CoM2))
+        /* Any pair of cells within reach of the truncated forces may need
+         * a direct interaction as the criterion used when constructing the
+         * tasks can be stricter than a purely geometric one. */
+        if (!cell_can_use_mesh(e, ci, cj))
           proxy_type |= (int)proxy_cell_type_gravity;
 
       } else {
 
+        /* Minimal distance between any two points in the cells */
+        const double min_dist_CoM2 =
+            cell_min_dist2_same_size(ci, cj, s->periodic, s->dim);
+
+        /* Are we too close for M2L to be used? */
         if (!(4. * r_max * r_max < theta_crit * theta_crit * min_dist_CoM2))
           proxy_type |= (int)proxy_cell_type_gravity;
       }
@@ -250,8 +250,15 @@ void engine_makeproxies(struct engine *e) {
 
   /* Gravity needs to take the opening angle into account */
   if (with_gravity) {
-    const double distance = 2. * r_max / theta_crit;
-    delta_cells = (int)(distance / cells[0].dmin) + 1;
+    if (periodic) {
+      /* All the cells within reach of the truncated forces. We add one more
+       * cell to be safe when the cut-off is a multiple of the cell size. */
+      const double distance = e->mesh->r_cut_max;
+      delta_cells = (int)(distance / cells[0].dmin) + 2;
+    } else {
+      const double distance = 2. * r_max / theta_crit;
+      delta_cells = (int)(distance / cells[0].dmin) + 1;
+    }
   }
 
   /* Turn this into upper and lower bounds for loops */
@@ -371,6 +378,14 @@ void engine_check_proxy_exists(const struct engine *e, const struct cell *topi,
       error("Cell %d not found in the proxy but trying to construct grav task!",
             (int)(topj - e->s->cells_top));
 
+    /* Check whether the local cell is also sent to the other node */
+    n = 0;
+    for (; n < p->nr_cells_out; n++)
+      if (p->cells_out[n] == topi) break;
+    if (n == p->nr_cells_out)
+      error("Cell %d not sent by the proxy but trying to construct grav task!",
+            (int)(topi - e->s->cells_top));
+
   } else if (topj->nodeID == nodeID && topi->nodeID != engine_rank) {
 
     /* Find the proxy for this node */
@@ -387,6 +402,14 @@ void engine_check_proxy_exists(const struct engine *e, const struct cell *topi,
     if (n == p->nr_cells_in)
       error("Cell %d not found in the proxy but trying to construct grav task!",
             (int)(topi - e->s->cells_top));
+
+    /* Check whether the local cell is also sent to the other node */
+    n = 0;
+    for (; n < p->nr_cells_out; n++)
+      if (p->cells_out[n] == topj) break;
+    if (n == p->nr_cells_out)
+      error("Cell %d not sent by the proxy but trying to construct grav task!",
+            (int)(topj - e->s->cells_top));
   }
 #endif
 }
