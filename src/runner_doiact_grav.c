@@ -1110,6 +1110,12 @@ static INLINE void runner_dopair_grav_pm_full(
 
   const float multi_epsilon = multi_j->max_softening;
 
+  /* Local copies of the multipole, its position and the box size such that
+   * the compiler knows these are not modified inside the loop below */
+  const struct multipole multi_local = *multi_j;
+  const float CoM_local[3] = {CoM_j[0], CoM_j[1], CoM_j[2]};
+  const float dim_local[3] = {dim[0], dim[1], dim[2]};
+
   /* Loop over all particles in ci... */
 #if !defined(SWIFT_DEBUG_CHECKS) && !defined(SWIFT_GRAVITY_FORCE_CHECKS) && \
     _OPENMP >= 201307
@@ -1158,15 +1164,15 @@ static INLINE void runner_dopair_grav_pm_full(
     const float h_inv_i = 1.f / h_i;
 
     /* Distance to the Multipole */
-    float dx = CoM_j[0] - x_i;
-    float dy = CoM_j[1] - y_i;
-    float dz = CoM_j[2] - z_i;
+    float dx = CoM_local[0] - x_i;
+    float dy = CoM_local[1] - y_i;
+    float dz = CoM_local[2] - z_i;
 
     /* Apply periodic BCs? */
     if (periodic) {
-      dx = nearestf(dx, dim[0]);
-      dy = nearestf(dy, dim[1]);
-      dz = nearestf(dz, dim[2]);
+      dx = nearestf(dx, dim_local[0]);
+      dy = nearestf(dy, dim_local[1]);
+      dz = nearestf(dz, dim_local[2]);
     }
 
     const float r2 = dx * dx + dy * dy + dz * dz;
@@ -1179,8 +1185,8 @@ static INLINE void runner_dopair_grav_pm_full(
 
     /* Interact! */
     float f_x, f_y, f_z, pot_ij;
-    runner_iact_grav_pm_full(dx, dy, dz, r2, h_i, h_inv_i, multi_j, &f_x, &f_y,
-                             &f_z, &pot_ij);
+    runner_iact_grav_pm_full(dx, dy, dz, r2, h_i, h_inv_i, &multi_local, &f_x,
+                             &f_y, &f_z, &pot_ij);
 
     /* Store it back */
     a_x[pid] += f_x;
@@ -1261,6 +1267,12 @@ static INLINE void runner_dopair_grav_pm_truncated(
 
   const float multi_epsilon = multi_j->max_softening;
 
+  /* Local copies of the multipole, its position and the box size such that
+   * the compiler knows these are not modified inside the loop below */
+  const struct multipole multi_local = *multi_j;
+  const float CoM_local[3] = {CoM_j[0], CoM_j[1], CoM_j[2]};
+  const float dim_local[3] = {dim[0], dim[1], dim[2]};
+
   /* Loop over all particles in ci... */
 #if !defined(SWIFT_DEBUG_CHECKS) && !defined(SWIFT_GRAVITY_FORCE_CHECKS) && \
     _OPENMP >= 201307
@@ -1309,14 +1321,14 @@ static INLINE void runner_dopair_grav_pm_truncated(
     const float h_inv_i = 1.f / h_i;
 
     /* Distance to the Multipole */
-    float dx = CoM_j[0] - x_i;
-    float dy = CoM_j[1] - y_i;
-    float dz = CoM_j[2] - z_i;
+    float dx = CoM_local[0] - x_i;
+    float dy = CoM_local[1] - y_i;
+    float dz = CoM_local[2] - z_i;
 
     /* Apply periodic BCs */
-    dx = nearestf(dx, dim[0]);
-    dy = nearestf(dy, dim[1]);
-    dz = nearestf(dz, dim[2]);
+    dx = nearestf(dx, dim_local[0]);
+    dy = nearestf(dy, dim_local[1]);
+    dz = nearestf(dz, dim_local[2]);
 
     const float r2 = dx * dx + dy * dy + dz * dz;
 
@@ -1329,7 +1341,7 @@ static INLINE void runner_dopair_grav_pm_truncated(
     /* Interact! */
     float f_x, f_y, f_z, pot_ij;
     runner_iact_grav_pm_truncated(dx, dy, dz, r2, h_i, h_inv_i, r_s_inv,
-                                  multi_j, &f_x, &f_y, &f_z, &pot_ij);
+                                  &multi_local, &f_x, &f_y, &f_z, &pot_ij);
 
     /* Store it back */
     a_x[pid] += f_x;
