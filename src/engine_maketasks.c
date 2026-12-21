@@ -2179,6 +2179,69 @@ static void engine_gravity_get_P2P_search_delta(struct engine *e) {
 }
 
 /**
+ * @brief Does a top-level cell contain no gravity particles?
+ *
+ * Note: For foreign cells, the counts are only known for cells with
+ * proxies. To be general, we use the multipole mass since we have
+ * them for all the top-level cells.
+ *
+ * @param c The top-level #cell.
+ * @param nodeID The ID of the local node.
+ */
+__attribute__((always_inline)) INLINE static int
+engine_gravity_top_cell_is_empty(const struct cell *c, const int nodeID) {
+
+#ifdef SWIFT_DEBUG_CHECKS
+  if (c->depth != 0) error("Called function on a cell that is not at depth 0");
+#endif
+
+#ifdef WITH_MPI
+  if (c->nodeID != nodeID) return c->grav.multipole->m_pole.M_000 == 0.f;
+#endif
+
+  return c->grav.count == 0;
+}
+
+/**
+ * @brief Check that the cells of a gravity pair task are exchanged via a
+ * proxy if one of them is foreign.
+ *
+ * @param e The #engine.
+ * @param ci The first top-level #cell.
+ * @param cj The second top-level #cell.
+ */
+__attribute__((always_inline)) INLINE static void
+engine_check_gravity_pair_proxy(const struct engine *e, const struct cell *ci,
+                                const struct cell *cj) {
+#ifdef WITH_MPI
+
+  /* Nothing to check for pairs living on a single node */
+  if (ci->nodeID == cj->nodeID) return;
+
+  /* Which of the two cells is ours? */
+  const struct cell *local = ci;
+  const struct cell *foreign = cj;
+  if (ci->nodeID != e->nodeID) {
+    local = cj;
+    foreign = ci;
+  }
+
+  /* Is the local cell sent to the node of the foreign cell? Since the
+   * proxies are constructed symmetrically, the same test on the other node
+   * verifies that we also receive the foreign cell. */
+  const int proxy_id = e->proxy_ind[foreign->nodeID];
+  if (proxy_id < 0 || !(local->mpi.sendto & (1ULL << proxy_id)))
+    error(
+        "Gravity pair task needed between the top-level cells %d (local) and "
+        "%d (on rank %d) but they are not exchanged via a proxy! The multipole "
+        "acceptance criterion requires direct interactions beyond the range "
+        "considered when constructing the proxies.",
+        (int)(local - e->s->cells_top), (int)(foreign - e->s->cells_top),
+        foreign->nodeID);
+#endif
+}
+
+/**
  * @brief Constructs the top-level tasks for the short-range gravity
  * and long-range gravity interactions.
  *
@@ -2222,7 +2285,7 @@ void engine_make_self_gravity_tasks_mapper(void *map_data, int num_elements,
     struct cell *ci = &cells[cid];
 
     /* Skip cells without gravity particles */
-    if (ci->grav.count == 0) continue;
+    if (engine_gravity_top_cell_is_empty(ci, nodeID)) continue;
 
     /* If the cell is local build a self-interaction */
     if (ci->nodeID == nodeID) {
@@ -2256,7 +2319,7 @@ void engine_make_self_gravity_tasks_mapper(void *map_data, int num_elements,
           struct cell *cj = &cells[cjd];
 
           /* Avoid duplicates, empty cells and completely foreign pairs */
-          if (cid >= cjd || cj->grav.count == 0 ||
+          if (cid >= cjd || engine_gravity_top_cell_is_empty(cj, nodeID) ||
               (ci->nodeID != nodeID && cj->nodeID != nodeID))
             continue;
 
@@ -2277,6 +2340,9 @@ void engine_make_self_gravity_tasks_mapper(void *map_data, int num_elements,
           /* Are the cells too close for a MM interaction ? */
           if (!cell_can_use_pair_mm(ci, cj, e, s, /*use_rebuild_data=*/1,
                                     /*is_tree_walk=*/0)) {
+
+            /* Verify that the cells can be exchanged if one is foreign */
+            engine_check_gravity_pair_proxy(e, ci, cj);
 
             /* Ok, we need to add a direct pair calculation */
             scheduler_addtask(sched, task_type_pair, task_subtype_grav, 0, 0,

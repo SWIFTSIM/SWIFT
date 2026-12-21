@@ -740,7 +740,7 @@ void cell_reorder_extra_sinks(struct cell *c, const ptrdiff_t sinks_offset);
 int cell_can_use_pair_mm(const struct cell *ci, const struct cell *cj,
                          const struct engine *e, const struct space *s,
                          const int use_rebuild_data, const int is_tree_walk);
-int cell_can_use_mesh(struct engine *e, const struct cell *ci,
+int cell_can_use_mesh(const struct engine *e, const struct cell *ci,
                       const struct cell *cj);
 int cell_can_use_mesh_between_rebuilds(struct engine *e, const struct cell *ci,
                                        const struct cell *cj);
