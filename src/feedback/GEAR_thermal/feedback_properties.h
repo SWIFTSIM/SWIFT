@@ -829,21 +829,13 @@ __attribute__((always_inline)) INLINE static void feedback_props_init(
 }
 
 /**
- * @brief Read the parameters of the interstellar radiation field and set up its
- * packet constants. The constants are set with or without the field.
+ * @brief Read the path over which the dust absorbs, and its magnitude key.
  *
- * @param fp The #feedback_props, with the stellar models already read.
- * @param us The internal unit system.
+ * @param fp The #feedback_props.
  * @param params The parsed parameters.
- * @param hydro_props The already read-in properties of the hydro scheme.
- * @param with_interstellar_radiation_field Is the field switched on?
- * @param Myr_internal_units One Myr in internal time units.
  */
-__attribute__((always_inline)) INLINE static void feedback_props_init_isrf(
-    struct feedback_props *fp, const struct unit_system *us,
-    struct swift_params *params, const struct hydro_props *hydro_props,
-    const char with_interstellar_radiation_field,
-    const double Myr_internal_units) {
+INLINE static void feedback_props_read_dust_extinction_path(
+    struct feedback_props *fp, struct swift_params *params) {
 
   /* The magnitude keys are parsed only by the mechanism that reads them. */
   fp->ISRF_dust_extinction_path_in_kernel_radii = 0.f;
@@ -890,9 +882,19 @@ __attribute__((always_inline)) INLINE static void feedback_props_init_isrf(
         "got '%s'.",
         extinction_path);
   }
+}
 
-  struct radiation_packet_constants *packet_constants =
-      &fp->ISRF_packet_constants;
+/**
+ * @brief Set the packet constants that hold with or without the field.
+ *
+ * @param packet_constants The constants to set.
+ * @param params The parsed parameters.
+ * @param hydro_props The already read-in properties of the hydro scheme.
+ */
+INLINE static void feedback_props_init_packet_constants(
+    struct radiation_packet_constants *packet_constants,
+    struct swift_params *params, const struct hydro_props *hydro_props) {
+
   packet_constants->LW_population_track = 0;
   packet_constants->LW_dissociating_factor_max = 1.f;
   packet_constants->cooling_reads_own_field = 0;
@@ -907,236 +909,328 @@ __attribute__((always_inline)) INLINE static void feedback_props_init_isrf(
         "SPH:resolution_eta = %g is below 1 / kernel_gamma: the floor h / eta "
         "of the Sobolev length would exceed its cap kernel_gamma h.",
         hydro_props->eta_neighbours);
+}
 
-  if (with_interstellar_radiation_field) {
-    fp->radiation_policy |= radiation_policy_isrf;
+/**
+ * @brief Set the bound of the LW dissociation factor of the stellar models.
+ *
+ * @param fp The #feedback_props, with the stellar models already read.
+ */
+INLINE static void feedback_props_set_LW_dissociating_factor(
+    struct feedback_props *fp) {
 
-    const int propagation =
-        parser_get_opt_param_int(params, "GEARFeedback:ISRF_propagation", 0);
-    if (propagation != 0 && propagation != 1)
-      error("GEARFeedback:ISRF_propagation must be 0 or 1, got %d.",
-            propagation);
-    fp->ISRF_propagation = (char)propagation;
+  struct radiation_packet_constants *packet_constants =
+      &fp->ISRF_packet_constants;
 
-    /* The tables are already read. A model without the datasets keeps the
+  /* The tables are already read. A model without the datasets keeps the
        factor 1 for its stars. */
-    const struct radiation *rad_main = &fp->stellar_model.rad;
-    if (rad_main->has_luminosity_LW_dissociating) {
+  const struct radiation *rad_main = &fp->stellar_model.rad;
+  if (rad_main->has_luminosity_LW_dissociating) {
+    packet_constants->LW_population_track = 1;
+    packet_constants->LW_dissociating_factor_max =
+        rad_main->LW_dissociating_factor_max;
+  }
+  if (fp->metallicity_max_first_stars != -1) {
+    const struct radiation *rad_first = &fp->stellar_model_first_stars.rad;
+    if (rad_first->has_luminosity_LW_dissociating) {
       packet_constants->LW_population_track = 1;
       packet_constants->LW_dissociating_factor_max =
-          rad_main->LW_dissociating_factor_max;
+          max(packet_constants->LW_dissociating_factor_max,
+              rad_first->LW_dissociating_factor_max);
     }
-    if (fp->metallicity_max_first_stars != -1) {
-      const struct radiation *rad_first = &fp->stellar_model_first_stars.rad;
-      if (rad_first->has_luminosity_LW_dissociating) {
-        packet_constants->LW_population_track = 1;
-        packet_constants->LW_dissociating_factor_max =
-            max(packet_constants->LW_dissociating_factor_max,
-                rad_first->LW_dissociating_factor_max);
-      }
-    }
-    if (!(packet_constants->LW_dissociating_factor_max >= 1.f))
-      error("The LW dissociation factor bound is %g, below 1.",
-            packet_constants->LW_dissociating_factor_max);
-    if (!packet_constants->LW_population_track &&
-        packet_constants->LW_dissociating_factor_max != 1.f)
-      error("The LW dissociation factor bound is %g without the factor.",
-            packet_constants->LW_dissociating_factor_max);
+  }
+  if (!(packet_constants->LW_dissociating_factor_max >= 1.f))
+    error("The LW dissociation factor bound is %g, below 1.",
+          packet_constants->LW_dissociating_factor_max);
+  if (!packet_constants->LW_population_track &&
+      packet_constants->LW_dissociating_factor_max != 1.f)
+    error("The LW dissociation factor bound is %g without the factor.",
+          packet_constants->LW_dissociating_factor_max);
+}
 
-    char H2_length[PARSER_MAX_LINE_SIZE];
-    const int H2_transported_column =
-        radiation_selection_read_H2_shielding(params, H2_length);
-    fp->ISRF_H2_transported_column = (char)H2_transported_column;
+/**
+ * @brief Read the H2 self-shielding choice and the field the cooling reads.
+ *
+ * @param fp The #feedback_props, with ISRF_propagation set.
+ * @param params The parsed parameters.
+ */
+INLINE static void feedback_props_read_cooling_field(
+    struct feedback_props *fp, struct swift_params *params) {
 
-    char cooling_field[PARSER_MAX_LINE_SIZE];
-    parser_get_opt_param_string(
-        params, "GEARFeedback:ISRF_cooling_field", cooling_field,
-        H2_transported_column
-            ? radiation_dissociating_input_name_own_transmission
-            : radiation_dissociating_input_name_kernel_mean);
-    if (strcmp(cooling_field, radiation_cooling_field_name_own_field) == 0)
-      packet_constants->cooling_reads_own_field = 1;
-    else if (strcmp(cooling_field,
-                    radiation_dissociating_input_name_kernel_mean) == 0)
-      packet_constants->cooling_dissociating_input =
-          radiation_dissociating_input_kernel_mean;
-    else if (strcmp(cooling_field,
-                    radiation_dissociating_input_name_own_transmission) == 0)
-      packet_constants->cooling_dissociating_input =
-          radiation_dissociating_input_own_transmission;
-    else if (strcmp(cooling_field,
-                    radiation_dissociating_input_name_log_mean_transmission) ==
-             0)
-      packet_constants->cooling_dissociating_input =
-          radiation_dissociating_input_log_mean_transmission;
-    else
-      error(
-          "GEARFeedback:ISRF_cooling_field must be %s, %s, %s or %s, got "
-          "'%s'.",
-          radiation_dissociating_input_name_kernel_mean,
-          radiation_cooling_field_name_own_field,
-          radiation_dissociating_input_name_own_transmission,
-          radiation_dissociating_input_name_log_mean_transmission,
-          cooling_field);
-    if (packet_constants->cooling_reads_own_field && !fp->ISRF_propagation)
-      error(
-          "GEARFeedback:ISRF_cooling_field: %s acts on the transported "
-          "light, which needs GEARFeedback:ISRF_propagation: 1.",
-          cooling_field);
-    if (packet_constants->cooling_dissociating_input !=
-            radiation_dissociating_input_kernel_mean &&
-        !H2_transported_column)
-      error(
-          "GEARFeedback:ISRF_cooling_field: %s needs the transported H2 column "
-          "(" RADIATION_SELECTION_H2_SHIELDING_KEY
-          ": " RADIATION_SELECTION_TRANSPORTED_COLUMN_PREFIX "<length>).",
-          cooling_field);
+  struct radiation_packet_constants *packet_constants =
+      &fp->ISRF_packet_constants;
 
-    if (fp->ISRF_H2_transported_column && !fp->ISRF_propagation)
-      error(
-          RADIATION_SELECTION_H2_SHIELDING_KEY
+  char H2_length[PARSER_MAX_LINE_SIZE];
+  const int H2_transported_column =
+      radiation_selection_read_H2_shielding(params, H2_length);
+  fp->ISRF_H2_transported_column = (char)H2_transported_column;
+
+  char cooling_field[PARSER_MAX_LINE_SIZE];
+  parser_get_opt_param_string(
+      params, "GEARFeedback:ISRF_cooling_field", cooling_field,
+      H2_transported_column ? radiation_dissociating_input_name_own_transmission
+                            : radiation_dissociating_input_name_kernel_mean);
+  if (strcmp(cooling_field, radiation_cooling_field_name_own_field) == 0)
+    packet_constants->cooling_reads_own_field = 1;
+  else if (strcmp(cooling_field,
+                  radiation_dissociating_input_name_kernel_mean) == 0)
+    packet_constants->cooling_dissociating_input =
+        radiation_dissociating_input_kernel_mean;
+  else if (strcmp(cooling_field,
+                  radiation_dissociating_input_name_own_transmission) == 0)
+    packet_constants->cooling_dissociating_input =
+        radiation_dissociating_input_own_transmission;
+  else if (strcmp(cooling_field,
+                  radiation_dissociating_input_name_log_mean_transmission) == 0)
+    packet_constants->cooling_dissociating_input =
+        radiation_dissociating_input_log_mean_transmission;
+  else
+    error(
+        "GEARFeedback:ISRF_cooling_field must be %s, %s, %s or %s, got "
+        "'%s'.",
+        radiation_dissociating_input_name_kernel_mean,
+        radiation_cooling_field_name_own_field,
+        radiation_dissociating_input_name_own_transmission,
+        radiation_dissociating_input_name_log_mean_transmission, cooling_field);
+  if (packet_constants->cooling_reads_own_field && !fp->ISRF_propagation)
+    error(
+        "GEARFeedback:ISRF_cooling_field: %s acts on the transported "
+        "light, which needs GEARFeedback:ISRF_propagation: 1.",
+        cooling_field);
+  if (packet_constants->cooling_dissociating_input !=
+          radiation_dissociating_input_kernel_mean &&
+      !H2_transported_column)
+    error(
+        "GEARFeedback:ISRF_cooling_field: %s needs the transported H2 column "
+        "(" RADIATION_SELECTION_H2_SHIELDING_KEY
+        ": " RADIATION_SELECTION_TRANSPORTED_COLUMN_PREFIX "<length>).",
+        cooling_field);
+
+  if (fp->ISRF_H2_transported_column && !fp->ISRF_propagation)
+    error(RADIATION_SELECTION_H2_SHIELDING_KEY
           ": the transported column acts on the transported light, which needs "
           "GEARFeedback:ISRF_propagation: 1.");
 #ifdef GEAR_CHEMISTRY_ELEMENT_COUNT
-    const int n_elements = GEAR_CHEMISTRY_ELEMENT_COUNT;
+  const int n_elements = GEAR_CHEMISTRY_ELEMENT_COUNT;
 #else
-    const int n_elements = 0;
+  const int n_elements = 0;
 #endif
-    if (fp->ISRF_H2_transported_column && sizeof(struct part) == 4096)
-      error(
-          "sizeof(struct part) is 4096 B in this build (%d chemistry "
-          "elements). A particle of exactly 4096 bytes costs about 7 per cent "
-          "more CPU time in a test without the transported H2 column; the cost "
-          "with it on was not measured. Pad feedback_part_data or change the "
-          "number of chemistry elements.",
-          n_elements);
+  if (fp->ISRF_H2_transported_column && sizeof(struct part) == 4096)
+    error(
+        "sizeof(struct part) is 4096 B in this build (%d chemistry "
+        "elements). A particle of exactly 4096 bytes costs about 7 per cent "
+        "more CPU time in a test without the transported H2 column; the cost "
+        "with it on was not measured. Pad feedback_part_data or change the "
+        "number of chemistry elements.",
+        n_elements);
+}
 
-    /* Parsed even with ISRF_propagation off. */
-    fp->ISRF_packet_light_speed_time_step_margin = parser_get_opt_param_float(
-        params, "GEARFeedback:ISRF_packet_light_speed_time_step_margin", 0.5f);
+/**
+ * @brief Read the parameters of the speed, the cone and the time average of the
+ * packets of light.
+ *
+ * @param fp The #feedback_props, with the cooling field already read.
+ * @param us The internal unit system.
+ * @param params The parsed parameters.
+ * @param Myr_internal_units One Myr in internal time units.
+ */
+INLINE static void feedback_props_read_packet_motion(
+    struct feedback_props *fp, const struct unit_system *us,
+    struct swift_params *params, const double Myr_internal_units) {
 
-    /* Largest accepted margin. */
-    const float ISRF_time_step_margin_bound = sqrtf(2.f / 0.70f);
+  const struct radiation_packet_constants *packet_constants =
+      &fp->ISRF_packet_constants;
 
-    if (fp->ISRF_packet_light_speed_time_step_margin <= 0.f ||
-        fp->ISRF_packet_light_speed_time_step_margin >
-            ISRF_time_step_margin_bound)
-      error(
-          "GEARFeedback:ISRF_packet_light_speed_time_step_margin must lie in "
-          "(0, %g] (got %g).",
-          ISRF_time_step_margin_bound,
-          fp->ISRF_packet_light_speed_time_step_margin);
+  /* Parsed even with ISRF_propagation off. */
+  fp->ISRF_packet_light_speed_time_step_margin = parser_get_opt_param_float(
+      params, "GEARFeedback:ISRF_packet_light_speed_time_step_margin", 0.5f);
 
-    feedback_props_read_packet_light_speed(params, fp);
+  /* Largest accepted margin. */
+  const float ISRF_time_step_margin_bound = sqrtf(2.f / 0.70f);
 
-    const float minimum_hop_speed_km_s = parser_get_opt_param_float(
-        params, "GEARFeedback:ISRF_packet_minimum_hop_speed_km_s", 0.f);
-    if (!(minimum_hop_speed_km_s >= 0.f))
-      error(
-          "GEARFeedback:ISRF_packet_minimum_hop_speed_km_s must be >= 0 (got "
-          "%g).",
-          minimum_hop_speed_km_s);
-    if (minimum_hop_speed_km_s > 0.f &&
-        fp->ISRF_packet_light_speed != isrf_packet_light_speed_cap)
-      error(
-          "GEARFeedback:ISRF_packet_minimum_hop_speed_km_s acts only with "
-          "GEARFeedback:ISRF_packet_light_speed: cap.");
-    fp->ISRF_packet_minimum_hop_speed =
-        1e5 * minimum_hop_speed_km_s /
-        units_cgs_conversion_factor(us, UNIT_CONV_SPEED);
+  if (fp->ISRF_packet_light_speed_time_step_margin <= 0.f ||
+      fp->ISRF_packet_light_speed_time_step_margin >
+          ISRF_time_step_margin_bound)
+    error(
+        "GEARFeedback:ISRF_packet_light_speed_time_step_margin must lie in "
+        "(0, %g] (got %g).",
+        ISRF_time_step_margin_bound,
+        fp->ISRF_packet_light_speed_time_step_margin);
 
-    fp->ISRF_packet_constants.cone_power = parser_get_opt_param_float(
-        params, "GEARFeedback:ISRF_packet_cone_power",
-        default_ISRF_packet_cone_power);
-    fp->ISRF_packet_read_mean_time = parser_get_opt_param_float(
-        params, "GEARFeedback:ISRF_packet_read_mean_time_Myr",
-        default_ISRF_packet_read_mean_time_Myr);
-    if (!(fp->ISRF_packet_read_mean_time >= 0.f))
-      error(
-          "GEARFeedback:ISRF_packet_read_mean_time_Myr must be >= 0 (got %g).",
+  feedback_props_read_packet_light_speed(params, fp);
+
+  const float minimum_hop_speed_km_s = parser_get_opt_param_float(
+      params, "GEARFeedback:ISRF_packet_minimum_hop_speed_km_s", 0.f);
+  if (!(minimum_hop_speed_km_s >= 0.f))
+    error(
+        "GEARFeedback:ISRF_packet_minimum_hop_speed_km_s must be >= 0 (got "
+        "%g).",
+        minimum_hop_speed_km_s);
+  if (minimum_hop_speed_km_s > 0.f &&
+      fp->ISRF_packet_light_speed != isrf_packet_light_speed_cap)
+    error(
+        "GEARFeedback:ISRF_packet_minimum_hop_speed_km_s acts only with "
+        "GEARFeedback:ISRF_packet_light_speed: cap.");
+  fp->ISRF_packet_minimum_hop_speed =
+      1e5 * minimum_hop_speed_km_s /
+      units_cgs_conversion_factor(us, UNIT_CONV_SPEED);
+
+  fp->ISRF_packet_constants.cone_power =
+      parser_get_opt_param_float(params, "GEARFeedback:ISRF_packet_cone_power",
+                                 default_ISRF_packet_cone_power);
+  fp->ISRF_packet_read_mean_time = parser_get_opt_param_float(
+      params, "GEARFeedback:ISRF_packet_read_mean_time_Myr",
+      default_ISRF_packet_read_mean_time_Myr);
+  if (!(fp->ISRF_packet_read_mean_time >= 0.f))
+    error("GEARFeedback:ISRF_packet_read_mean_time_Myr must be >= 0 (got %g).",
           fp->ISRF_packet_read_mean_time);
-    /* A running mean can keep the LW energy above 0 in a step with no light,
-       where the log of the transmission comes from sums of 0. */
-    if (packet_constants->cooling_dissociating_input ==
-            radiation_dissociating_input_log_mean_transmission &&
-        fp->ISRF_packet_read_mean_time > 0.f)
-      error(
-          "GEARFeedback:ISRF_cooling_field: %s needs "
-          "GEARFeedback:ISRF_packet_read_mean_time_Myr 0.",
-          radiation_dissociating_input_name_log_mean_transmission);
-    fp->ISRF_packet_read_mean_time *= Myr_internal_units;
+  /* A running mean can keep the LW energy above 0 in a step with no light,
+     where the log of the transmission comes from sums of 0. */
+  if (packet_constants->cooling_dissociating_input ==
+          radiation_dissociating_input_log_mean_transmission &&
+      fp->ISRF_packet_read_mean_time > 0.f)
+    error(
+        "GEARFeedback:ISRF_cooling_field: %s needs "
+        "GEARFeedback:ISRF_packet_read_mean_time_Myr 0.",
+        radiation_dissociating_input_name_log_mean_transmission);
+  fp->ISRF_packet_read_mean_time *= Myr_internal_units;
+}
 
-    float frame_angles_deg[3] = {default_ISRF_packet_octant_frame_angle_x_deg,
-                                 default_ISRF_packet_octant_frame_angle_y_deg,
-                                 default_ISRF_packet_octant_frame_angle_z_deg};
-    parser_get_opt_param_float_array(
-        params, "GEARFeedback:ISRF_packet_octant_frame_angles_deg", 3,
-        frame_angles_deg);
-    const int frame_seed_offset = parser_get_opt_param_int(
-        params, "GEARFeedback:ISRF_packet_octant_frame_seed_offset",
-        default_ISRF_packet_octant_frame_seed_offset);
-    if (frame_seed_offset < 0)
-      error(
-          "GEARFeedback:ISRF_packet_octant_frame_seed_offset must be >= 0 "
-          "(got %d).",
-          frame_seed_offset);
-    for (int k = 0; k < 3; k++)
-      if (!(fabsf(frame_angles_deg[k]) < 1e4f))
-        error(
-            "GEARFeedback:ISRF_packet_octant_frame_angles_deg must be finite "
-            "angles in degrees (got %g).",
-            frame_angles_deg[k]);
-    radiation_packet_build_octant_frame(frame_angles_deg, frame_seed_offset,
-                                        fp->ISRF_packet_constants.octant_frame);
+/**
+ * @brief Read the orientation of the direction slots and build their frame.
+ *
+ * @param fp The #feedback_props.
+ * @param params The parsed parameters.
+ */
+INLINE static void feedback_props_read_octant_frame(
+    struct feedback_props *fp, struct swift_params *params) {
 
-    const int n_test_beams =
-        radiation_packet_read_test_beams(params, fp->ISRF_packet_test_beam);
-    fp->ISRF_packet_test_beam_origin_distance_h = parser_get_opt_param_float(
-        params, "GEARFeedback:ISRF_packet_test_beam_origin_distance_h",
-        default_ISRF_packet_test_beam_origin_distance_h);
-    if (!float_is_finite(&fp->ISRF_packet_test_beam_origin_distance_h) ||
-        !(fp->ISRF_packet_test_beam_origin_distance_h > 0.f &&
-          fp->ISRF_packet_test_beam_origin_distance_h <= 1e4f))
+  float frame_angles_deg[3] = {default_ISRF_packet_octant_frame_angle_x_deg,
+                               default_ISRF_packet_octant_frame_angle_y_deg,
+                               default_ISRF_packet_octant_frame_angle_z_deg};
+  parser_get_opt_param_float_array(
+      params, "GEARFeedback:ISRF_packet_octant_frame_angles_deg", 3,
+      frame_angles_deg);
+  const int frame_seed_offset = parser_get_opt_param_int(
+      params, "GEARFeedback:ISRF_packet_octant_frame_seed_offset",
+      default_ISRF_packet_octant_frame_seed_offset);
+  if (frame_seed_offset < 0)
+    error(
+        "GEARFeedback:ISRF_packet_octant_frame_seed_offset must be >= 0 "
+        "(got %d).",
+        frame_seed_offset);
+  for (int k = 0; k < 3; k++)
+    if (!(fabsf(frame_angles_deg[k]) < 1e4f))
       error(
-          "GEARFeedback:ISRF_packet_test_beam_origin_distance_h must be in "
-          "(0, 1e4] (got %g).",
-          fp->ISRF_packet_test_beam_origin_distance_h);
-    if (n_test_beams > 0 && !fp->ISRF_propagation)
-      error(
-          "GEARFeedback:ISRF_packet_test_beam_* is set, but it acts only with "
-          "GEARFeedback:ISRF_propagation: 1.");
+          "GEARFeedback:ISRF_packet_octant_frame_angles_deg must be finite "
+          "angles in degrees (got %g).",
+          frame_angles_deg[k]);
+  radiation_packet_build_octant_frame(frame_angles_deg, frame_seed_offset,
+                                      fp->ISRF_packet_constants.octant_frame);
+}
 
-    if (fp->ISRF_propagation) {
+/**
+ * @brief Read the test beams of light.
+ *
+ * @param fp The #feedback_props, with ISRF_propagation set.
+ * @param params The parsed parameters.
+ */
+INLINE static void feedback_props_read_packet_test_beams(
+    struct feedback_props *fp, struct swift_params *params) {
+
+  const int n_test_beams =
+      radiation_packet_read_test_beams(params, fp->ISRF_packet_test_beam);
+  fp->ISRF_packet_test_beam_origin_distance_h = parser_get_opt_param_float(
+      params, "GEARFeedback:ISRF_packet_test_beam_origin_distance_h",
+      default_ISRF_packet_test_beam_origin_distance_h);
+  if (!float_is_finite(&fp->ISRF_packet_test_beam_origin_distance_h) ||
+      !(fp->ISRF_packet_test_beam_origin_distance_h > 0.f &&
+        fp->ISRF_packet_test_beam_origin_distance_h <= 1e4f))
+    error(
+        "GEARFeedback:ISRF_packet_test_beam_origin_distance_h must be in "
+        "(0, 1e4] (got %g).",
+        fp->ISRF_packet_test_beam_origin_distance_h);
+  if (n_test_beams > 0 && !fp->ISRF_propagation)
+    error(
+        "GEARFeedback:ISRF_packet_test_beam_* is set, but it acts only with "
+        "GEARFeedback:ISRF_propagation: 1.");
+}
+
+/**
+ * @brief Stop the run if the build or the tables cannot transport light, and
+ * warn about gas without metals. Does nothing with ISRF_propagation off.
+ *
+ * @param fp The #feedback_props, with the packet constants already read.
+ */
+INLINE static void feedback_props_check_packet_transport(
+    const struct feedback_props *fp) {
+
+  if (!fp->ISRF_propagation) return;
+
 #ifndef HAVE_CHEALPIX
-      error(
-          "GEARFeedback:ISRF_propagation: 1 needs the HEALPix C library for "
-          "the emission cones of the stars. Configure with --with-chealpix.");
+  error(
+      "GEARFeedback:ISRF_propagation: 1 needs the HEALPix C library for "
+      "the emission cones of the stars. Configure with --with-chealpix.");
 #endif
-      if (!(fp->ISRF_packet_constants.cone_power >= 1.f))
-        error("GEARFeedback:ISRF_packet_cone_power must be >= 1 (got %g).",
-              fp->ISRF_packet_constants.cone_power);
-      /* Stars emit energy and photon number from one spectrum per band. */
-      if (!fp->stellar_model.rad.has_mean_photon_energy_PE ||
-          (fp->metallicity_max_first_stars != -1 &&
-           !fp->stellar_model_first_stars.rad.has_mean_photon_energy_PE))
-        error(
-            "GEARFeedback:ISRF_propagation: 1 needs the datasets "
-            "MeanPhotonEnergyPE and Integrated_MeanPhotonEnergyPE in the "
-            "Data/Radiation group of every yields table.");
-    }
+  if (!(fp->ISRF_packet_constants.cone_power >= 1.f))
+    error("GEARFeedback:ISRF_packet_cone_power must be >= 1 (got %g).",
+          fp->ISRF_packet_constants.cone_power);
+  /* Stars emit energy and photon number from one spectrum per band. */
+  if (!fp->stellar_model.rad.has_mean_photon_energy_PE ||
+      (fp->metallicity_max_first_stars != -1 &&
+       !fp->stellar_model_first_stars.rad.has_mean_photon_energy_PE))
+    error(
+        "GEARFeedback:ISRF_propagation: 1 needs the datasets "
+        "MeanPhotonEnergyPE and Integrated_MeanPhotonEnergyPE in the "
+        "Data/Radiation group of every yields table.");
 
-    if (fp->ISRF_propagation) {
-      /* The IC metallicity is not visible here, so warn unconditionally. */
-      warning(
-          "GEARFeedback:ISRF_propagation is on together with "
-          "GEARFeedback:with_interstellar_radiation_field. The propagation's "
-          "only loss channel is dust absorption, whose rate is proportional "
-          "to the gas metallicity. Gas at or near zero metallicity has no "
-          "loss channel. Check GEARChemistry:initial_metallicity and any "
-          "MetalMassFraction field in the initial conditions before a long "
-          "run.");
-    }
-  }
+  /* The IC metallicity is not visible here, so warn unconditionally. */
+  warning(
+      "GEARFeedback:ISRF_propagation is on together with "
+      "GEARFeedback:with_interstellar_radiation_field. The propagation's "
+      "only loss channel is dust absorption, whose rate is proportional "
+      "to the gas metallicity. Gas at or near zero metallicity has no "
+      "loss channel. Check GEARChemistry:initial_metallicity and any "
+      "MetalMassFraction field in the initial conditions before a long "
+      "run.");
+}
+
+/**
+ * @brief Read the parameters of the interstellar radiation field and set up its
+ * packet constants. The constants are set with or without the field.
+ *
+ * @param fp The #feedback_props, with the stellar models already read.
+ * @param us The internal unit system.
+ * @param params The parsed parameters.
+ * @param hydro_props The already read-in properties of the hydro scheme.
+ * @param with_interstellar_radiation_field Is the field switched on?
+ * @param Myr_internal_units One Myr in internal time units.
+ */
+__attribute__((always_inline)) INLINE static void feedback_props_init_isrf(
+    struct feedback_props *fp, const struct unit_system *us,
+    struct swift_params *params, const struct hydro_props *hydro_props,
+    const char with_interstellar_radiation_field,
+    const double Myr_internal_units) {
+
+  feedback_props_read_dust_extinction_path(fp, params);
+  feedback_props_init_packet_constants(&fp->ISRF_packet_constants, params,
+                                       hydro_props);
+
+  if (!with_interstellar_radiation_field) return;
+  fp->radiation_policy |= radiation_policy_isrf;
+
+  const int propagation =
+      parser_get_opt_param_int(params, "GEARFeedback:ISRF_propagation", 0);
+  if (propagation != 0 && propagation != 1)
+    error("GEARFeedback:ISRF_propagation must be 0 or 1, got %d.", propagation);
+  fp->ISRF_propagation = (char)propagation;
+
+  feedback_props_set_LW_dissociating_factor(fp);
+  feedback_props_read_cooling_field(fp, params);
+  feedback_props_read_packet_motion(fp, us, params, Myr_internal_units);
+  feedback_props_read_octant_frame(fp, params);
+  feedback_props_read_packet_test_beams(fp, params);
+  feedback_props_check_packet_transport(fp);
 }
 
 /**
