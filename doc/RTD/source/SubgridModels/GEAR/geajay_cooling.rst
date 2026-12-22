@@ -561,6 +561,45 @@ relative 1e-6. For example, ``initial_di_to_h_ratio: 4e-5`` alone needs
 Cosmic rays
 -----------
 
+Cosmic rays heat the gas and set free electrons in cold neutral gas. geajay counts the electrons of
+hydrogen, helium and deuterium only. The electrons of ionised carbon and other metals are not
+counted, so without cosmic rays (and with no ionising light) cold gas slowly recombines and keeps
+almost no electrons.
+
+This matters for ``photoelectric_heating_model`` ``grain_charge_epsilon``. In that model a dust grain
+that lost electrons to the starlight heats less, and it recovers by catching free electrons. For
+gas of solar metallicity at n\ :sub:`H` = 6 cm\ :sup:`-3` and G\ :sub:`0` = 1.7, followed for 100 Myr
+from 10\ :sup:`4` K:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 20 20 20
+
+   * - Primary ionisation rate per H
+     - Free electrons per H
+     - Heating efficiency
+     - Temperature
+   * - 2e-16 s\ :sup:`-1`
+     - 2e-3
+     - 0.026
+     - 250 K
+   * - none (``cosmic_rays`` ``off``)
+     - 1e-6
+     - 0.0004
+     - 25 K
+
+Without cosmic rays starlight heats this gas about 60 times less. The loss grows with the density and
+with time. A rate of 1e-17 s\ :sup:`-1` already keeps about half of the heating of 2e-16 s\ :sup:`-1`.
+SWIFT prints a warning at start-up when starlight is on, the model is ``grain_charge_epsilon`` and
+``cosmic_rays`` is ``off``. The models ``constant_efficiency`` and ``density_epsilon`` do not depend on
+the electrons.
+
+Cosmic rays also heat the gas directly. At a hundredth of the solar metallicity this heat is larger
+than that of the dust, so there the rate itself sets the temperature of the neutral gas. A constant rate acts on all gas, also on the gas between
+galaxies: 2e-16 s\ :sup:`-1` ionises most of the gas at the mean density of the Universe at z = 6 to 10
+within 300 Myr. In a cosmological run use ``cosmic_ray_source`` ``fire2``, which gives no cosmic rays
+to diffuse gas.
+
 With ``cosmic_rays`` ``reduced`` the fields ``CosmicRayValues`` and ``CosmicRayEnergyLossRates`` join
 the snapshot, but ``swift -o`` does not list them. ``CosmicRayValues`` is not written with
 ``cosmic_ray_source`` ``fire2``.
@@ -625,6 +664,8 @@ Source of the cosmic-ray value
    subtract the energy that the cosmic rays lose in the cooling. The module that injects the cosmic
    rays (for example supernova feedback) writes the value and depletes it. The module has no decay and
    no transport of the stored value. The value is written to the snapshots as ``CosmicRayValues``.
+   No feedback model of SWIFT injects cosmic rays yet: without your own injecting module the value
+   stays 0 and the gas has no cosmic rays.
 
 ``fire2``
    The value is computed at each call from the local hydrogen number density,

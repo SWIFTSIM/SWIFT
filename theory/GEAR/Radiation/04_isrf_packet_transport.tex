@@ -146,7 +146,12 @@ Both libraries set the constant-efficiency heating to zero above
 $2\times10^4$\,K. The charging parameter $\psi$
 compares the ejection of electrons by light with their capture. The electrons
 $n_{\rm e}$ are those of the primordial species of the library; those of
-ionised metals, such as carbon, are not counted. \citet{Wolfire2003} keep this
+ionised metals, such as carbon, are not counted. In cold neutral gas they come
+from the ionisation of hydrogen and helium by cosmic rays. Without cosmic rays
+or ionising light the gas recombines, $\psi$ grows without limit and
+$\epsilon_{\rm pe}$ tends to zero, so the law gives almost no heating there.
+Grackle in SWIFT has no cosmic rays, so \code{wolfire1995} always has this
+limit in gas shielded from ionising light. \citet{Wolfire2003} keep this
 mathematical form and change two dust parameters. They adopt more polycyclic
 aromatic hydrocarbons (PAHs), which raises the prefactor to
 $1.3\times10^{-24}$. They reduce the capture rate of electrons by PAHs with a
