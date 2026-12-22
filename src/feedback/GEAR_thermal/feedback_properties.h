@@ -887,10 +887,7 @@ __attribute__((always_inline)) INLINE static void feedback_props_init_isrf(
     error(
         "GEARFeedback:ISRF_dust_extinction_path must be one of "
         "constant_kernel_path, pair_separation or temperature_capped_jeans, "
-        "got '%s'. A run archived before this parameter existed recorded no "
-        "value and ran at two kernel support radii: reproduce it with "
-        "constant_kernel_path and "
-        "ISRF_dust_extinction_path_in_kernel_radii: 2.0.",
+        "got '%s'.",
         extinction_path);
   }
 
