@@ -171,7 +171,9 @@ __attribute__((always_inline)) INLINE static void feedback_pack_hii_tag_report(
   data->star_id = p->feedback_data.star_id;
   data->end_time = p->feedback_data.end_time;
   data->r2 = p->feedback_data.r2;
+#ifdef SWIFT_DEBUG_CHECKS
   data->cost = p->feedback_data.cost;
+#endif
   data->claimed_this_pass = p->feedback_data.claimed_this_pass;
   p->feedback_data.claimed_this_pass = 0;
 #endif
@@ -193,7 +195,9 @@ __attribute__((always_inline)) INLINE static void feedback_apply_hii_tag_claim(
   p->feedback_data.star_id = data->star_id;
   p->feedback_data.end_time = data->end_time;
   p->feedback_data.r2 = data->r2;
+#ifdef SWIFT_DEBUG_CHECKS
   p->feedback_data.cost = data->cost;
+#endif
 }
 #endif
 
@@ -201,9 +205,9 @@ __attribute__((always_inline)) INLINE static void feedback_apply_hii_tag_claim(
  * @brief Unpack an HII claim and merge it with the claim @p p already holds.
  *
  * Only a stamped entry is merged. Against a claim of another star, the
- * smallest (r2, star_id) wins; the photons of the loser are lost and only
- * counted. A report from the star that already holds @p p is applied
- * directly and is not a collision.
+ * smallest (r2, star_id) wins; the photons of the loser are lost, and counted
+ * only with SWIFT_DEBUG_CHECKS. A report from the star that already holds @p p
+ * is applied directly and is not a collision.
  *
  * A fresh claim (an untagged @p p, or a won collision) flags @p p for
  * time-step synchronization and marks it as freshly claimed, as a claim on a
@@ -214,7 +218,7 @@ __attribute__((always_inline)) INLINE static void feedback_apply_hii_tag_claim(
  * @param collision (return) Set to 1 if the entry met a claim of another
  * star, left untouched otherwise.
  * @param forfeited_cost (return) Photon cost of the losing claim, set only
- * when @p collision is set.
+ * when @p collision is set and with SWIFT_DEBUG_CHECKS.
  */
 __attribute__((always_inline)) INLINE static void
 feedback_unpack_hii_tag_report(struct part *restrict p,
@@ -234,13 +238,13 @@ feedback_unpack_hii_tag_report(struct part *restrict p,
     const int incoming_wins = (data->r2 < p->feedback_data.r2) ||
                               (data->r2 == p->feedback_data.r2 &&
                                data->star_id < p->feedback_data.star_id);
+#ifdef SWIFT_DEBUG_CHECKS
+    *forfeited_cost = incoming_wins ? p->feedback_data.cost : data->cost;
+#endif
     if (incoming_wins) {
-      *forfeited_cost = p->feedback_data.cost;
       feedback_apply_hii_tag_claim(p, data);
       timestep_sync_part(p);
       radiation_mark_part_claimed_since_drift(p);
-    } else {
-      *forfeited_cost = data->cost;
     }
     return;
   }
@@ -274,7 +278,9 @@ feedback_pack_hii_state_update(const struct part *restrict p,
   data->star_id = p->feedback_data.star_id;
   data->end_time = p->feedback_data.end_time;
   data->r2 = p->feedback_data.r2;
+#ifdef SWIFT_DEBUG_CHECKS
   data->cost = p->feedback_data.cost;
+#endif
   data->T_eligibility = p->feedback_data.T_eligibility;
   data->mu_eligibility = p->feedback_data.mu_eligibility;
   data->neutral_H_frac = p->feedback_data.neutral_H_frac;
@@ -300,7 +306,9 @@ feedback_unpack_hii_state_update(struct part *restrict p,
   p->feedback_data.star_id = data->star_id;
   p->feedback_data.end_time = data->end_time;
   p->feedback_data.r2 = data->r2;
+#ifdef SWIFT_DEBUG_CHECKS
   p->feedback_data.cost = data->cost;
+#endif
   p->feedback_data.T_eligibility = data->T_eligibility;
   p->feedback_data.mu_eligibility = data->mu_eligibility;
   p->feedback_data.neutral_H_frac = data->neutral_H_frac;

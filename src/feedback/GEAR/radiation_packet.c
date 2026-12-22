@@ -22,6 +22,7 @@
 #include "radiation_packet.h"
 
 /* Local includes. */
+#include "dimension.h"
 #include "engine.h"
 #include "hydro.h"
 #include "kernel_hydro.h"
@@ -212,10 +213,7 @@ int radiation_packet_read_test_beams(
     const float energy_LW = bm[RADIATION_PACKET_TEST_BEAM_ENERGY_LW];
 
     for (int k = 0; k < RADIATION_PACKET_TEST_BEAM_FIELDS; k++) {
-      uint32_t bits;
-      memcpy(&bits, &bm[k], sizeof(bits));
-      volatile uint32_t opaque = bits;
-      if (((opaque >> 23) & 0xFFu) == 0xFFu)
+      if (!float_is_finite(&bm[k]))
         error("GEARFeedback:ISRF_packet_test_beam_%d: non-finite entry %d.",
               i + 1, k);
     }

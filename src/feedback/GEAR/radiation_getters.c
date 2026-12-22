@@ -89,27 +89,6 @@ float radiation_get_log_metallicity(float Z) {
 }
 
 /**
- * @brief Nudge a log-mass query strictly inside a 2D IMF-integrated table's
- * top edge.
- *
- * The upper mass bound of an early-age population sits exactly on the top edge,
- * which #interpolate_2d treats as out of range. That branch handles the query
- * correctly, so the nudge (#RADIATION_2D_EDGE_EPS of the mass span) is not
- * needed. It is kept only so that results do not shift by about 1e-5.
- *
- * @param interp The 2D IMF-integrated table the caller is about to query.
- * @param log_m The mass-axis query, in log10.
- * @return @p log_m, or the table's top edge minus a small margin,
- * whichever is smaller.
- */
-__attribute__((always_inline)) INLINE static float radiation_nudge_mass_edge_2d(
-    const struct interpolation_2d *interp, float log_m) {
-  const float cap = interp->ymin + (interp->Ny - 1) * interp->dy *
-                                       (1.f - RADIATION_2D_EDGE_EPS);
-  return min(log_m, cap);
-}
-
-/**
  * @brief Difference of a 1D IMF-integrated table between two masses.
  *
  * @param interp The 1D IMF-integrated table.
@@ -126,8 +105,7 @@ __attribute__((always_inline)) INLINE static float radiation_integral_window_1d(
 
 /**
  * @brief Difference of a 2D IMF-integrated table between two masses at one
- * metallicity. The top-edge queries are nudged by
- * #radiation_nudge_mass_edge_2d.
+ * metallicity.
  *
  * @param interp The 2D IMF-integrated table.
  * @param log_z The metallicity in log10.
@@ -139,10 +117,8 @@ __attribute__((always_inline)) INLINE static float radiation_integral_window_1d(
 __attribute__((always_inline)) INLINE static float radiation_integral_window_2d(
     const struct interpolation_2d *interp, float log_z, float log_m1,
     float log_m2) {
-  const float value_1 = interpolate_2d(
-      interp, log_z, radiation_nudge_mass_edge_2d(interp, log_m1));
-  const float value_2 = interpolate_2d(
-      interp, log_z, radiation_nudge_mass_edge_2d(interp, log_m2));
+  const float value_1 = interpolate_2d(interp, log_z, log_m1);
+  const float value_2 = interpolate_2d(interp, log_z, log_m2);
   return value_2 - value_1;
 }
 
@@ -397,7 +373,7 @@ double radiation_get_mean_excess_photon_energy_HI_from_raw_2d(
  *
  * Mirrors #radiation_get_bolometric_luminosity_from_integral. Below the table's
  * native mass floor the integrated table is flat at 0, so the subtraction stays
- * exact. The top-edge query is nudged by #radiation_nudge_mass_edge_2d.
+ * exact.
  *
  * @param rad The #radiation model.
  * @param log_z The metallicity in log10 (see #radiation_get_log_metallicity).
@@ -429,13 +405,9 @@ double radiation_get_ionization_rate_from_integral_2d(
   radiation_check_dimensionality(rad, /*expect_2d=*/1, __func__);
   const struct interpolation_2d *interp = &rad->integrated.dot_N_ion_2d;
   const double dot_N_ion_1 =
-      interpolate_2d(interp, log_z,
-                     radiation_nudge_mass_edge_2d(interp, log_m1)) *
-      RADIATION_DOT_N_ION_TABLE_SCALING;
+      interpolate_2d(interp, log_z, log_m1) * RADIATION_DOT_N_ION_TABLE_SCALING;
   const double dot_N_ion_2 =
-      interpolate_2d(interp, log_z,
-                     radiation_nudge_mass_edge_2d(interp, log_m2)) *
-      RADIATION_DOT_N_ION_TABLE_SCALING;
+      interpolate_2d(interp, log_z, log_m2) * RADIATION_DOT_N_ION_TABLE_SCALING;
   return dot_N_ion_2 - dot_N_ion_1;
 }
 
@@ -461,12 +433,8 @@ double radiation_get_mean_excess_photon_energy_HI_from_integral_2d(
 
   const struct interpolation_2d *dot_N_ion_interp =
       &rad->integrated.dot_N_ion_2d;
-  const double dot_N_ion_1 =
-      interpolate_2d(dot_N_ion_interp, log_z,
-                     radiation_nudge_mass_edge_2d(dot_N_ion_interp, log_m1));
-  const double dot_N_ion_2 =
-      interpolate_2d(dot_N_ion_interp, log_z,
-                     radiation_nudge_mass_edge_2d(dot_N_ion_interp, log_m2));
+  const double dot_N_ion_1 = interpolate_2d(dot_N_ion_interp, log_z, log_m1);
+  const double dot_N_ion_2 = interpolate_2d(dot_N_ion_interp, log_z, log_m2);
   const double delta_dot_N_ion = dot_N_ion_2 - dot_N_ion_1;
 
   /* Same degenerate-ratio guard as the 1D getter. */
@@ -475,11 +443,9 @@ double radiation_get_mean_excess_photon_energy_HI_from_integral_2d(
   const struct interpolation_2d *dot_E_excess_interp =
       &rad->integrated.dot_E_excess_2d;
   const double dot_E_excess_1 =
-      interpolate_2d(dot_E_excess_interp, log_z,
-                     radiation_nudge_mass_edge_2d(dot_E_excess_interp, log_m1));
+      interpolate_2d(dot_E_excess_interp, log_z, log_m1);
   const double dot_E_excess_2 =
-      interpolate_2d(dot_E_excess_interp, log_z,
-                     radiation_nudge_mass_edge_2d(dot_E_excess_interp, log_m2));
+      interpolate_2d(dot_E_excess_interp, log_z, log_m2);
   const double delta_dot_E_excess = dot_E_excess_2 - dot_E_excess_1;
 
   return delta_dot_E_excess / delta_dot_N_ion;

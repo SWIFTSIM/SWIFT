@@ -16,8 +16,8 @@ enabled without the other.
 
 \paragraph{Implementation.} The channel is the policy bit
 \code{radiation\_policy\_radiation\_pressure}
-(\code{src/feedback/GEAR\_thermal/feedback\_properties.h:60}), set at
-\code{feedback\_properties.h:811} and tested in \code{radiation\_pressure\_apply}, called by the apply loop, at
+(\code{src/feedback/GEAR\_thermal/feedback\_properties.h:61}), set at
+\code{feedback\_properties.h:812} and tested in \code{radiation\_pressure\_apply}, called by the apply loop, at
 \code{src/feedback/GEAR/radiation\_iact.h:213}.
 
 \subsection{Physical distinction from photoionization}
@@ -234,7 +234,7 @@ has a column of zero and exerts no pressure.
 (\code{src/feedback/GEAR/radiation\_iact.h:83}) into
 \code{sp->feedback\_data.gas\_column\_star}, zeroed by
 \code{radiation\_reset\_star\_pressure\_inputs}
-(\code{src/feedback/GEAR/radiation.h:731-733}) and read by
+(\code{src/feedback/GEAR/radiation.h:762-765}) and read by
 \code{radiation\_get\_comoving\_gas\_column\_density\_at\_star}
 (\code{src/feedback/GEAR/radiation\_pressure.c:43-45}).
 
@@ -266,8 +266,8 @@ momentum is applied only to flagged particles.
 \code{radiation\_pressure\_apply}
 (\code{src/feedback/GEAR/radiation\_iact.h:203-231}), called by
 \code{radiation\_iact\_nonsym\_feedback\_apply} (\code{radiation\_iact.h:401-428}). The two
-momentum fields are \code{src/feedback/GEAR\_thermal/feedback\_struct.h:993}
-(supernova and wind) and \code{:1023} (radiation). The radiation kick is applied
+momentum fields are \code{src/feedback/GEAR\_thermal/feedback\_struct.h:998}
+(supernova and wind) and \code{:1028} (radiation). The radiation kick is applied
 in \code{feedback\_update\_part\_radiation} (\code{radiation\_iact.h:449-465}). The
 flag \code{hit\_by\_radiation} is set at \code{radiation\_iact.h:228}.
 

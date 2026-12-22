@@ -29,6 +29,7 @@
 #include "atomic.h"
 #include "chemistry.h"
 #include "cooling.h"
+#include "dimension.h"
 #include "engine.h"
 #include "error.h"
 #include "inline.h"
@@ -44,27 +45,6 @@
    reported, then one summary per interval. */
 #define RADIATION_NEGATIVE_CLAMP_WARN_LIMIT 10
 #define RADIATION_NEGATIVE_CLAMP_SUMMARY_INTERVAL 10000
-
-#if defined(GEAR_SUBGRID_RADIATION_HII) || defined(GEAR_SUBGRID_RADIATION_ISRF)
-
-/**
- * @brief Check that a stored double is finite (not NaN or +/-Inf).
- *
- * Reads the bit pattern because -ffast-math lets the compiler assume isnan()
- * is false. The test on the exponent bits is an integer test, so the compiler
- * cannot fold it to true.
- *
- * @param x Pointer to the value.
- * @return 1 if *x is finite, 0 otherwise.
- */
-__attribute__((noinline)) static int radiation_double_is_finite(
-    const double *x) {
-  uint64_t bits;
-  memcpy(&bits, x, sizeof(bits));
-  return ((bits >> 52) & 0x7FFULL) != 0x7FFULL;
-}
-
-#endif /* HII || ISRF */
 
 #ifdef GEAR_SUBGRID_RADIATION_HII
 
@@ -171,7 +151,7 @@ radiation_get_ionized_gas_temperature_K(const double Z) {
   return IONIZATION_FEEDBACK_DEBUG_FIXED_IONIZED_TEMPERATURE_K;
 #else
   /* Z <= 0 and a non-finite Z give the metal-free value, never a NaN. */
-  if (Z <= 0. || !radiation_double_is_finite(&Z)) return RADIATION_IONISED_T0_K;
+  if (Z <= 0. || !double_is_finite(&Z)) return RADIATION_IONISED_T0_K;
 
   const double Z0 = RADIATION_Z_SUN * RADIATION_IONISED_Z0_OVER_Z_SUN;
   const double Z_fit =
@@ -859,7 +839,7 @@ static double radiation_get_band_u_nonnegative(const struct part *p,
   static volatile double band_clamp_worst[ISRF_MOMENT_COUNT] = {0.};
 
   /* A NaN passes the clamp below under -ffast-math: test the bit pattern. */
-  if (!radiation_double_is_finite(&p->feedback_data.isrf_moment[moment].u))
+  if (!double_is_finite(&p->feedback_data.isrf_moment[moment].u))
     error("Non-finite %s for particle id=%lld.",
           radiation_isrf_moment_clamp_name[moment], p->id);
 

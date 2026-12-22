@@ -698,7 +698,8 @@ struct feedback_part_data {
   double end_time;
 #endif
 
-#if defined(WITH_MPI) && defined(GEAR_SUBGRID_RADIATION_HII)
+#if defined(SWIFT_DEBUG_CHECKS) && defined(WITH_MPI) && \
+    defined(GEAR_SUBGRID_RADIATION_HII)
   /*! Photons debited from the claiming star's budget for this claim. Read by
       the owner-side merge when this claim loses a collision, to count the
       forfeited budget. */
@@ -919,8 +920,10 @@ struct hii_tag_report {
   /*! Simulation time until which the particle stays tagged. */
   double end_time;
 
+#ifdef SWIFT_DEBUG_CHECKS
   /*! Photons charged for this claim, counted as forfeited if it loses. */
   double cost;
+#endif
 
   /*! Squared distance to the claiming star at claim time. The owner may hold
       no copy of that star, so it is sent, not recomputed. */
@@ -949,8 +952,10 @@ struct hii_state_update {
   /*! Simulation time until which the particle stays tagged. */
   double end_time;
 
+#ifdef SWIFT_DEBUG_CHECKS
   /*! Photons debited for the current claim. */
   double cost;
+#endif
 
   /*! Eligibility temperature cache, see #feedback_part_data. */
   float T_eligibility;

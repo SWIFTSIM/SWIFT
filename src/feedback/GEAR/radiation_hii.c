@@ -311,15 +311,16 @@ __attribute__((always_inline)) INLINE static void feedback_hii_claim_part(
         pj->id);
 #endif
 #ifdef WITH_MPI
-  /* Report the claim to pj's owner (merge tiebreak and forfeited budget), only
-     for a foreign copy (xpj == NULL, see
-     feedback_get_eligibility_temperature). On a local part, claimed_this_pass
-     would latch at 1 and echo a phantom claim each time the xv/rho/gradient
-     channels re-send the part to its foreign mirrors. */
+  /* Report the claim to pj's owner for the merge tiebreak, only for a foreign
+     copy (xpj == NULL, see feedback_get_eligibility_temperature). On a local
+     part, claimed_this_pass would latch at 1 and echo a phantom claim each time
+     the xv/rho/gradient channels re-send the part to its foreign mirrors. */
   if (xpj == NULL) {
     pj->feedback_data.r2 = r2;
+#ifdef SWIFT_DEBUG_CHECKS
     pj->feedback_data.cost =
         min(cost, feedback_get_star_ionization_budget(si, pixel));
+#endif
     pj->feedback_data.claimed_this_pass = 1;
   }
 #endif
@@ -426,7 +427,9 @@ double feedback_iact_HII_maintain_ionized_part(
      so the owner also ends the tag. */
   if (xpj == NULL) {
     pj->feedback_data.r2 = r2;
+#ifdef SWIFT_DEBUG_CHECKS
     pj->feedback_data.cost = charged;
+#endif
     pj->feedback_data.claimed_this_pass = 1;
   }
 #endif
