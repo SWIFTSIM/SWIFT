@@ -1263,9 +1263,13 @@ def main() -> int:
     unshielded = cumulative_integral(times, rate)
     shielded_integral = shielded[end, columns] - shielded[start, columns]
     unshielded_integral = unshielded[end, columns] - unshielded[start, columns]
-    measured_drop = options.plant_coefficient * -np.log(
-        history["x_H2"][end, columns] / history["x_H2"][start, columns]
-    )
+
+    def measured_drop_until(index: np.ndarray) -> np.ndarray:
+        """Return the drop of ln x_H2 from each window start to ``index``."""
+        ratio = history["x_H2"][index, columns] / history["x_H2"][start, columns]
+        return options.plant_coefficient * -np.log(ratio)
+
+    measured_drop = measured_drop_until(end)
 
     qualifies = reached & (end - start >= 2) & (unshielded_integral >= 0.5)
     n_qualifying = int(qualifies.sum())
@@ -1343,9 +1347,7 @@ def main() -> int:
         compared = qualifies & reached_target.any(axis=0)
         at = np.argmax(reached_target, axis=0)
         predicted_at = shielded[at, columns] - shielded[start, columns]
-        measured_at = -np.log(
-            history["x_H2"][at, columns] / history["x_H2"][start, columns]
-        )
+        measured_at = measured_drop_until(at)
         relative_error = np.abs(np.exp(measured_at - predicted_at) - 1.0)[compared]
         median_error = float(np.median(relative_error))
         efold_ratio = measured_drop[qualifies] / shielded_integral[qualifies]
