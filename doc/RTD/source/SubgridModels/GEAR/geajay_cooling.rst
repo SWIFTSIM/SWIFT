@@ -605,19 +605,27 @@ G\ :sub:`0` = 1.7. The gas starts neutral, as it does when no initial species ra
      - 0
      - 13 K
 
-Without cosmic rays starlight heats this gas about 90 times less after a start at 10\ :sup:`4` K, where
-collisions still make some electrons, and not at all after a cold start. Gas that was ionised before,
-for example by a supernova, keeps more electrons for some time. The loss grows with the density and
-with time. A rate of 1e-17 s\ :sup:`-1` already keeps about half of the heating of 2e-16 s\ :sup:`-1`.
-SWIFT prints a warning at start-up when starlight is on, the model is ``grain_charge_epsilon`` and
-``cosmic_rays`` is ``off``. The models ``constant_efficiency`` and ``density_epsilon`` do not depend on
-the electrons.
+Without cosmic rays starlight heats this gas about 90 to 140 times less after a neutral start near
+10\ :sup:`4` K, where collisions still make some electrons, and not at all after a cold start. Gas that
+was ionised before, for example by a supernova, keeps more electrons for some time. The loss grows with
+the density and with time. A rate of 1e-17 s\ :sup:`-1` already keeps about half of the heating of
+2e-16 s\ :sup:`-1`. SWIFT prints a warning at start-up when starlight is on, the model is
+``grain_charge_epsilon`` and the run starts without cosmic rays: ``cosmic_rays`` is ``off``, the constant
+value is 0, or the source is ``per_particle``. The models ``constant_efficiency`` and
+``density_epsilon`` do not depend on the electrons.
 
-Cosmic rays also heat the gas directly. At a hundredth of the solar metallicity this heat is larger
-than that of the dust, so there the rate itself sets the temperature of the neutral gas. A constant rate acts on all gas, also on the gas between
-galaxies: 2e-16 s\ :sup:`-1` ionises most of the gas at the mean density of the Universe at z = 6 to 10
-within 300 Myr. In a cosmological run use ``cosmic_ray_source`` ``fire2``, which gives no cosmic rays
-to diffuse gas.
+The rate of geajay is the primary rate per H atom. The library multiplies it by 1.5 for H and by 2.3
+for H\ :sub:`2` to include the electrons that ionise again. Measurements often give the total rate per
+H\ :sub:`2`, which is 2.3 times the primary rate per H. Older measurements near the Sun give about
+2e-16 s\ :sup:`-1` per H. Newer gas densities lower this: Indriolo et al. 2025 find a mean total rate of
+5.3e-17 s\ :sup:`-1` per H\ :sub:`2`, which is 2.3e-17 s\ :sup:`-1` per H.
+
+Cosmic rays also heat the gas directly. At a hundredth of the solar metallicity this heat can exceed
+that of the dust, so there the rate itself sets the temperature of the neutral gas. A constant rate acts
+on all gas, also on the gas between galaxies: 2e-16 s\ :sup:`-1` ionises most of the gas at the mean
+density of the Universe at z = 6 to 10 within 300 Myr. In a cosmological run use
+``cosmic_ray_source`` ``fire2``, which gives no cosmic rays to diffuse gas. This source also adds the heat
+of Coulomb and hadronic collisions, which a constant ionisation rate does not have.
 
 With ``cosmic_rays`` ``reduced`` the fields ``CosmicRayValues`` and ``CosmicRayEnergyLossRates`` join
 the snapshot, but ``swift -o`` does not list them. ``CosmicRayValues`` is not written with
@@ -656,10 +664,11 @@ the snapshot, but ``swift -o`` does not list them. ``CosmicRayValues`` is not wr
        energy density kappa [s\ :sup:`-1` / (eV cm\ :sup:`-3`)].
    * - ``cosmic_ray_coulomb_loss_coefficient``
      - Read only with ``cosmic_ray_input`` ``energy_density``, then required. Coulomb loss coefficient
-       [cm\ :sup:`3` s\ :sup:`-1`].
+       [cm\ :sup:`3` s\ :sup:`-1`], 1.65e-16 in Guo and Oh 2008. All of this loss heats the gas.
    * - ``cosmic_ray_hadronic_loss_coefficient``
      - Read only with ``cosmic_ray_input`` ``energy_density``, then required. Hadronic loss
-       coefficient [cm\ :sup:`3` s\ :sup:`-1`].
+       coefficient [cm\ :sup:`3` s\ :sup:`-1`], 5.86e-16 in Guo and Oh 2008. One sixth of this loss heats
+       the gas.
    * - ``cosmic_ray_heating``
      - (optional) Read only with ``cosmic_rays`` ``reduced``. Heat per primary ionisation:
        ``atomic_molecular_fit`` (Gong et al. 2017) or ``fixed_energy``
