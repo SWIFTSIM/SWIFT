@@ -478,10 +478,13 @@ Molecules and dust
        ``dust_model`` ``basic``, else ``none``), ``none`` (0), ``fixed_rate`` (1, the constant
        ``photoelectric_heating_rate``, scaled by G\ :sub:`0` / 1.7), ``constant_efficiency`` (2, 0.05 G\ :sub:`0` x 1e-24 erg/s per
        H atom, Wolfire et al. 1995 eq. 1), ``grain_charge_epsilon`` (3, an efficiency set by the grain
-       charge, Bakes and Tielens 1994 eq. 43 with the coefficients of Wolfire et al. 2003 eq. 24) or
+       charge, which follows the local G\ :sub:`0`, gas temperature and electron density: Bakes and
+       Tielens 1994 eq. 43 in the form of Wolfire et al. 1995, without the two dust changes of Wolfire
+       et al. 2003, which are a PAH collision parameter of 0.5 and a prefactor of 1.3e-24 erg/s) or
        ``density_epsilon`` (4, an efficiency that depends on the density only, Smith 2026 eqs. A1 and
-       A2); 0 to 4 are also accepted. Every model scales with D / D\ :sub:`ref` and the hydrogen density
-       and gives no heating above 2e4 K. A model above ``none`` also works with ``dust_model``
+       A2); 0 to 4 are also accepted. Every model scales with D / D\ :sub:`ref` and the hydrogen density.
+       ``grain_charge_epsilon`` gives no heating above 1e4 K, the other models none above 2e4 K. A
+       model above ``none`` also works with ``dust_model``
        ``none``, because SWIFT passes the metal mass fraction of every particle (default: ``default``).
    * - ``photoelectric_heating_rate``
      - (optional) Heating rate of the model ``fixed_rate`` per H atom at the reference dust-to-gas
