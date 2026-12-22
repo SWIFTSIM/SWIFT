@@ -322,6 +322,13 @@ __attribute__((always_inline)) INLINE static void cooling_read_parameters(
         pe_efficiency);
   }
 
+  if (cooling->with_ISRF && cooling->photoelectric_heating_efficiency == 3)
+    warning(
+        "GrackleCooling:photoelectric_heating_efficiency is wolfire1995. This "
+        "heating needs free electrons and Grackle has no cosmic rays to make "
+        "them, so starlight hardly heats cold neutral gas. Use constant, or "
+        "geajay with GeajayCooling:cosmic_rays: reduced.");
+
 #if COOLING_GRACKLE_MODE > 1
   if (cooling->with_ISRF) {
     cooling->use_radiative_transfer = 1;

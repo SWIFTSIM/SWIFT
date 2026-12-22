@@ -133,8 +133,8 @@ The transport needs a yields table with the datasets ``MeanPhotonEnergyPE`` and 
 
 Light held by a gas particle with no downstream neighbour escapes and leaves the transport. A star counts the light that its emission cones send to no gas as escaped too. Light held by a gas particle that becomes a star, or that a sink swallows, leaves with it and is booked to that star or sink as removed. ``./configure --enable-isrf-debugging-checks`` keeps these energy budgets and writes them to the snapshot (see :ref:`gear_radiation`).
 
-``GEARFeedback:ISRF_packet_light_speed`` (default ``cap``)
-  Speed limit of the light. ``cap``: a share arrives no earlier than the separation divided by the limit speed, in the frame of the gas. The light still moves at most one kernel per gas step, so in a production run its speed is set by the gas time step and is typically far below :math:`c`; the limit speed is only a ceiling. ``fixed``: as ``cap``, and the time step of each gas particle is bounded by :math:`f_{\Delta t}\,a\,h / v`, so that the light can move at the limit speed, at the cost of many more steps. ``unlimited``: a share arrives at the next step of its receiver, and the light can move faster than :math:`c` (debugging only, SWIFT warns at start-up). With ``cap`` and ``fixed``, keep the star step at or below 16 gas steps: at 32 and 64 gas steps the light arrives in pulses, once per star step (17 to 31 gas steps were not tested). The pulse amplitude is 1.0 to 1.7 of the mean field at 32 and 64 gas steps. At 4, 8 and 16 gas steps no field ripple above about :math:`10^{-2}` of the mean was seen, within the sensitivity of the test (noise :math:`3\times10^{-3}`). These tests used one star. ``unlimited`` has no pulse.
+``GEARFeedback:ISRF_packet_light_speed`` (default ``cap`` with ``ISRF_propagation: 1``)
+  Speed limit of the light. Leave the key out with ``ISRF_propagation: 0``: ``cap`` and ``fixed`` stop the run there. ``cap``: a share arrives no earlier than the separation divided by the limit speed, in the frame of the gas. The light still moves at most one kernel per gas step, so in a production run its speed is set by the gas time step and is typically far below :math:`c`; the limit speed is only a ceiling. ``fixed``: as ``cap``, and the time step of each gas particle is bounded by :math:`f_{\Delta t}\,a\,h / v`, so that the light can move at the limit speed, at the cost of many more steps. ``unlimited``: a share arrives at the next step of its receiver, and the light can move faster than :math:`c` (debugging only, SWIFT warns at start-up). With ``cap`` and ``fixed``, keep the star step at or below 16 gas steps: at 32 and 64 gas steps the light arrives in pulses, once per star step (17 to 31 gas steps were not tested). The pulse amplitude is 1.0 to 1.7 of the mean field at 32 and 64 gas steps. At 4, 8 and 16 gas steps no field ripple above about :math:`10^{-2}` of the mean was seen, within the sensitivity of the test (noise :math:`3\times10^{-3}`). These tests used one star. ``unlimited`` has no pulse.
 
 ``GEARFeedback:ISRF_packet_light_speed_fraction_of_c`` (default ``0.99``)
   Limit speed :math:`v` as a fraction of :math:`c`, in :math:`(0, 1]`. Read by ``cap`` and ``fixed``. With ``cap`` it only limits the arrival delay and does not set the speed of the light (see above). Raise it only to approach :math:`c` with ``fixed``; lower it to slow the light on purpose.
@@ -260,7 +260,7 @@ Three ``GrackleCooling`` parameters control how the field is turned into heating
   The key is **required** when the module is on and ``primordial_chemistry`` is 2 or above. Elsewhere its default is ``none``. Choose ``Jeans`` unless you have a reason to prefer a kernel length; the shipped ``ISRFH2Photodissociation`` example sets ``Jeans``. With ``none``, the local Lyman-Werner rate dissociates molecular gas that a real cloud would keep, and SWIFT prints a warning at start-up.
 
 ``GrackleCooling:photoelectric_heating_efficiency`` (default ``constant``)
-  Which photoelectric efficiency Grackle applies to the Habing field (the PE+Lyman-Werner sum described above): ``constant`` (a fixed efficiency of 0.05 with prefactor :math:`10^{-24}`, Wolfire et al. 1995 Eq. 1) or ``wolfire1995`` (the electron-density-dependent efficiency of the same paper, Eq. 2). None of the shipped ISRF examples override this: they run at the default, ``constant``.
+  Which photoelectric efficiency Grackle applies to the Habing field (the PE+Lyman-Werner sum described above): ``constant`` (a fixed efficiency of 0.05 with prefactor :math:`10^{-24}`, Wolfire et al. 1995 Eq. 1) or ``wolfire1995`` (the electron-density-dependent efficiency of the same paper, Eq. 2). ``wolfire1995`` needs free electrons, and Grackle in SWIFT has no cosmic rays to make them, so starlight hardly heats cold neutral gas: SWIFT warns at start-up. With geajay, cosmic rays supply the electrons (see :ref:`geajay_cooling`). None of the shipped ISRF examples override this: they run at the default, ``constant``.
 
 Two further parameters are worth checking:
 
@@ -288,7 +288,7 @@ An unrecognised value is a fatal error, not a fallback. This parameter is indepe
 Complete parameter list
 -----------------------
 
-The ISRF section of the ``GEARFeedback`` block, with every parameter at its default:
+The ISRF section of the ``GEARFeedback`` block, with every parameter at its default. ``ISRF_packet_light_speed`` is commented out because ``cap`` and ``fixed`` stop the run with ``ISRF_propagation: 0``:
 
 .. code:: YAML
 
@@ -301,7 +301,7 @@ The ISRF section of the ``GEARFeedback`` block, with every parameter at its defa
      ISRF_dust_extinction_path_in_kernel_radii: 1.0          # Path R in kernel support radii, constant_kernel_path only
      ISRF_dust_extinction_jeans_temperature_cap_K: 40        # Jeans-length temperature cap, temperature_capped_jeans only
      ISRF_packet_light_speed_time_step_margin: 0.5           # Margin of the time step bound, ISRF_packet_light_speed fixed only
-     ISRF_packet_light_speed: cap                            # Speed limit of the light: cap, fixed or unlimited
+     # ISRF_packet_light_speed: cap                          # Speed limit of the light with ISRF_propagation 1: cap, fixed or unlimited
      ISRF_packet_light_speed_fraction_of_c: 0.99             # Limit speed as a fraction of c
      ISRF_packet_minimum_hop_speed_km_s: 0                   # Minimum hop speed of the light, cap only, 0 is off
      ISRF_packet_cone_power: 4                               # Power of the transmission cone
@@ -319,7 +319,7 @@ and the recommended ``GrackleCooling`` entries for an ISRF run tracking :math:`\
      local_dust_to_gas_ratio: -1                  # -1 uses Grackle's own default
      RT_H2_dissociation_rate_cgs: 0               # Keep at 0 in an ISRF run
 
-With geajay, set ``GeajayCooling:h2_self_shielding`` (required, no default) and leave ``GeajayCooling:rt_h2_dissociation_rate_per_s`` at 0: like the Grackle key, it is ignored while this module is on and :math:`\mathrm{H}_2` is tracked.
+With geajay, set ``GeajayCooling:h2_self_shielding`` (required when :math:`\mathrm{H}_2` is tracked) and ``GeajayCooling:dust_to_gas_model`` (required with the ISRF on); neither has a default. With ``background_mode: grackle`` set ``GeajayCooling:isrf_habing`` too, although the solve reads the field of each particle in its place. Leave ``GeajayCooling:rt_h2_dissociation_rate_per_s`` at 0: like the Grackle key, it is ignored while this module is on and :math:`\mathrm{H}_2` is tracked.
 
 Initial conditions
 ------------------

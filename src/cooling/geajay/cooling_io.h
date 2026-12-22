@@ -1088,6 +1088,57 @@ INLINE static int cooling_band_reads_uv_table(
 }
 
 /**
+ * @brief Does the run start without cosmic rays?
+ *
+ * The source per_particle counts as without: the value starts at 0 and only a
+ * module that injects cosmic rays changes it.
+ *
+ * @param cooling The cooling properties, with the cosmic-ray options read.
+ */
+INLINE static int cooling_starts_without_cosmic_rays(
+    const struct cooling_function_data *cooling) {
+
+  const geajay_cosmic_ray_settings *settings = &cooling->cosmic_ray_settings;
+
+  if (settings->network == GEAJAY_COSMIC_RAYS_OFF ||
+      cooling->cosmic_ray_source == cooling_cosmic_ray_source_per_particle)
+    return 1;
+
+  if (cooling->cosmic_ray_source == cooling_cosmic_ray_source_fire2) return 0;
+
+  return settings->input == GEAJAY_COSMIC_RAY_INPUT_CONSTANT
+             ? settings->constant_rate == 0.
+             : cooling->cosmic_ray_initial_value == 0.f;
+}
+
+/**
+ * @brief Warn if the photoelectric heating depends on the free electrons and no
+ * cosmic rays make them in cold neutral gas.
+ *
+ * @param cooling The cooling properties, with the photoelectric, cosmic-ray and
+ * background options read.
+ */
+INLINE static void cooling_warn_without_electron_source(
+    const struct cooling_function_data *cooling) {
+
+  const int with_starlight =
+      cooling->with_ISRF || cooling->isrf_habing > 0. ||
+      cooling->isrf_background_model > GEAJAY_ISRF_BACKGROUND_NONE;
+
+  if (with_starlight &&
+      cooling->photoelectric_heating_model ==
+          GEAJAY_PHOTOELECTRIC_GRAIN_CHARGE_EPSILON &&
+      cooling_starts_without_cosmic_rays(cooling))
+    warning(
+        "GeajayCooling:photoelectric_heating_model is grain_charge_epsilon "
+        "and the run starts without cosmic rays. This heating needs free "
+        "electrons and cold neutral gas has almost none without cosmic rays, "
+        "so starlight hardly heats it. Set GeajayCooling:cosmic_rays to "
+        "reduced and give GeajayCooling:cosmic_ray_initial_value, or use "
+        "GeajayCooling:cosmic_ray_source fire2 in a cosmological run.");
+}
+
+/**
  * @brief Stop if a key that the chosen options do not use is in the file with
  * a value other than its default.
  *
@@ -1858,6 +1909,7 @@ __attribute__((always_inline)) INLINE static void cooling_read_parameters(
   cooling_read_cosmic_ray_parameters(parameter_file, cooling);
   cooling_read_background_parameters(parameter_file, cooling, us);
   cooling_read_column_shielding_parameters(parameter_file, cooling);
+  cooling_warn_without_electron_source(cooling);
 
   /* As in the library (geajay_dust_is_used), the model is required only when a
    * switch reads the dust density. A switch left at default follows

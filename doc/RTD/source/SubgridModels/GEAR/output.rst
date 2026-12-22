@@ -86,7 +86,7 @@ Stars
 Gas particles
 ~~~~~~~~~~~~~
 
-Since hydro scheme writes its own set of outputs, we only provide the outputs that ``GEAR`` writes for gas particles. 
+Since hydro scheme writes its own set of outputs, we only provide the outputs that ``GEAR`` writes for gas particles. The species fields are also written with the geajay cooling, in the modes of the same number; :ref:`geajay_cooling` lists the other fields of that cooling.
 
 +------------------------------------------+-------------------------------------------------------------+------------------------+----------------------------------------------------+
 | Name                                     | Description                                                 | Units                  | Comments                                           |
@@ -394,6 +394,28 @@ The remaining fields are gas fields registered by the GEAR feedback module's own
      - Local Lyman-Werner-band photon-number moment, energy-equivalent at a fixed reference photon energy, not a photon count
      - [U_L^2 U_T^{-2}]
      - Diagnostic only: no heating or dissociation rate reads it.
+   * - ``LWDissociatingSpecificEnergies``
+     - Lyman-Werner field times the :math:`\mathrm{H}_2` line transmission and the dissociation factor of its stars. It sets the :math:`\mathrm{H}_2` dissociation rate
+     - [U_L^2 U_T^{-2}]
+     - See the condition below.
+   * - ``LWLineTransmissions``
+     - ``LWDissociatingSpecificEnergies`` over ``LWSpecificEnergies``; 1 where there is no light
+     - [-]
+     - See the condition below.
+   * - ``LWOwnSpecificEnergies``
+     - Lyman-Werner field of the light that crosses the particle itself, before the kernel mean
+     - [U_L^2 U_T^{-2}]
+     - See the condition below.
+   * - ``LWOwnDissociatingSpecificEnergies``
+     - As ``LWOwnSpecificEnergies``, times the line transmission and the dissociation factor
+     - [U_L^2 U_T^{-2}]
+     - See the condition below.
+   * - ``LWLineH2ColumnDensities``
+     - :math:`\mathrm{H}_2` column that the Lyman-Werner light of the particle has crossed; 0 where there is none
+     - [U_L^{-2}]
+     - See the condition below.
+
+The last five fields are written only with the transported :math:`\mathrm{H}_2` column (see :ref:`gear_isrf_h2_shielding`), or when the stars carry their own dissociation factor (``ISRF_LW_population_dissociation: 1`` and a yields table with the ``L_LW_dissociating`` datasets).
 
 .. _gear_output_isrf_packet:
 
