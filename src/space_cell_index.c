@@ -159,10 +159,12 @@ void space_parts_get_cell_index_mapper(void *map_data, int nr_parts,
       /* Compute sum of velocity norm */
       sum_vel_norm += p->v[0] * p->v[0] + p->v[1] * p->v[1] + p->v[2] * p->v[2];
 
-      /* Update the position */
-      p->x[0] = pos_x;
-      p->x[1] = pos_y;
-      p->x[2] = pos_z;
+      /* Update the position only if it was wrapped. */
+      if (pos_x != old_pos_x || pos_y != old_pos_y || pos_z != old_pos_z) {
+        p->x[0] = pos_x;
+        p->x[1] = pos_y;
+        p->x[2] = pos_z;
+      }
     }
   }
 
@@ -290,10 +292,12 @@ void space_gparts_get_cell_index_mapper(void *map_data, int nr_gparts,
                         gp->v_full[2] * gp->v_full[2];
       }
 
-      /* Update the position */
-      gp->x[0] = pos_x;
-      gp->x[1] = pos_y;
-      gp->x[2] = pos_z;
+      /* Update the position only if it was wrapped. */
+      if (pos_x != old_pos_x || pos_y != old_pos_y || pos_z != old_pos_z) {
+        gp->x[0] = pos_x;
+        gp->x[1] = pos_y;
+        gp->x[2] = pos_z;
+      }
     }
   }
 
@@ -418,10 +422,12 @@ void space_sparts_get_cell_index_mapper(void *map_data, int nr_sparts,
       sum_vel_norm +=
           sp->v[0] * sp->v[0] + sp->v[1] * sp->v[1] + sp->v[2] * sp->v[2];
 
-      /* Update the position */
-      sp->x[0] = pos_x;
-      sp->x[1] = pos_y;
-      sp->x[2] = pos_z;
+      /* Update the position only if it was wrapped. */
+      if (pos_x != old_pos_x || pos_y != old_pos_y || pos_z != old_pos_z) {
+        sp->x[0] = pos_x;
+        sp->x[1] = pos_y;
+        sp->x[2] = pos_z;
+      }
     }
   }
 
@@ -546,10 +552,12 @@ void space_bparts_get_cell_index_mapper(void *map_data, int nr_bparts,
       sum_vel_norm +=
           bp->v[0] * bp->v[0] + bp->v[1] * bp->v[1] + bp->v[2] * bp->v[2];
 
-      /* Update the position */
-      bp->x[0] = pos_x;
-      bp->x[1] = pos_y;
-      bp->x[2] = pos_z;
+      /* Update the position only if it was wrapped. */
+      if (pos_x != old_pos_x || pos_y != old_pos_y || pos_z != old_pos_z) {
+        bp->x[0] = pos_x;
+        bp->x[1] = pos_y;
+        bp->x[2] = pos_z;
+      }
     }
   }
 
@@ -674,10 +682,12 @@ void space_sinks_get_cell_index_mapper(void *map_data, int nr_sinks,
       sum_vel_norm += sink->v[0] * sink->v[0] + sink->v[1] * sink->v[1] +
                       sink->v[2] * sink->v[2];
 
-      /* Update the position */
-      sink->x[0] = pos_x;
-      sink->x[1] = pos_y;
-      sink->x[2] = pos_z;
+      /* Update the position only if it was wrapped.  */
+      if (pos_x != old_pos_x || pos_y != old_pos_y || pos_z != old_pos_z) {
+        sink->x[0] = pos_x;
+        sink->x[1] = pos_y;
+        sink->x[2] = pos_z;
+      }
     }
   }
 
