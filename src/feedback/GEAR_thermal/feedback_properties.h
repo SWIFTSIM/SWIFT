@@ -914,8 +914,12 @@ __attribute__((always_inline)) INLINE static void feedback_props_init_isrf(
   if (with_interstellar_radiation_field) {
     fp->radiation_policy |= radiation_policy_isrf;
 
-    fp->ISRF_propagation = (char)parser_get_opt_param_int(
-        params, "GEARFeedback:ISRF_propagation", 0);
+    const int propagation =
+        parser_get_opt_param_int(params, "GEARFeedback:ISRF_propagation", 0);
+    if (propagation != 0 && propagation != 1)
+      error("GEARFeedback:ISRF_propagation must be 0 or 1, got %d.",
+            propagation);
+    fp->ISRF_propagation = (char)propagation;
 
     /* The tables are already read. A model without the datasets keeps the
        factor 1 for its stars. */
