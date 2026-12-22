@@ -137,11 +137,6 @@ radiation_get_dust_to_gas_ratio_relative_to_MW(float Z,
     is source-anonymous, so one representative rung is used. */
 #define RADIATION_LW_PHOTON_ENERGY_REFERENCE_METALLICITY 0.014
 
-/*! Relative epsilon by which a 2D IMF-integrated query mass is nudged below
-    the table's top mass edge, so an exact mass_max query takes the blended
-    branch of interpolate_2d(). */
-#define RADIATION_2D_EDGE_EPS 1e-5f
-
 /*! PE/LW band lower edges, eV. Photons redshift downward through these
     energies (fixed in physical energy). See
     theory/GEAR/Radiation/04_isrf_packet_transport.tex. */
