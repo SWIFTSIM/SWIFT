@@ -122,6 +122,53 @@ way is not added to the gas as heat; the gas is heated only through $G_0$.
 The scheme also carries the photon number of each band. The LW photon number
 is an output only; neither cooling library reads it.
 
+\paragraph{The efficiency laws.}
+\label{sec:isrf-pe-laws}
+With the ISRF, the default efficiency is the constant $\epsilon_{\rm pe}=0.05$
+in both libraries. It does not depend on the charge of the grains. The law that
+does is the fit of \citet{BakesTielens1994} in the form of \citet{Wolfire1995},
+chosen by the name \code{wolfire1995} (Grackle) or
+\code{grain\_charge\_epsilon} (geajay):
+\begin{align}
+  \epsilon_{\rm pe} &= \frac{4.9\times10^{-2}}{1+(\psi/1925)^{0.73}}
+  + \frac{3.7\times10^{-2}\,(T/10^4\,{\rm K})^{0.7}}{1+\psi/5000},
+  \qquad \psi=\frac{G_0\,T^{1/2}}{n_{\rm e}},
+  \label{eq:isrf-pe-epsilon}\\
+  \Gamma &= 10^{-24}\,\epsilon_{\rm pe}\,G_0\,n_{\rm H}\,\mathcal{D}
+  \quad {\rm erg\,cm^{-3}\,s^{-1}},
+  \label{eq:isrf-pe-rate}
+\end{align}
+with $T$ in K, $n_{\rm e}$ and $n_{\rm H}$ in cm$^{-3}$, and $\mathcal{D}$ the
+dust-to-gas ratio relative to the local one. The charging parameter $\psi$
+compares the ejection of electrons by light with their capture. The electrons
+$n_{\rm e}$ are those of the primordial species of the library; those of
+ionised metals, such as carbon, are not counted. \citet{Wolfire2003} keep this
+mathematical form and change two dust parameters. They adopt more polycyclic
+aromatic hydrocarbons (PAHs), which raises the prefactor to
+$1.3\times10^{-24}$. They reduce the capture rate of electrons by PAHs with a
+factor $\phi_{\rm PAH}=0.5$, so that $\psi/\phi_{\rm PAH}$ replaces $\psi$.
+The first change raises the heating everywhere. The second lowers it where the
+grains are charged. Neither library offers these values.
+
+\paragraph{Metals locked in dust.}
+\label{sec:isrf-depletion}
+Part of each element sits in dust grains and does not cool the gas. With
+geajay, an optional file gives for each element $i$ (C, N, O, Ne, Mg, Si, S,
+Fe and the rest) the fraction $f_i\in[0,1]$ that stays in the gas. The metal
+cooling of the far-ultraviolet table, which gives the metal cooling as a
+function of $G_0$, is then $\sum_i f_i\Lambda_i$, with
+$\Lambda_i$ the cooling of element $i$. This is first order, at fixed electron
+fraction. The same fractions apply to the equilibrium metal table that takes
+over at high temperature. Without the file, the table is used as it was built.
+The fractions multiply the abundances of the table. A published depletion set
+that refers to other total abundances must be rescaled to those of the table.
+
+The fractions act on the cooling only. The dust that heats and absorbs is set
+separately, by $\mathcal{D}$, from the metallicity and the chosen dust-to-gas
+law. The model does not check that the mass removed from the gas equals the
+dust mass. Nor does it check that the carbon left for dust can supply the PAHs
+that the heating law assumes. The user has to choose a consistent set.
+
 \paragraph{The coefficient $\sigma_{\rm H_2}/\bar E_{\rm LW}$.}
 \label{sec:isrf-lw-coefficient}
 The gas particle carries the LW energy flux and nothing about the shape of the
@@ -3636,6 +3683,14 @@ run is not known: no statement of this section is a measurement in a cloud.
   \item The error of the pooled release of waiting light in a cloud
     (``Limit: light that waits in a slot'') is not measured: it is measured
     only in a strongly shielded test box and in the worst case of a test.
+  \item The depth at which half of the hydrogen becomes H$_2$ behind a lit face
+    rests on one LW coefficient, one grey dust cross section, the fit of
+    Eq.~\eqref{eq:h2-factor} and the H$_2$ formation rate of the library. The
+    scheme does not follow how the dust cross section changes across the LW
+    band, nor the level populations of H$_2$ beyond the exponent $\alpha$. It
+    therefore need not reproduce the depth of a line-by-line photodissociation
+    calculation, or how that depth changes with density at a fixed ratio of
+    field to density.
 \end{itemize}
 
 % ---------------------------------------------------------------------------
@@ -3780,7 +3835,11 @@ chemical network has no H$_2$. For Grackle, both are called in
 \code{cooling\_copy\_to\_grackle} (\code{src/cooling/grackle/cooling.c:931-961}).
 For geajay, the local $G_0$ is read when the particle field is used and the
 LW rate is resolved for a particle with extra data, in the preparation of the
-library inputs (\code{src/cooling/geajay/cooling.c:1277-1307}). The Grackle
+library inputs (\code{src/cooling/geajay/cooling.c:1279-1309}). The file of the
+depletion fractions of Section~\ref{sec:isrf-depletion} is
+\code{GeajayCooling:fuv\_table\_depletion\_file}
+(\code{src/cooling/geajay/cooling\_io.h:1248-1261},
+\code{cooling.c:2529-2531}). The Grackle
 switches \code{dust\_chemistry},
 \code{photoelectric\_heating} and \code{use\_isrf\_field} are switched on at
 \code{src/cooling/grackle/cooling.c:1883-1888}. The H$_2$ self-shielding option of
