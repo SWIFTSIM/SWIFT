@@ -1215,6 +1215,27 @@ INLINE static void cooling_set_h2_shielding_length(
 }
 
 /**
+ * @brief Warn if GeajayCooling:h2_self_shielding uses the former name of the
+ * transported column.
+ *
+ * @param parameter_file The parser parameter file, which sets the key.
+ * @param length The background length of the value.
+ */
+INLINE static void cooling_warn_former_h2_shielding_value(
+    struct swift_params *parameter_file, const char *length) {
+
+  char value[PARSER_MAX_LINE_SIZE];
+  parser_get_param_string(parameter_file, RADIATION_SELECTION_H2_SHIELDING_KEY,
+                          value);
+  if (engine_rank == 0 &&
+      strncmp(value, RADIATION_SELECTION_FORMER_COLUMN_PREFIX,
+              strlen(RADIATION_SELECTION_FORMER_COLUMN_PREFIX)) == 0)
+    warning(RADIATION_SELECTION_H2_SHIELDING_KEY
+            ": '%s' is the former name of '%s%s', which this run uses.",
+            value, RADIATION_SELECTION_TRANSPORTED_COLUMN_PREFIX, length);
+}
+
+/**
  * @brief Parser the parameter file and initialize the #cooling_function_data
  *
  * @param parameter_file The parser parameter file
@@ -1283,6 +1304,8 @@ __attribute__((always_inline)) INLINE static void cooling_read_parameters(
   const int H2_transported_column =
       radiation_selection_read_H2_shielding(parameter_file, H2_length);
   cooling_set_h2_shielding_length(cooling, H2_length, H2_transported_column);
+  if (H2_transported_column)
+    cooling_warn_former_h2_shielding_value(parameter_file, H2_length);
 
   /* With the transported H2 column the packet carries the column, so the
      library must leave the transported LW rate out of its H2 shielding. */

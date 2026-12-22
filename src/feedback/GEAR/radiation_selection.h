@@ -108,8 +108,32 @@ __attribute__((always_inline)) INLINE static int radiation_selection_get_switch(
 #define RADIATION_SELECTION_TRANSPORTED_COLUMN_PREFIX \
   "transported_column_background_"
 
+/*! The former name of that start, accepted so that old files still run. */
+#define RADIATION_SELECTION_FORMER_COLUMN_PREFIX "line_absorption_background_"
+
 /*! The length of that key that is rho / |grad rho|. */
 #define RADIATION_SELECTION_SOBOLEV_LENGTH "sobolev"
+
+/**
+ * @brief Find the background length in a value that selects the transported H2
+ * column.
+ *
+ * @param value The value of #RADIATION_SELECTION_H2_SHIELDING_KEY.
+ * @return The text after the current or the former prefix, or NULL if the value
+ * has neither.
+ */
+__attribute__((always_inline)) INLINE static const char *
+radiation_selection_get_background_length(const char *value) {
+
+  const char *const prefixes[] = {RADIATION_SELECTION_TRANSPORTED_COLUMN_PREFIX,
+                                  RADIATION_SELECTION_FORMER_COLUMN_PREFIX};
+
+  for (int k = 0; k < 2; k++) {
+    const size_t length = strlen(prefixes[k]);
+    if (strncmp(value, prefixes[k], length) == 0) return value + length;
+  }
+  return NULL;
+}
 
 /**
  * @brief Read the H2 self-shielding choice of the geajay cooling.
@@ -134,12 +158,10 @@ radiation_selection_read_H2_shielding(struct swift_params *params,
     return 0;
   char value[PARSER_MAX_LINE_SIZE];
   parser_get_param_string(params, RADIATION_SELECTION_H2_SHIELDING_KEY, value);
-  const size_t prefix = strlen(RADIATION_SELECTION_TRANSPORTED_COLUMN_PREFIX);
-  const int transported_column =
-      strncmp(value, RADIATION_SELECTION_TRANSPORTED_COLUMN_PREFIX, prefix) ==
-      0;
-  strcpy(length, transported_column ? value + prefix : value);
-  return transported_column;
+  const char *background_length =
+      radiation_selection_get_background_length(value);
+  strcpy(length, background_length != NULL ? background_length : value);
+  return background_length != NULL;
 #else
   /* Read in place: parser_get_*() would list this ignored key as used */
   for (int i = 0; i < params->paramCount; i++) {
