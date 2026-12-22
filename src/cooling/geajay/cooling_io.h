@@ -1245,6 +1245,20 @@ __attribute__((always_inline)) INLINE static void cooling_read_parameters(
   parser_get_param_string(parameter_file, "GeajayCooling:cloudy_table_file",
                           cooling->cloudy_table);
 
+  /* The parser cannot store an empty default */
+  cooling->fuv_table_depletion_file[0] = '\0';
+  if (parser_does_param_exist(parameter_file,
+                              "GeajayCooling:fuv_table_depletion_file"))
+    parser_get_param_string(parameter_file,
+                            "GeajayCooling:fuv_table_depletion_file",
+                            cooling->fuv_table_depletion_file);
+#ifndef HAVE_GEAJAY_FUV_TABLE_DEPLETION_FILE
+  if (cooling->fuv_table_depletion_file[0] != '\0')
+    error(
+        "GeajayCooling:fuv_table_depletion_file needs a geajay library with "
+        "the option fuv_table_depletion_file.");
+#endif
+
   cooling->primordial_chemistry = cooling_read_choice(
       parameter_file, "GeajayCooling:primordial_chemistry_network",
       "species_network", COOLING_GEAJAY_MODE, NULL, 0);

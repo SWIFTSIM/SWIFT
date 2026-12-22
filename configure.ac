@@ -1575,6 +1575,13 @@ if test "x$with_geajay" != "xno"; then
       [AC_DEFINE([HAVE_GEAJAY_H2_TRANSPORTED_LW_RATE_SHIELDING],1,[The geajay library has the option h2_transported_lw_rate_shielding.])],
       [ : ],
       [[#include <geajay_chemistry_data.h>]])
+   # A geajay with the option fuv_table_depletion_file depletes the metals of
+   # the FUV metal table onto dust.
+   AC_CHECK_MEMBER(
+      [geajay_chemistry_data.fuv_table_depletion_file],
+      [AC_DEFINE([HAVE_GEAJAY_FUV_TABLE_DEPLETION_FILE],1,[The geajay library has the option fuv_table_depletion_file.])],
+      [ : ],
+      [[#include <geajay_chemistry_data.h>]])
    CPPFLAGS="$geajay_save_CPPFLAGS"
 
    AC_CHECK_LIB(

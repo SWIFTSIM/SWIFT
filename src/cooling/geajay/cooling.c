@@ -989,6 +989,8 @@ void cooling_print_backend(const struct cooling_function_data *cooling) {
       cooling->chemistry_data.use_radiative_transfer,
       cooling->chemistry_data.radiative_transfer_hydrogen_only);
   message("CloudyTable = %s", cooling->cloudy_table);
+  if (cooling->fuv_table_depletion_file[0] != '\0')
+    message("FUV table depletion file = %s", cooling->fuv_table_depletion_file);
   message("Redshift = %g", cooling->redshift);
   message("UV background = %d", cooling->with_uv_background);
   message("Metal cooling = %i", cooling->chemistry_data.metal_cooling);
@@ -2524,6 +2526,9 @@ void cooling_init_geajay(struct cooling_function_data *cooling) {
       cooling->H2_photodissociation_heating;
   chemistry->Compton_xray_heating = cooling->compton_xray_heating;
   chemistry->grackle_data_file = cooling->cloudy_table;
+#ifdef HAVE_GEAJAY_FUV_TABLE_DEPLETION_FILE
+  chemistry->fuv_table_depletion_file = cooling->fuv_table_depletion_file;
+#endif
 
   if (cooling->reference_dust_to_gas_ratio > 0)
     chemistry->local_dust_to_gas_ratio = cooling->reference_dust_to_gas_ratio;
@@ -2876,8 +2881,8 @@ void cooling_clean(struct cooling_function_data *cooling) {
  * written before the record existed (network H_He_H2_D_ions) are refused. 2:
  * the cosmic-ray source mode and its fixed energy density are in the struct.
  * 3: with_radiative_cooling is in the struct. 4: isrf_habing is in the
- * struct. */
-#define COOLING_GEAJAY_RESTART_FORMAT 4
+ * struct. 5: fuv_table_depletion_file is in the struct. */
+#define COOLING_GEAJAY_RESTART_FORMAT 5
 
 /*! The advice of the restart refusals: a start from a snapshot sets every
  * species from the parameter file. */
