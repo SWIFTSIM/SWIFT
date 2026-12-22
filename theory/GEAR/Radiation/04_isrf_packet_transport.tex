@@ -139,7 +139,11 @@ chosen by the name \code{wolfire1995} (Grackle) or
   \label{eq:isrf-pe-rate}
 \end{align}
 with $T$ in K, $n_{\rm e}$ and $n_{\rm H}$ in cm$^{-3}$, and $\mathcal{D}$ the
-dust-to-gas ratio relative to the local one. The charging parameter $\psi$
+dust-to-gas ratio of the gas over the reference ratio of the library. With the
+linear dust law, $\mathcal{D}=Z/Z_\odot$. geajay sets this heating to zero above
+$10^4$\,K, the limit of the fit; Grackle applies the fit at all temperatures.
+Both libraries set the constant-efficiency heating to zero above
+$2\times10^4$\,K. The charging parameter $\psi$
 compares the ejection of electrons by light with their capture. The electrons
 $n_{\rm e}$ are those of the primordial species of the library; those of
 ionised metals, such as carbon, are not counted. \citet{Wolfire2003} keep this
@@ -152,20 +156,23 @@ grains are charged. Neither library offers these values.
 
 \paragraph{Metals locked in dust.}
 \label{sec:isrf-depletion}
-Part of each element sits in dust grains and does not cool the gas. With
+Part of most heavy elements sits in dust grains and does not cool the gas. With
 geajay, an optional file gives for each element $i$ (C, N, O, Ne, Mg, Si, S,
 Fe and the rest) the fraction $f_i\in[0,1]$ that stays in the gas. The metal
 cooling of the far-ultraviolet table, which gives the metal cooling as a
 function of $G_0$, is then $\sum_i f_i\Lambda_i$, with
-$\Lambda_i$ the cooling of element $i$. This is first order, at fixed electron
-fraction. The same fractions apply to the equilibrium metal table that takes
-over at high temperature. Without the file, the table is used as it was built.
+$\Lambda_i$ the cooling of element $i$ (erg\,cm$^{-3}$\,s$^{-1}$). This is
+first order, at fixed electron fraction. The same fractions apply to the
+equilibrium metal table that takes over at high temperature. Without the file,
+the table is used as it was built.
 The fractions multiply the abundances of the table. A published depletion set
 that refers to other total abundances must be rescaled to those of the table.
 
-The fractions act on the cooling only. The dust that heats and absorbs is set
-separately, by $\mathcal{D}$, from the metallicity and the chosen dust-to-gas
-law. The model does not check that the mass removed from the gas equals the
+The fractions act on the cooling only. The dust is set separately, from the
+metallicity and the chosen dust-to-gas law. The heating uses $\mathcal{D}$ of
+Eq.~\eqref{eq:isrf-pe-rate}. The absorption uses $\mathcal{D}(Z)$ of
+Eq.~\eqref{eq:isrf-kappa}, which also grows with the reference dust-to-gas
+ratio. The model does not check that the mass removed from the gas equals the
 dust mass. Nor does it check that the carbon left for dust can supply the PAHs
 that the heating law assumes. The user has to choose a consistent set.
 
@@ -3839,7 +3846,7 @@ library inputs (\code{src/cooling/geajay/cooling.c:1279-1309}). The file of the
 depletion fractions of Section~\ref{sec:isrf-depletion} is
 \code{GeajayCooling:fuv\_table\_depletion\_file}
 (\code{src/cooling/geajay/cooling\_io.h:1248-1261},
-\code{cooling.c:2529-2531}). The Grackle
+\code{src/cooling/geajay/cooling.c:2529-2531}). The Grackle
 switches \code{dust\_chemistry},
 \code{photoelectric\_heating} and \code{use\_isrf\_field} are switched on at
 \code{src/cooling/grackle/cooling.c:1883-1888}. The H$_2$ self-shielding option of
