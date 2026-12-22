@@ -1245,9 +1245,13 @@ __attribute__((always_inline)) INLINE static void cooling_read_parameters(
   parser_get_param_string(parameter_file, "GeajayCooling:cloudy_table_file",
                           cooling->cloudy_table);
 
-  parser_get_opt_param_string(parameter_file,
-                              "GeajayCooling:fuv_table_depletion_file",
-                              cooling->fuv_table_depletion_file, "");
+  /* The parser cannot store an empty default */
+  cooling->fuv_table_depletion_file[0] = '\0';
+  if (parser_does_param_exist(parameter_file,
+                              "GeajayCooling:fuv_table_depletion_file"))
+    parser_get_param_string(parameter_file,
+                            "GeajayCooling:fuv_table_depletion_file",
+                            cooling->fuv_table_depletion_file);
 #ifndef HAVE_GEAJAY_FUV_TABLE_DEPLETION_FILE
   if (cooling->fuv_table_depletion_file[0] != '\0')
     error(

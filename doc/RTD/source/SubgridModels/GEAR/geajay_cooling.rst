@@ -73,9 +73,11 @@ Table, background and metals
      - Name of the Cloudy table.
    * - ``fuv_table_depletion_file``
      - (optional) Text file with the gas-phase factor of each element of a far-ultraviolet (FUV)
-       metal table, one ``element factor`` line each. The metals in dust then do not cool the gas.
-       It needs a table with the cooling of each element, and a geajay library with this option
-       (default: none).
+       metal table. The metals in dust then do not cool the gas. It holds nine ``element factor``
+       lines, one each for ``C``, ``N``, ``O``, ``Ne``, ``Mg``, ``Si``, ``S``, ``Fe`` and ``rest``,
+       each factor from 0 to 1. It needs ``with_metal_cooling: 1``, a table with the cooling of
+       each element, and a geajay library with this option. Leave the line out (an empty value is
+       invalid) for no depletion (default: none).
    * - ``primordial_chemistry_network``
      - (optional) Primordial chemistry network: ``tabulated``, ``H_He``, ``H_He_H2``, ``H_He_H2_D`` or
        ``H_He_H2_D_ions`` (or 0 to 4), not above the network selected at configure time (default: that
