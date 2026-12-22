@@ -752,7 +752,7 @@ GrackleCooling:
 GeajayCooling:
   cloudy_table_file: CloudyData_UVB=HM2012.h5  # Name of the Cloudy table
   # fuv_table_depletion_file: depletion.txt    # (optional) Gas-phase factor of each element of an FUV metal table, to deplete its metals onto dust: nine "element factor" lines (C N O Ne Mg Si S Fe rest), each from 0 to 1. Needs with_metal_cooling: 1 and a table with the per-element data (default: none)
-  # primordial_chemistry_network: H_He_H2_D     #(optional) Primordial chemistry network: tabulated, H_He, H_He_H2, H_He_H2_D or H_He_H2_D_ions (or 0 to 4), not above the one selected at configure time (--with-cooling=geajay_N).
+  # primordial_chemistry_network: H_He_H2_D     # (optional) Primordial chemistry network: tabulated, H_He, H_He_H2, H_He_H2_D or H_He_H2_D_ions (or 0 to 4), not above the one selected at configure time (--with-cooling=geajay_N).
                                                # Leave the line out to run the configured network. A live line overrides it: tabulated (0) switches off all species, the H2 and the dust chemistry (default: the configured network)
   with_uv_background: 1                        # Enable or not the UV background
   redshift: 0                                  # Redshift to use (-1 means time based redshift). Use -1 in a cosmological run: any other value stops it
