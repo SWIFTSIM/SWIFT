@@ -26,6 +26,7 @@
 #include "cooling.h"
 #include "cooling_properties.h"
 #include "cooling_struct.h"
+#include "dimension.h"
 #include "engine.h"
 #include "io_properties.h"
 #include "physical_constants.h"
@@ -381,23 +382,6 @@ __attribute__((always_inline)) INLINE static int cooling_write_particles(
 }
 
 /**
- * @brief Whether a double is finite, by its bits.
- *
- * -ffast-math lets the compiler drop a comparison or isfinite() test of a
- * NaN, and clang marks a double passed by value nofpclass(nan inf), which
- * makes a bit test foldable even in a noinline function. A pointer to the
- * stored value carries no such annotation.
- *
- * @param x Pointer to the value.
- * @return 1 if *x is neither NaN nor infinite, else 0.
- */
-__attribute__((noinline)) static int cooling_double_is_finite(const double *x) {
-  uint64_t bits;
-  memcpy(&bits, x, sizeof(bits));
-  return ((bits >> 52) & 0x7ffULL) != 0x7ffULL;
-}
-
-/**
  * @brief The dust-to-gas ratio of the attenuation of the background, with the
  * law of the user. The library may hold linear instead, see
  * cooling_init_geajay().
@@ -739,7 +723,7 @@ INLINE static void cooling_read_cosmic_ray_parameters(
             fire2_key);
     cooling->cosmic_ray_fire2_energy_density =
         parser_get_param_double(parameter_file, fire2_key);
-    if (!cooling_double_is_finite(&cooling->cosmic_ray_fire2_energy_density) ||
+    if (!double_is_finite(&cooling->cosmic_ray_fire2_energy_density) ||
         !(cooling->cosmic_ray_fire2_energy_density > 0.))
       error("%s must be finite and > 0, got %e.", fire2_key,
             cooling->cosmic_ray_fire2_energy_density);
@@ -799,7 +783,7 @@ INLINE static void cooling_read_background_parameters(
 
   cooling->lw_background_j21 = parser_get_opt_param_double(
       parameter_file, "GeajayCooling:lw_background_j21", -1.);
-  if (!cooling_double_is_finite(&cooling->lw_background_j21) ||
+  if (!double_is_finite(&cooling->lw_background_j21) ||
       (cooling->lw_background_j21 != -1. &&
        !(cooling->lw_background_j21 >= 0.)))
     error(
@@ -827,7 +811,7 @@ INLINE static void cooling_read_background_parameters(
           "isrf_background_model and isrf_background_habing)");
     const double g0 =
         parser_get_param_double(parameter_file, "GeajayCooling:isrf_habing");
-    if (!cooling_double_is_finite(&g0) || g0 < 0.)
+    if (!double_is_finite(&g0) || g0 < 0.)
       error("GeajayCooling:isrf_habing must be finite and >= 0, got %g.", g0);
     cooling->isrf_habing = g0;
   }
@@ -946,11 +930,11 @@ INLINE static void cooling_read_background_parameters(
       parser_get_opt_param_double(parameter_file, per_band_keys[5], 1.5e-21);
   cooling->dust_cross_section_pe_cgs =
       parser_get_opt_param_double(parameter_file, per_band_keys[6], 8.6e-22);
-  if (!cooling_double_is_finite(&cooling->dust_cross_section_lw_cgs) ||
+  if (!double_is_finite(&cooling->dust_cross_section_lw_cgs) ||
       !(cooling->dust_cross_section_lw_cgs >= 0.))
     error("%s must be a finite number >= 0, got %g.", per_band_keys[5],
           cooling->dust_cross_section_lw_cgs);
-  if (!cooling_double_is_finite(&cooling->dust_cross_section_pe_cgs) ||
+  if (!double_is_finite(&cooling->dust_cross_section_pe_cgs) ||
       !(cooling->dust_cross_section_pe_cgs >= 0.))
     error("%s must be a finite number >= 0, got %g.", per_band_keys[6],
           cooling->dust_cross_section_pe_cgs);
@@ -1257,6 +1241,27 @@ INLINE static void cooling_set_h2_shielding_length(
 }
 
 /**
+ * @brief Warn if GeajayCooling:h2_self_shielding uses the former name of the
+ * transported column.
+ *
+ * @param parameter_file The parser parameter file, which sets the key.
+ * @param length The background length of the value.
+ */
+INLINE static void cooling_warn_former_h2_shielding_value(
+    struct swift_params *parameter_file, const char *length) {
+
+  char value[PARSER_MAX_LINE_SIZE];
+  parser_get_param_string(parameter_file, RADIATION_SELECTION_H2_SHIELDING_KEY,
+                          value);
+  if (engine_rank == 0 &&
+      strncmp(value, RADIATION_SELECTION_FORMER_COLUMN_PREFIX,
+              strlen(RADIATION_SELECTION_FORMER_COLUMN_PREFIX)) == 0)
+    warning(RADIATION_SELECTION_H2_SHIELDING_KEY
+            ": '%s' is the former name of '%s%s', which this run uses.",
+            value, RADIATION_SELECTION_TRANSPORTED_COLUMN_PREFIX, length);
+}
+
+/**
  * @brief Parser the parameter file and initialize the #cooling_function_data
  *
  * @param parameter_file The parser parameter file
@@ -1325,6 +1330,8 @@ __attribute__((always_inline)) INLINE static void cooling_read_parameters(
   const int H2_transported_column =
       radiation_selection_read_H2_shielding(parameter_file, H2_length);
   cooling_set_h2_shielding_length(cooling, H2_length, H2_transported_column);
+  if (H2_transported_column)
+    cooling_warn_former_h2_shielding_value(parameter_file, H2_length);
 
   /* With the transported H2 column the packet carries the column, so the
      library must leave the transported LW rate out of its H2 shielding. */
@@ -1410,7 +1417,7 @@ __attribute__((always_inline)) INLINE static void cooling_read_parameters(
 
   cooling->photoelectric_heating_rate = parser_get_opt_param_double(
       parameter_file, "GeajayCooling:photoelectric_heating_rate", -1.);
-  if (!cooling_double_is_finite(&cooling->photoelectric_heating_rate) ||
+  if (!double_is_finite(&cooling->photoelectric_heating_rate) ||
       (cooling->photoelectric_heating_rate != -1. &&
        !(cooling->photoelectric_heating_rate >= 0.)))
     error(
@@ -1491,7 +1498,7 @@ __attribute__((always_inline)) INLINE static void cooling_read_parameters(
 
   cooling->reference_dust_to_gas_ratio = parser_get_opt_param_double(
       parameter_file, "GeajayCooling:reference_dust_to_gas_ratio", -1);
-  if (!cooling_double_is_finite(&cooling->reference_dust_to_gas_ratio) ||
+  if (!double_is_finite(&cooling->reference_dust_to_gas_ratio) ||
       (cooling->reference_dust_to_gas_ratio != -1. &&
        !(cooling->reference_dust_to_gas_ratio > 0.)))
     error(
@@ -1517,7 +1524,7 @@ __attribute__((always_inline)) INLINE static void cooling_read_parameters(
   for (int i = 0; i < 4; i++) {
     uvb_redshifts[i] = parser_get_opt_param_double(
         parameter_file, uvb_redshift_keys[i], COOLING_GEAJAY_REDSHIFT_UNSET);
-    if (!cooling_double_is_finite(&uvb_redshifts[i]))
+    if (!double_is_finite(&uvb_redshifts[i]))
       error("%s must be a finite redshift, got %g.", uvb_redshift_keys[i],
             uvb_redshifts[i]);
   }
@@ -1537,7 +1544,7 @@ __attribute__((always_inline)) INLINE static void cooling_read_parameters(
 
   cooling->redshift =
       parser_get_param_double(parameter_file, "GeajayCooling:redshift");
-  if (!cooling_double_is_finite(&cooling->redshift) ||
+  if (!double_is_finite(&cooling->redshift) ||
       (cooling->redshift != -1. && !(cooling->redshift >= -0.99)))
     error(
         "GeajayCooling:redshift must be -1 (follow the scale factor of the "
@@ -1597,7 +1604,7 @@ __attribute__((always_inline)) INLINE static void cooling_read_parameters(
   for (int i = 0; i < 2; i++) {
     heating_rates[i] =
         parser_get_opt_param_double(parameter_file, heating_keys[i], 0);
-    if (!cooling_double_is_finite(&heating_rates[i]) || heating_rates[i] < 0.)
+    if (!double_is_finite(&heating_rates[i]) || heating_rates[i] < 0.)
       error(
           "%s must be a finite number >= 0, got %g. A negative rate would be "
           "extra cooling, which this module does not apply.",
@@ -1657,7 +1664,7 @@ __attribute__((always_inline)) INLINE static void cooling_read_parameters(
   if (cooling->primordial_chemistry >= 3) {
     cooling->deuterium_to_hydrogen_mass_ratio = parser_get_opt_param_double(
         parameter_file, "GeajayCooling:deuterium_to_hydrogen_mass_ratio", -1.);
-    if (!cooling_double_is_finite(&cooling->deuterium_to_hydrogen_mass_ratio) ||
+    if (!double_is_finite(&cooling->deuterium_to_hydrogen_mass_ratio) ||
         (cooling->deuterium_to_hydrogen_mass_ratio != -1. &&
          !(cooling->deuterium_to_hydrogen_mass_ratio >= 0.)))
       error(
@@ -1748,8 +1755,7 @@ __attribute__((always_inline)) INLINE static void cooling_read_parameters(
             0., cooling->hybrid_chimes_max_length_low_z_kpc,
             cooling->hybrid_chimes_max_length_high_z_kpc,
             cooling->hybrid_chimes_transition_redshift));
-    if (!cooling_double_is_finite(&hybrid_chimes_probe) ||
-        !(hybrid_chimes_probe > 0.))
+    if (!double_is_finite(&hybrid_chimes_probe) || !(hybrid_chimes_probe > 0.))
       error(
           "GeajayCooling:h2_hybrid_chimes_*: geajay refuses the values (factor "
           "%g above 0, turbulent velocity %g cm/s at least 0, caps %g and %g "

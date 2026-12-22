@@ -56,6 +56,21 @@ __attribute__((noinline, unused)) static int float_is_finite(const float *x) {
   return ((bits >> 23) & 0xFFU) != 0xFFU;
 }
 
+/**
+ * @brief The double precision version of float_is_finite().
+ *
+ * clang marks a double passed by value nofpclass(nan inf), which makes a bit
+ * test foldable even in a noinline function: only the pointer is safe.
+ *
+ * @param x Pointer to the value.
+ * @return 1 if *x is finite, 0 otherwise.
+ */
+__attribute__((noinline, unused)) static int double_is_finite(const double *x) {
+  uint64_t bits;
+  memcpy(&bits, x, sizeof(bits));
+  return ((bits >> 52) & 0x7FFULL) != 0x7FFULL;
+}
+
 /* First define some constants */
 #if defined(HYDRO_DIMENSION_3D)
 

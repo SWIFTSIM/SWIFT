@@ -1351,7 +1351,7 @@ static void cooling_fill_inputs(const struct phys_const *phys_const,
     const double length = cooling_hybrid_chimes_length(
         cooling, temperature, density,
         cooling_hybrid_chimes_cap_redshift(cooling, cosmo));
-    if (!cooling_double_is_finite(&length) || !(length > 0.))
+    if (!double_is_finite(&length) || !(length > 0.))
       error(
           "Particle %lld: the HYBRID-CHIMES shielding length is %e for T = %e "
           "K and density = %e (internal units).",
