@@ -70,7 +70,9 @@ Table, background and metals
    * - Key
      - Meaning
    * - ``cloudy_table_file``
-     - Name of the Cloudy table.
+     - Name of the Cloudy table. A table with far-ultraviolet (FUV) metal cooling reads G\ :sub:`0`, so
+       it needs ``isrf_habing`` with ``background_mode`` ``grackle``. It holds no ionising light: the run
+       stops if the ionising UV background is read from a table at the same time.
    * - ``fuv_table_depletion_file``
      - (optional) Text file with the gas-phase factor of each element of a far-ultraviolet (FUV)
        metal table. The metals in dust then do not cool the gas. It holds nine ``element factor``
@@ -99,7 +101,9 @@ Table, background and metals
        (T\ :sub:`CMB,0` (1+z), applied by SWIFT) (default: 0).
    * - ``table_density_edge``
      - (optional) Cloudy table lookup beyond its n\ :sub:`H` range: ``extrapolate`` (the line of the end
-       cell, as Grackle) or ``edge`` (the value at the edge) (default: ``extrapolate``).
+       cell, as Grackle) or ``edge`` (the value at the edge). ``edge`` stops the run with
+       ``background_mode`` ``per_band`` and with ``uv_self_shielding`` ``HI_HeI_HeII_column``
+       (default: ``extrapolate``).
    * - ``maximal_density_nucleon_per_cm3``
      - (optional) Largest density passed to geajay, as the nucleon density rho / m\ :sub:`p` [cm\ :sup:`-3`],
        the value of ``GrackleCooling:maximal_density_Hpcm3``. Zero or negative: no cap (default: -1).
@@ -190,7 +194,8 @@ Self-shielding
        radii: ``kernel_radius`` or ``kernel_diameter`` (default: ``kernel_radius``).
    * - ``uv_shielding_threshold_nucleon_per_cm3``
      - Required only with ``uv_self_shielding`` ``density_threshold``. Nucleon density rho / m\ :sub:`p`
-       [cm\ :sup:`-3`] above which the UV background is switched off.
+       [cm\ :sup:`-3`] above which the UV background is switched off. It acts on the background of
+       ``with_uv_background`` 1 only: with 0 and a ``uv_table`` model of ``per_band`` the run stops.
    * - ``h2_self_shielding``
      - Required when the network tracks H\ :sub:`2`; no default. How H\ :sub:`2` shields itself from the
        Lyman-Werner light. A length shields the background and the starlight with one factor:
@@ -419,9 +424,10 @@ Heating and rates from the parameter file
    * - Key
      - Meaning
    * - ``rt_use_fields``
-     - (optional) Arrays of ionization and heating rates are provided (default: 0).
+     - (optional) 1 applies the five constant ``rt_`` rates below to all gas. With 0 a nonzero ``rt_``
+       rate stops the run. It needs ``--with-cooling=geajay_1`` or above (default: 0).
    * - ``rt_heating_rate_cgs``
-     - (optional) Heating rate per HI atom [erg/s].
+     - (optional) Heating rate per HI atom [erg/s] (default for this and the other ``rt_`` rates: 0).
    * - ``rt_hi_ionisation_rate_per_s``
      - (optional) HI ionisation rate [1/s].
    * - ``rt_hei_ionisation_rate_per_s``
@@ -429,13 +435,15 @@ Heating and rates from the parameter file
    * - ``rt_heii_ionisation_rate_per_s``
      - (optional) HeII ionisation rate [1/s]. The run stops at start-up if it is nonzero with ``GEARFeedback:HII_couple_ionization_rate: 1``.
    * - ``rt_h2_dissociation_rate_per_s``
-     - (optional) H\ :sub:`2` dissociation rate [1/s].
+     - (optional) H\ :sub:`2` dissociation rate [1/s]. With the ISRF on and a network that has
+       H\ :sub:`2`, SWIFT ignores it and warns if it is nonzero: the rate of each particle replaces it.
    * - ``volumetric_heating_rates_cgs``
      - (optional) Volumetric heating rate in cgs [erg/s/cm\ :sup:`3`]. A finite number of 0 or more;
-       a negative rate (extra cooling) stops the run. Not together with ``specific_heating_rates_cgs``.
+       a negative rate (extra cooling) stops the run. Not together with ``specific_heating_rates_cgs``
+       (default: 0).
    * - ``specific_heating_rates_cgs``
      - (optional) Specific heating rate in cgs [erg/s/g]. A finite number of 0 or more; a negative rate
-       stops the run.
+       stops the run (default: 0).
 
 Molecules and dust
 ------------------
@@ -501,7 +509,9 @@ Molecules and dust
        (``primordial_chemistry`` 1) have no H\ :sub:`2`: the library refuses the switch there with a
        start-up error, whatever ``dust_model`` is. SWIFT does not check this itself (default: ``default``).
    * - ``h2_photodissociation_heating``
-     - (optional) Enable/disable the heating by H\ :sub:`2` photodissociation (default: 0).
+     - (optional) Enable/disable the heating by H\ :sub:`2` photodissociation. 1 needs a network that
+       has H\ :sub:`2`, as do ``h2_three_body_fit`` and ``h2_cie_cooling`` above their defaults
+       (default: 0).
    * - ``compton_xray_heating``
      - (optional) Enable/disable the Compton exchange with the X-ray background,
        k\ :sub:`X` (T\ :sub:`x` - T) per electron (Madau and Efstathiou 1999). Unlike Grackle's
@@ -741,7 +751,14 @@ same particle runs: the stored value has no lock. The injector can also apply it
 Output
 ++++++
 
-The snapshots hold ``CoolingTimes`` and ``CoolingRates``. To switch them off, set
+The snapshots hold the mass fraction of each species that the build stores: ``HI``, ``HII``, ``HeI``,
+``HeII``, ``HeIII`` and ``e`` from ``geajay_1``, also ``HM``, ``H2I`` and ``H2II`` from ``geajay_2``,
+``DI``, ``DII`` and ``HDI`` from ``geajay_3``, and ``DM``, ``HDII`` and ``HeHII`` with ``geajay_4``.
+
+The snapshots also hold ``CoolingTimes`` and ``CoolingRates``, both for the state of the gas at the
+snapshot and not averaged over a step. ``CoolingTimes`` is u / (du/dt): it is negative for gas that
+cools. ``CoolingRates`` has one column per process, positive for heating; the names of the columns are in
+the snapshot group ``SubgridScheme/NamedColumns/CoolingRates``. To switch them off, set
 ``Snapshots:select_output_on: 1`` and ``CoolingTimes_Gas: off``, ``CoolingRates_Gas: off`` under
 ``Default:`` in the output selection file.
 
