@@ -1125,6 +1125,12 @@ static INLINE void runner_dopair_grav_pm_full(
 
   const float multi_epsilon = multi_j->max_softening;
 
+  /* Local copies of the multipole, its position and the box size such that
+   * the compiler knows these are not modified inside the loop below */
+  const struct multipole multi_local = *multi_j;
+  const float CoM_local[3] = {CoM_j[0], CoM_j[1], CoM_j[2]};
+  const float dim_local[3] = {dim[0], dim[1], dim[2]};
+
   /* Loop over all particles in ci... */
 #if !defined(SWIFT_DEBUG_CHECKS) && !defined(SWIFT_GRAVITY_FORCE_CHECKS) && \
     _OPENMP >= 201307
@@ -1173,15 +1179,15 @@ static INLINE void runner_dopair_grav_pm_full(
     const float h_inv_i = 1.f / h_i;
 
     /* Distance to the Multipole */
-    float dx = CoM_j[0] - x_i;
-    float dy = CoM_j[1] - y_i;
-    float dz = CoM_j[2] - z_i;
+    float dx = CoM_local[0] - x_i;
+    float dy = CoM_local[1] - y_i;
+    float dz = CoM_local[2] - z_i;
 
     /* Apply periodic BCs? */
     if (periodic) {
-      dx = nearestf(dx, dim[0]);
-      dy = nearestf(dy, dim[1]);
-      dz = nearestf(dz, dim[2]);
+      dx = nearestf(dx, dim_local[0]);
+      dy = nearestf(dy, dim_local[1]);
+      dz = nearestf(dz, dim_local[2]);
     }
 
     const float r2 = dx * dx + dy * dy + dz * dz;
@@ -1194,8 +1200,8 @@ static INLINE void runner_dopair_grav_pm_full(
 
     /* Interact! */
     float f_x, f_y, f_z, pot_ij;
-    runner_iact_grav_pm_full(dx, dy, dz, r2, h_i, h_inv_i, multi_j, &f_x, &f_y,
-                             &f_z, &pot_ij);
+    runner_iact_grav_pm_full(dx, dy, dz, r2, h_i, h_inv_i, &multi_local, &f_x,
+                             &f_y, &f_z, &pot_ij);
 
     /* Store it back */
     a_x[pid] += f_x;
@@ -1276,6 +1282,12 @@ static INLINE void runner_dopair_grav_pm_truncated(
 
   const float multi_epsilon = multi_j->max_softening;
 
+  /* Local copies of the multipole, its position and the box size such that
+   * the compiler knows these are not modified inside the loop below */
+  const struct multipole multi_local = *multi_j;
+  const float CoM_local[3] = {CoM_j[0], CoM_j[1], CoM_j[2]};
+  const float dim_local[3] = {dim[0], dim[1], dim[2]};
+
   /* Loop over all particles in ci... */
 #if !defined(SWIFT_DEBUG_CHECKS) && !defined(SWIFT_GRAVITY_FORCE_CHECKS) && \
     _OPENMP >= 201307
@@ -1324,14 +1336,14 @@ static INLINE void runner_dopair_grav_pm_truncated(
     const float h_inv_i = 1.f / h_i;
 
     /* Distance to the Multipole */
-    float dx = CoM_j[0] - x_i;
-    float dy = CoM_j[1] - y_i;
-    float dz = CoM_j[2] - z_i;
+    float dx = CoM_local[0] - x_i;
+    float dy = CoM_local[1] - y_i;
+    float dz = CoM_local[2] - z_i;
 
     /* Apply periodic BCs */
-    dx = nearestf(dx, dim[0]);
-    dy = nearestf(dy, dim[1]);
-    dz = nearestf(dz, dim[2]);
+    dx = nearestf(dx, dim_local[0]);
+    dy = nearestf(dy, dim_local[1]);
+    dz = nearestf(dz, dim_local[2]);
 
     const float r2 = dx * dx + dy * dy + dz * dz;
 
@@ -1344,7 +1356,7 @@ static INLINE void runner_dopair_grav_pm_truncated(
     /* Interact! */
     float f_x, f_y, f_z, pot_ij;
     runner_iact_grav_pm_truncated(dx, dy, dz, r2, h_i, h_inv_i, r_s_inv,
-                                  multi_j, &f_x, &f_y, &f_z, &pot_ij);
+                                  &multi_local, &f_x, &f_y, &f_z, &pot_ij);
 
     /* Store it back */
     a_x[pid] += f_x;
@@ -1727,11 +1739,14 @@ static INLINE void runner_doself_grav_pp_full(
     swift_align_information(float, ci_cache->epsilon, SWIFT_CACHE_ALIGNMENT);
     swift_assume_size(gcount_padded, VEC_SIZE);
 
-    /* Loop over every other particle in the cell. */
-    for (int pjd = 0; pjd < gcount_padded; pjd++) {
+    /* No self interaction: we temporarily set the mass of the particle to 0
+     * in the cache. This avoids a test in the loop below which would prevent
+     * the compiler from using the full vector width. */
+    const float mass_i = ci_cache->m[pid];
+    ci_cache->m[pid] = 0.f;
 
-      /* No self interaction */
-      if (pid == pjd) continue;
+    /* Loop over every particle in the cell. */
+    for (int pjd = 0; pjd < gcount_padded; pjd++) {
 
       /* Get info about j */
       const float x_j = ci_cache->x[pjd];
@@ -1756,8 +1771,7 @@ static INLINE void runner_doself_grav_pp_full(
 #ifdef SWIFT_DEBUG_CHECKS
       /* The gravity_cache are sometimes allocated with more
          place than required => flag with mass=0 */
-      if (gparts[pid].time_bin == time_bin_not_created &&
-          ci_cache->m[pid] != 0.) {
+      if (gparts[pid].time_bin == time_bin_not_created && mass_i != 0.) {
         error("Found an extra gpart in the gravity interaction");
       }
       if (pjd < gcount && gparts[pjd].time_bin == time_bin_not_created &&
@@ -1765,7 +1779,7 @@ static INLINE void runner_doself_grav_pp_full(
         error("Found an extra gpart in the gravity interaction");
       }
 
-      if (r2 == 0.f && h2 == 0.)
+      if (pjd != pid && r2 == 0.f && h2 == 0.)
         error("Interacting particles with 0 distance and 0 softening.");
 
       /* Check that particles have been drifted to the current time */
@@ -1800,16 +1814,19 @@ static INLINE void runner_doself_grav_pp_full(
 
 #ifdef SWIFT_DEBUG_CHECKS
       /* Update the interaction counter if it's not a padded gpart */
-      if (pjd < gcount && !gpart_is_inhibited(&gparts[pjd], e))
+      if (pjd < gcount && pjd != pid && !gpart_is_inhibited(&gparts[pjd], e))
         accumulate_inc_ll(&gparts[pid].num_interacted);
 #endif
 
 #ifdef SWIFT_GRAVITY_FORCE_CHECKS
       /* Update the P2P interaction counter if it's not a padded gpart */
-      if (pjd < gcount && !gpart_is_inhibited(&gparts[pjd], e))
+      if (pjd < gcount && pjd != pid && !gpart_is_inhibited(&gparts[pjd], e))
         accumulate_inc_ll(&gparts[pid].num_interacted_p2p);
 #endif
     }
+
+    /* Restore the mass of the particle in the cache */
+    ci_cache->m[pid] = mass_i;
 
     /* Store everything back in cache */
     ci_cache->a_x[pid] += a_x;
@@ -1875,11 +1892,14 @@ static INLINE void runner_doself_grav_pp_truncated(
     swift_align_information(float, ci_cache->epsilon, SWIFT_CACHE_ALIGNMENT);
     swift_assume_size(gcount_padded, VEC_SIZE);
 
-    /* Loop over every other particle in the cell. */
-    for (int pjd = 0; pjd < gcount_padded; pjd++) {
+    /* No self interaction: we temporarily set the mass of the particle to 0
+     * in the cache. This avoids a test in the loop below which would prevent
+     * the compiler from using the full vector width. */
+    const float mass_i = ci_cache->m[pid];
+    ci_cache->m[pid] = 0.f;
 
-      /* No self interaction */
-      if (pid == pjd) continue;
+    /* Loop over every particle in the cell. */
+    for (int pjd = 0; pjd < gcount_padded; pjd++) {
 
       /* Get info about j */
       const float x_j = ci_cache->x[pjd];
@@ -1905,8 +1925,7 @@ static INLINE void runner_doself_grav_pp_truncated(
 #ifdef SWIFT_DEBUG_CHECKS
       /* The gravity_cache are sometimes allocated with more
          place than required => flag with mass=0 */
-      if (gparts[pid].time_bin == time_bin_not_created &&
-          ci_cache->m[pid] != 0.) {
+      if (gparts[pid].time_bin == time_bin_not_created && mass_i != 0.) {
         error("Found an extra gpart in the gravity interaction");
       }
       if (pjd < gcount && gparts[pjd].time_bin == time_bin_not_created &&
@@ -1914,7 +1933,7 @@ static INLINE void runner_doself_grav_pp_truncated(
         error("Found an extra gpart in the gravity interaction");
       }
 
-      if (r2 == 0.f && h2 == 0.)
+      if (pjd != pid && r2 == 0.f && h2 == 0.)
         error("Interacting particles with 0 distance and 0 softening.");
 
       /* Check that particles have been drifted to the current time */
@@ -1950,16 +1969,19 @@ static INLINE void runner_doself_grav_pp_truncated(
 
 #ifdef SWIFT_DEBUG_CHECKS
       /* Update the interaction counter if it's not a padded gpart */
-      if (pjd < gcount && !gpart_is_inhibited(&gparts[pjd], e))
+      if (pjd < gcount && pjd != pid && !gpart_is_inhibited(&gparts[pjd], e))
         accumulate_inc_ll(&gparts[pid].num_interacted);
 #endif
 
 #ifdef SWIFT_GRAVITY_FORCE_CHECKS
       /* Update the P2P interaction counter if it's not a padded gpart */
-      if (pjd < gcount && !gpart_is_inhibited(&gparts[pjd], e))
+      if (pjd < gcount && pjd != pid && !gpart_is_inhibited(&gparts[pjd], e))
         accumulate_inc_ll(&gparts[pid].num_interacted_p2p);
 #endif
     }
+
+    /* Restore the mass of the particle in the cache */
+    ci_cache->m[pid] = mass_i;
 
     /* Store everything back in cache */
     ci_cache->a_x[pid] += a_x;
