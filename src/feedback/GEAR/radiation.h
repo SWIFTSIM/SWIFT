@@ -147,19 +147,23 @@ radiation_get_dust_to_gas_ratio_relative_to_MW(float Z,
     #RADIATION_LW_BAND_LOWER_EDGE_EV. */
 #define RADIATION_LW_BAND_UPPER_EDGE_EV 13.6
 
-/*! #RADIATION_LW_BAND_UPPER_EDGE_EV in erg. */
-#define RADIATION_LW_BAND_UPPER_EDGE_CGS 2.1789602e-11
+/*! HI ionisation energy in eV, the energy per atom the ionized floor
+    temperature is built from. The LW upper edge is rounded to 13.6 eV. */
+#define RADIATION_HI_IONIZATION_ENERGY_EV 13.5985
 
-/*! HI ionisation energy in erg (13.598 eV), the energy per atom the ionized
-    floor temperature is built from. It differs from
-    #RADIATION_LW_BAND_UPPER_EDGE_CGS (13.6 eV); the two are not merged so
-    that no result changes. */
-#define RADIATION_HI_IONIZATION_ENERGY_CGS 2.17872e-11
+/*! erg per eV. physical_constants_cgs.h defines its constants as objects, so
+    only one source file can include it. */
+#define RADIATION_ERG_PER_EV 1.602176634e-12
 
-/*! The band lower edges in erg (1 eV = 1.602176634e-12 erg), hardcoded because
-    eV is not an internal unit. They enter only a dimensionless ratio. */
-#define RADIATION_PE_BAND_LOWER_EDGE_CGS 9.6130598e-12
-#define RADIATION_LW_BAND_LOWER_EDGE_CGS 1.7944378e-11
+/*! The energies above, in erg. */
+#define RADIATION_PE_BAND_LOWER_EDGE_CGS \
+  (RADIATION_PE_BAND_LOWER_EDGE_EV * RADIATION_ERG_PER_EV)
+#define RADIATION_LW_BAND_LOWER_EDGE_CGS \
+  (RADIATION_LW_BAND_LOWER_EDGE_EV * RADIATION_ERG_PER_EV)
+#define RADIATION_LW_BAND_UPPER_EDGE_CGS \
+  (RADIATION_LW_BAND_UPPER_EDGE_EV * RADIATION_ERG_PER_EV)
+#define RADIATION_HI_IONIZATION_ENERGY_CGS \
+  (RADIATION_HI_IONIZATION_ENERGY_EV * RADIATION_ERG_PER_EV)
 
 /*! Fallback band-edge weights lambda_E(PE), lambda_E(LW), lambda_N(LW). They
     initialise the #feedback_props band_edge weights and are used when the
