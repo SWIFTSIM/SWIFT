@@ -119,6 +119,10 @@ struct cooling_function_data {
   /*! Filename of the Cloudy Table */
   char cloudy_table[PARSER_MAX_LINE_SIZE];
 
+  /*! Depletion factors of the metals of the FUV metal table
+   * (GeajayCooling:fuv_table_depletion_file), empty for none */
+  char fuv_table_depletion_file[PARSER_MAX_LINE_SIZE];
+
   /*! Enable/Disable UV backgroud */
   int with_uv_background;
 
