@@ -25,6 +25,7 @@
 #include "../GEAR/stellar_evolution.h"
 #include "../GEAR/stellar_evolution_struct.h"
 #include "chemistry.h"
+#include "dimension.h"
 #include "hydro_properties.h"
 #include "minmax.h"
 #include "stars/GEAR/stars_timestep.h"
@@ -1092,11 +1093,7 @@ __attribute__((always_inline)) INLINE static void feedback_props_init_isrf(
     fp->ISRF_packet_test_beam_origin_distance_h = parser_get_opt_param_float(
         params, "GEARFeedback:ISRF_packet_test_beam_origin_distance_h",
         default_ISRF_packet_test_beam_origin_distance_h);
-    uint32_t origin_bits;
-    memcpy(&origin_bits, &fp->ISRF_packet_test_beam_origin_distance_h,
-           sizeof(origin_bits));
-    volatile uint32_t origin_opaque = origin_bits;
-    if (((origin_opaque >> 23) & 0xFFu) == 0xFFu ||
+    if (!float_is_finite(&fp->ISRF_packet_test_beam_origin_distance_h) ||
         !(fp->ISRF_packet_test_beam_origin_distance_h > 0.f &&
           fp->ISRF_packet_test_beam_origin_distance_h <= 1e4f))
       error(
