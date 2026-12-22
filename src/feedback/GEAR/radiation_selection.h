@@ -167,9 +167,8 @@ radiation_selection_read_H2_shielding(struct swift_params *params,
   for (int i = 0; i < params->paramCount; i++) {
     if (strcmp(params->data[i].name, RADIATION_SELECTION_H2_SHIELDING_KEY) ==
             0 &&
-        strncmp(params->data[i].value,
-                RADIATION_SELECTION_TRANSPORTED_COLUMN_PREFIX,
-                strlen(RADIATION_SELECTION_TRANSPORTED_COLUMN_PREFIX)) == 0)
+        radiation_selection_get_background_length(params->data[i].value) !=
+            NULL)
       error(RADIATION_SELECTION_H2_SHIELDING_KEY
             " is '%s', but this build has no geajay cooling. The "
             "transported H2 column needs ./configure --with-cooling=geajay_N. "

@@ -440,7 +440,9 @@ def param_equals(params: dict, key: str, expected: str, default: Optional[str]) 
 def has_transported_column(params: dict) -> bool:
     """Return whether the run selected the transported H2 column."""
     value = params.get("GeajayCooling:h2_self_shielding", "")
-    return value.startswith("transported_column_background_")
+    return value.startswith(
+        ("transported_column_background_", "line_absorption_background_")
+    )
 
 
 def check_premise_parameters(

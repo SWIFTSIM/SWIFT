@@ -923,7 +923,7 @@ INLINE static void feedback_props_set_LW_dissociating_factor(
       &fp->ISRF_packet_constants;
 
   /* The tables are already read. A model without the datasets keeps the
-       factor 1 for its stars. */
+     factor 1 for its stars. */
   const struct radiation *rad_main = &fp->stellar_model.rad;
   if (rad_main->has_luminosity_LW_dissociating) {
     packet_constants->LW_population_track = 1;
